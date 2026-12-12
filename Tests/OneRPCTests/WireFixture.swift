@@ -101,7 +101,6 @@ struct WireFixture {
       structures.first { $0.name == name }, "the fixture's schema reaches no struct \(name)")
   }
 
-  /// Counted as a field of its type is: the struct itself is the first value.
   func sample(of structure: Structure) throws -> JSON {
     var count = 1
     return try fields(of: structure, path: "\(structure.name)", count: &count)
@@ -129,8 +128,6 @@ struct WireFixture {
     "{" + structure.fields.map { "\"\($0.jsonName)\":null" }.joined(separator: ",") + "}"
   }
 
-  /// The Swift type built by its init with each argument that is not optional, its zero value, and those of
-  /// setting, optional ones too, each the value given.
   func swiftBuilt(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
     var arguments: [String] = []
     for field in structure.fields {

@@ -10,7 +10,6 @@ enum FieldType: Equatable {
     }
   }
 
-  /// Whether nil is a value of it: a missing key then reads as nil.
   var isOptional: Bool {
     switch self {
     case .time, .value(.optional): true
@@ -68,24 +67,18 @@ let takenNames: Set<String> = [
 ]
 
 struct Schema {
-  /// The schema structs outside the methods, each after those it holds outside a list.
   let shared: [Structure]
   let methods: [Method]
-  /// The name of the one struct of shared written : Error, the body of a response of another status than 200.
   let errorBody: String
 
   var structures: [Structure] { shared + methods.flatMap(\.structures) }
 }
 
-/// Its Input and Output are named .part(.input, of: name) and .part(.output, of: name). One the schema declares
-/// with no field is nil: the generated files hold no type for it, the client function takes no input or returns
-/// nothing, and so does the handler's.
 struct Method {
   let name: String
   let call: Call
   let output: Structure?
 
-  /// Who calls it, as its Marker says, and what a POST takes.
   enum Call {
     /// A GET, which a cache in front of the server can answer, so it is called signed out.
     case get
@@ -101,9 +94,6 @@ struct Method {
   }
 }
 
-/// Throws one Refusal of every fault found. A fault of one declaration stops the checks that read what it refused
-/// and no other: a declaration refused as a whole has its inside unread, and nothing is said to be missing that it
-/// or a file that is not read may hold.
 func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFolder: String)
   throws(Refusal) -> Schema
 {
@@ -135,7 +125,6 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
   for (index, declared) in read.methods.enumerated() {
     let twins = read.methods.indices.filter { read.methods[$0].name == declared.name }
     guard twins[0] == index else {
-      // a later declaration: how its text is written is told, and what its fields name is reached
       for part in [declared.input, declared.output].compactMap(\.self) {
         walk.reach(from: part)
       }
@@ -170,12 +159,10 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
         "no error body is declared under \(schemaFolder); declare the one schema struct written : Error, which a response of another status than 200 holds: struct ErrorBody: Error { var code: String }"
       ))
   }
-  // refused for what it inherits, and read whole wherever it is declared
   for inheriting in firsts where inheriting.inheritance != .nothing {
     walk.visit(inheriting)
   }
   let unreached = firsts.filter { !walk.seen.contains($0.name) }
-  // with no method, or with fields unread, what reaches each struct cannot be told: each is read whole
   let mayBeReached = read.methods.isEmpty || !read.lacks(.holder)
   for declaration in unreached {
     if mayBeReached {
@@ -199,7 +186,6 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
   return Schema(shared: walk.found, methods: methods, errorBody: error.name.own)
 }
 
-/// "Schema/A.swift:2 and at Schema/B.swift:1"
 private func places(_ declared: some Sequence<StructDeclaration>) -> String {
   declared.map { "\($0.file):\($0.line)" }.joined(separator: " and at ")
 }
@@ -208,7 +194,6 @@ private func places(_ declared: some Sequence<MethodDeclaration>) -> String {
   declared.map { "\($0.file):\($0.line)" }.joined(separator: " and at ")
 }
 
-/// nil for a method with a fault in what a Method is made of.
 private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? {
   let name = declared.name
   walk.refuseName(name, of: .method, file: declared.file, line: declared.line)
@@ -260,7 +245,6 @@ private enum Named {
   }
 }
 
-/// Every cycle that shares no struct with one before it.
 private func cycles(in structures: [Structure]) -> [[StructName]] {
   var held: [StructName: [StructName]] = [:]
   for structure in structures {
@@ -296,7 +280,6 @@ private func cycles(in structures: [Structure]) -> [[StructName]] {
 
 private struct Walk {
   let read: Declarations
-  /// The first declaration of each schema struct's name.
   let declared: [StructName: StructDeclaration]
   let methodNames: Set<String>
   var seen: Set<StructName> = []
@@ -337,7 +320,6 @@ private struct Walk {
     }
   }
 
-  /// A struct outside the methods, found once, after the structs its fields hold.
   mutating func visit(_ declaration: StructDeclaration) {
     guard seen.insert(declaration.name).inserted else {
       return
@@ -350,7 +332,6 @@ private struct Walk {
     found.append(structure(of: declaration))
   }
 
-  /// Visits each struct its fields name, however a field is written: one the checks refuse reaches all the same.
   mutating func reach(from declaration: StructDeclaration) {
     for property in declaration.properties {
       for held in property.type?.names ?? [] {
@@ -361,7 +342,6 @@ private struct Walk {
     }
   }
 
-  /// A method's Input or Output, which no field holds and no name check reads: its name is the method's.
   mutating func visit(methodPart declaration: StructDeclaration) -> Structure {
     if declaration.inheritance != .nothing {
       refuseInheritance(of: declaration)
@@ -514,7 +494,6 @@ private struct Walk {
     var isTop: Bool
   }
 
-  /// nil for a type that is refused, or that names what is refused as a whole.
   private mutating func wire(_ written: WrittenType, at place: Place) -> Wire? {
     var inside = place
     inside.isTop = false
@@ -546,7 +525,6 @@ private struct Walk {
       faults.append(fault(", which the apps cannot read; \(typeRule)"))
       return nil
     case .date:
-      // under a list: Date? alone is a time, and an optional of an optional is refused before this
       faults.append(
         fault(
           place.isTop

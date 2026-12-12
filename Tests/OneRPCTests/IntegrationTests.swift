@@ -21,9 +21,6 @@ func integration() -> Config {
     server: Server(folder: "integration/swift/Sources/Server/", apiModule: "App"))
 }
 
-/// The APIs whose server file has another shape than the integration schema's, which has a method of each kind:
-/// the handler protocols it declares and the parameters of apiAnswer follow the kinds of method the API has.
-/// integration/reduced builds each one's files with a handler conformance and a call written by hand.
 let reducedAPIs = [
   "GetsAlone", "SignedInAlone", "SignedOutAlone", "GetAndSignedIn", "SignedOutAndSignedIn",
 ]
@@ -44,7 +41,6 @@ func integrationSchema() throws -> Schema {
   try schema(sources: try integrationSources(), notUTF8: [], schemaFolder: schemaFolder)
 }
 
-/// The first field of struct Probe, declared by probe beside the integration schema and held by a method.
 private func probedField(_ probe: String) throws -> Field? {
   let method = "\nenum ProbeIt: SignedOut { struct Input { var probe: Probe }; struct Output {} }"
   let found = try schema(
@@ -114,7 +110,6 @@ private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws 
 }
 
 extension FieldType {
-  /// The schema struct it holds, under any lists and optionals.
   fileprivate var structure: String? {
     switch self {
     case .time: nil

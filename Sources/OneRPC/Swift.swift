@@ -1,7 +1,6 @@
 import SwiftParser
 import SwiftSyntax
 
-/// Between backticks where the schema wrote them, and where the name alone is no value (await).
 private func escapedName(_ field: Field) -> String {
   field.isEscaped || Parser.parse(source: "_ = \(field.name)").hasError
     ? "`\(field.name)`" : field.name
@@ -33,7 +32,6 @@ private func swiftType(_ type: Wire, structPrefix: String = "") -> String {
   }
 }
 
-/// What a missing or null key reads as, and nil for a field whose type is optional.
 private func swiftZero(_ type: FieldType, emptyStructures: Set<StructName>) -> String? {
   switch type {
   case .value(.string): "\"\""
@@ -114,8 +112,7 @@ private func declaration(of structure: Structure, indent: String) -> String {
   return out + "\(indent)    }\n\(indent)}\n"
 }
 
-/// hasZero for a struct a field holds bare, whose missing key reads as its zero: private to the file, so the app
-/// builds the type with each argument.
+/// zero is fileprivate, so the app builds the type with each argument.
 private func coding(of structure: Structure, hasZero: Bool, emptyStructures: Set<StructName>)
   -> String
 {
@@ -146,7 +143,6 @@ private func coding(of structure: Structure, hasZero: Bool, emptyStructures: Set
   }
   out += "        )\n    }\n"
   if structure.hasTime {
-    // each field as Swift writes it for a type with no time, and each time by encode(time:forKey:)
     out += "\n    public func encode(to encoder: Encoder) throws {\n"
     out += "        var c = encoder.container(keyedBy: CodingKeys.self)\n"
     for field in structure.fields {
@@ -304,8 +300,6 @@ private let clientBody = #"""
 
   """#
 
-/// A method with no output reads its answer as a type with no field: any JSON is read, and a body that is no JSON
-/// is an unreadable answer.
 private let clientNothing = """
   /// What the answer of a method with no output is read as: any JSON.
   private struct APINothing: Decodable {}
@@ -333,7 +327,6 @@ private func client(methods: [Method], errorBody: String) -> String {
           "_ input: API.\(input.name)",
           ".post(name: \"\(name)\", body: try body(input, of: \"\(name)\"))"
         )
-      // what a type with no field is written as
       case .signedOut(nil), .signedIn(nil):
         ("", ".post(name: \"\(name)\", body: Data(\"{}\".utf8))")
       }

@@ -43,7 +43,6 @@ public struct Refusal: Error, Equatable, CustomStringConvertible {
     description = "OneRPC: " + what
   }
 
-  /// Every fault found, one per line, by its file's path and its line; those of the schema as a whole come last.
   init(_ faults: [Fault]) {
     let inOrder = faults.enumerated().sorted { first, second in
       let (a, b) = (first.element, second.element)
@@ -55,11 +54,9 @@ public struct Refusal: Error, Equatable, CustomStringConvertible {
   }
 }
 
-/// One thing refused: of a file's line, or with no file of the Config or of the schema as a whole.
 struct Fault: Equatable {
   let file: String?
   let line: Int
-  /// With its place before it: "Schema/A.swift:3: A.b has …".
   let text: String
 
   init(_ what: String) {

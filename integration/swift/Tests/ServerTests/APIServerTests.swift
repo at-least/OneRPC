@@ -54,7 +54,6 @@ private enum Failure: APIFailure {
     case .noSuchMethod(let name): errorBody("noSuchMethod", message: name)
     case .wrongVerb(let method, let allowed):
       errorBody("wrongVerb", message: "\(method) is sent as a \(allowed.rawValue)")
-    // the method is the message only when a why came with it
     case .unreadableInput(let method, let why):
       errorBody("unreadableInput", message: why.isEmpty ? "" : method)
     case .unwritableOutput(let method, let why):
@@ -120,7 +119,6 @@ private func refused(_ code: String, message: String = "") -> String {
   #"{"code":"\#(code)","message":"\#(message)","retryAfter":0}"#
 }
 
-/// The generated client with no HTTP between: each request goes to apiAnswer as the server would give it.
 private struct Loopback: APITransport {
   typealias Failure = Never
 

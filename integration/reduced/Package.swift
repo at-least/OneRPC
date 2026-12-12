@@ -3,8 +3,6 @@ import PackageDescription
 
 let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
-/// The targets of one API whose server file has another shape: the generated API file, and the generated server
-/// file beside Handlers.swift, written by hand, which conforms to its protocols and calls apiAnswer and the client.
 func targets(of api: String) -> [Target] {
   [
     .target(name: api + "API", swiftSettings: strict),

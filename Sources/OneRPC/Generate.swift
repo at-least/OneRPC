@@ -9,7 +9,6 @@ struct CheckedConfig {
   let kotlin: (path: String, package: String)?
   let server: (path: String, apiModule: String)?
 
-  /// fileprivate: checked(_:) alone makes one.
   fileprivate init(
     pathPrefix: String, schemaFolder: String, apiPath: String,
     kotlin: (path: String, package: String)?, server: (path: String, apiModule: String)?
@@ -22,7 +21,6 @@ struct CheckedConfig {
   }
 }
 
-/// notUTF8 names the schema's files that are no text: each is refused, and what it would declare is not missed.
 private func generated(_ config: CheckedConfig, sources: [String: String], notUTF8: [String])
   throws(Refusal) -> [String: String]
 {
@@ -75,14 +73,12 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
     server: config.server.map { ($0.folder + serverFileName, $0.apiModule) })
 }
 
-/// The first fault of each value of a Config, in the order the Config declares its values.
 func faults(of config: Config) -> [String] {
   let schema = parsedFolder(.schemaFolder, config.schemaFolder)
   let swift = parsedFolder(.swiftFolder, config.swiftFolder)
   let server = config.server.map {
     (parsed: parsedFolder(.serverFolder, $0.folder), apiModule: $0.apiModule)
   }
-  // a nesting is judged of two folders that each parsed: "" would hold every folder
   let nested: (ofSwiftFolder: String?, ofServerFolder: String?) =
     if let swift = swift.folder, let server, let folder = server.parsed.folder {
       nestingFault(server: folder, swift: swift, apiModule: server.apiModule)
@@ -105,19 +101,12 @@ func faults(of config: Config) -> [String] {
   let serverInSchema = inSchema(
     .serverFolder, server?.parsed.folder, compiledBy: "the server alone compiles")
   let slots: [String?] = [
-    // pathPrefix
     pathPrefixFault(config.pathPrefix),
-    // schemaFolder
     schema.fault,
-    // swiftFolder
     swift.fault ?? nested.ofSwiftFolder ?? swiftInSchema,
-    // kotlin.sourceRoot
     config.kotlin.flatMap { parsedFolder(.kotlinSourceRoot, $0.sourceRoot).fault },
-    // kotlin.package
     config.kotlin.flatMap { packageFault($0.package) },
-    // server.folder
     server.flatMap { $0.parsed.fault ?? nested.ofServerFolder ?? serverInSchema },
-    // server.apiModule
     server.flatMap { apiModuleFault($0.apiModule) },
   ]
   return slots.compactMap { $0 }
@@ -148,8 +137,6 @@ enum ConfigValue: String {
   }
 }
 
-/// A folder's text that is not "" and ends in /, and where it leads from root: . is dropped, and a name with the
-/// .. after it; the .. that leave root are counted.
 struct Folder {
   let written: String
   let ups: Int
@@ -167,13 +154,11 @@ struct Folder {
     }
   }
 
-  /// A folder with no name is root or above it, and holds all that leaves root by no more .. than it has.
   private func isInside(_ outer: Folder) -> Bool {
     outer.names.isEmpty ? ups <= outer.ups : ups == outer.ups && names.starts(with: outer.names)
   }
 }
 
-/// How a folder stands to another: it is that folder, under it, holds it, or neither holds the other.
 enum Relation {
   case same
   case inside
@@ -215,7 +200,6 @@ func parsedFolder(_ value: ConfigValue, _ written: String) -> ParsedFolder {
   return .folder(Folder(written: written, ups: ups, names: names))
 }
 
-/// A server's folder and the Swift folder that are not apart are one fault, of the folder to write elsewhere.
 private func nestingFault(server: Folder, swift: Folder, apiModule: String)
   -> (ofSwiftFolder: String?, ofServerFolder: String?)
 {

@@ -196,7 +196,6 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
     let path = "API_PATH_PREFIX + \"\(method.name)\""
     let name = method.name
     let serializer = "\(method.output.map { "\($0.name)" } ?? "ApiNothing").serializer()"
-    // a method with no output is a block that returns Unit, its call two spaces in
     let (returned, pad, close) =
       method.output.map { (": \($0.name) =", "    ", "") } ?? (" {", "  ", "}\n")
     let posted = { (body: String) in
@@ -215,7 +214,6 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
         ("", "\(pad)answer(ApiRequest(ApiVerb.GET, \(path), null), \"\(name)\", \(serializer))\n")
       case .signedOut(let input?), .signedIn(let input?):
         ("input: \(input.name)", posted("body(input, \"\(name)\", \(input.name).serializer())"))
-      // the JSON of a type with no field
       case .signedOut(nil), .signedIn(nil): ("", posted("\"{}\""))
       }
     out += "\nsuspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"

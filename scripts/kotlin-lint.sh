@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# integration/kotlin's lint: ktfmt in the Kotlin coding conventions' style (4-space indent, 100 columns) for the
-# layout of the files written by hand, and detekt with integration/kotlin/detekt.yml for every rule, on the
-# generated files too. `scripts/kotlin-lint.sh format` rewrites the layout instead.
 set -euo pipefail
 usage="usage: scripts/kotlin-lint.sh lint|format"
 [ $# -eq 1 ] || { echo "$usage" >&2; exit 2; }
@@ -60,7 +57,6 @@ fetch detekt-cli-1.23.8-all.jar \
 fetch kotlin-stdlib-2.0.21.jar \
   $maven/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.jar \
   f31cc53f105a7e48c093683bbd5437561d1233920513774b470805641bedbc09
-# the project's dependencies, at build.gradle.kts's versions, so detekt resolves their annotations and types
 serialization=1.11.0
 junit=4.13.2
 for dependency in "org.jetbrains.kotlinx:kotlinx-serialization-json:$serialization" "junit:junit:$junit"; do
@@ -88,8 +84,6 @@ detekt() { # source folder
     --jdk-home "$jdk" --jvm-target 21
 }
 detekt src
-# The failure the classpath and the JDK guard against is silence, so a println and a platform type planted in a
-# copy of the sources must still be reported.
 plant=$(mktemp -d)
 trap 'rm -rf "$plant"' EXIT
 cp -R src "$plant/"

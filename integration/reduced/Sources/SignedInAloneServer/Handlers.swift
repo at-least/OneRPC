@@ -23,7 +23,6 @@ struct SignedIn: APISignedInHandler {
   }
 }
 
-/// The generated client with no HTTP between: each request goes to apiAnswer as the server would give it.
 struct Loopback: APITransport {
   typealias Failure = Never
 

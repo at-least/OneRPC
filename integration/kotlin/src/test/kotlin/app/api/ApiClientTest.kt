@@ -7,17 +7,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/** The generated client functions, each given a transport that answers at once. */
 class ApiClientTest {
     private val sent = mutableListOf<ApiRequest>()
 
-    /** Answers every request with one answer and keeps what it was sent. */
     private fun transport(status: Int, body: String) = ApiTransport { request ->
         sent += request
         ApiResponse(status, body)
     }
 
-    /** The result of a call that never waits, which is all a transport of this file's does. */
     private fun <T> result(call: suspend () -> T): T {
         var result: Result<T>? = null
         call.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })

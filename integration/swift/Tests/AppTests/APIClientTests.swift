@@ -12,7 +12,6 @@ private actor Sent {
   }
 }
 
-/// Answers every request with one answer and keeps what it was sent.
 private struct Transport: APITransport {
   let answer: Result<APIResponse, Offline>
   let sent = Sent()

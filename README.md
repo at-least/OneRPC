@@ -76,7 +76,7 @@ of its own (a file that cannot be read or written throws Foundation's own error)
 order, and with one the schema is not read; else the schema's by file path then line, each with the way to write it:
 
 ```
-OneRPC: Schema/Notes.swift:5: Note.due has type Date; a time is a field of type Date?, nil for no time
+OneRPC: Schema/Notes.swift:6: Note.due has type Date; a time is a field of type Date?, nil for no time
 OneRPC: Schema/Notes.swift:11: Body is declared inside PutNote.Input; declare it at the top level
 ```
 

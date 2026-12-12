@@ -26,14 +26,13 @@ fail() {
   exit 1
 }
 
-# before any step, so a Mac that is off costs seconds and not the steps before apps
 reached() {
   ssh -o BatchMode=yes -o ConnectTimeout=5 "$mac" true && return
   echo "gate: the Mac \"$mac\" is not reached by ssh: check that it is on, that \"$mac\" is its ssh host name, and that its key needs no passphrase typed (ssh -o BatchMode=yes $mac true)"
   exit 1
 }
 
-# swift test exits 0 when no test ran. A failing run prints its failing_lines, as integration.sh's swift_why does.
+# swift test exits 0 when no test ran.
 tests() {
   local output lines status=0
   output=$(env -u ONERPC_UPDATE swift test --skip-build 2>&1) || status=$?

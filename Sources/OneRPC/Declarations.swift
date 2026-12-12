@@ -4,12 +4,10 @@ import SwiftParser
 import SwiftParserDiagnostics
 import SwiftSyntax
 
-/// A schema struct by its own name, or a method's own Input or Output, which no field names.
 enum StructName: Hashable, CustomStringConvertible {
   case shared(String)
   case part(Part, of: String)
 
-  /// How fault texts and the generated files name it: "Note", "PutNote.Input".
   var description: String {
     switch self {
     case .shared(let name): name
@@ -17,7 +15,6 @@ enum StructName: Hashable, CustomStringConvertible {
     }
   }
 
-  /// The name its struct keyword declares: "Note", "Input".
   var own: String {
     switch self {
     case .shared(let name): name
@@ -26,17 +23,14 @@ enum StructName: Hashable, CustomStringConvertible {
   }
 }
 
-/// A method's own struct, by the name it is declared with inside the method.
 enum Part: String {
   case input = "Input"
   case output = "Output"
 }
 
-/// What a struct inherits. Only the error body inherits, and it is written exactly : Error.
 enum Inheritance: Equatable {
   case nothing
   case errorBody
-  /// Anything else, as it is written: Codable; Error, Codable; Swift.Error.
   case other([String])
 
   fileprivate init(_ written: [String]) {
@@ -51,7 +45,6 @@ enum Inheritance: Equatable {
     }
   }
 
-  /// An error body written another way (Error, Codable or Swift.Error), which is refused for what it inherits.
   fileprivate var namesError: Bool {
     guard case .other(let written) = self else { return false }
     return written.contains { $0 == "Error" || $0.hasSuffix(".Error") }
@@ -63,30 +56,25 @@ struct StructDeclaration {
   let file: String
   let line: Int
   var inheritance = Inheritance.nothing
-  /// The stored properties that are no static one: a field each, also one whose writing is refused.
   var properties: [Property] = []
   var codingKeys: [KeyCase]?
 }
 
-/// What a method's enum inherits, which says who calls it.
 enum Marker: String, CaseIterable {
   case signedIn = "SignedIn"
   case signedOut = "SignedOut"
   case get = "Get"
 
-  /// "enum Put: SignedIn (or : SignedOut, or : Get)"
   static func written(for name: String) -> String {
     let others = allCases.dropFirst().map { "or : \($0.rawValue)" }.joined(separator: ", ")
     return "enum \(name): \(allCases[0].rawValue) (\(others))"
   }
 }
 
-/// An enum at a file's top level that inherits a marker.
 struct MethodDeclaration {
   let name: String
   let file: String
   let line: Int
-  /// nil when it inherits more than its one marker, which is refused where it is read.
   var marker: Marker?
   var input: StructDeclaration?
   var output: StructDeclaration?
@@ -118,9 +106,7 @@ indirect enum WrittenType: Equatable {
   case named(String)
   case list(WrittenType)
   case optional(WrittenType)
-  /// Written another way, with a method's Input or Output as a member type in it: Put.Output, [String: Put.Input].
   case methodPart
-  /// Written another way, which the apps cannot read.
   case other
 
   fileprivate init(_ type: TypeSyntax) {
@@ -144,7 +130,6 @@ indirect enum WrittenType: Equatable {
     return node.children(viewMode: .sourceAccurate).contains { namesMethodPart($0) }
   }
 
-  /// Every name written in it that is no type of Swift's own.
   var names: [String] {
     switch self {
     case .named(let name): [name]
@@ -174,8 +159,6 @@ indirect enum WrittenType: Equatable {
   }
 }
 
-/// A declaration refused as a whole, or a file that is not read: its inside is unread, and what it could have been
-/// the schema is not said to lack. Made only beside the fault that refuses it.
 struct Unread {
   enum Name: Equatable {
     case one(String)
@@ -185,7 +168,6 @@ struct Unread {
   enum Could {
     case beMethod
     case beErrorBody
-    /// Hold fields, and so reach structs.
     case holdFields
   }
 
@@ -198,14 +180,12 @@ struct Unread {
   }
 }
 
-/// What one file declares at its top level, or every file joined, and the faults of how it is written.
 struct Declarations {
   var structs: [StructDeclaration] = []
   var methods: [MethodDeclaration] = []
   var faults: [Fault] = []
   private(set) var unread: [Unread] = []
 
-  /// The one way to keep a declaration unread: beside the fault that refuses it.
   fileprivate mutating func refuse(_ name: Unread.Name, could: Set<Unread.Could>, by fault: Fault) {
     faults.append(fault)
     unread.append(Unread(name: name, could: could))
@@ -218,22 +198,18 @@ struct Declarations {
     unread += other.unread
   }
 
-  /// The first declaration of each struct's name, in the order they are declared.
   var firsts: [StructDeclaration] {
     var names: Set<StructName> = []
     return structs.filter { names.insert($0.name).inserted }
   }
 
-  /// What a fault says the schema lacks.
   enum Sought {
     case method
     case errorBody
-    /// What holds fields beside the methods and structs read, and so may reach a struct they do not.
     case holder
     case structure(String)
   }
 
-  /// Whether the schema surely lacks it: nothing read declares it, and nothing unread could be it.
   func lacks(_ sought: Sought) -> Bool {
     switch sought {
     case .method:
@@ -250,7 +226,6 @@ struct Declarations {
   }
 }
 
-/// A file that is not read: it may hold anything.
 func unreadable(_ fault: Fault) -> Declarations {
   var unreadable = Declarations()
   unreadable.refuse(.any, could: [.beMethod, .beErrorBody, .holdFields], by: fault)
@@ -289,7 +264,6 @@ private struct Reader {
     fault(text, line: line(of: node))
   }
 
-  /// A declaration refused as a whole, whose inside is not read.
   private mutating func refuse(
     whole name: String, could: Set<Unread.Could>, _ text: String, line: Int
   ) {
@@ -349,7 +323,6 @@ private struct Reader {
     "\(what) is at the schema's top level, where nothing reads it; \(topRule); take it out"
   }
 
-  /// The node's first line up to its body, between backticks.
   private func quoted(_ node: some SyntaxProtocol) -> String {
     let start = node.trimmedDescription.prefix { $0 != "{" && $0 != "\n" }
     return "`\(start.trimmingCharacters(in: .whitespaces))`"
@@ -404,7 +377,6 @@ private struct Reader {
     return declared
   }
 
-  /// A struct or a method inside another declaration, where no name finds it.
   private mutating func refuseNested(
     _ name: String, _ inherited: [String], inside owner: StructName, at node: some SyntaxProtocol
   ) {
@@ -517,7 +489,6 @@ private struct Reader {
       let isOfStrings = keys.inheritanceClause?.inheritedTypes.contains {
         $0.type.trimmedDescription == "String"
       }
-      // its cases are unread, as raw values of another type: each field keeps its own name
       guard isOfStrings == true else {
         fault(
           "\(name)'s CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey",

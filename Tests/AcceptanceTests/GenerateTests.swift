@@ -19,7 +19,6 @@ private func withKotlin() -> Config {
     kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"), server: nil)
 }
 
-/// The file of a method whose Input holds each struct named in a list: the API reaches them and what they hold.
 private func reaching(_ held: [String]) -> [String: String] {
   let fields = held.enumerated().map { "var r\($0): [\($1)]" }.joined(separator: "; ")
   return ["ZZReach.swift": "enum Reach: SignedOut { struct Input { \(fields) }; struct Output {} }"]
@@ -28,7 +27,6 @@ private func reaching(_ held: [String]) -> [String: String] {
 private let emptyTypes = "{ struct Input {}; struct Output {} }"
 private let heldTypes = "{ struct Input { var id: String }; struct Output { var id: String } }"
 
-/// Writes schema, and with errorBody an error body beside it, which every schema needs, and generates from it.
 private func generate(_ config: Config, schema: [String: String], errorBody: Bool = true) throws
   -> [String: String]
 {
@@ -50,7 +48,6 @@ private func generate(_ config: Config, schema: [String: String], errorBody: Boo
   return try generate(config, root: folder)
 }
 
-/// What generate refuses schema with: as it is written, or with an error body beside it.
 private func refusal(of config: Config, schema: [String: String] = [:], errorBody: Bool = false)
   -> String
 {
@@ -190,7 +187,6 @@ struct GenerateTests {
 
       """
     #expect(swift.contains(want), "the Swift file is\n\(swift)")
-    // a zero value an app could build a type from with no argument is the file's own
     #expect(swift.components(separatedBy: " static let zero").count == 2)
     #expect(!swift.contains("public static let zero"))
     #expect(!swift.contains("init() {}\n        }"), "the Swift file is\n\(swift)")
@@ -310,7 +306,6 @@ struct GenerateTests {
       for want in wants {
         #expect(text.contains(want), "\(file) has no\n\(want)in\n\(text)")
       }
-      // no type is written for an Input or an Output with no field, and no result is one a caller may drop
       for gone in ["Ping {", "Wake {", "Drop.Output", "Next.Input", "discardableResult"] {
         #expect(!text.contains(gone), "\(file) has \(gone)")
       }

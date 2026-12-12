@@ -2,7 +2,6 @@ import Testing
 
 @testable import OneRPC
 
-/// What the writers hold beyond the integration projects, whose files the integration test compares whole.
 private func method(_ name: String, call: Method.Call, answers: Bool) -> Method {
   Method(
     name: name, call: call,

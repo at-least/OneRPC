@@ -1,5 +1,3 @@
-/// An error body that holds a number JSON cannot write is answered {}, which reads as the error body with no field
-/// set.
 func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> String {
   let methods = schema.methods
   let errorBody = schema.errorBody
@@ -11,7 +9,6 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
     let function = swiftName(lowercasingFirst(method.name))
     let name = method.name
     let returned = method.output.map { " -> API.\($0.name)" } ?? ""
-    // a method with no output is answered {}, the JSON of a type with no field
     let handled = { (call: String) in
       let (declared, bound, body) =
         method.output.map {
@@ -37,8 +34,6 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         "            throw .unanswered(.wrongVerb(method: \"\(name)\", allowed: .get))\n"
     case .signedOut(let input), .signedIn(let input):
       answers += "        case .post(name: \"\(name)\", let body):\n"
-      // a method with no input reads its body as a type with no field: any JSON, and a body that is no JSON is
-      // unreadable input
       let read =
         "            let \(input.map { "input: API.\($0.name)" } ?? "_: APINothing") = try Failed.input(body, of: \"\(name)\")\n"
       let (parameter, argument) = input.map { ("_ input: API.\($0.name)", "input") } ?? ("", "")

@@ -195,12 +195,10 @@ private func folder(_ written: String) throws -> Folder {
   try #require(parsedFolder(.swiftFolder, written).folder)
 }
 
-/// The name given to config(setting:to:) is no value of a Config.
 private struct NoSuchValue: Error {
   let name: String
 }
 
-/// A Config with a server and a Kotlin file, and one of its values, named as a refusal names it, set.
 private func config(setting name: String, to value: String) throws(NoSuchValue) -> Config {
   var config = config()
   config.server = Server(folder: "Sources/Server/", apiModule: "API")
