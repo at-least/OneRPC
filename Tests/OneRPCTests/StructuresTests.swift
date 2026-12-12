@@ -13,17 +13,23 @@ private func structures(in source: String) throws(Refusal) -> [Structure] {
   ).shared.filter { $0.name != .shared("ProbeError") }
 }
 
-struct StructuresTests {
-  @Test func aStructHeldOnlyInAListIsFoundBeforeItsHolder() throws {
-    let found = try structures(
-      in: "struct A { var kids: [B]; var rows: [[C]?] }\nstruct B {}\nstruct C {}")
-    #expect(found.map(\.name.own) == ["B", "C", "A"])
-  }
+/// The schema of source, read as its one file.
+private func schema(_ source: String) throws(Refusal) -> Schema {
+  try schema(sources: [(file, source)], notUTF8: [], schemaFolder: "Schema/")
+}
 
-  @Test func aStructReachedTwiceIsFoundOnce() throws {
+private let errorBody = "struct E: Error { var code: String }"
+
+private let topRule =
+  "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
+
+struct StructuresTests {
+  @Test func aStructIsFoundOnceAndBeforeItsHolderHoweverItIsHeld() throws {
     let found = try structures(
-      in: "struct A { var b: B; var c: C }\nstruct B { var c: C }\nstruct C {}")
-    #expect(found.map(\.name.own) == ["C", "B", "A"])
+      in:
+        "struct A { var kids: [B]; var c: C; var rows: [[D]?] }\nstruct B { var c: C }\nstruct C {}\nstruct D {}"
+    )
+    #expect(found.map(\.name.own) == ["C", "B", "D", "A"])
   }
 
   @Test func aStructThatHoldsItselfThroughALaterFieldIsRefused() {
@@ -80,30 +86,260 @@ struct StructuresTests {
     )
   }
 
-  @Test func everyOtherDeclarationOfANameIsNamedInItsRefusal() {
-    let source = "struct A {}\nstruct A {}\nstruct A {}"
+  @Test(arguments: [2, 3])
+  func everyOtherDeclarationOfANameIsNamedInItsRefusal(count: Int) {
+    let source = Array(repeating: "struct A {}", count: count).joined(separator: "\n")
+    let others = (2...count).map { "\(file):\($0)" }.joined(separator: " and at ")
     #expect(
       throws: Refusal([
         Fault(
-          "the schema struct A is declared here and at \(file):2 and at \(file):3; take one out",
-          file: file, line: 1)
+          "the schema struct A is declared here and at \(others); take one out", file: file, line: 1
+        )
       ])
     ) {
       _ = try structures(in: source)
     }
   }
 
-  @Test func aJSONNameWithAQuoteIsRefused() {
+  @Test(arguments: [(##"#"a"b"#"##, #"a"b"#), (#""""#, ""), (#""a$b""#, "a$b")])
+  func aJSONNameThatIsEmptyOrHoldsAQuoteOrADollarSignIsRefused(raw: String, jsonName: String) {
     let source =
-      "struct A {\n  var a: String\n  enum CodingKeys: String, CodingKey { case a = #\"a\"b\"# }\n}"
+      "struct A {\n  var a: String\n  enum CodingKeys: String, CodingKey { case a = \(raw) }\n}"
     #expect(
       throws: Refusal([
         Fault(
-          "A.a's JSON name \"a\"b\" is empty or holds a quote or a dollar sign; write a name that is not empty and holds neither",
+          "A.a's JSON name \"\(jsonName)\" is empty or holds a quote or a dollar sign; write a name that is not empty and holds neither",
           file: file, line: 3)
       ])
     ) {
       _ = try structures(in: source)
+    }
+  }
+
+  @Test func aFaultOfAParseIsPlacedByItsColumnToo() {
+    #expect(
+      Fault("expected ']'", file: "A.swift", line: 1, column: 31).text
+        == "A.swift:1:31: expected ']'")
+  }
+
+  @Test func aMethodDeclaredTwiceIsRefusedAndTheLaterOnesFieldsReachTheirStructs() {
+    let source =
+      "\(errorBody)\nenum P: Get { struct Output {} }\nenum P: Get { struct Output { var a: A } }\nstruct A {}"
+    #expect(
+      throws: Refusal([
+        Fault("the method P is declared here and at \(file):3; take one out", file: file, line: 2)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func twoStructsWrittenErrorAreRefused() {
+    let source =
+      "struct E: Error { var code: String }\nstruct F: Error { var code: String }\nenum P: Get { struct Output {} }"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "E is written : Error here and another schema struct at \(file):2; the schema has one error body, so take : Error off one",
+          file: file, line: 1)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func anErrorBodyWithNoFieldIsRefused() {
+    #expect(
+      throws: Refusal([
+        Fault(
+          "E is the schema's error body and has no field; give it one, var code: String, so a body that is no JSON object is not read as it",
+          file: file, line: 1)
+      ])
+    ) {
+      _ = try schema("struct E: Error {}\nenum P: Get { struct Output {} }")
+    }
+  }
+
+  @Test func aSchemaWithNoErrorBodyIsRefused() {
+    #expect(
+      throws: Refusal([
+        Fault(
+          "no error body is declared under Schema/; declare the one schema struct written : Error, which a response of another status than 200 holds: struct ErrorBody: Error { var code: String }"
+        )
+      ])
+    ) {
+      _ = try schema("enum P: Get { struct Output {} }")
+    }
+  }
+
+  @Test func aStructNoMethodReachesIsNotRefusedBesideADeclarationWhoseFieldsAreUnread() {
+    let source = "\(errorBody)\nenum P: Get { struct Output {} }\nstruct A {}\nclass C {}"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "C is a class; \(topRule); write it as a schema struct, struct C { var field: Type }, or take it out",
+          file: file, line: 4)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func aMethodNamedAsATypeTheGeneratedFilesUseIsRefused() {
+    #expect(
+      throws: Refusal([
+        Fault(
+          "a method is named API, a name the generated files use; give it another name", file: file,
+          line: 2)
+      ])
+    ) {
+      _ = try schema("\(errorBody)\nenum API: Get { struct Output {} }")
+    }
+  }
+
+  @Test func aMethodNamedWithALetterOutsideASCIIIsRefused() {
+    #expect(
+      throws: Refusal([
+        Fault(
+          "a method is named Pé; its name is its path, so it is ASCII letters, digits and _",
+          file: file, line: 2)
+      ])
+    ) {
+      _ = try schema("\(errorBody)\nenum Pé: Get { struct Output {} }")
+    }
+  }
+
+  @Test func aFieldDeclaredTwiceIsRefusedAtTheFirst() {
+    let source =
+      "\(errorBody)\nenum P: Get {\n  struct Output {\n    var a: Int\n    var a: Int\n  }\n}"
+    #expect(
+      throws: Refusal([
+        Fault("P.Output.a is declared here and at \(file):5; take one out", file: file, line: 4)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func twoFieldsOfOneJSONNameAreRefusedAtTheLatersCase() {
+    let source = """
+      \(errorBody)
+      enum P: Get {
+        struct Output {
+          var a: Int
+          var b: Int
+          enum CodingKeys: String, CodingKey {
+            case a = "x"
+            case b = "x"
+          }
+        }
+      }
+      """
+    #expect(
+      throws: Refusal([
+        Fault(
+          "P.Output.a and P.Output.b have one JSON name, \"x\"; give one another raw value in CodingKeys",
+          file: file, line: 8)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func aFieldOfAMethodsTypeIsRefused() {
+    let source =
+      "\(errorBody)\nenum P: Get { struct Output {} }\nenum Q: Get { struct Output { var p: P } }"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "Q.Output.p has type P, a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level",
+          file: file, line: 3)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func aCodingKeysCaseOfNoFieldIsRefused() {
+    let source =
+      "\(errorBody)\nenum P: Get {\n  struct Output {\n    var a: Int\n    enum CodingKeys: String, CodingKey { case a, b }\n  }\n}"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "P.Output's CodingKeys has a case b, and P.Output has no field b; take the case out or declare var b",
+          file: file, line: 5)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func aGetThatDeclaresAnInputIsRefusedAtTheInput() {
+    let source = "\(errorBody)\nenum P: Get {\n  struct Input {}\n  struct Output {}\n}"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "P is a Get, which is sent with no body, and declares struct Input; take the Input out, or write enum P: SignedOut",
+          file: file, line: 3)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func aMethodAndAStructOfOneNameAreRefused() {
+    let source = "\(errorBody)\nstruct P {}\nenum P: Get { struct Output { var p: P } }"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "P is a method here and a schema struct at \(file):2; the generated files hold both under one name, so give one another name",
+          file: file, line: 3)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func aStructThatInheritsAnythingButTheErrorBodysErrorIsRefused() {
+    let source =
+      "\(errorBody)\nstruct A: Codable {}\nenum P: Get { struct Output: Hashable { var a: A } }"
+    let rest =
+      "take it out, the generated type is Codable, Hashable and Sendable already; only the error body inherits, : Error"
+    #expect(
+      throws: Refusal([
+        Fault("A is written : Codable; \(rest)", file: file, line: 2),
+        Fault("P.Output is written : Hashable; \(rest)", file: file, line: 3),
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func aFieldThatBeginsWithACapitalLetterIsRefused() {
+    #expect(
+      throws: Refusal([
+        Fault(
+          "P.Output.Name begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (case name = \"Name\")",
+          file: file, line: 2)
+      ])
+    ) {
+      _ = try schema("\(errorBody)\nenum P: Get { struct Output { var Name: String } }")
+    }
+  }
+
+  @Test func aDateThatIsNoOptionalIsRefusedByWhereItStands() {
+    let source = "\(errorBody)\nenum P: Get { struct Output { var t: Date; var ts: [Date] } }"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "P.Output.t has type Date; a time is a field of type Date?, nil for no time", file: file,
+          line: 2),
+        Fault(
+          "P.Output.ts has type [Date], a list of times, which the apps cannot read; write a list of a schema struct that holds the Date?",
+          file: file, line: 2),
+      ])
+    ) {
+      _ = try schema(source)
     }
   }
 }

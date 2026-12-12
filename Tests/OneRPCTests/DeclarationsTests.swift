@@ -19,20 +19,15 @@ struct DeclarationsTests {
       ])
   }
 
-  @Test func anExtensionIsRefusedByTheTypeItExtendsAsItIsWritten() {
-    let found = declarations(in: "\nextension Scope.Note {}", file: "A.swift")
+  @Test func anExtensionIsRefusedByTheTypeItExtendsAsItIsWrittenAndItsInsideIsNotRead() {
+    let found = declarations(in: "\nextension Scope.Note { struct Note {} }", file: "A.swift")
     #expect(
       found.faults == [
         Fault(
           "the extension of Scope.Note is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct",
           file: "A.swift", line: 2)
       ])
-  }
-
-  @Test func aStructDeclaredInsideAnExtensionIsNotRead() {
-    let found = declarations(in: "extension Scope { struct Note {} }", file: "A.swift")
-    #expect(found.structs.isEmpty)
-    #expect(found.faults.count == 1)
+    #expect(found.structs.map(\.name) == [])
   }
 
   @Test func aFileThatDoesNotParseIsRefusedByItsFirstDiagnosticAndMayHoldAnything() {
@@ -63,5 +58,89 @@ struct DeclarationsTests {
     #expect(declared.properties.map(\.name) == ["default"])
     #expect(declared.codingKeys?.map(\.name) == ["default"])
     #expect(declared.codingKeys?.map(\.jsonName) == ["d"])
+  }
+
+  @Test func aClassWrittenErrorIsRefusedAndCouldBeTheErrorBody() {
+    let found = declarations(in: "class Failure: Error {}", file: "A.swift")
+    #expect(
+      found.faults == [
+        Fault(
+          "Failure is a class written : Error; the schema's error body is a struct, struct Failure: Error { var code: String }",
+          file: "A.swift", line: 1)
+      ])
+    #expect(found.unread.map(\.could) == [[.holdFields, .beErrorBody]])
+    #expect(found.lacks(.errorBody) == false)
+  }
+
+  @Test func aMethodDeclaredInsideAnEnumIsRefusedAndCouldBeAMethod() {
+    let found = declarations(in: "enum Scope {\n  enum Put: SignedIn {}\n}", file: "A.swift")
+    #expect(found.unread.map(\.name) == [.one("Scope"), .one("Put")])
+    #expect(found.unread.map(\.could) == [[], [.holdFields, .beMethod]])
+    #expect(found.lacks(.method) == false)
+  }
+
+  @Test func aMethodWrittenWithTwoMarkersIsReadWithNoMarkerAndRefused() {
+    let source = "enum Put: SignedIn, SignedOut { struct Input {}; struct Output {} }"
+    let found = declarations(in: source, file: "A.swift")
+    #expect(found.methods.map(\.marker) == [nil])
+    #expect(
+      found.faults == [
+        Fault(
+          "Put is written enum Put: SignedIn, SignedOut; a method says who calls it, enum Put: SignedIn (or : SignedOut, or : Get)",
+          file: "A.swift", line: 1)
+      ])
+  }
+
+  @Test func aMethodThatDeclaresItsInputTwiceIsRefusedAtTheFirst() {
+    let source = "enum Put: SignedIn {\n  struct Input {}\n  struct Input {}\n  struct Output {}\n}"
+    #expect(
+      declarations(in: source, file: "A.swift").faults == [
+        Fault(
+          "Put declares struct Input here and at A.swift:3; take one out", file: "A.swift", line: 2)
+      ])
+  }
+
+  @Test func aCodingKeysEnumOfNoStringRawValuesIsRefusedAndItsCasesAreNotRead() throws {
+    let source = "struct A {\n  var a: Int\n  enum CodingKeys: CodingKey { case a }\n}"
+    let found = declarations(in: source, file: "A.swift")
+    #expect(
+      found.faults == [
+        Fault(
+          "A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey",
+          file: "A.swift", line: 3)
+      ])
+    let declared = try #require(found.structs.first)
+    #expect(declared.codingKeys == nil)
+  }
+
+  @Test(arguments: [#""a\u{62}""#, #""a\(1)""#, "1"])
+  func aCodingKeysRawValueThatIsNoPlainStringHasNoJSONName(raw: String) throws {
+    let source =
+      "struct A {\n  var a: Int\n  enum CodingKeys: String, CodingKey { case a = \(raw) }\n}"
+    let declared = try #require(declarations(in: source, file: "A.swift").structs.first)
+    #expect(declared.codingKeys?.map(\.jsonName) == [nil])
+    #expect(declared.codingKeys?.map(\.rawText) == [raw])
+  }
+
+  @Test(arguments: [
+    ("struct E: Error {}", Inheritance.errorBody),
+    ("struct E: Error, Codable {}", .other(["Error", "Codable"])),
+    ("struct E: Swift.Error {}", .other(["Swift.Error"])), ("struct E {}", .nothing),
+  ])
+  func aStructIsTheErrorBodyWhenItInheritsExactlyError(source: String, want: Inheritance) {
+    #expect(declarations(in: source, file: "A.swift").structs.map(\.inheritance) == [want])
+  }
+
+  @Test(arguments: [
+    "struct E: Error {}", "struct E: Error, Codable {}", "struct E: Swift.Error {}",
+  ])
+  func aStructThatInheritsErrorInAnyWayIsNoLackOfAnErrorBody(source: String) {
+    #expect(declarations(in: source, file: "A.swift").lacks(.errorBody) == false)
+  }
+
+  @Test func aFileThatIsNotReadMayDeclareAnyStruct() {
+    let found = unreadable(Fault("the file is not UTF-8 text", file: "A.swift", line: 1))
+    #expect(found.lacks(.structure("Note")) == false)
+    #expect(Declarations().lacks(.structure("Note")) == true)
   }
 }

@@ -12,8 +12,8 @@ private let packageRule =
   "is not names joined by dots, \"app.api\", each a letter then letters, digits and _, and no word Kotlin reserves"
 
 struct ConfigTests {
-  @Test(arguments: ["app..api", ".app", "app."])
-  func aPackageWithNoNameBeforeOrAfterADotIsRefused(package: String) {
+  @Test(arguments: ["app..api", ".app", "app.", "app.fun", "2app.api", "app.my-api"])
+  func aPackageThatIsNotNamesJoinedByDotsOrNamesAWordKotlinReservesIsRefused(package: String) {
     var config = config()
     config.kotlin?.package = package
     #expect(throws: Refusal("kotlin.package \"\(package)\" \(packageRule)")) {
@@ -33,16 +33,28 @@ struct ConfigTests {
     _ = try checked(config)
   }
 
-  @Test func theThreeFilesHaveFixedNamesInTheirFoldersAndTheKotlinFileIsUnderItsPackagesFolders()
-    throws
-  {
+  @Test(arguments: [("v1/../", ".."), ("./v1/", "."), ("v1/a b/", "a b")])
+  func aPathPrefixWithAFolderThatIsADotADotDotOrOtherCharactersIsRefused(
+    prefix: String, folder: String
+  ) {
     var config = config()
-    config.kotlin = Kotlin(sourceRoot: "../android/src/", package: "com.example.api")
-    config.server = Server(folder: "Sources/Server/", apiModule: "API")
-    let checked = try checked(config)
-    #expect(checked.apiPath == "Sources/API/API.generated.swift")
-    #expect(checked.server?.path == "Sources/Server/API.server.generated.swift")
-    #expect(checked.kotlin?.path == "../android/src/com/example/api/Api.generated.kt")
+    config.pathPrefix = prefix
+    #expect(
+      faults(of: config) == [
+        "pathPrefix \"\(prefix)\" has the folder \"\(folder)\"; a folder of it is letters, digits, - _ and ."
+      ])
+  }
+
+  @Test(arguments: [("v1", "v1/"), ("/v1/", "v1/"), ("v1//api/", "v1/api/")])
+  func aPathPrefixWhoseFoldersDoNotEachEndInOneSlashIsRefusedWithHowItIsWritten(
+    prefix: String, written: String
+  ) {
+    var config = config()
+    config.pathPrefix = prefix
+    #expect(
+      faults(of: config) == [
+        "pathPrefix \"\(prefix)\" is written \"\(written)\": relative to the server's base URL, each folder ending in a slash"
+      ])
   }
 
   @Test(arguments: [
@@ -60,49 +72,14 @@ struct ConfigTests {
   }
 
   @Test(arguments: [
-    ("schemaFolder", "Schema", "the schema's folder, \"Schema/\""),
-    ("swiftFolder", "Sources/API", "the folder API.generated.swift goes to, \"Sources/API/\""),
-    (
-      "swiftFolder", "Sources/API/Placeholder.swift",
-      "the folder API.generated.swift goes to, \"Sources/API/\""
-    ),
-    (
-      "server.folder", "Sources/Server",
-      "the folder API.server.generated.swift goes to, \"Sources/Server/\""
-    ),
-    (
-      "kotlin.sourceRoot", "android/app/src/main/java/app/api/Api.generated.kt",
-      "the Kotlin source root, \"android/app/src/main/java/\""
-    ),
-  ])
-  func aFolderThatDoesNotEndInASlashIsRefusedWithWhatToWrite(
-    name: String, folder: String, write: String
-  ) {
-    #expect(throws: Refusal("\(name) \"\(folder)\" does not end in /; write \(write)")) {
-      _ = try checked(try config(setting: name, to: folder))
-    }
-  }
-
-  @Test func aSwiftFolderThatComesBackIntoTheSchemaFolderThroughDotDotIsRefused() {
-    var config = config()
-    config.swiftFolder = "Sources/../Schema/"
-    #expect(
-      throws: Refusal(
-        "swiftFolder \"Sources/../Schema/\" is inside schemaFolder \"Schema/\", where its file would be read as schema; write a folder the server and the apps compile"
-      )
-    ) {
-      _ = try checked(config)
-    }
-  }
-
-  @Test(arguments: [
+    ("Schema/", "Sources/../Schema/"),
     ("../shared/Schema/", "../shared/Schema/"),
     ("../Schema/", "../Schema/Sub/"),
     ("../", "Sources/API/"),
     ("../../", "../"),
     ("./", "./"),
   ])
-  func aSwiftFolderInsideASchemaFolderThatDotDotPlacesIsRefused(
+  func aSwiftFolderThatLeadsIntoTheSchemaFolderIsRefused(
     schemaFolder: String, swiftFolder: String
   ) {
     var config = config()
@@ -118,27 +95,13 @@ struct ConfigTests {
   }
 
   @Test(arguments: [
-    ("../shared/Schema/", "Sources/API/"),
-    ("../shared/Schema/", "shared/Schema/"),
-    ("Schema/", "../Schema/"),
-    ("../", "../../"),
-    ("./", "../"),
-  ])
-  func aSwiftFolderOutsideASchemaFolderThatDotDotPlacesIsTaken(
-    schemaFolder: String, swiftFolder: String
-  )
-    throws
-  {
-    var config = config()
-    config.schemaFolder = schemaFolder
-    config.swiftFolder = swiftFolder
-    _ = try checked(config)
-  }
-
-  @Test(arguments: [
     (
       Server(folder: "Sources/Server/", apiModule: "Sources/API"),
       "OneRPC: server.apiModule \"Sources/API\" is not a module's name, a letter then letters, digits and _; write the module that compiles API.generated.swift, \"API\""
+    ),
+    (
+      Server(folder: "Sources/Server/", apiModule: "2API"),
+      "OneRPC: server.apiModule \"2API\" is not a module's name, a letter then letters, digits and _; write the module that compiles API.generated.swift, \"API\""
     ),
     (
       Server(folder: "Schema/Server/", apiModule: "API"),
@@ -196,41 +159,22 @@ struct ConfigTests {
   }
 
   @Test(arguments: [
-    ("ios/App/", "ios/App/"), ("./ios/App/", "ios/App/"), ("ios/Server/../App/", "ios/App/"),
-    ("ios/App/../../", "./"), ("../API/", "../x/../API/"),
+    ("ios/App/", "ios/App/", Relation.same), ("./ios/App/", "ios/App/", .same),
+    ("ios/Server/../App/", "ios/App/", .same), ("ios/App/../../", "./", .same),
+    ("../API/", "../x/../API/", .same),
+    ("ios/App/Server/", "ios/App/", .inside), ("ios/Other/../App/Server/", "./ios/App/", .inside),
+    ("ios/App/", "./", .inside), ("ios/App/", "ios/App/../", .inside), ("../API/", "../", .inside),
+    ("../", "../../", .inside), ("Sources/API/", "../", .inside),
+    ("ios/App/", "ios/App/Server/", .around), ("./", "ios/App/", .around),
+    ("../../", "../", .around), ("../", "Sources/API/", .around),
+    ("ios/App/", "ios/AppServer/", .apart), ("ios/App/", "ios/App/../Server/", .apart),
+    ("ios/App/", "ios/app/", .apart), ("../shared/Schema/", "shared/Schema/", .apart),
+    ("shared/Schema/", "../shared/Schema/", .apart), ("../Schema/", "Schema/", .apart),
   ])
-  func twoFoldersThatLeadToOnePlaceAreTheSame(one: String, other: String) throws {
-    #expect(try folder(one).relation(to: try folder(other)) == .same)
-  }
-
-  @Test(arguments: [
-    ("ios/App/Server/", "ios/App/"), ("ios/Other/../App/Server/", "./ios/App/"),
-    ("ios/App/", "./"), ("ios/App/", "ios/App/../"), ("../API/", "../"), ("../", "../../"),
-    ("Sources/API/", "../"),
-  ])
-  func aFolderUnderAnotherIsInsideItAndTheOtherIsAroundIt(inner: String, outer: String) throws {
-    #expect(try folder(inner).relation(to: try folder(outer)) == .inside)
-    #expect(try folder(outer).relation(to: try folder(inner)) == .around)
-  }
-
-  @Test(arguments: [
-    ("ios/App/", "ios/AppServer/"), ("ios/App/", "ios/App/../Server/"), ("ios/App/", "ios/app/"),
-    ("../shared/Schema/", "shared/Schema/"), ("../Schema/", "Schema/"),
-  ])
-  func twoFoldersOfWhichNeitherHoldsTheOtherAreApart(one: String, other: String) throws {
-    #expect(try folder(one).relation(to: try folder(other)) == .apart)
-    #expect(try folder(other).relation(to: try folder(one)) == .apart)
-  }
-
-  @Test func aFolderWithAFaultOfItsOwnIsJudgedByNoRuleOfPlace() {
-    var config = config()
-    config.swiftFolder = "Schema/Gen"
-    config.server = Server(folder: "Schema/", apiModule: "API")
-    #expect(
-      faults(of: config) == [
-        "swiftFolder \"Schema/Gen\" does not end in /; write the folder API.generated.swift goes to, \"Sources/API/\"",
-        "server.folder \"Schema/\" is inside schemaFolder \"Schema/\", where its file would be read as schema; write a folder the server alone compiles",
-      ])
+  func aFolderIsTheOtherInsideItAroundItOrApartByWhereEachLeads(
+    one: String, other: String, want: Relation
+  ) throws {
+    #expect(try folder(one).relation(to: try folder(other)) == want)
   }
 
   @Test

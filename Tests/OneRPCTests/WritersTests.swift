@@ -2,228 +2,53 @@ import Testing
 
 @testable import OneRPC
 
-private func structure(_ name: StructName, isHeld: Bool) -> Structure? {
-  isHeld ? Structure(name: name, fields: [field("id", .value(.string))]) : nil
-}
-
-private func signedIn(_ name: String, takes: Bool = true, answers: Bool = true) -> Method {
+/// What the writers hold beyond the integration projects, whose files the integration test compares whole.
+private func method(_ name: String, call: Method.Call, answers: Bool) -> Method {
   Method(
-    name: name, call: .signedIn(input: structure(.part(.input, of: name), isHeld: takes)),
-    output: structure(.part(.output, of: name), isHeld: answers))
+    name: name, call: call,
+    output: answers
+      ? Structure(
+        name: .part(.output, of: name),
+        fields: [Field(name: "id", isEscaped: false, jsonName: "id", type: .value(.string))])
+      : nil)
 }
 
-private func signedOut(_ name: String, takes: Bool = true, answers: Bool = true) -> Method {
-  Method(
-    name: name, call: .signedOut(input: structure(.part(.input, of: name), isHeld: takes)),
-    output: structure(.part(.output, of: name), isHeld: answers))
-}
-
-private func get(_ name: String) -> Method {
-  Method(name: name, call: .get, output: structure(.part(.output, of: name), isHeld: true))
-}
-
-private func field(_ name: String, _ type: FieldType) -> Field {
-  Field(name: name, isEscaped: false, jsonName: name, type: type)
+private func swiftFile(fieldNamed name: String) -> String {
+  let field = Field(name: name, isEscaped: true, jsonName: name, type: .value(.int))
+  return swiftText(
+    Schema(
+      shared: [Structure(name: .shared("A"), fields: [field])], methods: [], errorBody: "Refused"),
+    pathPrefix: "", schemaFolder: "Schema/")
 }
 
 struct WritersTests {
-  @Test func initFromDecoderNamesAStructWithAPIUnderEveryListAndOptional() {
-    let holder = Structure(
-      name: .shared("A"),
-      fields: [
-        field("kids", .value(.list(.structure("B")))),
-        field("top", .value(.optional(.structure("B")))),
-        field("slots", .value(.list(.optional(.structure("B"))))),
-        field("rows", .value(.optional(.list(.structure("B"))))),
-      ])
-    let swift = swiftText(
-      Schema(
-        shared: [Structure(name: .shared("B"), fields: []), holder], methods: [],
-        errorBody: "Refused"),
-      pathPrefix: "", schemaFolder: "Schema/")
-    let want = """
-              try self.init(
-                  kids: c.decodeIfPresent([API.B].self, forKey: .kids) ?? [],
-                  top: c.decodeIfPresent(API.B.self, forKey: .top),
-                  slots: c.decodeIfPresent([API.B?].self, forKey: .slots) ?? [],
-                  rows: c.decodeIfPresent([API.B].self, forKey: .rows)
-              )
-
-      """
-    #expect(swift.contains(want), "the Swift file is\n\(swift)")
+  @Test func aFieldTheSchemaWritesBetweenBackticksIsDeclaredBetweenThem() {
+    let swift = swiftFile(fieldNamed: "async")
+    #expect(swift.contains("    public var `async`: Int\n"), "the Swift file is\n\(swift)")
   }
 
-  @Test func aStructWithNoFieldsIsWrittenInSwiftWithAnInitAloneAndNoExtension() {
-    let swift = swiftText(
-      Schema(
-        shared: [Structure(name: .shared("E"), fields: [])], methods: [], errorBody: "Refused"),
-      pathPrefix: "",
-      schemaFolder: "Schema/")
-    let want = """
-          public struct E: Codable, Hashable, Sendable {
-              public init() {}
-          }
-
-
-      """
-    #expect(swift.contains(want), "the Swift file is\n\(swift)")
-    #expect(!swift.contains("extension API.E"), "the Swift file is\n\(swift)")
+  @Test func aFieldNamedAsTheWordThatOpensAParameterIsALabelBetweenBackticks() {
+    let swift = swiftFile(fieldNamed: "inout")
+    #expect(
+      swift.contains("            `inout`: c.decodeIfPresent(Int.self, forKey: .`inout`) ?? 0\n"),
+      "the Swift file is\n\(swift)")
   }
 
-  @Test func aTimeIsWrittenInKotlinWithTheTimeSerializer() {
-    let timed = Structure(
-      name: .shared("A"), fields: [field("due", .time), field("n", .value(.int))])
+  @Test func aKotlinFileWhoseEveryMethodAnswersHoldsNoTypeToReadNothingAs() {
     let kotlin = kotlinText(
-      Schema(shared: [timed], methods: [], errorBody: "Refused"), package: "app.api",
-      pathPrefix: "",
-      schemaFolder: "Schema/")
-    let want = """
-      data class A(
-          @SerialName("due") @Serializable(with = ApiTimeSerializer::class) val due: kotlin.time.Instant? = null,
-          @SerialName("n") val n: Long = 0L,
-      )
-
-      """
-    #expect(kotlin.contains(want), "the Kotlin file is\n\(kotlin)")
+      Schema(
+        shared: [], methods: [method("ListShelves", call: .get, answers: true)],
+        errorBody: "Refused"), package: "app.api", pathPrefix: "", schemaFolder: "Schema/")
+    #expect(!kotlin.contains("ApiNothing"), "the Kotlin file is\n\(kotlin)")
   }
 
-  @Test func aSignedInMethodIsARequirementThatTakesWhoCallsAndASignedOutOneTakesItsInputAlone() {
+  @Test func aServerWhoseOnePostTakingNothingIsSignedOutReadsItsBodyAsNothing() {
     let server = serverText(
       Schema(
-        shared: [],
-        methods: [
-          signedIn("PutNote"),
-          signedOut("SignIn"),
-          get("ListShelves"),
-        ], errorBody: "Refused"), apiModule: "NotesAPI", schemaFolder: "Schema/")
-    let wants = [
-      "import NotesAPI\n",
-      """
-      public protocol APISignedOutHandler: Sendable {
-          /// What a method throws: an APIFailure, answered as its status and body.
-          associatedtype Failure: APIFailure
-
-          func signIn(_ input: API.SignIn.Input) async throws(Failure) -> API.SignIn.Output
-          func listShelves() async throws(Failure) -> API.ListShelves.Output
-      }
-
-      """,
-      """
-          associatedtype Failure: APIFailure
-
-          func putNote(_ input: API.PutNote.Input, as identity: Identity) async throws(Failure) -> API.PutNote.Output
-      }
-
-      """,
-      """
-      public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandler>(
-          to request: APIRequest, signedOut: SignedOut, signedIn: SignedIn, identity: () async throws(SignedIn.Failure) -> SignedIn.Identity, isolation: isolated (any Actor)? = #isolation
-      ) async -> APIAnswer<SignedIn.Failure> where SignedOut.Failure == SignedIn.Failure {
-
-      """,
-    ]
-    for want in wants {
-      #expect(server.contains(want), "the server's file is\n\(server)")
-    }
-  }
-
-  @Test func aHandlerTakesNoInputOfAMethodThatTakesNothingAndReturnsNothingOfOneThatAnswersNothing()
-  {
-    let server = serverText(
-      Schema(
-        shared: [],
-        methods: [
-          signedIn("Drop", answers: false),
-          signedIn("WhoAmI", takes: false),
-          signedIn("SignOut", takes: false, answers: false),
-          signedOut("Report", answers: false),
-          signedOut("Next", takes: false),
-          signedOut("Ping", takes: false, answers: false),
-        ], errorBody: "Refused"), apiModule: "API", schemaFolder: "Schema/")
-    for want in [
-      "    func drop(_ input: API.Drop.Input, as identity: Identity) async throws(Failure)\n",
-      "    func whoAmI(as identity: Identity) async throws(Failure) -> API.WhoAmI.Output\n",
-      "    func signOut(as identity: Identity) async throws(Failure)\n",
-      "    func report(_ input: API.Report.Input) async throws(Failure)\n",
-      "    func next() async throws(Failure) -> API.Next.Output\n",
-      "    func ping() async throws(Failure)\n",
-      """
-              case .post(name: "WhoAmI", let body):
-                  let caller: SignedIn.Identity
-                  do { caller = try await identity() } catch { throw .failed(method: "WhoAmI", error) }
-                  let _: APINothing = try Failed.input(body, of: "WhoAmI")
-                  let output: API.WhoAmI.Output
-                  do { output = try await signedIn.whoAmI(as: caller) } catch { throw .failed(method: "WhoAmI", error) }
-                  let response = APIResponse(status: 200, body: try Failed.output(output, of: "WhoAmI"))
-
-      """,
-      """
-              case .post(name: "Report", let body):
-                  let input: API.Report.Input = try Failed.input(body, of: "Report")
-                  do { try await signedOut.report(input) } catch { throw .failed(method: "Report", error) }
-                  let response = APIResponse(status: 200, body: Data("{}".utf8))
-
-      """,
-      "private struct APINothing: Decodable {}\n",
-    ] {
-      #expect(server.contains(want), "the server's file is\n\(server)")
-    }
-  }
-
-  @Test func aServerWhoseEveryPostTakesAnInputHoldsNoTypeToReadNothingAs() {
-    let server = serverText(
-      Schema(shared: [], methods: [signedIn("Drop", answers: false)], errorBody: "Refused"),
-      apiModule: "API",
-      schemaFolder: "Schema/")
-    #expect(!server.contains("APINothing"), "the server's file is\n\(server)")
-  }
-
-  @Test func anAPIWithNoSignedInMethodHasNoSignedInHandlerAndTakesNoIdentity() {
-    let server = serverText(
-      Schema(shared: [], methods: [signedOut("SignIn")], errorBody: "Refused"), apiModule: "API",
-      schemaFolder: "Schema/")
-    let want = """
-      public func apiAnswer<SignedOut: APISignedOutHandler>(
-          to request: APIRequest, signedOut: SignedOut
-      ) async -> APIAnswer<SignedOut.Failure> {
-
-      """
-    #expect(server.contains(want), "the server's file is\n\(server)")
-    #expect(!server.contains("SignedIn"), "the server's file is\n\(server)")
-    #expect(!server.contains("identity"), "the server's file is\n\(server)")
-  }
-
-  @Test func anAPIWithNoSignedOutMethodHasNoSignedOutHandler() {
-    let server = serverText(
-      Schema(shared: [], methods: [signedIn("PutNote")], errorBody: "Refused"), apiModule: "API",
-      schemaFolder: "Schema/")
-    let want = """
-      public func apiAnswer<SignedIn: APISignedInHandler>(
-          to request: APIRequest, signedIn: SignedIn, identity: () async throws(SignedIn.Failure) -> SignedIn.Identity, isolation: isolated (any Actor)? = #isolation
-      ) async -> APIAnswer<SignedIn.Failure> {
-
-      """
-    #expect(server.contains(want), "the server's file is\n\(server)")
-    #expect(!server.contains("SignedOut"), "the server's file is\n\(server)")
-  }
-
-  @Test func anAPIOfGetsAloneReadsNoInput() {
-    let server = serverText(
-      Schema(shared: [], methods: [get("ListShelves")], errorBody: "Refused"), apiModule: "API",
-      schemaFolder: "Schema/")
-    #expect(!server.contains("func input"), "the server's file is\n\(server)")
-    #expect(!server.contains("JSONDecoder"), "the server's file is\n\(server)")
-  }
-
-  @Test func aMethodNamedAsAWordSwiftReservesIsARequirementBetweenBackticks() {
-    let server = serverText(
-      Schema(shared: [], methods: [signedIn("Default")], errorBody: "Refused"), apiModule: "API",
-      schemaFolder: "Schema/")
-    for want in [
-      "    func `default`(_ input: API.Default.Input, as identity: Identity)",
-      "signedIn.`default`(",
-    ] {
-      #expect(server.contains(want), "the server's file is\n\(server)")
-    }
+        shared: [], methods: [method("Next", call: .signedOut(input: nil), answers: true)],
+        errorBody: "Refused"), apiModule: "API", schemaFolder: "Schema/")
+    #expect(
+      server.contains("private struct APINothing: Decodable {}\n"),
+      "the server's file is\n\(server)")
   }
 }
