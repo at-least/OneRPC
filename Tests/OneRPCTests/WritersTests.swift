@@ -4,24 +4,39 @@ import Testing
 
 private func method(_ name: String, call: Method.Call, answers: Bool) -> Method {
   Method(
-    name: name, call: call,
+    name: name, comment: [], call: call,
     output: answers
       ? Structure(
-        name: .part(.output, of: name),
-        fields: [Field(name: "id", isEscaped: false, jsonName: "id", type: .value(.string))])
+        name: .part(.output, of: name), comment: [],
+        fields: [
+          Field(name: "id", comment: [], isEscaped: false, jsonName: "id", type: .value(.string))
+        ])
       : nil)
 }
 
 private func swiftFile(fieldNamed name: String) -> String {
-  let field = Field(name: name, isEscaped: true, jsonName: name, type: .value(.int))
+  let field = Field(name: name, comment: [], isEscaped: true, jsonName: name, type: .value(.int))
   return swiftText(
     Schema(
-      shared: [Structure(name: .shared("A"), fields: [field])], methods: [], errorBody: "Refused",
+      shared: [Structure(name: .shared("A"), comment: [], fields: [field])], methods: [],
+      errorBody: "Refused",
       documents: []),
     pathPrefix: "", schemaFolder: "Schema/")
 }
 
 struct WritersTests {
+  @Test(arguments: [
+    (" ends */ here", " ends *\\/ here"), (" opens /* here", " opens /\\* here"),
+    (" /*/", " /\\*\\/"), (" */*", " *\\/\\*"), (" /**/", " /\\**\\/"),
+    ("/ after the line's own *", " / after the line's own *"), ("text", " text"), ("", ""),
+    (" /*\u{FE0F}\u{20E3}", " /\\*\u{FE0F}\u{20E3}"), (" */\u{301}", " *\\/\u{301}"),
+    (#" @param [id] $a ${b} \ 筆記"#, #" @param [id] $a ${b} \ 筆記"#),
+  ])
+  func aCommentsTextNeitherEndsTheKotlinCommentNorOpensOneInsideIt(line: String, want: String) {
+    #expect(kotlinComment([line], indent: "  ") == "  /**\(want) */\n")
+    #expect(kotlinComment([line, " b"], indent: "  ") == "  /**\n   *\(want)\n   * b\n   */\n")
+  }
+
   @Test func aFieldTheSchemaWritesBetweenBackticksIsDeclaredBetweenThem() {
     let swift = swiftFile(fieldNamed: "async")
     #expect(swift.contains("    public var `async`: Int\n"), "the Swift file is\n\(swift)")

@@ -8,8 +8,16 @@ import Foundation
 /// The wire types of Tests/OneRPCTests/Fixtures/. An app type that needs another shape
 /// converts from these. A missing or null key reads as the field's zero value.
 public enum API {
+    /// A note, 一則筆記. Its body may hold */ and /*, /**/ and a/*/b, a $price and a ${total}, C:\notes and [brackets].
+    ///
+    /// @param id looks like a tag of KDoc
+    //// is a line that begins with a slash, and this one ends with a backslash \
     public struct Note: Codable, Hashable, Sendable {
+        /// Chosen by the app that made the note.
         public var id: String
+        /// May be empty: a note can be its title alone.
+        ///
+        /// Markdown, */ in it too.
         public var body: String
         public var pinned: Bool
         public var tags: [String]
@@ -132,13 +140,16 @@ public enum API {
         }
     }
 
+    /// Holds no field.
     public struct Extra: Codable, Hashable, Sendable {
         public init() {}
     }
 
+    /// What every refused call is answered with.
     public struct ErrorBody: Codable, Hashable, Sendable {
         public var code: String
         public var message: String
+        /// Seconds; 0 when trying again does not help.
         public var retryAfter: Double
 
         public init(
@@ -188,6 +199,7 @@ public enum API {
         }
     }
 
+    /// The shop's albums.
     public struct Catalog: Codable, Hashable, Sendable {
         public var updated: Foundation.Date?
         public var title: String
@@ -215,8 +227,10 @@ public enum API {
     }
 
     public enum PutNote {
+        /// What the app holds of the note.
         public struct Input: Codable, Hashable, Sendable {
             public var note: Note
+            /// The shelf's name.
             public var shelf: String
 
             public init(
@@ -233,6 +247,7 @@ public enum API {
             }
         }
 
+        /// The shelf with the note on it.
         public struct Output: Codable, Hashable, Sendable {
             public var shelf: Shelf
 
@@ -692,14 +707,18 @@ private struct APINothing: Decodable {
 }
 
 extension APITransport {
+    /// Puts the note on the caller's shelf, over the one of the same id.
     public func putNote(_ input: API.PutNote.Input) async throws(APICallError<Failure>) -> API.PutNote.Output {
         try await answer(to: .post(name: "PutNote", body: try body(input, of: "PutNote")), of: "PutNote")
     }
 
+    /// Keeps nothing: the answer is the shelf the note would make.
+    /// It is called before sign-in.
     public func putDraft(_ input: API.PutDraft.Input) async throws(APICallError<Failure>) -> API.PutDraft.Output {
         try await answer(to: .post(name: "PutDraft", body: try body(input, of: "PutDraft")), of: "PutDraft")
     }
 
+    /// Every shelf, as old as the cache in front of the server.
     public func listShelves() async throws(APICallError<Failure>) -> API.ListShelves.Output {
         try await answer(to: .get(name: "ListShelves"), of: "ListShelves")
     }
@@ -712,6 +731,7 @@ extension APITransport {
         let _: APINothing = try await answer(to: .post(name: "Is", body: try body(input, of: "Is")), of: "Is")
     }
 
+    /// Answers nothing, and the same for a note that is not there.
     public func dropNote(_ input: API.DropNote.Input) async throws(APICallError<Failure>) {
         let _: APINothing = try await answer(to: .post(name: "DropNote", body: try body(input, of: "DropNote")), of: "DropNote")
     }

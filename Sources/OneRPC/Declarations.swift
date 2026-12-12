@@ -63,6 +63,7 @@ struct StructDeclaration {
   let name: StructName
   let file: String
   let line: Int
+  let comment: [String]
   var inheritance = Inheritance.nothing
   var properties: [Property] = []
   var codingKeys: [KeyCase]?
@@ -83,6 +84,7 @@ struct MethodDeclaration {
   let name: String
   let file: String
   let line: Int
+  let comment: [String]
   var marker: Marker?
   var input: StructDeclaration?
   var output: StructDeclaration?
@@ -91,6 +93,7 @@ struct MethodDeclaration {
 struct Property {
   let name: String
   let line: Int
+  let comment: [String]
   let isEscaped: Bool
   let type: WrittenType?
   let typeText: String
@@ -252,6 +255,7 @@ func declarations(in source: String, file: String) -> Declarations {
   for statement in tree.statements {
     reader.read(topLevel: statement.item)
   }
+  reader.found.faults += commentFaults(in: tree, file: file, lines: lines)
   return reader.found
 }
 
@@ -376,7 +380,8 @@ private struct Reader {
   private mutating func structDeclared(_ node: StructDeclSyntax, named name: StructName)
     -> StructDeclaration
   {
-    var declared = StructDeclaration(name: name, file: file, line: line(of: node.structKeyword))
+    var declared = StructDeclaration(
+      name: name, file: file, line: line(of: node.structKeyword), comment: comment(on: node))
     declared.inheritance = Inheritance(inherited(node.inheritanceClause))
     if let generic = node.genericParameterClause?.trimmedDescription {
       fault(
@@ -450,7 +455,8 @@ private struct Reader {
       }
       return
     }
-    var declared = MethodDeclaration(name: name, file: file, line: line)
+    var declared = MethodDeclaration(
+      name: name, file: file, line: line, comment: comment(on: node))
     if inherited.count == 1 {
       declared.marker = Marker(rawValue: inherited[0])
     } else {
@@ -594,7 +600,8 @@ private struct Reader {
       let type = binding.typeAnnotation?.type
       declared.properties.append(
         Property(
-          name: name, line: line, isEscaped: written.hasPrefix("`"),
+          name: name, line: line, comment: comment(on: variable),
+          isEscaped: written.hasPrefix("`"),
           type: type.map(WrittenType.init),
           typeText: type?.trimmedDescription ?? "", attributes: attributes))
     }

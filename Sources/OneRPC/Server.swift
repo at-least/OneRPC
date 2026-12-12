@@ -8,6 +8,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
   for method in methods {
     let function = swiftName(lowercasingFirst(method.name))
     let name = method.name
+    let comment = swiftComment(method.comment, indent: "    ")
     let returned = method.output.map { " -> API.\($0.name)" } ?? ""
     // a catch inside a closure, or around a call given one, has its error as any Error unless the do names the type
     let handled = { (handler: String, call: String) in
@@ -27,7 +28,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
     }
     switch method.call {
     case .get:
-      signedOut += "    func \(function)() async throws(Failure)\(returned)\n"
+      signedOut += comment + "    func \(function)() async throws(Failure)\(returned)\n"
       answers += "        case .get(name: \"\(name)\"):\n"
       answers += handled("SignedOut", "\(function)()")
       wrongVerbs += "        case .post(name: \"\(name)\", _):\n"
@@ -41,7 +42,8 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
       if case .signedIn = method.call {
         let comma = input == nil ? "" : ", "
         signedIn +=
-          "    func \(function)(\(parameter)\(comma)as identity: Identity) async throws(Failure)\(returned)\n"
+          comment
+          + "    func \(function)(\(parameter)\(comma)as identity: Identity) async throws(Failure)\(returned)\n"
         let call = read + handled("SignedIn", "\(function)(\(argument)\(comma)as: caller)")
         answers += """
                       do throws(SignedIn.Failure) {
@@ -58,7 +60,8 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
 
           """
       } else {
-        signedOut += "    func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
+        signedOut +=
+          comment + "    func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
         answers += read + handled("SignedOut", "\(function)(\(argument))")
       }
       wrongVerbs += "        case .get(name: \"\(name)\"):\n"

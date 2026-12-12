@@ -23,9 +23,11 @@ import Foundation
 
 struct Note {
   var id: String
+  /// None for a note with no reminder.
   var due: Date?
 }
 
+/// Keeps the note in place of the one of the same id.
 enum PutNote: SignedIn {
   struct Input {
     var note: Note
@@ -63,6 +65,25 @@ struct ErrorBody: Error {
   declaration is refused, and so is an enum with no marker (a field holds no enum: write it as `String`).
 - A method's name begins with a capital letter and is ASCII letters, digits and `_`, as its path is; it is no
   struct's name and no name the generated files use. Its `Input` and `Output` are its own: no field holds them.
+
+## Comments
+
+What a type cannot say ("may be empty: Apple can withhold it") is written in the schema with `///` and is in the
+generated files where an agent reads it. The schema's text is the whole comment there.
+
+- A struct's, an `Input`'s and an `Output`'s is on its Swift struct and its Kotlin class, and a field's on its property
+  in both. A `var` of several fields gives its comment to each.
+- A method's is on its client function in Swift and in Kotlin and on the function the server's handler protocol
+  requires. It is not on the `enum` or `object` that holds the method's types.
+- The comment is the `///` lines right above the declaration, with no blank line between. Its lines are written in
+  their order with their text unchanged, blank ones kept and none wrapped. A `//` line is a note the schema alone
+  holds, between two `///` lines too.
+- Kotlin ends a comment at `*/` and opens one inside it at `/*`, so its file has `*\/` and `/\*` for them, and a
+  space before a text written right after its `///`. `[name]` and an `@word` that begins a line are written as they
+  are, and KDoc reads them as a link and a tag.
+- A `///` that no generated file would hold is refused, with where to write it: one a blank line cuts off, one after
+  code on its line, one on an `import`, on `CodingKeys` or a case of it, on the second name of a `var`, at the end of a
+  struct or a file, and one on an `Input` or `Output` with no field, which has no type. So is `/** */`: write `///`.
 
 ## Fields
 

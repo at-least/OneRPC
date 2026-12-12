@@ -11,7 +11,10 @@ public protocol APISignedOutHandler: Sendable {
     /// What a method throws: an APIFailure, answered as its status and body.
     associatedtype Failure: APIFailure
 
+    /// Keeps nothing: the answer is the shelf the note would make.
+    /// It is called before sign-in.
     func putDraft(_ input: API.PutDraft.Input) async throws(Failure) -> API.PutDraft.Output
+    /// Every shelf, as old as the cache in front of the server.
     func listShelves() async throws(Failure) -> API.ListShelves.Output
     func ping() async throws(Failure)
     func `is`(_ input: API.Is.Input) async throws(Failure)
@@ -24,7 +27,9 @@ public protocol APISignedInHandler: Sendable {
     /// What a method throws: an APIFailure, answered as its status and body.
     associatedtype Failure: APIFailure
 
+    /// Puts the note on the caller's shelf, over the one of the same id.
     func putNote(_ input: API.PutNote.Input, as identity: Identity) async throws(Failure) -> API.PutNote.Output
+    /// Answers nothing, and the same for a note that is not there.
     func dropNote(_ input: API.DropNote.Input, as identity: Identity) async throws(Failure)
     func whoAmI(as identity: Identity) async throws(Failure) -> API.WhoAmI.Output
 }

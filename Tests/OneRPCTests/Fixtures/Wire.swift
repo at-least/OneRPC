@@ -1,7 +1,16 @@
 import Foundation
 
+// Its comment holds what would end a Kotlin comment, or open one inside it, if it were written there as it is here.
+/// A note, 一則筆記. Its body may hold */ and /*, /**/ and a/*/b, a $price and a ${total}, C:\notes and [brackets].
+///
+/// @param id looks like a tag of KDoc
+//// is a line that begins with a slash, and this one ends with a backslash \
 struct Note {
+  /// Chosen by the app that made the note.
   var id: String
+  /// May be empty: a note can be its title alone.
+  ///
+  /// Markdown, */ in it too.
   var body: String
   var pinned: Bool
   var tags: [String]
@@ -32,17 +41,24 @@ struct Shelf {
   var aliases: [String?]?
 }
 
+/// Puts the note on the caller's shelf, over the one of the same id.
 enum PutNote: SignedIn {
+  /// What the app holds of the note.
   struct Input {
     var note: Note
+    /// The shelf's name.
     var shelf: String
   }
 
+  /// The shelf with the note on it.
   struct Output {
     var shelf: Shelf
   }
 }
 
+/// Keeps nothing: the answer is the shelf the note would make.
+// The note here stays in the schema.
+/// It is called before sign-in.
 enum PutDraft: SignedOut {
   struct Input {
     var note: Note
@@ -54,6 +70,7 @@ enum PutDraft: SignedOut {
   }
 }
 
+/// Every shelf, as old as the cache in front of the server.
 enum ListShelves: Get {
   struct Output {
     var shelves: [Shelf]
@@ -78,8 +95,8 @@ enum Ping: SignedOut {
   struct Output {}
 }
 
-/// Its function is named by a word Swift and Kotlin reserve; of its fields, Swift alone reserves the first's name,
-/// Kotlin alone the second's, and both the third's.
+// Its function is named by a word Swift and Kotlin reserve; of its fields, Swift alone reserves the first's name,
+// Kotlin alone the second's, and both the third's.
 enum Is: SignedOut {
   struct Input {
     var `default`: String
@@ -90,6 +107,7 @@ enum Is: SignedOut {
   struct Output {}
 }
 
+/// Answers nothing, and the same for a note that is not there.
 enum DropNote: SignedIn {
   struct Input {
     var id: String
@@ -106,16 +124,20 @@ enum WhoAmI: SignedIn {
   }
 }
 
+/// What every refused call is answered with.
 struct ErrorBody: Error {
   var code: String
   var message: String
+  /// Seconds; 0 when trying again does not help.
   var retryAfter: Double
 }
 
+/// Holds no field.
 struct Extra {}
 
-/// Its fields, and Album's, are not in their names' order, and isReissue and isrc are ordered one way by their bytes
-/// and the other with no regard to case.
+// Its fields, and Album's, are not in their names' order, and isReissue and isrc are ordered one way by their bytes
+// and the other with no regard to case.
+/// The shop's albums.
 struct Catalog: Document {
   var updated: Date?
   var title: String

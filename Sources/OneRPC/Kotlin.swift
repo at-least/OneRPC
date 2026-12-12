@@ -42,6 +42,24 @@ let kotlinKeywords: Set<String> = [
   "while",
 ]
 
+/// A schema's comment as KDoc. Kotlin ends a block comment at the first */ and nests one at each /*, so a backslash
+/// parts the two characters, which Markdown, KDoc's own language, does not show.
+func kotlinComment(_ lines: [String], indent: String) -> String {
+  guard !lines.isEmpty else { return "" }
+  let written = lines.map { line in
+    // a line of the block begins with a *, which a / after it would make the end
+    let spaced = line.isEmpty || line.hasPrefix(" ") ? line : " " + line
+    // by scalars, as Kotlin reads them: the * of a keycap emoji is no Character of its own
+    return String(
+      spaced.unicodeScalars
+        .replacing("/*".unicodeScalars, with: "/\\*".unicodeScalars)
+        .replacing("*/".unicodeScalars, with: "*\\/".unicodeScalars))
+  }
+  return written.count == 1
+    ? "\(indent)/**\(written[0]) */\n"
+    : "\(indent)/**\n" + written.map { "\(indent) *\($0)\n" }.joined() + "\(indent) */\n"
+}
+
 /// A top-level declaration is written with the Config's visibility and a member with public, which in an internal
 /// type reaches no further than the type.
 ///
@@ -239,7 +257,8 @@ func kotlinText(
       case .signedOut(nil), .signedIn(nil): ("", posted("\"{}\""))
       }
     out +=
-      "\n\(visibility) suspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"
+      "\n" + kotlinComment(method.comment, indent: "")
+      + "\(visibility) suspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"
   }
   return out
 }
@@ -248,15 +267,17 @@ private func declaration(
   of structure: Structure, visibility: String, indent: String, emptyStructures: Set<StructName>
 ) -> String {
   let own = structure.name.own
+  let comment = kotlinComment(structure.comment, indent: indent)
   if structure.fields.isEmpty {
-    return "\(indent)@Serializable \(visibility) data object \(own)\n"
+    return comment + "\(indent)@Serializable \(visibility) data object \(own)\n"
   }
-  var out = "\(indent)@Serializable\n\(indent)\(visibility) data class \(own)(\n"
+  var out = comment + "\(indent)@Serializable\n\(indent)\(visibility) data class \(own)(\n"
   for field in structure.fields {
     let serializer = field.type == .time ? "@Serializable(with = ApiTimeSerializer::class) " : ""
     let type = kotlinType(field.type)
     let initial = kotlinDefault(field.type, emptyStructures: emptyStructures)
     let name = kotlinName(field.name)
+    out += kotlinComment(field.comment, indent: indent + "    ")
     out +=
       "\(indent)    @SerialName(\"\(field.jsonName)\") \(serializer)public val \(name): \(type) = \(initial),\n"
   }

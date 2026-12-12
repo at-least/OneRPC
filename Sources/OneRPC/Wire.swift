@@ -41,6 +41,7 @@ indirect enum Wire: Equatable {
 
 struct Field: Equatable {
   let name: String
+  let comment: [String]
   let isEscaped: Bool
   let jsonName: String
   let type: FieldType
@@ -48,6 +49,7 @@ struct Field: Equatable {
 
 struct Structure: Equatable {
   let name: StructName
+  let comment: [String]
   let fields: [Field]
 
   var hasTime: Bool { fields.contains { $0.type == .time } }
@@ -77,6 +79,7 @@ struct Schema {
 
 struct Method {
   let name: String
+  let comment: [String]
   let call: Call
   let output: Structure?
 
@@ -219,6 +222,12 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
       "\(name) declares no struct Output; a method's answer is written struct Output { … } inside it, with no fields when it answers nothing",
       file: declared.file, line: declared.line)
   }
+  for part in [declared.input, declared.output].compactMap(\.self)
+  where part.properties.isEmpty && !part.comment.isEmpty {
+    walk.refuse(
+      "\(part.name) has a comment and no field, so no type is generated to hold it; write it on \(name)",
+      file: declared.file, line: part.line)
+  }
   switch declared.marker {
   case .get:
     if let written = declared.input {
@@ -226,7 +235,9 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
         "\(name) is a Get, which is sent with no body, and declares struct Input; take the Input out, or write enum \(name): SignedOut",
         file: declared.file, line: written.line)
     }
-    return output.map { Method(name: name, call: .get, output: held($0)) }
+    return output.map {
+      Method(name: name, comment: declared.comment, call: .get, output: held($0))
+    }
   case .signedIn, .signedOut:
     guard let input else {
       walk.refuse(
@@ -236,7 +247,9 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
     }
     let call: Method.Call =
       declared.marker == .signedIn ? .signedIn(input: held(input)) : .signedOut(input: held(input))
-    return output.map { Method(name: name, call: call, output: held($0)) }
+    return output.map {
+      Method(name: name, comment: declared.comment, call: call, output: held($0))
+    }
   case nil:
     return nil
   }
@@ -418,7 +431,9 @@ private struct Walk {
       jsonNames.append((property.name, jsonName))
       if let type {
         fields.append(
-          Field(name: property.name, isEscaped: property.isEscaped, jsonName: jsonName, type: type))
+          Field(
+            name: property.name, comment: property.comment, isEscaped: property.isEscaped,
+            jsonName: jsonName, type: type))
       }
     }
     for key in declaration.codingKeys ?? []
@@ -427,7 +442,7 @@ private struct Walk {
         "\(name)'s CodingKeys has a case \(key.name), and \(name) has no field \(key.name); take the case out or declare var \(key.name)",
         file: file, line: key.line)
     }
-    return Structure(name: name, fields: fields)
+    return Structure(name: name, comment: declaration.comment, fields: fields)
   }
 
   private func keyLine(of property: Property, in declaration: StructDeclaration) -> Int {

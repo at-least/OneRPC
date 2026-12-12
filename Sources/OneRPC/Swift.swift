@@ -43,6 +43,11 @@ private func swiftZero(_ type: FieldType, emptyStructures: Set<StructName>) -> S
   }
 }
 
+/// A schema's comment as it is written there.
+func swiftComment(_ lines: [String], indent: String) -> String {
+  lines.map { "\(indent)///\($0)\n" }.joined()
+}
+
 func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> String {
   let structures = schema.structures
   var out = header(schemaFolder: schemaFolder)
@@ -99,11 +104,13 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
 }
 
 private func declaration(of structure: Structure, indent: String) -> String {
-  var out = "\(indent)public struct \(structure.name.own): Codable, Hashable, Sendable {\n"
+  var out = swiftComment(structure.comment, indent: indent)
+  out += "\(indent)public struct \(structure.name.own): Codable, Hashable, Sendable {\n"
   if structure.fields.isEmpty {
     return out + "\(indent)    public init() {}\n\(indent)}\n"
   }
   for field in structure.fields {
+    out += swiftComment(field.comment, indent: indent + "    ")
     out += "\(indent)    public var \(escapedName(field)): \(swiftType(field.type))\n"
   }
   out += "\n\(indent)    public init(\n"
@@ -366,6 +373,7 @@ private func client(methods: [Method], errorBody: String) -> String {
       }
     let (returned, read) =
       method.output.map { (" -> API.\($0.name)", "") } ?? ("", "let _: APINothing = ")
+    out += swiftComment(method.comment, indent: "    ")
     out +=
       "    public func \(function)(\(parameter)) async throws(APICallError<Failure>)\(returned) {\n"
     out += "        \(read)try await answer(to: \(request), of: \"\(name)\")\n    }\n"

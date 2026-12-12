@@ -49,9 +49,21 @@ internal object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
   }
 }
 
+/**
+ * A note, 一則筆記. Its body may hold *\/ and /\*, /\**\/ and a/\*\/b, a $price and a ${total}, C:\notes and [brackets].
+ *
+ * @param id looks like a tag of KDoc
+ * / is a line that begins with a slash, and this one ends with a backslash \
+ */
 @Serializable
 internal data class Note(
+    /** Chosen by the app that made the note. */
     @SerialName("id") public val id: String = "",
+    /**
+     * May be empty: a note can be its title alone.
+     *
+     * Markdown, *\/ in it too.
+     */
     @SerialName("body") public val body: String = "",
     @SerialName("pinned") public val pinned: Boolean = false,
     @SerialName("tags") public val tags: List<String> = emptyList(),
@@ -83,12 +95,15 @@ internal data class Shelf(
     @SerialName("aliases") public val aliases: List<String?>? = null,
 )
 
+/** Holds no field. */
 @Serializable internal data object Extra
 
+/** What every refused call is answered with. */
 @Serializable
 internal data class ErrorBody(
     @SerialName("code") public val code: String = "",
     @SerialName("message") public val message: String = "",
+    /** Seconds; 0 when trying again does not help. */
     @SerialName("retryAfter") public val retryAfter: Double = 0.0,
 )
 
@@ -101,6 +116,7 @@ internal data class Album(
     @SerialName("released") @Serializable(with = ApiTimeSerializer::class) public val released: kotlin.time.Instant? = null,
 )
 
+/** The shop's albums. */
 @Serializable
 internal data class Catalog(
     @SerialName("updated") @Serializable(with = ApiTimeSerializer::class) public val updated: kotlin.time.Instant? = null,
@@ -110,12 +126,15 @@ internal data class Catalog(
 )
 
 internal object PutNote {
+  /** What the app holds of the note. */
   @Serializable
   public data class Input(
       @SerialName("note") public val note: Note = Note(),
+      /** The shelf's name. */
       @SerialName("shelf") public val shelf: String = "",
   )
 
+  /** The shelf with the note on it. */
   @Serializable
   public data class Output(
       @SerialName("shelf") public val shelf: Shelf = Shelf(),
@@ -255,6 +274,7 @@ private fun <I> body(input: I, method: String, serializer: KSerializer<I>): Stri
 /** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
 @Serializable private data object ApiNothing
 
+/** Puts the note on the caller's shelf, over the one of the same id. */
 internal suspend fun ApiTransport.putNote(input: PutNote.Input): PutNote.Output =
     answer(
         ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "PutNote", body(input, "PutNote", PutNote.Input.serializer())),
@@ -262,6 +282,10 @@ internal suspend fun ApiTransport.putNote(input: PutNote.Input): PutNote.Output 
         PutNote.Output.serializer(),
     )
 
+/**
+ * Keeps nothing: the answer is the shelf the note would make.
+ * It is called before sign-in.
+ */
 internal suspend fun ApiTransport.putDraft(input: PutDraft.Input): PutDraft.Output =
     answer(
         ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "PutDraft", body(input, "PutDraft", PutDraft.Input.serializer())),
@@ -269,6 +293,7 @@ internal suspend fun ApiTransport.putDraft(input: PutDraft.Input): PutDraft.Outp
         PutDraft.Output.serializer(),
     )
 
+/** Every shelf, as old as the cache in front of the server. */
 internal suspend fun ApiTransport.listShelves(): ListShelves.Output =
     answer(ApiRequest(ApiVerb.GET, API_PATH_PREFIX + "ListShelves", null), "ListShelves", ListShelves.Output.serializer())
 
@@ -288,6 +313,7 @@ internal suspend fun ApiTransport.`is`(input: Is.Input) {
   )
 }
 
+/** Answers nothing, and the same for a note that is not there. */
 internal suspend fun ApiTransport.dropNote(input: DropNote.Input) {
   answer(
       ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "DropNote", body(input, "DropNote", DropNote.Input.serializer())),

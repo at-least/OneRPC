@@ -1778,6 +1778,206 @@ struct GenerateTests {
     #expect(try staleFiles(config, root: folder) == [kotlinFile, apiFile])
   }
 
+  @Test func staleFilesNamesEveryFileThatHoldsACommentTheSchemaChanged() throws {
+    var config = withKotlin()
+    config.server = Server(folder: "Sources/Server/", apiModule: "API")
+    let folder = FileManager.default.temporaryDirectory.appending(
+      path: "OneRPC-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let schema = folder.appending(path: fixtureFolder + "A.swift")
+    try FileManager.default.createDirectory(
+      at: schema.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let source = { (comment: String) in
+      Data(
+        "/// \(comment)\nenum Put: SignedIn \(heldTypes)\nstruct E: Error { var code: String }".utf8
+      )
+    }
+    try source("Puts it.").write(to: schema)
+    try write(config, root: folder)
+    #expect(try staleFiles(config, root: folder) == [])
+    try source("Puts it twice.").write(to: schema)
+    #expect(try staleFiles(config, root: folder) == [serverFile, kotlinFile, apiFile])
+  }
+
+  @Test func aSchemasCommentIsOnEachDeclarationAnAgentReadsForWhatItIsOn() throws {
+    var config = withKotlin()
+    config.server = Server(folder: "Sources/Server/", apiModule: "API")
+    let written = try generate(
+      config,
+      schema: [
+        "A.swift": """
+        /// A note.
+        ///
+        ///   Indented, and it ends with a \\
+        struct Note {
+          /// The id, not */ and /*.
+          var id: String
+        }
+        /// Puts it.
+        // Not in a generated file.
+        /// Twice is once.
+        enum Put: SignedIn {
+          /// What Put takes.
+          struct Input {
+            /// The one put.
+            var note: Note
+          }
+          /// What Put answers.
+          struct Output { var note: Note }
+        }
+        /// Lists them.
+        enum ListAll: Get { struct Output { var notes: [Note] } }
+        /// Tells it is there.
+        enum Ping: SignedOut \(emptyTypes)
+        /// A document.
+        struct Page: Document { var top: Note? }
+        /// A refused call.
+        struct Refused: Error { var code: String }
+        """
+      ], errorBody: false)
+    let (swift, kotlin, server) = (
+      try #require(written[apiFile]), try #require(written[kotlinFile]),
+      try #require(written[serverFile])
+    )
+    for text in [
+      """
+          /// A note.
+          ///
+          ///   Indented, and it ends with a \\
+          public struct Note: Codable, Hashable, Sendable {
+              /// The id, not */ and /*.
+              public var id: String
+
+      """,
+      """
+          public enum Put {
+              /// What Put takes.
+              public struct Input: Codable, Hashable, Sendable {
+                  /// The one put.
+                  public var note: Note
+
+      """,
+      "        /// What Put answers.\n        public struct Output: ",
+      "    /// A document.\n    public struct Page: ",
+      "    /// A refused call.\n    public struct Refused: ",
+      "\n    /// Puts it.\n    /// Twice is once.\n    public func put(",
+      "\n    /// Lists them.\n    public func listAll(",
+      "\n    /// Tells it is there.\n    public func ping(",
+    ] {
+      #expect(swift.contains(text), "the Swift file has no \(text)")
+    }
+    for text in [
+      """
+      /**
+       * A note.
+       *
+       *   Indented, and it ends with a \\
+       */
+      @Serializable
+      public data class Note(
+          /** The id, not *\\/ and /\\*. */
+          @SerialName("id") public val id: String = "",
+
+      """,
+      """
+      public object Put {
+        /** What Put takes. */
+        @Serializable
+        public data class Input(
+            /** The one put. */
+            @SerialName("note") public val note: Note = Note(),
+
+      """,
+      "  /** What Put answers. */\n  @Serializable\n  public data class Output(",
+      "/** A document. */\n@Serializable\npublic data class Page(",
+      "/** A refused call. */\n@Serializable\npublic data class Refused(",
+      "\n/**\n * Puts it.\n * Twice is once.\n */\npublic suspend fun ApiTransport.put(",
+      "\n/** Lists them. */\npublic suspend fun ApiTransport.listAll(",
+      "\n/** Tells it is there. */\npublic suspend fun ApiTransport.ping(",
+    ] {
+      #expect(kotlin.contains(text), "the Kotlin file has no \(text)")
+    }
+    for text in [
+      "    /// Puts it.\n    /// Twice is once.\n    func put(",
+      "    /// Lists them.\n    func listAll(", "    /// Tells it is there.\n    func ping(",
+    ] {
+      #expect(server.contains(text), "the server's file has no \(text)")
+    }
+    #expect(!written.values.contains { $0.contains("Not in a generated file") })
+    for (path, text) in written {
+      #expect(
+        text.components(separatedBy: "Twice is once.").count == 2,
+        "\(path) holds the method's comment at another place than its function")
+    }
+  }
+
+  @Test func eachFieldOfOneVarHasItsComment() throws {
+    let schema = ["A.swift": "struct A {\n  /// Of both.\n  var a: Int, b: Int\n}"]
+    let text = fields(of: "A", in: kotlin(held: ["A"], schema))
+    #expect(text.split(separator: "\n").filter { $0 == "    /** Of both. */" }.count == 2)
+  }
+
+  @Test func aCommentOfASchemaWithWindowsLineEndsIsReadAsTheSameComment() throws {
+    let source = "/// A.\n///\n/// B.\nstruct A { var a: Int }"
+    let read = kotlin(held: ["A"], ["A.swift": source.replacing("\n", with: "\r\n")])
+    #expect(read.contains("/**\n * A.\n *\n * B.\n */\n"))
+    #expect(read == kotlin(held: ["A"], ["A.swift": source]))
+  }
+
+  @Test(arguments: [
+    ("/// x\nimport Foundation", 1),
+    ("/// x\n\nstruct A { var a: Int }", 1),
+    ("struct A { /// x\n  var a: Int\n}", 1),
+    ("struct A {\n  var a: Int /// x\n  /// Of b.\n  var b: Int\n}", 2),
+    ("struct A {\n  var a: Int,\n  /// x\n  b: Int\n}", 3),
+    ("struct A {\n  var a: Int\n  /// x\n  /// more\n}", 3),
+    ("struct A {\n  var a: Int\n  /// x\n  enum CodingKeys: String, CodingKey { case a }\n}", 3),
+    (
+      "struct A {\n  var a: Int\n  enum CodingKeys: String, CodingKey {\n    /// x\n    case a\n  }\n}",
+      4
+    ),
+    ("struct A { var a: Int }\n/// x", 2),
+  ])
+  func aCommentOnNothingAGeneratedFileHoldsIsRefused(source: String, line: Int) {
+    let schema = reaching(source.contains("struct A") ? ["A"] : []).merging(["A.swift": source]) {
+      $1
+    }
+    #expect(
+      refusal(of: withKotlin(), schema: schema, errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:\(line): the comment `/// x` is on no struct, field or method, so no generated file holds it; write it on the lines right above one, with no blank line between, or with // for a note the schema alone holds"
+    )
+  }
+
+  @Test func aCommentOnAnInputOrOutputWithNoFieldIsRefusedWithTheMethodToWriteItOn() {
+    let source =
+      "enum Ping: SignedOut {\n  /// Nothing.\n  struct Input {}\n  /// Nothing.\n  struct Output {}\n}"
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true) == """
+        OneRPC: \(fixtureFolder)A.swift:3: Ping.Input has a comment and no field, so no type is generated to hold it; write it on Ping
+        OneRPC: \(fixtureFolder)A.swift:5: Ping.Output has a comment and no field, so no type is generated to hold it; write it on Ping
+        """)
+  }
+
+  @Test(arguments: [
+    ("/** x */\nstruct A { var a: Int }", 1), ("struct A {\n  var a: Int /** x */\n}", 2),
+  ])
+  func aBlockCommentIsRefusedWithTheLinesToWrite(source: String, line: Int) {
+    let schema = reaching(["A"]).merging(["A.swift": source]) { $1 }
+    #expect(
+      refusal(of: withKotlin(), schema: schema, errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:\(line): a comment is written /** */; write each line of it with ///, or with // for a note the schema alone holds"
+    )
+  }
+
+  @Test func aCommentOnARefusedDeclarationIsNoFaultOfItsOwn() {
+    #expect(
+      refusal(
+        of: withKotlin(), schema: reaching([]).merging(["A.swift": "/// x\nfunc a() {}"]) { $1 },
+        errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:2: the function a is at the schema's top level, where nothing reads it; \(Self.topRule); take it out"
+    )
+  }
+
   @Test func aSchemaFileThatIsNotUTF8IsRefusedByItsPath() throws {
     let folder = FileManager.default.temporaryDirectory.appending(
       path: "OneRPC-\(UUID().uuidString)")
