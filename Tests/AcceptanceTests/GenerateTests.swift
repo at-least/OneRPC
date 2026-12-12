@@ -615,6 +615,44 @@ struct GenerateTests {
     )
   }
 
+  @Test(arguments: [
+    (
+      "struct Inner { var m: Int }\nstruct Outer: Codable { var inner: Inner }",
+      "OneRPC: \(fixtureFolder)A.swift:2: Outer is written : Codable; \(inheritsNothing)"
+    ),
+    (
+      "struct Outer: Codable { var inner: Inner }\nstruct Inner { var m: Int }",
+      "OneRPC: \(fixtureFolder)A.swift:1: Outer is written : Codable; \(inheritsNothing)"
+    ),
+    (
+      "struct Inner { var m: Missing }\nstruct Outer: Codable { var inner: Inner }",
+      "OneRPC: \(fixtureFolder)A.swift:1: Inner.m has type Missing, and no schema struct Missing is declared; \(typeRule)\nOneRPC: \(fixtureFolder)A.swift:2: Outer is written : Codable; \(inheritsNothing)"
+    ),
+    (
+      "struct Outer: Codable { var inner: Inner }\nstruct Inner { var m: Missing }",
+      "OneRPC: \(fixtureFolder)A.swift:1: Outer is written : Codable; \(inheritsNothing)\nOneRPC: \(fixtureFolder)A.swift:2: Inner.m has type Missing, and no schema struct Missing is declared; \(typeRule)"
+    ),
+  ])
+  func aStructThatInheritsReachesWhatItHoldsWhereverEitherIsDeclared(source: String, want: String) {
+    let schema = ["A.swift": source, "B.swift": "enum Put: SignedIn \(emptyTypes)"]
+    #expect(refusal(of: withKotlin(), schema: schema, errorBody: true) == want)
+  }
+
+  @Test func aMethodDeclaredAgainIsCheckedOnlyForHowItsTextIsWrittenAndReachesWhatItsFieldsName() {
+    let source = """
+      enum put: SignedIn { struct Input { var x: Missing }; struct Output {} }
+      enum put: Get { struct Input { let note: Note; var y: Missing } }
+      struct Note {}
+      """
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true) == """
+        OneRPC: \(fixtureFolder)A.swift:1: the method put is declared here and at \(fixtureFolder)A.swift:2; take one out
+        OneRPC: \(fixtureFolder)A.swift:1: a method is named put; begin its name with a capital letter A to Z, Put
+        OneRPC: \(fixtureFolder)A.swift:1: put.Input.x has type Missing, and no schema struct Missing is declared; \(Self.typeRule)
+        OneRPC: \(fixtureFolder)A.swift:2: put.Input.note is written with let; a field is written var note: Type
+        """)
+  }
+
   @Test func aStructInsideAFunctionIsNotReadAndTheFunctionIsRefused() {
     #expect(
       kotlin(held: ["A"], ["Wire/A.swift": "struct A {}\n\nfunc f() { struct Local {} }"])
@@ -1276,6 +1314,18 @@ struct GenerateTests {
     (
       "enum Put: SignedIn { struct Input { var o: Put.Output }; struct Output {} }",
       "OneRPC: \(fixtureFolder)A.swift:1: Put.Input.o has type Put.Output, \(methodsOwn)"
+    ),
+    (
+      "enum Put: SignedIn { struct Input { var o: [String: Put.Output] }; struct Output {} }",
+      "OneRPC: \(fixtureFolder)A.swift:1: Put.Input.o has type [String: Put.Output], \(methodsOwn)"
+    ),
+    (
+      "enum Put: SignedIn { struct Input { var o: Other.Inputs }; struct Output {} }",
+      "OneRPC: \(fixtureFolder)A.swift:1: Put.Input.o has type Other.Inputs, which the apps cannot read; \(typeRule)"
+    ),
+    (
+      "enum Put: SignedIn { struct Input { var o: [Foo.InputStream] }; struct Output {} }",
+      "OneRPC: \(fixtureFolder)A.swift:1: Put.Input.o has type [Foo.InputStream], which the apps cannot read; \(typeRule)"
     ),
     (
       "enum Put: SignedIn { struct Input { var o: Output }; struct Output {} }",

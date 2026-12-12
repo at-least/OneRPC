@@ -50,7 +50,7 @@ private func probedField(_ probe: String) throws -> Field? {
   let found = try schema(
     sources: try integrationSources() + [(schemaFolder + "Probe.swift", probe + method)],
     notUTF8: [], schemaFolder: schemaFolder)
-  return found.structures.first { $0.name == "Probe" }?.fields.first
+  return found.structures.first { $0.name == .shared("Probe") }?.fields.first
 }
 
 private func fixture() throws -> WireFixture {
@@ -78,7 +78,7 @@ private func faults(of value: JSON, path: String, seen: inout [String: String]) 
   }
 }
 
-private func shape(of type: FieldType, emptyStructures: Set<String>) throws -> String {
+private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws -> String {
   var wrappers: [String] = []
   var leaf: Wire
   switch type {
@@ -107,7 +107,7 @@ private func shape(of type: FieldType, emptyStructures: Set<String>) throws -> S
     case .int: "int"
     case .int64: "int64"
     case .double: "double"
-    case .structure(let name): emptyStructures.contains(name) ? "empty struct" : "struct"
+    case .structure(let name): emptyStructures.contains(.shared(name)) ? "empty struct" : "struct"
     case .list, .optional: nil
     }
   return outside + (try #require(leafShape, "a wrapper is no leaf"))
@@ -176,7 +176,7 @@ struct IntegrationTests {
       #expect(
         fields.keys.sorted() == structure.fields.map(\.jsonName).sorted(), "\(structure.name)")
       var seen: [String: String] = [:]
-      #expect(faults(of: sample, path: structure.name, seen: &seen) == [])
+      #expect(faults(of: sample, path: "\(structure.name)", seen: &seen) == [])
     }
   }
 
@@ -263,7 +263,7 @@ struct IntegrationTests {
     let isNestedTwoDeep = try wire.structures.contains { outer in
       try outer.fields.contains { field in
         try field.type.structure.map {
-          try wire.structure(named: $0).fields.contains { $0.type.structure != nil }
+          try wire.structure(named: .shared($0)).fields.contains { $0.type.structure != nil }
         } ?? false
       }
     }

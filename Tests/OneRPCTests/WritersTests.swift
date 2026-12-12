@@ -2,7 +2,7 @@ import Testing
 
 @testable import OneRPC
 
-private func structure(_ name: String, isHeld: Bool) -> Structure? {
+private func structure(_ name: StructName, isHeld: Bool) -> Structure? {
   isHeld ? Structure(name: name, fields: [field("id", .value(.string))]) : nil
 }
 
@@ -11,12 +11,12 @@ private func post(
 ) -> Method {
   Method(
     name: name,
-    call: .post(input: structure(name + ".Input", isHeld: takes), access: access),
-    output: structure(name + ".Output", isHeld: answers))
+    call: .post(input: structure(.part(.input, of: name), isHeld: takes), access: access),
+    output: structure(.part(.output, of: name), isHeld: answers))
 }
 
 private func get(_ name: String) -> Method {
-  Method(name: name, call: .get, output: structure(name + ".Output", isHeld: true))
+  Method(name: name, call: .get, output: structure(.part(.output, of: name), isHeld: true))
 }
 
 private func field(_ name: String, _ type: FieldType) -> Field {
@@ -26,7 +26,7 @@ private func field(_ name: String, _ type: FieldType) -> Field {
 struct WritersTests {
   @Test func initFromDecoderNamesAStructWithAPIUnderEveryListAndOptional() {
     let holder = Structure(
-      name: "A",
+      name: .shared("A"),
       fields: [
         field("kids", .value(.list(.structure("B")))),
         field("top", .value(.optional(.structure("B")))),
@@ -35,7 +35,8 @@ struct WritersTests {
       ])
     let swift = swiftText(
       Schema(
-        shared: [Structure(name: "B", fields: []), holder], methods: [], errorBody: "Refused"),
+        shared: [Structure(name: .shared("B"), fields: []), holder], methods: [],
+        errorBody: "Refused"),
       pathPrefix: "", schemaFolder: "Schema/")
     let want = """
               try self.init(
@@ -51,7 +52,8 @@ struct WritersTests {
 
   @Test func aStructWithNoFieldsIsWrittenInSwiftWithAnInitAloneAndNoExtension() {
     let swift = swiftText(
-      Schema(shared: [Structure(name: "E", fields: [])], methods: [], errorBody: "Refused"),
+      Schema(
+        shared: [Structure(name: .shared("E"), fields: [])], methods: [], errorBody: "Refused"),
       pathPrefix: "",
       schemaFolder: "Schema/")
     let want = """
@@ -66,7 +68,8 @@ struct WritersTests {
   }
 
   @Test func aTimeIsWrittenInKotlinWithTheTimeSerializer() {
-    let timed = Structure(name: "A", fields: [field("due", .time), field("n", .value(.int))])
+    let timed = Structure(
+      name: .shared("A"), fields: [field("due", .time), field("n", .value(.int))])
     let kotlin = kotlinText(
       Schema(shared: [timed], methods: [], errorBody: "Refused"), package: "app.api",
       pathPrefix: "",

@@ -18,7 +18,7 @@ private func kotlinType(_ type: Wire) -> String {
   }
 }
 
-private func kotlinDefault(_ type: FieldType, emptyStructures: Set<String>) -> String {
+private func kotlinDefault(_ type: FieldType, emptyStructures: Set<StructName>) -> String {
   switch type {
   case .value(.string): "\"\""
   case .value(.bool): "false"
@@ -26,7 +26,7 @@ private func kotlinDefault(_ type: FieldType, emptyStructures: Set<String>) -> S
   case .value(.double): "0.0"
   case .value(.list): "emptyList()"
   case .value(.optional), .time: "null"
-  case .value(.structure(let name)): emptyStructures.contains(name) ? name : name + "()"
+  case .value(.structure(let name)): emptyStructures.contains(.shared(name)) ? name : name + "()"
   }
 }
 
@@ -97,15 +97,12 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
     out += kotlinTimeSerializer
   }
   for structure in schema.shared {
-    out += declaration(
-      of: structure, named: structure.name, indent: "", emptyStructures: emptyStructures)
+    out += declaration(of: structure, indent: "", emptyStructures: emptyStructures)
     out += "\n"
   }
   for method in methods where !method.structures.isEmpty {
     let declarations = method.structures.map {
-      declaration(
-        of: $0, named: String($0.name.dropFirst(method.name.count + 1)), indent: "  ",
-        emptyStructures: emptyStructures)
+      declaration(of: $0, indent: "  ", emptyStructures: emptyStructures)
     }
     out += "object \(method.name) {\n" + declarations.joined(separator: "\n") + "}\n\n"
   }
@@ -198,7 +195,7 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
     let function = kotlinName(lowercasingFirst(method.name))
     let path = "API_PATH_PREFIX + \"\(method.name)\""
     let name = method.name
-    let serializer = "\(method.output?.name ?? "ApiNothing").serializer()"
+    let serializer = "\(method.output.map { "\($0.name)" } ?? "ApiNothing").serializer()"
     // a method with no output is a block that returns Unit, its call two spaces in
     let (returned, pad, close) =
       method.output.map { (": \($0.name) =", "    ", "") } ?? (" {", "  ", "}\n")
@@ -227,12 +224,13 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
 }
 
 private func declaration(
-  of structure: Structure, named name: String, indent: String, emptyStructures: Set<String>
+  of structure: Structure, indent: String, emptyStructures: Set<StructName>
 ) -> String {
+  let own = structure.name.own
   if structure.fields.isEmpty {
-    return "\(indent)@Serializable data object \(name)\n"
+    return "\(indent)@Serializable data object \(own)\n"
   }
-  var out = "\(indent)@Serializable\n\(indent)data class \(name)(\n"
+  var out = "\(indent)@Serializable\n\(indent)data class \(own)(\n"
   for field in structure.fields {
     let serializer = field.type == .time ? "@Serializable(with = ApiTimeSerializer::class) " : ""
     let type = kotlinType(field.type)

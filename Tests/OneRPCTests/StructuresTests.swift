@@ -10,20 +10,20 @@ private func structures(in source: String) throws(Refusal) -> [Structure] {
     "enum Probe: SignedOut { struct Input { var a: A }; struct Output {} }\nstruct ProbeError: Error { var code: String }"
   return try schema(
     sources: [(file, source), ("Schema/Probe.swift", probe)], notUTF8: [], schemaFolder: "Schema/"
-  ).shared.filter { $0.name != "ProbeError" }
+  ).shared.filter { $0.name != .shared("ProbeError") }
 }
 
 struct StructuresTests {
   @Test func aStructHeldOnlyInAListIsFoundBeforeItsHolder() throws {
     let found = try structures(
       in: "struct A { var kids: [B]; var rows: [[C]?] }\nstruct B {}\nstruct C {}")
-    #expect(found.map(\.name) == ["B", "C", "A"])
+    #expect(found.map(\.name.own) == ["B", "C", "A"])
   }
 
   @Test func aStructReachedTwiceIsFoundOnce() throws {
     let found = try structures(
       in: "struct A { var b: B; var c: C }\nstruct B { var c: C }\nstruct C {}")
-    #expect(found.map(\.name) == ["C", "B", "A"])
+    #expect(found.map(\.name.own) == ["C", "B", "A"])
   }
 
   @Test func aStructThatHoldsItselfThroughALaterFieldIsRefused() {

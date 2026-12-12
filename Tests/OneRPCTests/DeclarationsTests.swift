@@ -9,8 +9,9 @@ struct DeclarationsTests {
   @Test func aStructDeclaredInsideAStructIsRefusedAndAFieldMayNameIt() {
     let source = "struct Outer {\n  var inner: Inner\n  struct Inner { var count: Int }\n}"
     let found = declarations(in: source, file: "A.swift")
-    #expect(found.structs.map(\.name) == ["Outer"])
-    #expect(found.refusedNames == ["Inner"])
+    #expect(found.structs.map(\.name) == [.shared("Outer")])
+    #expect(found.unread.map(\.name) == [.one("Inner")])
+    #expect(found.unread.map(\.could) == [[.holdFields]])
     #expect(
       found.faults == [
         Fault(
@@ -30,7 +31,7 @@ struct DeclarationsTests {
 
   @Test func aStructDeclaredInsideAnExtensionIsNotRead() {
     let found = declarations(in: "extension Scope { struct Note {} }", file: "A.swift")
-    #expect(found.structs.map(\.name) == [])
+    #expect(found.structs.isEmpty)
     #expect(found.faults.count == 1)
   }
 
@@ -41,9 +42,8 @@ struct DeclarationsTests {
       found.faults == [
         Fault("expected ']' to end dictionary type", file: "A.swift", line: 1, column: 31)
       ])
-    #expect(
-      found.hidden.mayBeMethod && found.hidden.mayBeErrorBody && found.hidden.mayBeHolder
-        && found.hidden.mayBeAnyName)
+    #expect(found.unread.map(\.name) == [.any])
+    #expect(found.unread.map(\.could) == [[.beMethod, .beErrorBody, .holdFields]])
   }
 
   @Test func aPropertyWithAGetterIsComputedWhateverObserverStandsBesideIt() {

@@ -34,14 +34,14 @@ private func swiftType(_ type: Wire, structPrefix: String = "") -> String {
 }
 
 /// What a missing or null key reads as, and nil for a field whose type is optional.
-private func swiftZero(_ type: FieldType, emptyStructures: Set<String>) -> String? {
+private func swiftZero(_ type: FieldType, emptyStructures: Set<StructName>) -> String? {
   switch type {
   case .value(.string): "\"\""
   case .value(.bool): "false"
   case .value(.int), .value(.int64), .value(.double): "0"
   case .value(.list): "[]"
   case .value(.optional), .time: nil
-  case .value(.structure(let name)): emptyStructures.contains(name) ? ".init()" : ".zero"
+  case .value(.structure(let name)): emptyStructures.contains(.shared(name)) ? ".init()" : ".zero"
   }
 }
 
@@ -58,13 +58,10 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
 
     """
   for structure in schema.shared {
-    out += declaration(of: structure, named: structure.name, indent: "    ") + "\n"
+    out += declaration(of: structure, indent: "    ") + "\n"
   }
   for method in schema.methods where !method.structures.isEmpty {
-    let declarations = method.structures.map {
-      declaration(
-        of: $0, named: String($0.name.dropFirst(method.name.count + 1)), indent: "        ")
-    }
+    let declarations = method.structures.map { declaration(of: $0, indent: "        ") }
     out += "    public enum \(method.name) {\n" + declarations.joined(separator: "\n") + "    }\n\n"
   }
   out += """
@@ -76,8 +73,8 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     """
   let emptyStructures = Set(structures.filter(\.fields.isEmpty).map(\.name))
   let heldBare = Set(
-    structures.flatMap(\.fields).compactMap { field in
-      if case .value(.structure(let name)) = field.type { name } else { nil }
+    structures.flatMap(\.fields).compactMap { field -> StructName? in
+      if case .value(.structure(let name)) = field.type { .shared(name) } else { nil }
     })
   for structure in structures where !structure.fields.isEmpty {
     out += coding(
@@ -90,8 +87,8 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
   return out
 }
 
-private func declaration(of structure: Structure, named name: String, indent: String) -> String {
-  var out = "\(indent)public struct \(name): Codable, Hashable, Sendable {\n"
+private func declaration(of structure: Structure, indent: String) -> String {
+  var out = "\(indent)public struct \(structure.name.own): Codable, Hashable, Sendable {\n"
   if structure.fields.isEmpty {
     return out + "\(indent)    public init() {}\n\(indent)}\n"
   }
@@ -103,7 +100,7 @@ private func declaration(of structure: Structure, named name: String, indent: St
     let comma = index == structure.fields.count - 1 ? "" : ","
     // an optional's alone defaults, as in the init Swift writes: a field added to the schema is an argument
     // every construction site gives
-    let initial = swiftZero(field.type, emptyStructures: []) == nil ? " = nil" : ""
+    let initial = field.type.isOptional ? " = nil" : ""
     out += "\(indent)        \(escapedName(field)): \(swiftType(field.type))\(initial)\(comma)\n"
   }
   out += "\(indent)    ) {\n"
@@ -119,7 +116,8 @@ private func declaration(of structure: Structure, named name: String, indent: St
 
 /// hasZero for a struct a field holds bare, whose missing key reads as its zero: private to the file, so the app
 /// builds the type with each argument.
-private func coding(of structure: Structure, hasZero: Bool, emptyStructures: Set<String>) -> String
+private func coding(of structure: Structure, hasZero: Bool, emptyStructures: Set<StructName>)
+  -> String
 {
   var out = "extension API.\(structure.name) {\n"
   if hasZero {

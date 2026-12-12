@@ -83,30 +83,35 @@ struct WireFixture {
     case .list(let inner): return .list([try sample(inner, path: path + "[0]", count: &count)])
     case .optional(let inner): return try sample(inner, path: path, count: &count)
     case .structure(let name):
-      var fields: [String: JSON] = [:]
-      for field in try structure(named: name).fields {
-        fields[field.jsonName] = try sample(
-          field.type, path: path + "." + field.jsonName, count: &count)
-      }
-      return .object(fields)
+      return try fields(of: structure(named: .shared(name)), path: path, count: &count)
     }
   }
 
-  func structure(named name: String) throws -> Structure {
+  private func fields(of structure: Structure, path: String, count: inout Int) throws -> JSON {
+    var fields: [String: JSON] = [:]
+    for field in structure.fields {
+      fields[field.jsonName] = try sample(
+        field.type, path: path + "." + field.jsonName, count: &count)
+    }
+    return .object(fields)
+  }
+
+  func structure(named name: StructName) throws -> Structure {
     try #require(
       structures.first { $0.name == name }, "the fixture's schema reaches no struct \(name)")
   }
 
+  /// Counted as a field of its type is: the struct itself is the first value.
   func sample(of structure: Structure) throws -> JSON {
-    var count = 0
-    return try sample(.structure(structure.name), path: structure.name, count: &count)
+    var count = 1
+    return try fields(of: structure, path: "\(structure.name)", count: &count)
   }
 
   var fixture: String {
     get throws {
       var samples: [String: JSON] = [:]
       for structure in structures {
-        samples[structure.name] = try sample(of: structure)
+        samples["\(structure.name)"] = try sample(of: structure)
       }
       return JSON.object(samples).indented() + "\n"
     }
@@ -136,7 +141,7 @@ struct WireFixture {
         case .value(.int), .value(.int64), .value(.double): "0"
         case .value(.list): "[]"
         case .value(.optional), .time: nil
-        case .value(.structure(let name)): try swiftBuilt(try self.structure(named: name))
+        case .value(.structure(let name)): try swiftBuilt(try self.structure(named: .shared(name)))
         }
       if let value = setting[field.name] ?? zero {
         arguments.append("\(field.name): \(value)")
@@ -149,7 +154,7 @@ struct WireFixture {
   /// which is what the generated file says a missing key reads as.
   func kotlinBuilt(_ structure: Structure) throws -> String {
     if structure.fields.isEmpty {
-      return structure.name
+      return "\(structure.name)"
     }
     var arguments: [String] = []
     for field in structure.fields {
@@ -161,7 +166,7 @@ struct WireFixture {
         case .value(.double): "0.0"
         case .value(.list): "emptyList()"
         case .value(.optional), .time: "null"
-        case .value(.structure(let name)): try kotlinBuilt(try self.structure(named: name))
+        case .value(.structure(let name)): try kotlinBuilt(try self.structure(named: .shared(name)))
         }
       let name = kotlinKeywords.contains(field.name) ? "`\(field.name)`" : field.name
       arguments.append("\(name) = \(zero)")
@@ -226,7 +231,7 @@ struct WireFixture {
     for structure in structures {
       let text = Self.swiftRawString(try sample(of: structure).compact)
       out +=
-        "        try #expect(roundTripped(API.\(structure.name).self, \(text)) == \(text), \(Self.quoted(structure.name)))\n"
+        "        try #expect(roundTripped(API.\(structure.name).self, \(text)) == \(text), \(Self.quoted("\(structure.name)")))\n"
     }
     out += "        try #expect(samples().count == \(structures.count))\n    }\n"
     out += """
@@ -345,7 +350,7 @@ struct WireFixture {
 
       """#
     for structure in structures {
-      let name = Self.quoted(structure.name)
+      let name = Self.quoted("\(structure.name)")
       out +=
         "    assertEquals(\(name), sample(\(name)), roundTripped(\(structure.name).serializer(), sample(\(name))))\n"
     }
