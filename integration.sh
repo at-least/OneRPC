@@ -170,7 +170,7 @@ else
       }
       inside { lines[++count] = $0; if ($0 == "swift run generate") commands = 1 }
     ' "$root/README.md" &&
-    sed -i 's|\.package(url: "https://github.com/newlix/OneRPC.git", branch: "main")|.package(path: "../OneRPC")|' "$consumer/Package.swift"
+    sed -i 's|\.package(url: "https://github.com/newlix/OneRPC.git", \.upToNextMinor(from: "[0-9.]*"))|.package(path: "../OneRPC")|' "$consumer/Package.swift"
   missing=""
   for file in Schema/Notes.swift Package.swift Sources/generate/main.swift Tests/GenerateTests/GenerateTests.swift commands.sh; do
     [ -f "$consumer/$file" ] || missing="$missing $file"
@@ -178,7 +178,7 @@ else
   if [ -n "$missing" ]; then
     result readme failed "README.md has no code block of:$missing"
   elif ! grep -q '\.package(path: "\.\./OneRPC")' "$consumer/Package.swift"; then
-    result readme failed "README.md's Package.swift has no line .package(url: \"https://github.com/newlix/OneRPC.git\", branch: \"main\") to point at this checkout"
+    result readme failed "README.md's Package.swift has no line .package(url: \"https://github.com/newlix/OneRPC.git\", .upToNextMinor(from: \"<version>\")) to point at this checkout"
   elif (cd "$consumer" && env -u ONERPC_UPDATE sh -e commands.sh) >"$work/readme.out" 2>&1 &&
     grep -Eq 'Test run with 1 test in .* passed' "$work/readme.out"; then
     result readme passed "the package of README.md's code blocks generates, and its test of the generated files passes"
