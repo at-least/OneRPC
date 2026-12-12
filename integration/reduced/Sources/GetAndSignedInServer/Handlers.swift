@@ -34,7 +34,7 @@ struct Loopback: APITransport {
 
   func send(_ request: APIRequest) async -> APIResponse {
     await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) {
-      () throws(Refused) in "ann"
+      call throws(Refused) in await call("ann")
     }.response
   }
 }

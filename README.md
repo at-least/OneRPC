@@ -222,11 +222,11 @@ told apart by its status.
 The server's file holds `apiAnswer`, `APIAnswer`, `APIFailure`, `APIUnanswered` and the handler protocols, two, each
 with one function per method: `APISignedOutHandler`, and `APISignedInHandler`, whose functions also take who calls, a
 type the server chooses as `Identity`. A function throws `Failure`, the one error type the server chooses for both
-protocols and for `identity`. It is an `APIFailure`: it gives the `status` and the `body`, the schema's error body, of
-the response it is answered as, and the body of a request `apiAnswer` answers itself. A method whose `Input` has no
-field has a function that takes no input (a signed-in one, who calls alone: `func signOut(as identity: Identity)`),
-and one whose `Output` has no field has a function that returns nothing. An API with no method of one kind has no
-protocol of that kind. The file imports Foundation and `apiModule` alone.
+protocols and for the `signedInCall` closure. It is an `APIFailure`: it gives the `status` and the `body`, the
+schema's error body, of the response it is answered as, and the body of a request `apiAnswer` answers itself. A method
+whose `Input` has no field has a function that takes no input (a signed-in one, who calls alone:
+`func signOut(as identity: Identity)`), and one whose `Output` has no field has a function that returns nothing. An API
+with no method of one kind has no protocol of that kind. The file imports Foundation and `apiModule` alone.
 
 ```swift
 enum Refused: APIFailure {
@@ -282,23 +282,42 @@ A path outside the prefix, and a verb that is neither GET nor POST, are no `APIR
 them and has no `APIUnanswered` of their own for them: the server answers them itself, 404 with the JSON of
 `Refused.body(of: .noSuchMethod(name: path))`, the whole path as the name.
 
-`apiAnswer` answers one request: the server gives it the `APIRequest`, its handlers, and `identity`, which
-reads who calls from the request and throws when nobody is signed in. It calls `identity` for a signed-in method
-alone, before it reads the input. It starts no task of its own, and when the API has a signed-in method it runs on the
-caller's actor, so `identity` may read what that actor holds.
+`apiAnswer` answers one request: the server gives it the `APIRequest`, its handlers, and a trailing closure,
+`signedInCall`, that stands around each call of a signed-in method and is called for no other. The closure is given
+`call`, the rest of the call: it finds who calls, or throws when nobody is signed in, and returns what `call` answers for
+them. `call` reads the input, runs the handler and writes the output, so what the closure sets around it (a task-local
+the log reads) holds for all three. An `APIAnswer` is made by `apiAnswer` alone, so a closure has no other answer to
+return. `apiAnswer` starts no task of its own, and when the API has a signed-in method it runs on the caller's actor, so
+the closure may read what that actor holds, and set a variable of the function around it.
+
+```swift
+enum Log {
+  @TaskLocal static var caller: UserID?
+}
+```
 
 ```swift
 // received: the HTTP request the server read
 guard let request = apiRequest(verb: received.verb, path: received.path, body: received.body) else { … }
-let answer = await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) {
-  () async throws(Refused) in try await userID(of: received)
+var caller: UserID?
+let answer = await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) { call throws(Refused) in
+  let id = try await userID(of: received)
+  caller = id
+  return await Log.$caller.withValue(id) { await call(id) }
 }
+log(answer.outcome, caller: caller)
 ```
 
-It throws nothing: every request gets an `APIAnswer<Refused>`. The server sends its `response`, the status and body of
+The task-local is for the lines logged during the call and ends with it; the request's own line is logged after
+`apiAnswer`, with `caller`: who called for a signed-in call, its input refused or not, and nil for a signed-out one, one
+nobody is signed in for and a request no method answers. A server that logs neither writes the closure
+`{ call throws(Refused) in await call(try await userID(of: received)) }`. The closure names its error type,
+`call throws(Refused) in`, even one that throws nothing: the compiler refuses it without.
+
+`apiAnswer` throws nothing: every request gets an `APIAnswer<Refused>`. The server sends its `response`, the status and body of
 an `APIResponse`, as they are, and logs its `outcome`, what the response was answered from. `.output(method:)` is a
 handled request: a 200 with the output as JSON, its keys sorted, the same bytes each time, `{}` for a method with no
-output. `.failed(method:_:)` holds what the handler or `identity` threw, answered as its `status` with its `body` as
+output. `.failed(method:_:)` holds what the handler or the closure threw, answered as its `status` with its `body` as
 JSON; a 200 is an output's alone, so a failure that gives 200 is answered 500. `.unanswered` holds the `APIUnanswered`
 of a request `apiAnswer` answers itself, with its own status and `Failure.body(of:)`: `.noSuchMethod`, a name that is
 not a method's letter for letter (404); `.wrongVerb`, a get that was posted or a post that was got (405);
@@ -309,8 +328,7 @@ an object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, 
 `Int64`) the place and the decoder's own reason;
 `.unwritableOutput`, an output JSON cannot hold, a `Double` that is no number (500). An error body JSON cannot hold is
 answered 500 with `{}`, under the outcome it was the body of, and `unwritableErrorBody` says why; it is nil for every
-other answer. The `identity` closure says its type, `() async throws(Refused) in`, even one that throws nothing: the
-compiler refuses it without.
+other answer.
 
 A missing or null key is never `.unreadableInput`: it reads as the field's zero value, so a handler cannot tell a
 `String` left out from one sent as `""`, nor an `Int` left out from 0. A field that must have a value is checked by
@@ -342,7 +360,7 @@ server tests beside them are written by hand. Each number's sample is one a narr
 `Int64` above 2^53, a `Double` a third past an integer, a time off the whole second).
 
 The server's file changes shape with the API: it declares a handler protocol only for a kind of method the API has,
-and `apiAnswer` takes `identity` and runs on the caller's actor only when a method is signed-in. The integration
+and `apiAnswer` takes `signedInCall` and runs on the caller's actor only when a method is signed-in. The integration
 schema has every kind, so `integration/reduced` holds the files of five APIs that have fewer, each from a schema
 under `Tests/OneRPCTests/ReducedFixtures/` (gets alone, signed-in posts alone, signed-out posts alone, a get with
 signed-in posts, signed-out with signed-in posts), and beside each server file a `Handlers.swift` written by hand:
@@ -364,8 +382,9 @@ the others and are printed last, with the seconds the Mac measured:
   input's JSON, reads its output, takes no input and returns nothing for a method that has none, and throws each case of
   `APICallError`. The server tests: `apiAnswer` answers each kind of method from its handler, one with no input or no
   output too, writes the same bytes each time, answers each failure and each unanswered request with its status and
-  error body and gives its outcome, an unreadable input's `why` naming its place, and answers each client function
-  given it as the transport;
+  error body and gives its outcome, an unreadable input's `why` naming its place, answers each client function
+  given it as the transport, reaches no handler when the closure throws, and runs the handler and refuses an input
+  under the task-local the closure sets, who calls known after the answer for a signed-in call alone;
 - swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;
 - swift (reduced APIs, Linux), swift (reduced APIs, Darwin): `swift build` in `integration/reduced`, every warning

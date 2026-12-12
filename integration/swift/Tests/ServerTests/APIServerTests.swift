@@ -24,6 +24,10 @@ private func shelves(_ shelves: [API.Shelf], urlPath: String) -> API.ListShelves
     shelves: shelves, urlPath: urlPath, marker: API.Extra(), lastMarker: nil, markers: [])
 }
 
+private enum Log {
+  @TaskLocal static var caller: String?
+}
+
 private enum Failure: APIFailure {
   case notSignedIn
   case shelfIsFull
@@ -55,7 +59,9 @@ private enum Failure: APIFailure {
     case .wrongVerb(let method, let allowed):
       errorBody("wrongVerb", message: "\(method) is sent as a \(allowed.rawValue)")
     case .unreadableInput(let method, let why):
-      errorBody("unreadableInput", message: why.isEmpty ? "" : method)
+      errorBody(
+        "unreadableInput",
+        message: why.isEmpty ? "" : method + (Log.caller.map { ", logged for " + $0 } ?? ""))
     case .unwritableOutput(let method, let why):
       errorBody("unwritableOutput", message: why.isEmpty ? "" : method)
     }
@@ -76,14 +82,24 @@ private struct SignedOut: APISignedOutHandler {
   func `is`(_ input: API.Is.Input) async throws(Failure) {}
 }
 
+private actor Reached {
+  var count = 0
+
+  func add() { count += 1 }
+}
+
 private struct SignedIn: APISignedInHandler {
+  let reached = Reached()
+
   func putNote(_ input: API.PutNote.Input, as identity: String) async throws(Failure)
     -> API.PutNote.Output
   {
+    await reached.add()
     switch input.shelf {
     case "full": throw .shelfIsFull
     case "says it is an output": throw .saysItIsAnOutput
     case "holds no number": throw .holdsNoNumber
+    case "logged": return API.PutNote.Output(shelf: shelf(name: Log.caller ?? "nobody"))
     default: return API.PutNote.Output(shelf: shelf(name: identity + "'s " + input.note.id))
     }
   }
@@ -97,14 +113,28 @@ private struct SignedIn: APISignedInHandler {
   }
 }
 
-private func answered(to request: APIRequest, identity: String? = "ann") async
-  -> APIAnswer<Failure>
-{
-  await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) {
-    () throws(Failure) in
+private func answered(
+  to request: APIRequest, identity: String? = "ann", signedIn: SignedIn = SignedIn()
+) async -> APIAnswer<Failure> {
+  await apiAnswer(to: request, signedOut: SignedOut(), signedIn: signedIn) {
+    call throws(Failure) in
     guard let identity else { throw .notSignedIn }
-    return identity
+    return await call(identity)
   }
+}
+
+/// What a server logs a request with: its answer, and who called, which the closure alone learns.
+private func logged(_ request: APIRequest, identity: String? = "ann") async
+  -> (answer: APIAnswer<Failure>, caller: String?)
+{
+  var caller: String?
+  let answer = await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) {
+    call throws(Failure) in
+    guard let identity else { throw .notSignedIn }
+    caller = identity
+    return await Log.$caller.withValue(identity) { await call(identity) }
+  }
+  return (answer, caller)
 }
 
 private func answerToPutNote(onShelf shelf: String) async -> APIAnswer<Failure> {
@@ -134,12 +164,12 @@ private final class Session {
 private actor Router {
   private let session = Session()
 
-  /// identity reads what the actor alone holds, and nothing here is Sendable.
+  /// The closure reads what the actor alone holds, and nothing here is Sendable.
   func answer(to request: APIRequest) async -> (answer: APIAnswer<Failure>, asked: Int) {
     let answer = await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) {
-      () throws(Failure) in
+      call throws(Failure) in
       session.asked += 1
-      return "ann"
+      return await call("ann")
     }
     return (answer, session.asked)
   }
@@ -180,7 +210,7 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
-  @Test func aSignedInMethodIsAnsweredWhatIdentityThrowsBeforeItsInputIsRead() async {
+  @Test func aSignedInMethodIsAnsweredWhatTheClosureThrowsBeforeItsInputIsRead() async {
     let answer = await answered(
       to: .post(name: "PutNote", body: Data("no JSON".utf8)), identity: nil)
     #expect(answer.response.status == 401)
@@ -189,7 +219,48 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
-  @Test func aSignedOutMethodIsAnsweredWithNoIdentity() async throws {
+  @Test func aClosureThatThrowsReachesNoHandler() async {
+    let signedIn = SignedIn()
+    let request = APIRequest.post(name: "PutNote", body: note)
+    let refused = await answered(to: request, identity: nil, signedIn: signedIn)
+    #expect(refused.outcome == .failed(method: "PutNote", .notSignedIn))
+    #expect(await signedIn.reached.count == 0)
+    _ = await answered(to: request, signedIn: signedIn)
+    #expect(await signedIn.reached.count == 1)
+  }
+
+  @Test func aTaskLocalSetInTheClosureIsSeenByTheHandlerAndWhileTheInputIsRefused() async throws {
+    let handled = await logged(
+      .post(name: "PutNote", body: Data(#"{"shelf":"logged"}"#.utf8)))
+    #expect(
+      try JSONDecoder().decode(API.PutNote.Output.self, from: handled.answer.response.body).shelf
+        .name == "ann")
+    let unread = await logged(.post(name: "PutNote", body: Data("no JSON".utf8)))
+    #expect(
+      text(unread.answer.response)
+        == refused("unreadableInput", message: "PutNote, logged for ann"))
+  }
+
+  @Test func whoCallsIsKnownAfterTheAnswerForEachSignedInCallAndNoOther() async {
+    let handled = await logged(.post(name: "PutNote", body: note))
+    #expect(handled.answer.outcome == .output(method: "PutNote"))
+    #expect(handled.caller == "ann")
+    let unread = await logged(.post(name: "PutNote", body: Data("no JSON".utf8)))
+    #expect(unread.answer.response.status == 400)
+    #expect(unread.caller == "ann")
+    let notSignedIn = await logged(.post(name: "PutNote", body: note), identity: nil)
+    #expect(notSignedIn.answer.outcome == .failed(method: "PutNote", .notSignedIn))
+    #expect(notSignedIn.caller == nil)
+    let signedOut = await logged(.post(name: "PutDraft", body: note))
+    #expect(signedOut.answer.outcome == .output(method: "PutDraft"))
+    #expect(signedOut.caller == nil)
+    let unanswered = await logged(.get(name: "PutNote"))
+    #expect(
+      unanswered.answer.outcome == .unanswered(.wrongVerb(method: "PutNote", allowed: .post)))
+    #expect(unanswered.caller == nil)
+  }
+
+  @Test func aSignedOutMethodIsAnsweredWithoutTheClosure() async throws {
     let post = await answered(to: .post(name: "PutDraft", body: note), identity: nil)
     #expect(post.response.status == 200)
     #expect(
@@ -318,7 +389,7 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody?.isEmpty == false)
   }
 
-  @Test func anActorCallsItWithAnIdentityThatReadsTheActorsOwnState() async throws {
+  @Test func anActorCallsItWithAClosureThatReadsTheActorsOwnState() async throws {
     let (answer, asked) = await Router().answer(to: .post(name: "PutNote", body: note))
     #expect(
       try JSONDecoder().decode(API.PutNote.Output.self, from: answer.response.body).shelf.name
@@ -336,7 +407,7 @@ struct APIServerTests {
   @Test func anOutputJSONCannotHoldIsAnswered500() async {
     let answer = await apiAnswer(
       to: .get(name: "ListShelves"), signedOut: NoNumber(), signedIn: SignedIn()
-    ) { () throws(Failure) in "ann" }
+    ) { call throws(Failure) in await call("ann") }
     #expect(answer.response.status == 500)
     #expect(text(answer.response) == refused("unwritableOutput", message: "ListShelves"))
     guard case .unanswered(.unwritableOutput(method: "ListShelves", let why)) = answer.outcome

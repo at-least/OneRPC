@@ -53,6 +53,13 @@ public struct APIAnswer<Failure: APIFailure>: Sendable {
     /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
     public let unwritableErrorBody: String?
 
+    // without it the server's module has Swift's own init, and an answer apiAnswer never gave compiles there
+    fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {
+        self.response = response
+        self.outcome = outcome
+        self.unwritableErrorBody = unwritableErrorBody
+    }
+
     /// What a response was answered from.
     public enum Outcome: Sendable {
         /// The handler's output of this method, answered 200.
@@ -79,7 +86,7 @@ public func apiAnswer<SignedOut: APISignedOutHandler>(
         case .post(name: "SignIn", let body):
             let input: API.SignIn.Input = try Failed.input(body, of: "SignIn")
             let output: API.SignIn.Output
-            do { output = try await signedOut.signIn(input) } catch { throw .failed(method: "SignIn", error) }
+            do throws(SignedOut.Failure) { output = try await signedOut.signIn(input) } catch { throw .failed(method: "SignIn", error) }
             let response = APIResponse(status: 200, body: try Failed.output(output, of: "SignIn"))
             return APIAnswer(response: response, outcome: .output(method: "SignIn"), unwritableErrorBody: nil)
         case .get(name: "SignIn"):

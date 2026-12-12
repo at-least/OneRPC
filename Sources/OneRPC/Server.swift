@@ -9,7 +9,8 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
     let function = swiftName(lowercasingFirst(method.name))
     let name = method.name
     let returned = method.output.map { " -> API.\($0.name)" } ?? ""
-    let handled = { (call: String) in
+    // a catch inside a closure, or around a call given one, has its error as any Error unless the do names the type
+    let handled = { (handler: String, call: String) in
       let (declared, bound, body) =
         method.output.map {
           (
@@ -18,7 +19,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
           )
         } ?? ("", "", "Data(\"{}\".utf8)")
       return """
-        \(declared)            do { \(bound)try await \(call) } catch { throw .failed(method: "\(name)", error) }
+        \(declared)            do throws(\(handler).Failure) { \(bound)try await \(lowercasingFirst(handler)).\(call) } catch { throw .failed(method: "\(name)", error) }
                     let response = APIResponse(status: 200, body: \(body))
                     return APIAnswer(response: response, outcome: .output(method: "\(name)"), unwritableErrorBody: nil)
 
@@ -28,7 +29,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
     case .get:
       signedOut += "    func \(function)() async throws(Failure)\(returned)\n"
       answers += "        case .get(name: \"\(name)\"):\n"
-      answers += handled("signedOut.\(function)()")
+      answers += handled("SignedOut", "\(function)()")
       wrongVerbs += "        case .post(name: \"\(name)\", _):\n"
       wrongVerbs +=
         "            throw .unanswered(.wrongVerb(method: \"\(name)\", allowed: .get))\n"
@@ -41,13 +42,24 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         let comma = input == nil ? "" : ", "
         signedIn +=
           "    func \(function)(\(parameter)\(comma)as identity: Identity) async throws(Failure)\(returned)\n"
-        answers += "            let caller: SignedIn.Identity\n"
-        answers +=
-          "            do { caller = try await identity() } catch { throw .failed(method: \"\(name)\", error) }\n"
-        answers += read + handled("signedIn.\(function)(\(argument)\(comma)as: caller)")
+        let call = read + handled("SignedIn", "\(function)(\(argument)\(comma)as: caller)")
+        answers += """
+                      do throws(SignedIn.Failure) {
+                          return try await signedInCall { caller in
+                              do throws(Failed) {
+          \(call.split(separator: "\n").map { "            \($0)" }.joined(separator: "\n"))
+                              } catch {
+                                  return error.answer
+                              }
+                          }
+                      } catch {
+                          throw .failed(method: "\(name)", error)
+                      }
+
+          """
       } else {
         signedOut += "    func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
-        answers += read + handled("signedOut.\(function)(\(argument))")
+        answers += read + handled("SignedOut", "\(function)(\(argument))")
       }
       wrongVerbs += "        case .get(name: \"\(name)\"):\n"
       wrongVerbs +=
@@ -92,7 +104,9 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
       """
     generics.append("SignedIn: APISignedInHandler")
     handlers.append("signedIn: SignedIn")
-    handlers.append("identity: () async throws(SignedIn.Failure) -> SignedIn.Identity")
+    handlers.append(
+      "signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>"
+    )
     // without it the closure is sent off the caller's actor, and one that reads the actor's state does not compile
     handlers.append("isolation: isolated (any Actor)? = #isolation")
   }
@@ -146,11 +160,18 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
         public let unwritableErrorBody: String?
 
+        // without it the server's module has Swift's own init, and an answer apiAnswer never gave compiles there
+        fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {
+            self.response = response
+            self.outcome = outcome
+            self.unwritableErrorBody = unwritableErrorBody
+        }
+
         /// What a response was answered from.
         public enum Outcome: Sendable {
             /// The handler's output of this method, answered 200.
             case output(method: String)
-            /// What the method's handler\(signedIn.isEmpty ? "" : " or identity") threw, answered 500 when its status is 200.
+            /// What the method's handler\(signedIn.isEmpty ? "" : " or signedInCall") threw, answered 500 when its status is 200.
             case failed(method: String, Failure)
             /// A request apiAnswer answered itself.
             case unanswered(APIUnanswered)
@@ -162,7 +183,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
 
     /// The answer to one request, whatever comes of it: 200 and the JSON of the method's output, its keys sorted,
     /// from the handler the request names; the status and the JSON of the body of what was thrown; or, for a request
-    /// it answers itself, an APIUnanswered's status and the JSON of Failure.body(of:).\(signedIn.isEmpty ? "" : " identity is called for a\n/// signed-in method alone, before its input is read, and its closure is written { () async throws(Failure) in … }.")
+    /// it answers itself, an APIUnanswered's status and the JSON of Failure.body(of:).\(signedIn.isEmpty ? "" : "\n///\n/// signedInCall stands around each call of a signed-in method, and is called for no other: it finds who calls, or\n/// throws, and returns what call, the rest of it from reading the input on, answers:\n/// { call throws(Failure) in await call(try await userID()) }.")
     public func apiAnswer<\(generics.joined(separator: ", "))>(
         to request: APIRequest, \(handlers.joined(separator: ", "))
     ) async -> APIAnswer<\(failure)>\(oneFailure) {

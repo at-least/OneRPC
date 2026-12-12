@@ -68,11 +68,18 @@ public struct APIAnswer<Failure: APIFailure>: Sendable {
     /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
     public let unwritableErrorBody: String?
 
+    // without it the server's module has Swift's own init, and an answer apiAnswer never gave compiles there
+    fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {
+        self.response = response
+        self.outcome = outcome
+        self.unwritableErrorBody = unwritableErrorBody
+    }
+
     /// What a response was answered from.
     public enum Outcome: Sendable {
         /// The handler's output of this method, answered 200.
         case output(method: String)
-        /// What the method's handler or identity threw, answered 500 when its status is 200.
+        /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
         case failed(method: String, Failure)
         /// A request apiAnswer answered itself.
         case unanswered(APIUnanswered)
@@ -84,58 +91,85 @@ extension APIAnswer.Outcome: Equatable where Failure: Equatable {}
 
 /// The answer to one request, whatever comes of it: 200 and the JSON of the method's output, its keys sorted,
 /// from the handler the request names; the status and the JSON of the body of what was thrown; or, for a request
-/// it answers itself, an APIUnanswered's status and the JSON of Failure.body(of:). identity is called for a
-/// signed-in method alone, before its input is read, and its closure is written { () async throws(Failure) in … }.
+/// it answers itself, an APIUnanswered's status and the JSON of Failure.body(of:).
+///
+/// signedInCall stands around each call of a signed-in method, and is called for no other: it finds who calls, or
+/// throws, and returns what call, the rest of it from reading the input on, answers:
+/// { call throws(Failure) in await call(try await userID()) }.
 public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandler>(
-    to request: APIRequest, signedOut: SignedOut, signedIn: SignedIn, identity: () async throws(SignedIn.Failure) -> SignedIn.Identity, isolation: isolated (any Actor)? = #isolation
+    to request: APIRequest, signedOut: SignedOut, signedIn: SignedIn, signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>, isolation: isolated (any Actor)? = #isolation
 ) async -> APIAnswer<SignedIn.Failure> where SignedOut.Failure == SignedIn.Failure {
     typealias Failed = APIAnswerError<SignedIn.Failure>
     do throws(Failed) {
         switch request {
         case .post(name: "PutNote", let body):
-            let caller: SignedIn.Identity
-            do { caller = try await identity() } catch { throw .failed(method: "PutNote", error) }
-            let input: API.PutNote.Input = try Failed.input(body, of: "PutNote")
-            let output: API.PutNote.Output
-            do { output = try await signedIn.putNote(input, as: caller) } catch { throw .failed(method: "PutNote", error) }
-            let response = APIResponse(status: 200, body: try Failed.output(output, of: "PutNote"))
-            return APIAnswer(response: response, outcome: .output(method: "PutNote"), unwritableErrorBody: nil)
+            do throws(SignedIn.Failure) {
+                return try await signedInCall { caller in
+                    do throws(Failed) {
+                        let input: API.PutNote.Input = try Failed.input(body, of: "PutNote")
+                        let output: API.PutNote.Output
+                        do throws(SignedIn.Failure) { output = try await signedIn.putNote(input, as: caller) } catch { throw .failed(method: "PutNote", error) }
+                        let response = APIResponse(status: 200, body: try Failed.output(output, of: "PutNote"))
+                        return APIAnswer(response: response, outcome: .output(method: "PutNote"), unwritableErrorBody: nil)
+                    } catch {
+                        return error.answer
+                    }
+                }
+            } catch {
+                throw .failed(method: "PutNote", error)
+            }
         case .post(name: "PutDraft", let body):
             let input: API.PutDraft.Input = try Failed.input(body, of: "PutDraft")
             let output: API.PutDraft.Output
-            do { output = try await signedOut.putDraft(input) } catch { throw .failed(method: "PutDraft", error) }
+            do throws(SignedOut.Failure) { output = try await signedOut.putDraft(input) } catch { throw .failed(method: "PutDraft", error) }
             let response = APIResponse(status: 200, body: try Failed.output(output, of: "PutDraft"))
             return APIAnswer(response: response, outcome: .output(method: "PutDraft"), unwritableErrorBody: nil)
         case .get(name: "ListShelves"):
             let output: API.ListShelves.Output
-            do { output = try await signedOut.listShelves() } catch { throw .failed(method: "ListShelves", error) }
+            do throws(SignedOut.Failure) { output = try await signedOut.listShelves() } catch { throw .failed(method: "ListShelves", error) }
             let response = APIResponse(status: 200, body: try Failed.output(output, of: "ListShelves"))
             return APIAnswer(response: response, outcome: .output(method: "ListShelves"), unwritableErrorBody: nil)
         case .post(name: "Ping", let body):
             let _: APINothing = try Failed.input(body, of: "Ping")
-            do { try await signedOut.ping() } catch { throw .failed(method: "Ping", error) }
+            do throws(SignedOut.Failure) { try await signedOut.ping() } catch { throw .failed(method: "Ping", error) }
             let response = APIResponse(status: 200, body: Data("{}".utf8))
             return APIAnswer(response: response, outcome: .output(method: "Ping"), unwritableErrorBody: nil)
         case .post(name: "Is", let body):
             let input: API.Is.Input = try Failed.input(body, of: "Is")
-            do { try await signedOut.`is`(input) } catch { throw .failed(method: "Is", error) }
+            do throws(SignedOut.Failure) { try await signedOut.`is`(input) } catch { throw .failed(method: "Is", error) }
             let response = APIResponse(status: 200, body: Data("{}".utf8))
             return APIAnswer(response: response, outcome: .output(method: "Is"), unwritableErrorBody: nil)
         case .post(name: "DropNote", let body):
-            let caller: SignedIn.Identity
-            do { caller = try await identity() } catch { throw .failed(method: "DropNote", error) }
-            let input: API.DropNote.Input = try Failed.input(body, of: "DropNote")
-            do { try await signedIn.dropNote(input, as: caller) } catch { throw .failed(method: "DropNote", error) }
-            let response = APIResponse(status: 200, body: Data("{}".utf8))
-            return APIAnswer(response: response, outcome: .output(method: "DropNote"), unwritableErrorBody: nil)
+            do throws(SignedIn.Failure) {
+                return try await signedInCall { caller in
+                    do throws(Failed) {
+                        let input: API.DropNote.Input = try Failed.input(body, of: "DropNote")
+                        do throws(SignedIn.Failure) { try await signedIn.dropNote(input, as: caller) } catch { throw .failed(method: "DropNote", error) }
+                        let response = APIResponse(status: 200, body: Data("{}".utf8))
+                        return APIAnswer(response: response, outcome: .output(method: "DropNote"), unwritableErrorBody: nil)
+                    } catch {
+                        return error.answer
+                    }
+                }
+            } catch {
+                throw .failed(method: "DropNote", error)
+            }
         case .post(name: "WhoAmI", let body):
-            let caller: SignedIn.Identity
-            do { caller = try await identity() } catch { throw .failed(method: "WhoAmI", error) }
-            let _: APINothing = try Failed.input(body, of: "WhoAmI")
-            let output: API.WhoAmI.Output
-            do { output = try await signedIn.whoAmI(as: caller) } catch { throw .failed(method: "WhoAmI", error) }
-            let response = APIResponse(status: 200, body: try Failed.output(output, of: "WhoAmI"))
-            return APIAnswer(response: response, outcome: .output(method: "WhoAmI"), unwritableErrorBody: nil)
+            do throws(SignedIn.Failure) {
+                return try await signedInCall { caller in
+                    do throws(Failed) {
+                        let _: APINothing = try Failed.input(body, of: "WhoAmI")
+                        let output: API.WhoAmI.Output
+                        do throws(SignedIn.Failure) { output = try await signedIn.whoAmI(as: caller) } catch { throw .failed(method: "WhoAmI", error) }
+                        let response = APIResponse(status: 200, body: try Failed.output(output, of: "WhoAmI"))
+                        return APIAnswer(response: response, outcome: .output(method: "WhoAmI"), unwritableErrorBody: nil)
+                    } catch {
+                        return error.answer
+                    }
+                }
+            } catch {
+                throw .failed(method: "WhoAmI", error)
+            }
         case .get(name: "PutNote"):
             throw .unanswered(.wrongVerb(method: "PutNote", allowed: .post))
         case .get(name: "PutDraft"):
