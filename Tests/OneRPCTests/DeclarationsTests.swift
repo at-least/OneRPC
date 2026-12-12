@@ -126,8 +126,10 @@ struct DeclarationsTests {
     ("struct E: Error {}", Inheritance.errorBody),
     ("struct E: Error, Codable {}", .other(["Error", "Codable"])),
     ("struct E: Swift.Error {}", .other(["Swift.Error"])), ("struct E {}", .nothing),
+    ("struct E: Document {}", .document),
+    ("struct E: Document, Error {}", .other(["Document", "Error"])),
   ])
-  func aStructIsTheErrorBodyWhenItInheritsExactlyError(source: String, want: Inheritance) {
+  func aStructIsTheErrorBodyOrADocumentWhenItInheritsThatAlone(source: String, want: Inheritance) {
     #expect(declarations(in: source, file: "A.swift").structs.map(\.inheritance) == [want])
   }
 

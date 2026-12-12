@@ -113,3 +113,20 @@ struct ErrorBody: Error {
 }
 
 struct Extra {}
+
+/// Its fields, and Album's, are not in their names' order, and isReissue and isrc are ordered one way by their bytes
+/// and the other with no regard to case.
+struct Catalog: Document {
+  var updated: Date?
+  var title: String
+  var cover: Album?
+  var albums: [Album]
+}
+
+struct Album {
+  var title: String
+  var rating: Double
+  var isrc: String?
+  var isReissue: Bool
+  var released: Date?
+}

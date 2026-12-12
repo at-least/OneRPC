@@ -78,6 +78,19 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     out += coding(
       of: structure, hasZero: heldBare.contains(structure.name), emptyStructures: emptyStructures)
   }
+  for document in schema.documents {
+    out += """
+      extension API.\(document) {
+          /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+          /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
+          public func json() throws -> Foundation.Data {
+              try Foundation.JSONEncoder.wire.encode(self)
+          }
+      }
+
+
+      """
+  }
   if structures.contains(where: \.hasTime) {
     out += swiftTimeCoding
   }
@@ -289,16 +302,27 @@ private func clientAnswer(errorBody: String) -> String {
 private let clientBody = #"""
 
       fileprivate func body<Input: Encodable>(_ input: Input, of method: String) throws(APICallError<Failure>) -> Data {
-          let encoder = JSONEncoder()
-          encoder.outputFormatting = [.sortedKeys]
           do {
-              return try encoder.encode(input)
+              return try JSONEncoder.wire.encode(input)
           } catch {
               throw .unwritableInput(method: method, why: "\(error)")
           }
       }
 
   """#
+
+let swiftEncoder = """
+  extension JSONEncoder {
+      /// What this file writes JSON with: the keys sorted, so the same value gives the same bytes each time, and / as it
+      /// is, as the Kotlin client writes it.
+      fileprivate static var wire: JSONEncoder {
+          let encoder = JSONEncoder()
+          encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+          return encoder
+      }
+  }
+
+  """
 
 /// What a method's body that holds no field is read as, the server's input or the client's answer: any JSON
 /// object. The init(from:) Swift writes for an empty struct asks for no container, so it reads any JSON.
@@ -347,5 +371,5 @@ private func client(methods: [Method], errorBody: String) -> String {
     out += "        \(read)try await answer(to: \(request), of: \"\(name)\")\n    }\n"
   }
   return out + "}\n\nextension APITransport {\n" + clientAnswer(errorBody: errorBody)
-    + clientBody + "}\n"
+    + clientBody + "}\n\n" + swiftEncoder
 }

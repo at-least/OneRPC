@@ -351,14 +351,12 @@ struct APIServerTests {
     "putNote", "PUTNOTE", "PutNotes", "", "v1/PutNote", "/PutNote", "PutNote/", "Put%4Eote",
     "PutNote\u{0}",
   ])
-  func aNameThatIsNoMethodsIsAnswered404WhoeverCalls(name: String) async throws {
+  func aNameThatIsNoMethodsIsAnswered404WhoeverCalls(name: String) async {
     for request in [APIRequest.post(name: name, body: note), .get(name: name)] {
       let answer = await answered(to: request, identity: nil)
       #expect(answer.response.status == 404)
-      // read, not compared as text: JSONEncoder writes a / as \/
-      #expect(
-        try JSONDecoder().decode(API.ErrorBody.self, from: answer.response.body)
-          == errorBody("noSuchMethod", message: name))
+      let written = name.replacing("\u{0}", with: #"\u0000"#)
+      #expect(text(answer.response) == refused("noSuchMethod", message: written))
       #expect(answer.outcome == .unanswered(.noSuchMethod(name: name)))
     }
   }
@@ -402,6 +400,11 @@ struct APIServerTests {
     let want =
       #"{"shelf":{"heights":[],"name":"draft of n1","notes":[],"rows":[],"slots":[],"weight":0}}"#
     #expect(text(answer.response) == want)
+  }
+
+  @Test func theOutputIsWrittenWithASlashAsItIs() async {
+    let answer = await answered(to: .post(name: "WhoAmI", body: Data("{}".utf8)), identity: "a/b")
+    #expect(text(answer.response) == #"{"name":"a/b"}"#)
   }
 
   @Test func anOutputJSONCannotHoldIsAnswered500() async {

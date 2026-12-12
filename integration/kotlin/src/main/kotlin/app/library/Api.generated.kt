@@ -92,6 +92,23 @@ internal data class ErrorBody(
     @SerialName("retryAfter") public val retryAfter: Double = 0.0,
 )
 
+@Serializable
+internal data class Album(
+    @SerialName("title") public val title: String = "",
+    @SerialName("rating") public val rating: Double = 0.0,
+    @SerialName("isrc") public val isrc: String? = null,
+    @SerialName("isReissue") public val isReissue: Boolean = false,
+    @SerialName("released") @Serializable(with = ApiTimeSerializer::class) public val released: kotlin.time.Instant? = null,
+)
+
+@Serializable
+internal data class Catalog(
+    @SerialName("updated") @Serializable(with = ApiTimeSerializer::class) public val updated: kotlin.time.Instant? = null,
+    @SerialName("title") public val title: String = "",
+    @SerialName("cover") public val cover: Album? = null,
+    @SerialName("albums") public val albums: List<Album> = emptyList(),
+)
+
 internal object PutNote {
   @Serializable
   public data class Input(

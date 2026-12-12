@@ -34,12 +34,18 @@ class ApiWireTest {
   private fun <T> decoded(serializer: KSerializer<T>, json: String): T =
       ApiJson.decodeFromString(serializer, json)
 
+  /** Calls read with each JSON that gives no field a value: no key, nulls, and a key unknown here. */
+  private fun withNoValue(nulls: String, read: (json: String) -> Unit) =
+      listOf("{}", nulls, unknownKey).forEach(read)
+
   @Test
   fun everyTypeRoundTripsItsSample() {
     assertEquals("Note", sample("Note"), roundTripped(Note.serializer(), sample("Note")))
     assertEquals("Shelf", sample("Shelf"), roundTripped(Shelf.serializer(), sample("Shelf")))
     assertEquals("Extra", sample("Extra"), roundTripped(Extra.serializer(), sample("Extra")))
     assertEquals("ErrorBody", sample("ErrorBody"), roundTripped(ErrorBody.serializer(), sample("ErrorBody")))
+    assertEquals("Album", sample("Album"), roundTripped(Album.serializer(), sample("Album")))
+    assertEquals("Catalog", sample("Catalog"), roundTripped(Catalog.serializer(), sample("Catalog")))
     assertEquals("PutNote.Input", sample("PutNote.Input"), roundTripped(PutNote.Input.serializer(), sample("PutNote.Input")))
     assertEquals("PutNote.Output", sample("PutNote.Output"), roundTripped(PutNote.Output.serializer(), sample("PutNote.Output")))
     assertEquals("PutDraft.Input", sample("PutDraft.Input"), roundTripped(PutDraft.Input.serializer(), sample("PutDraft.Input")))
@@ -48,46 +54,52 @@ class ApiWireTest {
     assertEquals("Is.Input", sample("Is.Input"), roundTripped(Is.Input.serializer(), sample("Is.Input")))
     assertEquals("DropNote.Input", sample("DropNote.Input"), roundTripped(DropNote.Input.serializer(), sample("DropNote.Input")))
     assertEquals("WhoAmI.Output", sample("WhoAmI.Output"), roundTripped(WhoAmI.Output.serializer(), sample("WhoAmI.Output")))
-    assertEquals(12, samples.size)
+    assertEquals(14, samples.size)
   }
 
   /** A key the server dropped or never sent, a null, and a key this build does not know. */
   @Test
   fun everyTypeReadsAMissingNullOrUnknownKeyAsItsDefaults() {
-    for (json in listOf("{}", "{\"id\":null,\"body\":null,\"pinned\":null,\"tags\":null,\"length\":null,\"revision\":null,\"limit\":null,\"edits\":null,\"title\":null,\"locked\":null,\"flags\":null,\"words\":null,\"views\":null,\"marks\":null,\"due\":null}", unknownKey)) {
+    withNoValue("{\"id\":null,\"body\":null,\"pinned\":null,\"tags\":null,\"length\":null,\"revision\":null,\"limit\":null,\"edits\":null,\"title\":null,\"locked\":null,\"flags\":null,\"words\":null,\"views\":null,\"marks\":null,\"due\":null}") { json ->
       assertEquals("Note from $json", Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null), decoded(Note.serializer(), json))
     }
-    for (json in listOf("{}", "{\"name\":null,\"notes\":null,\"top\":null,\"weight\":null,\"rating\":null,\"heights\":null,\"rows\":null,\"slots\":null,\"labels\":null,\"opened\":null,\"aliases\":null}", unknownKey)) {
+    withNoValue("{\"name\":null,\"notes\":null,\"top\":null,\"weight\":null,\"rating\":null,\"heights\":null,\"rows\":null,\"slots\":null,\"labels\":null,\"opened\":null,\"aliases\":null}") { json ->
       assertEquals("Shelf from $json", Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null), decoded(Shelf.serializer(), json))
     }
-    for (json in listOf("{}", "{}", unknownKey)) {
+    withNoValue("{}") { json ->
       assertEquals("Extra from $json", Extra, decoded(Extra.serializer(), json))
     }
-    for (json in listOf("{}", "{\"code\":null,\"message\":null,\"retryAfter\":null}", unknownKey)) {
+    withNoValue("{\"code\":null,\"message\":null,\"retryAfter\":null}") { json ->
       assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(ErrorBody.serializer(), json))
     }
-    for (json in listOf("{}", "{\"note\":null,\"shelf\":null}", unknownKey)) {
+    withNoValue("{\"title\":null,\"rating\":null,\"isrc\":null,\"isReissue\":null,\"released\":null}") { json ->
+      assertEquals("Album from $json", Album(title = "", rating = 0.0, isrc = null, isReissue = false, released = null), decoded(Album.serializer(), json))
+    }
+    withNoValue("{\"updated\":null,\"title\":null,\"cover\":null,\"albums\":null}") { json ->
+      assertEquals("Catalog from $json", Catalog(updated = null, title = "", cover = null, albums = emptyList()), decoded(Catalog.serializer(), json))
+    }
+    withNoValue("{\"note\":null,\"shelf\":null}") { json ->
       assertEquals("PutNote.Input from $json", PutNote.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null), shelf = ""), decoded(PutNote.Input.serializer(), json))
     }
-    for (json in listOf("{}", "{\"shelf\":null}", unknownKey)) {
+    withNoValue("{\"shelf\":null}") { json ->
       assertEquals("PutNote.Output from $json", PutNote.Output(shelf = Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null)), decoded(PutNote.Output.serializer(), json))
     }
-    for (json in listOf("{}", "{\"note\":null,\"weight\":null}", unknownKey)) {
+    withNoValue("{\"note\":null,\"weight\":null}") { json ->
       assertEquals("PutDraft.Input from $json", PutDraft.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null), weight = 0.0), decoded(PutDraft.Input.serializer(), json))
     }
-    for (json in listOf("{}", "{\"shelf\":null}", unknownKey)) {
+    withNoValue("{\"shelf\":null}") { json ->
       assertEquals("PutDraft.Output from $json", PutDraft.Output(shelf = Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null)), decoded(PutDraft.Output.serializer(), json))
     }
-    for (json in listOf("{}", "{\"shelves\":null,\"url_path\":null,\"marker\":null,\"last_marker\":null,\"markers\":null}", unknownKey)) {
+    withNoValue("{\"shelves\":null,\"url_path\":null,\"marker\":null,\"last_marker\":null,\"markers\":null}") { json ->
       assertEquals("ListShelves.Output from $json", ListShelves.Output(shelves = emptyList(), urlPath = "", marker = Extra, lastMarker = null, markers = emptyList()), decoded(ListShelves.Output.serializer(), json))
     }
-    for (json in listOf("{}", "{\"default\":null,\"val\":null,\"class\":null}", unknownKey)) {
+    withNoValue("{\"default\":null,\"val\":null,\"class\":null}") { json ->
       assertEquals("Is.Input from $json", Is.Input(default = "", `val` = "", `class` = ""), decoded(Is.Input.serializer(), json))
     }
-    for (json in listOf("{}", "{\"id\":null}", unknownKey)) {
+    withNoValue("{\"id\":null}") { json ->
       assertEquals("DropNote.Input from $json", DropNote.Input(id = ""), decoded(DropNote.Input.serializer(), json))
     }
-    for (json in listOf("{}", "{\"name\":null}", unknownKey)) {
+    withNoValue("{\"name\":null}") { json ->
       assertEquals("WhoAmI.Output from $json", WhoAmI.Output(name = ""), decoded(WhoAmI.Output.serializer(), json))
     }
   }
@@ -127,5 +139,22 @@ class ApiWireTest {
   fun noTimeIsWrittenAsNull() {
     val written = ApiJson.encodeToJsonElement(Note.serializer(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null)).jsonObject
     assertEquals(JsonNull, written["due"])
+  }
+
+  /** A document is read from the bytes its Swift server writes, where no value is no key. */
+  @Test
+  fun aDocumentIsReadFromTheBytesSwiftWrites() {
+    val catalog =
+        Catalog(
+            updated = Instant.fromEpochMilliseconds(1796976001456L),
+            title = "rock/live",
+            cover = null,
+            albums =
+                listOf(
+                    Album(title = "AC/DC", rating = 4.1, isrc = "TWA471200001", isReissue = true, released = Instant.fromEpochMilliseconds(1796976000123L)),
+                    Album(title = "", rating = 0.1, isrc = null, isReissue = false, released = null),
+                ),
+        )
+    assertEquals(catalog, decoded(Catalog.serializer(), "{\"albums\":[{\"isReissue\":true,\"isrc\":\"TWA471200001\",\"rating\":4.1,\"released\":1796976000123,\"title\":\"AC/DC\"},{\"isReissue\":false,\"rating\":0.1,\"title\":\"\"}],\"title\":\"rock/live\",\"updated\":1796976001456}"))
   }
 }

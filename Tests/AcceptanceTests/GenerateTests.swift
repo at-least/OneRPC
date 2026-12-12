@@ -487,12 +487,12 @@ struct GenerateTests {
         """)
   }
 
-  @Test func anEnumOfCasesAloneHidesNoStructThatNoMethodReaches() {
+  @Test func anEnumOfCasesAloneHidesNoStructThatNothingReaches() {
     let source = "struct A { var kind: Kind }\nenum Kind { case a }\nstruct Helper {}"
     #expect(
       kotlin(held: ["A"], ["A.swift": source]) == """
         OneRPC: \(fixtureFolder)A.swift:2: Kind is written enum Kind; \(Self.onlyEnums("Kind"))
-        OneRPC: \(fixtureFolder)A.swift:3: Helper is declared and no method reaches it; hold it in a field of a method's Input or Output, or take it out
+        OneRPC: \(fixtureFolder)A.swift:3: Helper \(Self.unreached("Helper"))
         """)
   }
 
@@ -609,7 +609,7 @@ struct GenerateTests {
       refusal(of: withKotlin(), schema: sources) == """
         OneRPC: \(fixtureFolder)A.swift:3: PutNote declares no struct Output; a method's answer is written struct Output { … } inside it, with no fields when it answers nothing
         OneRPC: \(fixtureFolder)A.swift:6: the function helper is at the schema's top level, where nothing reads it; \(Self.topRule); take it out
-        OneRPC: \(fixtureFolder)B.swift:1: Note is written : Codable; take it out, the generated type is Codable, Hashable and Sendable already; only the error body inherits, : Error
+        OneRPC: \(fixtureFolder)B.swift:1: Note is written : Codable; \(Self.inheritsNothing)
         OneRPC: \(fixtureFolder)B.swift:2: Note.id has type UUID, and no schema struct UUID is declared; \(Self.typeRule)
         OneRPC: no error body is declared under \(fixtureFolder); declare the one schema struct written : Error, which a response of another status than 200 holds: struct ErrorBody: Error { var code: String }
         """)
@@ -654,7 +654,7 @@ struct GenerateTests {
     )
   }
 
-  @Test func aStructDeclaredTwiceIsRefusedAndSoIsOneNoMethodReaches() {
+  @Test func aStructDeclaredTwiceIsRefusedAndSoIsOneNothingReaches() {
     #expect(
       kotlin(
         held: ["A"],
@@ -667,7 +667,7 @@ struct GenerateTests {
     )
     #expect(
       kotlin(held: ["A"], ["Wire/A.swift": "struct A { var b: String }\nstruct Helper {}"])
-        == "OneRPC: \(fixtureFolder)Wire/A.swift:2: Helper is declared and no method reaches it; hold it in a field of a method's Input or Output, or take it out"
+        == "OneRPC: \(fixtureFolder)Wire/A.swift:2: Helper \(Self.unreached("Helper"))"
     )
   }
 
@@ -1292,7 +1292,14 @@ struct GenerateTests {
     "a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level"
 
   private static let inheritsNothing =
-    "take it out, the generated type is Codable, Hashable and Sendable already; only the error body inherits, : Error"
+    "write : Error alone on the error body, : Document alone on a document and nothing on another struct, as the generated type is Codable, Hashable and Sendable already"
+
+  private static let partInheritsNothing =
+    "take it out, a method's own Input and Output inherit nothing, as the generated type is Codable, Hashable and Sendable already"
+
+  private static func unreached(_ name: String) -> String {
+    "is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, write it struct \(name): Document if it is a JSON document of its own, or take it out"
+  }
 
   @Test(arguments: [
     (
@@ -1361,7 +1368,7 @@ struct GenerateTests {
     ),
     (
       "enum Put: SignedIn {\n  struct Input: Error {}\n  struct Output {}\n}",
-      "OneRPC: \(fixtureFolder)A.swift:2: Put.Input is written : Error; \(inheritsNothing)"
+      "OneRPC: \(fixtureFolder)A.swift:2: Put.Input is written : Error; \(partInheritsNothing)"
     ),
     (
       "struct A: Error {}\nstruct B: Error {}\nenum Put: SignedIn \(emptyTypes)",
@@ -1537,6 +1544,132 @@ struct GenerateTests {
         schema: ["A.swift": "enum E: Error { case gone }\nenum Put: SignedIn \(emptyTypes)"])
         == "OneRPC: \(fixtureFolder)A.swift:1: E is an enum written : Error; the schema's error body is a struct, struct E: Error { var code: String }"
     )
+  }
+
+  private static let noField =
+    "is a document and has no field; give it one, var id: String, so JSON that is no object is not read as it"
+
+  private static let documentIsAStruct =
+    "a document is a struct, struct D: Document { var field: Type }"
+
+  @Test(arguments: [
+    ("struct D: Document {}", "D \(noField)"),
+    (
+      "struct D: Document, Error { var a: Int }",
+      "D is written : Document, Error; \(inheritsNothing)"
+    ),
+    (
+      "struct D: Document, Codable { var a: Int }",
+      "D is written : Document, Codable; \(inheritsNothing)"
+    ),
+    (
+      "struct D: Document { var json: String }",
+      "D.json is a property; the generated document has a function json() of its own, so give it another name"
+    ),
+    ("enum D: Document { case a }", "D is an enum written : Document; \(documentIsAStruct)"),
+    ("class D: Document {}", "D is a class written : Document; \(documentIsAStruct)"),
+    ("struct D { var a: Int }", "D \(unreached("D"))"),
+  ])
+  func aDocumentThatIsNotAStructWrittenDocumentAloneWithAFieldIsRefused(
+    source: String, want: String
+  ) {
+    let schema = ["A.swift": source, "B.swift": "enum Put: SignedIn \(emptyTypes)"]
+    #expect(
+      refusal(of: withKotlin(), schema: schema, errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:1: \(want)")
+  }
+
+  @Test(arguments: ["Input", "Output"])
+  func aMethodsOwnInputOrOutputWrittenDocumentIsRefused(part: String) {
+    let other = part == "Input" ? "Output" : "Input"
+    let source =
+      "enum Put: SignedIn { struct \(part): Document { var a: Int }; struct \(other) {} }"
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:1: Put.\(part) is written : Document; \(Self.partInheritsNothing)"
+    )
+  }
+
+  @Test func aSchemaOfDocumentsAloneIsRefusedAsOneWithNoMethod() {
+    #expect(
+      refusal(
+        of: withKotlin(), schema: ["A.swift": "struct D: Document { var a: Int }"], errorBody: true)
+        == "OneRPC: no method is declared under \(fixtureFolder); a method is written enum Name: SignedIn { struct Input { … }; struct Output { … } }, or SignedOut, or Get with an Output alone"
+    )
+  }
+
+  /// What a document holds is written as the structs a method holds are, and only a document has json().
+  @Test func aDocumentIsWrittenWithWhatItHoldsAndWithNoMethod() throws {
+    var config = withKotlin()
+    config.server = Server(folder: "Sources/Server/", apiModule: "API")
+    let source =
+      "struct Catalog: Document { var albums: [Album] }\nstruct Album { var json: String }\nenum Put: SignedIn \(emptyTypes)"
+    let written = try generate(config, schema: ["A.swift": source])
+    let swift = try #require(written[apiFile])
+    let kotlin = try #require(written[kotlinFile])
+    let server = try #require(written[serverFile])
+    for want in [
+      "    public struct Catalog: Codable, Hashable, Sendable {\n",
+      "    public struct Album: Codable, Hashable, Sendable {\n",
+      """
+      extension API.Catalog {
+          /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+          /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
+          public func json() throws -> Foundation.Data {
+              try Foundation.JSONEncoder.wire.encode(self)
+          }
+      }
+
+      """,
+    ] {
+      #expect(swift.contains(want), "the Swift file is\n\(swift)")
+    }
+    #expect(swift.components(separatedBy: "func json()").count == 2)
+    #expect(kotlin.contains("\npublic data class Catalog(\n"), "the Kotlin file is\n\(kotlin)")
+    #expect(kotlin.contains("\npublic data class Album(\n"), "the Kotlin file is\n\(kotlin)")
+    #expect(!server.contains("Catalog"), "the server's file is\n\(server)")
+  }
+
+  /// The markers name no type of the generated files, so a struct may take their names.
+  @Test func aDocumentIsHeldByAMethodAndByAnotherDocumentAndAStructMayBeNamedDocument() throws {
+    let source = """
+      enum Put: SignedIn { struct Input { var page: Page }; struct Output {} }
+      struct Page: Document { var id: String }
+      struct Document: Document { var pages: [Page] }
+      """
+    let swift = try #require(generate(withKotlin(), schema: ["A.swift": source])[apiFile])
+    for name in ["Page", "Document"] {
+      let function = "extension API.\(name) {\n    /// The document as JSON"
+      #expect(swift.contains(function), "the Swift file is\n\(swift)")
+    }
+  }
+
+  @Test(arguments: ["Document", "Get", "SignedIn"])
+  func aStructOrAMethodMayHaveAMarkersName(name: String) throws {
+    let page = "struct Page: Document { var id: String }\n"
+    let held = "struct \(name) { var id: String }\n"
+    let holder = "enum Put: SignedIn { struct Input { var held: \(name) }; struct Output {} }"
+    let ofStruct = try #require(
+      generate(withKotlin(), schema: ["A.swift": page + held + holder])[apiFile])
+    #expect(ofStruct.contains("    public struct \(name): Codable, Hashable, Sendable {\n"))
+    let method = "enum \(name): SignedIn \(heldTypes)"
+    let ofMethod = try #require(
+      generate(withKotlin(), schema: ["A.swift": page + method])[apiFile])
+    #expect(ofMethod.contains("    public enum \(name) {\n"))
+    for swift in [ofStruct, ofMethod] {
+      #expect(swift.contains("extension API.Page {\n    /// The document as JSON"))
+    }
+  }
+
+  @Test func eachFileWritesJSONWithOneEncoder() throws {
+    var config = withKotlin()
+    config.server = Server(folder: "Sources/Server/", apiModule: "API")
+    let written = try generate(config, schema: ["A.swift": "enum Put: SignedIn \(heldTypes)"])
+    for file in [apiFile, serverFile] {
+      let text = try #require(written[file])
+      #expect(text.components(separatedBy: " JSONEncoder()\n").count == 2, "\(file) is\n\(text)")
+      #expect(text.contains("outputFormatting = [.sortedKeys, .withoutEscapingSlashes]\n"))
+    }
   }
 
   @Test func anErrorBodyNamedAsAKotlinTypeParameterIsReadByItsOwnSerializer() throws {

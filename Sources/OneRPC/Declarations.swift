@@ -31,16 +31,24 @@ enum Part: String {
 enum Inheritance: Equatable {
   case nothing
   case errorBody
+  case document
   case other([String])
 
   fileprivate init(_ written: [String]) {
-    self = written.isEmpty ? .nothing : written == ["Error"] ? .errorBody : .other(written)
+    self =
+      switch written {
+      case []: .nothing
+      case ["Error"]: .errorBody
+      case ["Document"]: .document
+      default: .other(written)
+      }
   }
 
   var written: [String] {
     switch self {
     case .nothing: []
     case .errorBody: ["Error"]
+    case .document: ["Document"]
     case .other(let written): written
     }
   }
@@ -343,6 +351,11 @@ private struct Reader {
         whole: name, could: [.holdFields, .beErrorBody],
         "\(name) is \(kind) written : \(after); the schema's error body is a struct, struct \(name): Error { var code: String }",
         line: line)
+    } else if inherited.contains("Document") {
+      refuse(
+        whole: name, could: [.holdFields],
+        "\(name) is \(kind) written : \(after); a document is a struct, struct \(name): Document { var field: Type }",
+        line: line)
     } else {
       refuse(
         whole: name, could: [.holdFields],
@@ -412,6 +425,11 @@ private struct Reader {
         refuse(
           whole: name, could: [.beErrorBody],
           "\(name) is an enum written : Error; the schema's error body is a struct, struct \(name): Error { var code: String }",
+          line: line)
+      } else if Inheritance(inherited) == .document {
+        refuse(
+          whole: name, could: [.holdFields],
+          "\(name) is an enum written : Document; a document is a struct, struct \(name): Document { var field: Type }",
           line: line)
       } else if structs.contains(where: { Part(rawValue: $0.name.text) != nil }) {
         refuse(whole: name, could: [.beMethod, .holdFields], whoCalls, line: line)

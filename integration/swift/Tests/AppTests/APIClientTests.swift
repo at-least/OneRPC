@@ -58,6 +58,13 @@ struct APIClientTests {
     #expect(String(decoding: body, as: UTF8.self).hasPrefix(#"{"note":{"body":"","edits":[],"#))
   }
 
+  @Test func anInputIsWrittenWithASlashAsItIs() async throws {
+    let transport = Transport(status: 200, body: "{}")
+    try await transport.dropNote(API.DropNote.Input(id: "a/b"))
+    let body = try #require(await transport.sent.requests.first?.body)
+    #expect(String(decoding: body, as: UTF8.self) == #"{"id":"a/b"}"#)
+  }
+
   @Test func aGetIsSentToItsMethodsPathWithNoBody() async throws {
     let transport = Transport(status: 200, body: #"{"url_path":"shelves"}"#)
     let output = try await transport.listShelves()

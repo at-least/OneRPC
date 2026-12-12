@@ -216,10 +216,8 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
                 body = failure.body
                 outcome = .failed(method: method, failure)
             }
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
             do {
-                let response = APIResponse(status: status, body: try encoder.encode(body))
+                let response = APIResponse(status: status, body: try JSONEncoder.wire.encode(body))
                 return APIAnswer(response: response, outcome: outcome, unwritableErrorBody: nil)
             } catch {
                 let response = APIResponse(status: 500, body: Data("{}".utf8))
@@ -228,16 +226,15 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         }
 
     \(hasPost ? serverInput : "")    static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
             do {
-                return try encoder.encode(output)
+                return try JSONEncoder.wire.encode(output)
             } catch {
                 throw .unanswered(.unwritableOutput(method: method, why: "\\(error)"))
             }
         }
     }
 
+    \(swiftEncoder)
     """
   return out
 }

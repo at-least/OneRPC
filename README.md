@@ -53,9 +53,12 @@ struct ErrorBody: Error {
   prefix and `Name`, sent as a POST of its input's JSON.
 - `enum Name: Get` holds `struct Output` alone: it is sent as a GET with no body and called signed out, as a cache in
   front of the server can answer it.
-- A schema struct outside the methods is one their fields hold, or the one written `: Error`, the schema's error body:
-  every schema has exactly one, the body of each response of another status than 200, which a client function throws and
-  a server's failure gives. It has at least one field. One no method reaches or that inherits more is refused.
+- A schema struct outside the methods is one that the fields of a method or a document hold, a document, or the error
+  body. One that none of these reaches or that inherits anything else is refused.
+- `struct Name: Error` is the schema's error body: every schema has exactly one, the body of each response of another
+  status than 200, which a client function throws and a server's failure gives. It has at least one field.
+- `struct Name: Document` is a JSON document that is no method's input or output ([Document](#document)). It has at
+  least one field, and a field may hold it as it holds any schema struct.
 - A file's top level holds `import` lines, schema structs and methods, nothing else: a struct inside another
   declaration is refused, and so is an enum with no marker (a field holds no enum: write it as `String`).
 - A method's name begins with a capital letter and is ASCII letters, digits and `_`, as its path is; it is no
@@ -70,6 +73,46 @@ or a schema struct, found by its own name, which begins with a capital letter. A
 `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field. A field named by a word
 Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves is written plain, and
 the generated Kotlin file puts it between backticks.
+
+## Document
+
+A document is JSON the server writes and the apps read by some other way than a method: a catalog on a CDN. It has no
+path, no client function and no handler; it and every struct it holds are generated as any schema struct is. A schema
+has a method all the same.
+
+```swift
+// Schema/Catalog.swift
+struct Catalog: Document {
+  var albums: [Album]
+}
+
+struct Album {
+  var title: String
+}
+```
+
+Its Swift type alone has `json()`, in `API.generated.swift`, so a job that links no handler writes it. It gives the
+same bytes for the same value each time, the keys sorted and `/` as it is, and throws an `EncodingError` for a value
+JSON cannot hold, a `Double` or a time that is no number. The name the document is stored under and its md5 are the
+server's business. No field of a document is named `json`: the function has the name.
+
+```swift
+let bytes = try API.Catalog(albums: albums).json()
+```
+
+It is read with no function of its own, in Swift and in Kotlin:
+
+```swift
+let catalog = try JSONDecoder().decode(API.Catalog.self, from: bytes)
+```
+
+```kotlin
+val catalog = ApiJson.decodeFromString(Catalog.serializer(), text)
+```
+
+A missing key reads as the field's zero value, so a field can be added while older documents are still stored, and an
+app already installed skips a key it does not know. Kotlin only reads a document: it writes `null` where Swift writes no
+key and sorts no keys, so its bytes are others.
 
 ## Refusals
 
@@ -316,9 +359,9 @@ nobody is signed in for and a request no method answers. A server that logs neit
 
 `apiAnswer` throws nothing: every request gets an `APIAnswer<Refused>`. The server sends its `response`, the status and body of
 an `APIResponse`, as they are, and logs its `outcome`, what the response was answered from. `.output(method:)` is a
-handled request: a 200 with the output as JSON, its keys sorted, the same bytes each time, `{}` for a method with no
-output. `.failed(method:_:)` holds what the handler or the closure threw, answered as its `status` with its `body` as
-JSON; a 200 is an output's alone, so a failure that gives 200 is answered 500. `.unanswered` holds the `APIUnanswered`
+handled request: a 200 with the output as JSON, its keys sorted and `/` as it is, the same bytes each time, `{}` for a
+method with no output. `.failed(method:_:)` holds what the handler or the closure threw, answered as its `status` with
+its `body` as JSON; a 200 is an output's alone, so a failure that gives 200 is answered 500. `.unanswered` holds the `APIUnanswered`
 of a request `apiAnswer` answers itself, with its own status and `Failure.body(of:)`: `.noSuchMethod`, a name that is
 not a method's letter for letter (404); `.wrongVerb`, a get that was posted or a post that was got (405);
 `.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400),
@@ -377,12 +420,14 @@ the others and are printed last, with the seconds the Mac measured:
   every type decodes its sample and encodes it back digit for digit, reads a missing, null or unknown key as its zero
   values, is built by its memberwise init (with each argument that is not optional, the optional ones nil; in Kotlin
   with no argument) as a dictionary key apart from one of another `Int`, and writes a time the app made as the nearest
-  millisecond, refuses a text where a time goes and writes no time as no key (in Kotlin, as null).
-  The client tests: a function sends its verb, its path and its
-  input's JSON, reads its output, takes no input and returns nothing for a method that has none, and throws each case of
+  millisecond, refuses a text where a time goes and writes no time as no key (in Kotlin, as null); a document is
+  written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes
+  too.
+  The client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
+  input and returns nothing for a method that has none, and throws each case of
   `APICallError`. The server tests: `apiAnswer` answers each kind of method from its handler, one with no input or no
-  output too, writes the same bytes each time, answers each failure and each unanswered request with its status and
-  error body and gives its outcome, an unreadable input's `why` naming its place, answers each client function
+  output too, writes the same bytes each time, `/` as it is, answers each failure and each unanswered request with its
+  status and error body and gives its outcome, an unreadable input's `why` naming its place, answers each client function
   given it as the transport, reaches no handler when the closure throws, and runs the handler and refuses an input
   under the task-local the closure sets, who calls known after the answer for a signed-in call alone;
 - swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure

@@ -9,10 +9,10 @@ root=$(cd "$(dirname "$0")" && pwd)
 mac=$1
 failed=0
 
-wire_tests=5
-client_tests=10
+wire_tests=6
+client_tests=11
 kotlin_client_tests=11
-server_tests=19
+server_tests=20
 kotlin_reports=TEST-app.api
 server_tests_file=Tests/ServerTests/APIServerTests.swift
 

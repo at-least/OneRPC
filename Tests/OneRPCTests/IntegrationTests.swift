@@ -192,7 +192,7 @@ struct IntegrationTests {
 
   @Test func everyTypesSampleSetsEachFieldToAValueOfItsOwn() throws {
     let wire = try fixture()
-    #expect(wire.structures.count == 12)
+    #expect(wire.structures.count == 14)
     for structure in wire.structures {
       let sample = try wire.sample(of: structure)
       guard case .object(let fields) = sample else {
@@ -327,6 +327,9 @@ struct IntegrationTests {
     #expect(
       try integrationSchema().errorBody == "ErrorBody",
       "the integration schema's error body is not the struct named ErrorBody")
+    #expect(
+      try integrationSchema().documents == [.shared("Catalog")],
+      "the integration schema's document is not the struct named Catalog alone")
   }
 
   @Test func theAppsTestsHoldTheirJudgments() throws {
@@ -357,7 +360,7 @@ struct IntegrationTests {
       note.replacing(")", with: ", due: Date(timeIntervalSince1970: \(seconds)))")
     }
     for line in [
-      "try #expect(samples().count == 12)",
+      "try #expect(samples().count == 14)",
       #"== [API.PutNote.Input(note: \#(note), shelf: "")], "PutNote.Input from \(json)")"#,
       #"== [API.Extra()], "Extra from \(json)")"#,
       "#expect(\(note).due == nil)",
@@ -375,12 +378,15 @@ struct IntegrationTests {
       ##"#expect(try !String(decoding: encoder.encode(\##(note)), as: UTF8.self).contains(#""due""#))"##,
       "#expect(throws: EncodingError.self) { try encoder.encode(\(due(".infinity"))) }",
       ##"for text in [#""tomorrow""#, #""1796976000123""#] {"##,
+      "#expect(try String(decoding: catalog.json(), as: UTF8.self) == json)",
+      "#expect(try decoded(API.Catalog.self, json) == catalog)",
+      "#expect(throws: EncodingError.self) { try catalog.json() }",
     ] {
       #expect(swift.contains(line), "APIWireTests.swift has no \(line)")
     }
     #expect(!swift.contains("@testable"))
     for line in [
-      "assertEquals(12, samples.size)",
+      "assertEquals(14, samples.size)",
       #"File("../../integration/wire.json")"#,
       #"assertEquals("Extra from $json", Extra, decoded(Extra.serializer(), json))"#,
       #"assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(ErrorBody.serializer(), json))"#,
@@ -392,6 +398,7 @@ struct IntegrationTests {
       #"assertEquals(JsonPrimitive(1796976000123L), written["due"])"#,
       "assertEquals(Instant.fromEpochMilliseconds(1796976000123L), ApiJson.decodeFromJsonElement(Note.serializer(), written).due)",
       #"for (text in listOf("\"tomorrow\"", "\"1796976000123\"", "1796976000123.5")) {"#,
+      "assertEquals(catalog, decoded(Catalog.serializer(), \(JSON.string(WireFixture.documentJSON).compact)))",
     ] {
       #expect(kotlin.contains(line), "ApiWireTest.kt has no \(line)")
     }

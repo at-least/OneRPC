@@ -16,7 +16,8 @@ private func swiftFile(fieldNamed name: String) -> String {
   let field = Field(name: name, isEscaped: true, jsonName: name, type: .value(.int))
   return swiftText(
     Schema(
-      shared: [Structure(name: .shared("A"), fields: [field])], methods: [], errorBody: "Refused"),
+      shared: [Structure(name: .shared("A"), fields: [field])], methods: [], errorBody: "Refused",
+      documents: []),
     pathPrefix: "", schemaFolder: "Schema/")
 }
 
@@ -37,7 +38,8 @@ struct WritersTests {
     let kotlin = kotlinText(
       Schema(
         shared: [], methods: [method("ListShelves", call: .get, answers: true)],
-        errorBody: "Refused"), package: "app.api", visibility: .public, pathPrefix: "",
+        errorBody: "Refused", documents: []), package: "app.api", visibility: .public,
+      pathPrefix: "",
       schemaFolder: "Schema/")
     #expect(!kotlin.contains("ApiNothing"), "the Kotlin file is\n\(kotlin)")
   }
@@ -46,7 +48,7 @@ struct WritersTests {
     let server = serverText(
       Schema(
         shared: [], methods: [method("Next", call: .signedOut(input: nil), answers: true)],
-        errorBody: "Refused"), apiModule: "API", schemaFolder: "Schema/")
+        errorBody: "Refused", documents: []), apiModule: "API", schemaFolder: "Schema/")
     #expect(
       server.contains("private struct APINothing: Decodable {\n"),
       "the server's file is\n\(server)")

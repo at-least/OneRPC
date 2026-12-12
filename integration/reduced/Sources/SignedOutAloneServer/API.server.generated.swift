@@ -117,10 +117,8 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
             body = failure.body
             outcome = .failed(method: method, failure)
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
         do {
-            let response = APIResponse(status: status, body: try encoder.encode(body))
+            let response = APIResponse(status: status, body: try JSONEncoder.wire.encode(body))
             return APIAnswer(response: response, outcome: outcome, unwritableErrorBody: nil)
         } catch {
             let response = APIResponse(status: 500, body: Data("{}".utf8))
@@ -178,12 +176,20 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
     }
 
     static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
         do {
-            return try encoder.encode(output)
+            return try JSONEncoder.wire.encode(output)
         } catch {
             throw .unanswered(.unwritableOutput(method: method, why: "\(error)"))
         }
+    }
+}
+
+extension JSONEncoder {
+    /// What this file writes JSON with: the keys sorted, so the same value gives the same bytes each time, and / as it
+    /// is, as the Kotlin client writes it.
+    fileprivate static var wire: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
     }
 }

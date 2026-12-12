@@ -204,12 +204,20 @@ extension APITransport {
     }
 
     fileprivate func body<Input: Encodable>(_ input: Input, of method: String) throws(APICallError<Failure>) -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
         do {
-            return try encoder.encode(input)
+            return try JSONEncoder.wire.encode(input)
         } catch {
             throw .unwritableInput(method: method, why: "\(error)")
         }
+    }
+}
+
+extension JSONEncoder {
+    /// What this file writes JSON with: the keys sorted, so the same value gives the same bytes each time, and / as it
+    /// is, as the Kotlin client writes it.
+    fileprivate static var wire: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
     }
 }

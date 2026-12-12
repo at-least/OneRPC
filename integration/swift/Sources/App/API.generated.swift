@@ -158,6 +158,62 @@ public enum API {
         }
     }
 
+    public struct Album: Codable, Hashable, Sendable {
+        public var title: String
+        public var rating: Double
+        public var isrc: String?
+        public var isReissue: Bool
+        public var released: Foundation.Date?
+
+        public init(
+            title: String,
+            rating: Double,
+            isrc: String? = nil,
+            isReissue: Bool,
+            released: Foundation.Date? = nil
+        ) {
+            self.title = title
+            self.rating = rating
+            self.isrc = isrc
+            self.isReissue = isReissue
+            self.released = released
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case title = "title"
+            case rating = "rating"
+            case isrc = "isrc"
+            case isReissue = "isReissue"
+            case released = "released"
+        }
+    }
+
+    public struct Catalog: Codable, Hashable, Sendable {
+        public var updated: Foundation.Date?
+        public var title: String
+        public var cover: Album?
+        public var albums: [Album]
+
+        public init(
+            updated: Foundation.Date? = nil,
+            title: String,
+            cover: Album? = nil,
+            albums: [Album]
+        ) {
+            self.updated = updated
+            self.title = title
+            self.cover = cover
+            self.albums = albums
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case updated = "updated"
+            case title = "title"
+            case cover = "cover"
+            case albums = "albums"
+        }
+    }
+
     public enum PutNote {
         public struct Input: Codable, Hashable, Sendable {
             public var note: Note
@@ -409,6 +465,48 @@ extension API.ErrorBody {
     }
 }
 
+extension API.Album {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            title: c.decodeIfPresent(String.self, forKey: .title) ?? "",
+            rating: c.decodeIfPresent(Double.self, forKey: .rating) ?? 0,
+            isrc: c.decodeIfPresent(String.self, forKey: .isrc),
+            isReissue: c.decodeIfPresent(Bool.self, forKey: .isReissue) ?? false,
+            released: c.time(forKey: .released)
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.title, forKey: .title)
+        try c.encode(self.rating, forKey: .rating)
+        try c.encodeIfPresent(self.isrc, forKey: .isrc)
+        try c.encode(self.isReissue, forKey: .isReissue)
+        try c.encode(time: self.released, forKey: .released)
+    }
+}
+
+extension API.Catalog {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            updated: c.time(forKey: .updated),
+            title: c.decodeIfPresent(String.self, forKey: .title) ?? "",
+            cover: c.decodeIfPresent(API.Album.self, forKey: .cover),
+            albums: c.decodeIfPresent([API.Album].self, forKey: .albums) ?? []
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(time: self.updated, forKey: .updated)
+        try c.encode(self.title, forKey: .title)
+        try c.encodeIfPresent(self.cover, forKey: .cover)
+        try c.encode(self.albums, forKey: .albums)
+    }
+}
+
 extension API.PutNote.Input {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -486,6 +584,14 @@ extension API.WhoAmI.Output {
         try self.init(
             name: c.decodeIfPresent(String.self, forKey: .name) ?? ""
         )
+    }
+}
+
+extension API.Catalog {
+    /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+    /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
+    public func json() throws -> Foundation.Data {
+        try Foundation.JSONEncoder.wire.encode(self)
     }
 }
 
@@ -635,12 +741,20 @@ extension APITransport {
     }
 
     fileprivate func body<Input: Encodable>(_ input: Input, of method: String) throws(APICallError<Failure>) -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
         do {
-            return try encoder.encode(input)
+            return try JSONEncoder.wire.encode(input)
         } catch {
             throw .unwritableInput(method: method, why: "\(error)")
         }
+    }
+}
+
+extension JSONEncoder {
+    /// What this file writes JSON with: the keys sorted, so the same value gives the same bytes each time, and / as it
+    /// is, as the Kotlin client writes it.
+    fileprivate static var wire: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
     }
 }

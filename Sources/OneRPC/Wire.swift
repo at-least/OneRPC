@@ -70,6 +70,7 @@ struct Schema {
   let shared: [Structure]
   let methods: [Method]
   let errorBody: String
+  let documents: [StructName]
 
   var structures: [Structure] { shared + methods.flatMap(\.structures) }
 }
@@ -159,6 +160,12 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
         "no error body is declared under \(schemaFolder); declare the one schema struct written : Error, which a response of another status than 200 holds: struct ErrorBody: Error { var code: String }"
       ))
   }
+  let documents = firsts.filter { $0.inheritance == .document }
+  for document in documents where document.properties.isEmpty {
+    walk.refuse(
+      "\(document.name) is a document and has no field; give it one, var id: String, so JSON that is no object is not read as it",
+      file: document.file, line: document.line)
+  }
   for inheriting in firsts where inheriting.inheritance != .nothing {
     walk.visit(inheriting)
   }
@@ -169,7 +176,7 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
       walk.visit(declaration)
     } else {
       walk.refuse(
-        "\(declaration.name) is declared and no method reaches it; hold it in a field of a method's Input or Output, or take it out",
+        "\(declaration.name) is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, write it struct \(declaration.name): Document if it is a JSON document of its own, or take it out",
         file: declaration.file, line: declaration.line)
     }
   }
@@ -183,7 +190,9 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
   guard walk.faults.isEmpty, read.faults.isEmpty, let error = errors.first else {
     throw Refusal(read.faults + walk.faults)
   }
-  return Schema(shared: walk.found, methods: methods, errorBody: error.name.own)
+  return Schema(
+    shared: walk.found, methods: methods, errorBody: error.name.own,
+    documents: documents.map(\.name))
 }
 
 private func places(_ declared: some Sequence<StructDeclaration>) -> String {
@@ -351,8 +360,14 @@ private struct Walk {
   }
 
   mutating func refuseInheritance(of declaration: StructDeclaration) {
+    let fix =
+      switch declaration.name {
+      case .part: "take it out, a method's own Input and Output inherit nothing"
+      case .shared:
+        "write : Error alone on the error body, : Document alone on a document and nothing on another struct"
+      }
     refuse(
-      "\(declaration.name) is written : \(declaration.inheritance.written.joined(separator: ", ")); take it out, the generated type is Codable, Hashable and Sendable already; only the error body inherits, : Error",
+      "\(declaration.name) is written : \(declaration.inheritance.written.joined(separator: ", ")); \(fix), as the generated type is Codable, Hashable and Sendable already",
       file: declaration.file, line: declaration.line)
   }
 
@@ -382,6 +397,8 @@ private struct Walk {
         switch property.name {
         case "hashValue": "the generated type is Hashable, which has a hashValue of its own"
         case "self": "Swift reads a value's .self as the value"
+        case "json" where declaration.inheritance == .document:
+          "the generated document has a function json() of its own"
         default: nil
         }
       if let swiftsOwn {

@@ -170,7 +170,7 @@ struct StructuresTests {
     }
   }
 
-  @Test func aStructNoMethodReachesIsNotRefusedBesideADeclarationWhoseFieldsAreUnread() {
+  @Test func aStructNothingReachesIsNotRefusedBesideADeclarationWhoseFieldsAreUnread() {
     let source = "\(errorBody)\nenum P: Get { struct Output {} }\nstruct A {}\nclass C {}"
     #expect(
       throws: Refusal([
@@ -298,15 +298,18 @@ struct StructuresTests {
     }
   }
 
-  @Test func aStructThatInheritsAnythingButTheErrorBodysErrorIsRefused() {
+  @Test func aStructThatInheritsAnythingButErrorOrDocumentAloneIsRefused() {
     let source =
       "\(errorBody)\nstruct A: Codable {}\nenum P: Get { struct Output: Hashable { var a: A } }"
-    let rest =
-      "take it out, the generated type is Codable, Hashable and Sendable already; only the error body inherits, : Error"
+    let already = "as the generated type is Codable, Hashable and Sendable already"
     #expect(
       throws: Refusal([
-        Fault("A is written : Codable; \(rest)", file: file, line: 2),
-        Fault("P.Output is written : Hashable; \(rest)", file: file, line: 3),
+        Fault(
+          "A is written : Codable; write : Error alone on the error body, : Document alone on a document and nothing on another struct, \(already)",
+          file: file, line: 2),
+        Fault(
+          "P.Output is written : Hashable; take it out, a method's own Input and Output inherit nothing, \(already)",
+          file: file, line: 3),
       ])
     ) {
       _ = try schema(source)

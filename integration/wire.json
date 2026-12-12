@@ -1,4 +1,31 @@
 {
+  "Album": {
+    "isReissue": true,
+    "isrc": "Album.isrc",
+    "rating": 3.3333333333333335,
+    "released": 1797032482008,
+    "title": "Album.title"
+  },
+  "Catalog": {
+    "albums": [
+      {
+        "isReissue": true,
+        "isrc": "Catalog.albums[0].isrc",
+        "rating": 15.333333333333334,
+        "released": 1797127510020,
+        "title": "Catalog.albums[0].title"
+      }
+    ],
+    "cover": {
+      "isReissue": true,
+      "isrc": "Catalog.cover.isrc",
+      "rating": 7.333333333333333,
+      "released": 1797064158012,
+      "title": "Catalog.cover.title"
+    },
+    "title": "Catalog.title",
+    "updated": 1796992887003
+  },
   "DropNote.Input": {
     "id": "DropNote.Input.id"
   },

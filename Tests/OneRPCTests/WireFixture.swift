@@ -60,6 +60,10 @@ struct WireFixture {
   /// Swift's Date, a Double of seconds since 2001, gives this back as 71269749819.99994 milliseconds.
   static let underItsMillisecond: Int64 = 71_269_749_820
 
+  /// The fixture's Catalog as its server writes it, which each app's test reads: a nil has no key.
+  static let documentJSON =
+    #"{"albums":[{"isReissue":true,"isrc":"TWA471200001","rating":4.1,"released":1796976000123,"title":"AC/DC"},{"isReissue":false,"rating":0.1,"title":""}],"title":"rock/live","updated":1796976001456}"#
+
   static func sampleTime(_ count: Int) -> Int64 {
     (1_796_977_049 + Int64(count) * 7919) * 1000 + 1 + Int64(count % 999)
   }
@@ -212,7 +216,7 @@ struct WireFixture {
           /// The JSON decoded as T and encoded back, its keys sorted.
           private func roundTripped<T: Codable>(_: T.Type, _ json: String) throws -> String {
               let encoder = JSONEncoder()
-              encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+              encoder.outputFormatting = [.sortedKeys]
               return try String(decoding: encoder.encode(decoded(T.self, json)), as: UTF8.self)
           }
 
@@ -298,6 +302,22 @@ struct WireFixture {
               let encoder = JSONEncoder()
               #expect(try !String(decoding: encoder.encode(\#(try swiftBuilt(timed))), as: UTF8.self).contains(#""\#(key)""#))
           }
+
+          /// A document is written as the same bytes on each machine, read back by a
+          /// plain decoder, and refused when it holds a Double that is no number.
+          @Test func aDocumentIsWrittenAsTheseBytesAndReadBack() throws {
+              var catalog = API.Catalog(
+                  updated: Date(timeIntervalSince1970: 1796976001.456), title: "rock/live",
+                  albums: [
+                      API.Album(title: "AC/DC", rating: 4.1, isrc: "TWA471200001", isReissue: true, released: Date(timeIntervalSince1970: 1796976000.123)),
+                      API.Album(title: "", rating: 0.1, isReissue: false),
+                  ])
+              let json = \#(Self.swiftRawString(Self.documentJSON))
+              #expect(try String(decoding: catalog.json(), as: UTF8.self) == json)
+              #expect(try decoded(API.Catalog.self, json) == catalog)
+              catalog.albums[0].rating = .nan
+              #expect(throws: EncodingError.self) { try catalog.json() }
+          }
       }
 
       """#
@@ -342,6 +362,10 @@ struct WireFixture {
         private fun <T> decoded(serializer: KSerializer<T>, json: String): T =
             ApiJson.decodeFromString(serializer, json)
 
+        /** Calls read with each JSON that gives no field a value: no key, nulls, and a key unknown here. */
+        private fun withNoValue(nulls: String, read: (json: String) -> Unit) =
+            listOf("{}", nulls, unknownKey).forEach(read)
+
         @Test
         fun everyTypeRoundTripsItsSample() {
 
@@ -363,7 +387,7 @@ struct WireFixture {
       let name = structure.name
       let initial = try kotlinBuilt(structure)
       out +=
-        "    for (json in listOf(\"{}\", \(Self.quoted(nullObject(structure))), unknownKey)) {\n"
+        "    withNoValue(\(Self.quoted(nullObject(structure)))) { json ->\n"
       out +=
         "      assertEquals(\"\(name) from $json\", \(initial), decoded(\(name).serializer(), json))\n    }\n"
     }
@@ -411,6 +435,23 @@ struct WireFixture {
         fun noTimeIsWrittenAsNull() {
           val written = ApiJson.encodeToJsonElement(\#(type).serializer(), \#(try kotlinBuilt(timed))).jsonObject
           assertEquals(JsonNull, written["\#(key)"])
+        }
+
+        /** A document is read from the bytes its Swift server writes, where no value is no key. */
+        @Test
+        fun aDocumentIsReadFromTheBytesSwiftWrites() {
+          val catalog =
+              Catalog(
+                  updated = Instant.fromEpochMilliseconds(1796976001456L),
+                  title = "rock/live",
+                  cover = null,
+                  albums =
+                      listOf(
+                          Album(title = "AC/DC", rating = 4.1, isrc = "TWA471200001", isReissue = true, released = Instant.fromEpochMilliseconds(1796976000123L)),
+                          Album(title = "", rating = 0.1, isrc = null, isReissue = false, released = null),
+                      ),
+              )
+          assertEquals(catalog, decoded(Catalog.serializer(), \#(Self.quoted(Self.documentJSON))))
         }
       }
 
