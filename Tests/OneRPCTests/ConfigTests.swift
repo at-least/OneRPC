@@ -160,6 +160,95 @@ struct ConfigTests {
       try checked(config)
     }
   }
+
+  @Test(arguments: [
+    ("ios/App/", 0, ["ios", "App"]),
+    ("./ios//App/", 0, ["ios", "App"]),
+    ("ios/Server/../App/", 0, ["ios", "App"]),
+    ("ios/App/../../", 0, []),
+    ("./", 0, []),
+    ("../android/", 1, ["android"]),
+    ("ios/../../../android/", 2, ["android"]),
+    ("../../", 2, []),
+  ])
+  func aFolderLeadsThroughItsNamesWithNoDotAndNoNameADotDotLeavesAndCountsTheDotDotThatLeaveRoot(
+    written: String, ups: Int, names: [String]
+  ) {
+    let folder = parsedFolder(.swiftFolder, written).folder
+    #expect(folder?.written == written)
+    #expect(folder?.ups == ups)
+    #expect(folder?.names == names)
+  }
+
+  @Test func aFolderThatIsEmptyOrEndsInNoSlashIsItsOneFaultAndNoFolder() {
+    let empty = parsedFolder(.kotlinSourceRoot, "")
+    #expect(empty.folder == nil)
+    #expect(
+      empty.fault
+        == "kotlin.sourceRoot is \"\"; write the Kotlin source root, \"android/app/src/main/java/\""
+    )
+    let file = parsedFolder(.schemaFolder, "Schema/A.swift")
+    #expect(file.folder == nil)
+    #expect(
+      file.fault
+        == "schemaFolder \"Schema/A.swift\" does not end in /; write the schema's folder, \"Schema/\""
+    )
+  }
+
+  @Test(arguments: [
+    ("ios/App/", "ios/App/"), ("./ios/App/", "ios/App/"), ("ios/Server/../App/", "ios/App/"),
+    ("ios/App/../../", "./"), ("../API/", "../x/../API/"),
+  ])
+  func twoFoldersThatLeadToOnePlaceAreTheSame(one: String, other: String) throws {
+    #expect(try folder(one).relation(to: try folder(other)) == .same)
+  }
+
+  @Test(arguments: [
+    ("ios/App/Server/", "ios/App/"), ("ios/Other/../App/Server/", "./ios/App/"),
+    ("ios/App/", "./"), ("ios/App/", "ios/App/../"), ("../API/", "../"), ("../", "../../"),
+    ("Sources/API/", "../"),
+  ])
+  func aFolderUnderAnotherIsInsideItAndTheOtherIsAroundIt(inner: String, outer: String) throws {
+    #expect(try folder(inner).relation(to: try folder(outer)) == .inside)
+    #expect(try folder(outer).relation(to: try folder(inner)) == .around)
+  }
+
+  @Test(arguments: [
+    ("ios/App/", "ios/AppServer/"), ("ios/App/", "ios/App/../Server/"), ("ios/App/", "ios/app/"),
+    ("../shared/Schema/", "shared/Schema/"), ("../Schema/", "Schema/"),
+  ])
+  func twoFoldersOfWhichNeitherHoldsTheOtherAreApart(one: String, other: String) throws {
+    #expect(try folder(one).relation(to: try folder(other)) == .apart)
+    #expect(try folder(other).relation(to: try folder(one)) == .apart)
+  }
+
+  @Test func aFolderWithAFaultOfItsOwnIsJudgedByNoRuleOfPlace() {
+    var config = config()
+    config.swiftFolder = "Schema/Gen"
+    config.server = Server(folder: "Schema/", apiModule: "API")
+    #expect(
+      faults(of: config) == [
+        "swiftFolder \"Schema/Gen\" does not end in /; write the folder API.generated.swift goes to, \"Sources/API/\"",
+        "server.folder \"Schema/\" is inside schemaFolder \"Schema/\", where its file would be read as schema; write a folder the server alone compiles",
+      ])
+  }
+
+  @Test
+  func aSwiftFolderAndAServerFolderThatAreNotApartAreOneFaultAndTheOtherMayBeInTheSchemaFolder() {
+    var config = config()
+    config.schemaFolder = "Sources/"
+    config.swiftFolder = "Sources/Server/API/"
+    config.server = Server(folder: "Sources/Server/", apiModule: "API")
+    #expect(
+      faults(of: config) == [
+        "swiftFolder \"Sources/Server/API/\" is inside server.folder \"Sources/Server/\", whose module would compile API.generated.swift a second time; write the folder of the module API, which the server and the apps compile",
+        "server.folder \"Sources/Server/\" is inside schemaFolder \"Sources/\", where its file would be read as schema; write a folder the server alone compiles",
+      ])
+  }
+}
+
+private func folder(_ written: String) throws -> Folder {
+  try #require(parsedFolder(.swiftFolder, written).folder)
 }
 
 /// The name given to config(setting:to:) is no value of a Config.
