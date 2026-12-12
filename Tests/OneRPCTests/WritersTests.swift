@@ -47,7 +47,7 @@ struct WritersTests {
         shared: [], methods: [method("Next", call: .signedOut(input: nil), answers: true)],
         errorBody: "Refused"), apiModule: "API", schemaFolder: "Schema/")
     #expect(
-      server.contains("private struct APINothing: Decodable {}\n"),
+      server.contains("private struct APINothing: Decodable {\n"),
       "the server's file is\n\(server)")
   }
 }

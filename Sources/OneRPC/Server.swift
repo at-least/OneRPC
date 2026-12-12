@@ -177,7 +177,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         }
     }
 
-    \(takesNothing ? serverNothing : "")private enum APIAnswerError<Failure: APIFailure>: Error {
+    \(takesNothing ? nothingType(readAs: "the body of a method with no input") : "")private enum APIAnswerError<Failure: APIFailure>: Error {
         case unanswered(APIUnanswered)
         case failed(method: String, Failure)
 
@@ -232,10 +232,3 @@ private let serverInput = #"""
 
 
   """#
-
-private let serverNothing = """
-  /// What the body of a method with no input is read as.
-  private struct APINothing: Decodable {}
-
-
-  """

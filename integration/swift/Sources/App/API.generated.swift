@@ -576,8 +576,14 @@ public enum APICallError<Failure: Error>: Error {
 
 extension APICallError: Equatable where Failure: Equatable {}
 
-/// What the answer of a method with no output is read as: any JSON.
-private struct APINothing: Decodable {}
+/// What the answer of a method with no output is read as: any JSON object.
+private struct APINothing: Decodable {
+    private enum Key: CodingKey {}
+
+    init(from decoder: Decoder) throws {
+        _ = try decoder.container(keyedBy: Key.self)
+    }
+}
 
 extension APITransport {
     public func putNote(_ input: API.PutNote.Input) async throws(APICallError<Failure>) -> API.PutNote.Output {

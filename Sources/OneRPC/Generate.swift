@@ -1,4 +1,6 @@
 import Foundation
+import SwiftParser
+import SwiftSyntax
 
 /// The schema's reader and the writers take this and never a Config, so a refused Config reads no schema and
 /// writes nothing.
@@ -224,10 +226,20 @@ private func nestingFault(server: Folder, swift: Folder, apiModule: String)
 }
 
 private func apiModuleFault(_ module: String) -> String? {
-  ConfigValue.serverAPIModule.emptyFault(module)
-    ?? (isIdentifier(module)
-      ? nil
-      : "server.apiModule \"\(module)\" is not a module's name, a letter then letters, digits and _; write the module that compiles \(apiFileName), \"API\"")
+  if let empty = ConfigValue.serverAPIModule.emptyFault(module) {
+    return empty
+  }
+  let wrong =
+    if !isIdentifier(module) {
+      "is not a module's name, a letter then letters, digits and _"
+    } else if Parser.parse(source: "import \(module)").hasError {
+      "is a word Swift reserves"
+    } else {
+      String?.none
+    }
+  return wrong.map {
+    "server.apiModule \"\(module)\" \($0); write the module that compiles \(apiFileName), \"API\""
+  }
 }
 
 private func packageFault(_ package: String) -> String? {

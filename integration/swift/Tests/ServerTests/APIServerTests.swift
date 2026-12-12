@@ -218,10 +218,12 @@ struct APIServerTests {
   }
 
   @Test(arguments: [
-    ("{}", true), (#"{"id":"n1"}"#, true), ("[]", true), ("7", true), ("no JSON", false),
+    ("{}", true), (#"{"id":"n1"}"#, true), ("[]", false), ("7", false), ("no JSON", false),
     ("", false),
   ])
-  func aMethodWithNoInputReadsAnyJSONAndAnswers400ToAnotherBody(body: String, isRead: Bool) async {
+  func aMethodWithNoInputReadsAJSONObjectAndAnswers400ToAnotherBody(body: String, isRead: Bool)
+    async
+  {
     let ping = await answered(to: .post(name: "Ping", body: Data(body.utf8)))
     let whoAmI = await answered(to: .post(name: "WhoAmI", body: Data(body.utf8)))
     guard isRead else {

@@ -160,9 +160,9 @@ import Testing
   (`app.api`); the file is `Api.generated.kt` under the package's folders,
   `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin file.
 - `server`: `Server(folder:apiModule:)`, the folder `API.server.generated.swift`, the server's handlers, is written
-  to, and the module that compiles `API.generated.swift`, which it imports. The folder is outside `swiftFolder`, and
-  `swiftFolder` outside it: a target the apps do not compile, and a target compiles its subfolders.
-  `server: nil` writes no server file.
+  to, and the module that compiles `API.generated.swift`, which it imports, a name that is no word Swift reserves.
+  The folder is outside `swiftFolder`, and `swiftFolder` outside it: a target the apps do not compile, and a target
+  compiles its subfolders. `server: nil` writes no server file.
 - Each folder is relative to the root given and ends in `/`; it may leave root (`../android/`). `swiftFolder` and
   `server.folder` are outside `schemaFolder`. The files' names are fixed, so tools and agents can tell a generated
   file by its name, and generating overwrites no other file.
@@ -173,8 +173,8 @@ Each method is a function on `APITransport` (in Kotlin, `ApiTransport`), which t
 it sends the request's verb, path and body and returns the status and body the server answered, whatever the status.
 The function writes its input and reads its output itself, so the wire format is no coder of the app's. Who needs a
 token is `send`'s business. A method whose `Input` has no field has a function that takes no input, `ping()`, and
-posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any JSON as its answer (in
-Kotlin, any JSON object). No type is generated for either.
+posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any JSON object as its
+answer. No type is generated for either.
 
 ```swift
 struct HTTP: APITransport {
@@ -298,7 +298,7 @@ output. `.failed(method:_:)` holds what the handler or `identity` threw, answere
 JSON; a 200 is an output's alone, so a failure that gives 200 is answered 500. `.unanswered` holds the `APIUnanswered`
 of a request `apiAnswer` answers itself, with its own status and `Failure.body(of:)`: `.noSuchMethod`, a name that is
 not a method's letter for letter (404); `.wrongVerb`, a get that was posted or a post that was got (405);
-`.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON at all (400);
+`.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400);
 `.unwritableOutput`, an output JSON cannot hold, a `Double` that is no number (500). An error body JSON cannot hold is
 answered 500 with `{}`, under the outcome it was the body of, and `unwritableErrorBody` says why; it is nil for every
 other answer. The `identity` closure says its type, `() async throws(Refused) in`, even one that throws nothing: the

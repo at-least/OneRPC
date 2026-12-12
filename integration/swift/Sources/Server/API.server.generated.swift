@@ -158,8 +158,14 @@ public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandl
     }
 }
 
-/// What the body of a method with no input is read as.
-private struct APINothing: Decodable {}
+/// What the body of a method with no input is read as: any JSON object.
+private struct APINothing: Decodable {
+    private enum Key: CodingKey {}
+
+    init(from decoder: Decoder) throws {
+        _ = try decoder.container(keyedBy: Key.self)
+    }
+}
 
 private enum APIAnswerError<Failure: APIFailure>: Error {
     case unanswered(APIUnanswered)

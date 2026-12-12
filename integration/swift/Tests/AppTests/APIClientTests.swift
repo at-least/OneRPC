@@ -147,10 +147,12 @@ struct APIClientTests {
   }
 
   @Test(arguments: [
-    ("{}", true), (#"{"name":"ann"}"#, true), ("[]", true), ("7", true), ("no JSON", false),
+    ("{}", true), (#"{"name":"ann"}"#, true), ("[]", false), ("7", false), ("no JSON", false),
     ("", false),
   ])
-  func aMethodWithNoOutputReadsAnyJSONAndThrowsAnotherBodyAsUnreadable(body: String, isRead: Bool)
+  func aMethodWithNoOutputReadsAJSONObjectAndThrowsAnotherBodyAsUnreadable(
+    body: String, isRead: Bool
+  )
     async
   {
     let transport = Transport(status: 200, body: body)

@@ -593,6 +593,16 @@ struct GenerateTests {
         """)
   }
 
+  @Test(arguments: ["class", "import", "struct"])
+  func anAPIModuleThatIsAWordSwiftReservesIsRefused(module: String) {
+    var config = withKotlin()
+    config.server = Server(folder: "Sources/Server/", apiModule: module)
+    #expect(
+      refusal(of: config)
+        == "OneRPC: server.apiModule \"\(module)\" is a word Swift reserves; write the module that compiles API.generated.swift, \"API\""
+    )
+  }
+
   @Test func aStructDeclaredTwiceIsRefusedAndSoIsOneNoMethodReaches() {
     #expect(
       kotlin(

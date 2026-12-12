@@ -300,17 +300,27 @@ private let clientBody = #"""
 
   """#
 
-private let clientNothing = """
-  /// What the answer of a method with no output is read as: any JSON.
-  private struct APINothing: Decodable {}
+/// What a method's body that holds no field is read as, the server's input or the client's answer: any JSON
+/// object. The init(from:) Swift writes for an empty struct asks for no container, so it reads any JSON.
+func nothingType(readAs what: String) -> String {
+  """
+  /// What \(what) is read as: any JSON object.
+  private struct APINothing: Decodable {
+      private enum Key: CodingKey {}
+
+      init(from decoder: Decoder) throws {
+          _ = try decoder.container(keyedBy: Key.self)
+      }
+  }
 
 
   """
+}
 
 private func client(methods: [Method], errorBody: String) -> String {
   var out = clientTypes(errorBody: errorBody)
   if methods.contains(where: { $0.output == nil }) {
-    out += clientNothing
+    out += nothingType(readAs: "the answer of a method with no output")
   }
   out += "extension APITransport {\n"
   for (index, method) in methods.enumerated() {
