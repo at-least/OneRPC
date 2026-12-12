@@ -1,8 +1,8 @@
 /// An error body that holds a number JSON cannot write is answered {}, which reads as the error body with no field
 /// set.
-func serverText(
-  methods: [Method], errorBody: String, apiModule: String, schemaFolder: String
-) -> String {
+func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> String {
+  let methods = schema.methods
+  let errorBody = schema.errorBody
   var signedOut = ""
   var signedIn = ""
   var answers = ""
@@ -35,18 +35,14 @@ func serverText(
       wrongVerbs += "        case .post(name: \"\(name)\", _):\n"
       wrongVerbs +=
         "            throw .unanswered(.wrongVerb(method: \"\(name)\", allowed: .get))\n"
-    case .post(let input, let access):
+    case .signedOut(let input), .signedIn(let input):
       answers += "        case .post(name: \"\(name)\", let body):\n"
       // a method with no input reads its body as a type with no field: any JSON, and a body that is no JSON is
       // unreadable input
       let read =
         "            let \(input.map { "input: API.\($0.name)" } ?? "_: APINothing") = try Failed.input(body, of: \"\(name)\")\n"
       let (parameter, argument) = input.map { ("_ input: API.\($0.name)", "input") } ?? ("", "")
-      switch access {
-      case .signedOut:
-        signedOut += "    func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
-        answers += read + handled("signedOut.\(function)(\(argument))")
-      case .signedIn:
+      if case .signedIn = method.call {
         let comma = input == nil ? "" : ", "
         signedIn +=
           "    func \(function)(\(parameter)\(comma)as identity: Identity) async throws(Failure)\(returned)\n"
@@ -54,6 +50,9 @@ func serverText(
         answers +=
           "            do { caller = try await identity() } catch { throw .failed(method: \"\(name)\", error) }\n"
         answers += read + handled("signedIn.\(function)(\(argument)\(comma)as: caller)")
+      } else {
+        signedOut += "    func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
+        answers += read + handled("signedOut.\(function)(\(argument))")
       }
       wrongVerbs += "        case .get(name: \"\(name)\"):\n"
       wrongVerbs +=
@@ -105,8 +104,13 @@ func serverText(
   let failure = signedIn.isEmpty ? "SignedOut.Failure" : "SignedIn.Failure"
   let oneFailure =
     signedOut.isEmpty || signedIn.isEmpty ? "" : " where SignedOut.Failure == SignedIn.Failure"
-  let hasPost = methods.contains { if case .post = $0.call { true } else { false } }
-  let takesNothing = methods.contains { if case .post(nil, _) = $0.call { true } else { false } }
+  let hasPost = methods.contains { if case .get = $0.call { false } else { true } }
+  let takesNothing = methods.contains {
+    switch $0.call {
+    case .signedOut(nil), .signedIn(nil): true
+    case .get, .signedOut, .signedIn: false
+    }
+  }
   out += """
     /// A request apiAnswer answers itself, with neither a handler's output nor what one threw, and why.
     public enum APIUnanswered: Hashable, Sendable {

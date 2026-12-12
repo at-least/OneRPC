@@ -328,13 +328,14 @@ private func client(methods: [Method], errorBody: String) -> String {
     let (parameter, request): (String, String) =
       switch method.call {
       case .get: ("", ".get(name: \"\(name)\")")
-      case .post(let input?, _):
+      case .signedOut(let input?), .signedIn(let input?):
         (
           "_ input: API.\(input.name)",
           ".post(name: \"\(name)\", body: try body(input, of: \"\(name)\"))"
         )
       // what a type with no field is written as
-      case .post(nil, _): ("", ".post(name: \"\(name)\", body: Data(\"{}\".utf8))")
+      case .signedOut(nil), .signedIn(nil):
+        ("", ".post(name: \"\(name)\", body: Data(\"{}\".utf8))")
       }
     let (returned, read) =
       method.output.map { (" -> API.\($0.name)", "") } ?? ("", "let _: APINothing = ")

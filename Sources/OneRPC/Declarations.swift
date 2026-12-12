@@ -1,3 +1,5 @@
+import Foundation
+import SwiftDiagnostics
 import SwiftParser
 import SwiftParserDiagnostics
 import SwiftSyntax
@@ -37,7 +39,7 @@ enum Inheritance: Equatable {
   /// Anything else, as it is written: Codable; Error, Codable; Swift.Error.
   case other([String])
 
-  init(_ written: [String]) {
+  fileprivate init(_ written: [String]) {
     self = written.isEmpty ? .nothing : written == ["Error"] ? .errorBody : .other(written)
   }
 
@@ -50,7 +52,7 @@ enum Inheritance: Equatable {
   }
 
   /// An error body written another way (Error, Codable or Swift.Error), which is refused for what it inherits.
-  var namesError: Bool {
+  fileprivate var namesError: Bool {
     guard case .other(let written) = self else { return false }
     return written.contains { $0 == "Error" || $0.hasSuffix(".Error") }
   }
@@ -64,6 +66,19 @@ struct StructDeclaration {
   /// The stored properties that are no static one: a field each, also one whose writing is refused.
   var properties: [Property] = []
   var codingKeys: [KeyCase]?
+}
+
+/// What a method's enum inherits, which says who calls it.
+enum Marker: String, CaseIterable {
+  case signedIn = "SignedIn"
+  case signedOut = "SignedOut"
+  case get = "Get"
+
+  /// "enum Put: SignedIn (or : SignedOut, or : Get)"
+  static func written(for name: String) -> String {
+    let others = allCases.dropFirst().map { "or : \($0.rawValue)" }.joined(separator: ", ")
+    return "enum \(name): \(allCases[0].rawValue) (\(others))"
+  }
 }
 
 /// An enum at a file's top level that inherits a marker.
@@ -108,7 +123,7 @@ indirect enum WrittenType: Equatable {
   /// Written another way, which the apps cannot read.
   case other
 
-  init(_ type: TypeSyntax) {
+  fileprivate init(_ type: TypeSyntax) {
     if let optional = type.as(OptionalTypeSyntax.self) {
       self = .optional(WrittenType(optional.wrappedType))
     } else if let array = type.as(ArrayTypeSyntax.self) {

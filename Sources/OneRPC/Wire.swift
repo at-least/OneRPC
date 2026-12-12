@@ -3,17 +3,10 @@ enum FieldType: Equatable {
   case time
   case value(Wire)
 
-  var structureOutsideLists: String? {
+  fileprivate var structureOutsideLists: String? {
     switch self {
     case .time: nil
     case .value(let value): value.structureOutsideLists
-    }
-  }
-
-  var structure: String? {
-    switch self {
-    case .time: nil
-    case .value(let value): value.structure
     }
   }
 
@@ -38,19 +31,11 @@ indirect enum Wire: Equatable {
   case list(Wire)
   case optional(Wire)
 
-  var structureOutsideLists: String? {
+  fileprivate var structureOutsideLists: String? {
     switch self {
     case .structure(let name): name
     case .optional(let inner): inner.structureOutsideLists
     case .string, .bool, .int, .int64, .double, .list: nil
-    }
-  }
-
-  var structure: String? {
-    switch self {
-    case .structure(let name): name
-    case .list(let inner), .optional(let inner): inner.structure
-    case .string, .bool, .int, .int64, .double: nil
     }
   }
 }
@@ -84,10 +69,10 @@ let takenNames: Set<String> = [
 
 struct Schema {
   /// The schema structs outside the methods, each after those it holds outside a list.
-  var shared: [Structure]
-  var methods: [Method]
+  let shared: [Structure]
+  let methods: [Method]
   /// The name of the one struct of shared written : Error, the body of a response of another status than 200.
-  var errorBody: String
+  let errorBody: String
 
   var structures: [Structure] { shared + methods.flatMap(\.structures) }
 }
@@ -100,35 +85,19 @@ struct Method {
   let call: Call
   let output: Structure?
 
+  /// Who calls it, as its Marker says, and what a POST takes.
   enum Call {
     /// A GET, which a cache in front of the server can answer, so it is called signed out.
     case get
-    case post(input: Structure?, access: Access)
+    case signedOut(input: Structure?)
+    case signedIn(input: Structure?)
   }
 
   var structures: [Structure] {
     switch call {
     case .get: [output].compactMap(\.self)
-    case .post(let input, _): [input, output].compactMap(\.self)
+    case .signedOut(let input), .signedIn(let input): [input, output].compactMap(\.self)
     }
-  }
-}
-
-enum Access {
-  case signedOut
-  case signedIn
-}
-
-/// What a method's enum inherits, which says who calls it.
-enum Marker: String, CaseIterable {
-  case signedIn = "SignedIn"
-  case signedOut = "SignedOut"
-  case get = "Get"
-
-  /// "enum Put: SignedIn (or : SignedOut, or : Get)"
-  static func written(for name: String) -> String {
-    let others = allCases.dropFirst().map { "or : \($0.rawValue)" }.joined(separator: ", ")
-    return "enum \(name): \(allCases[0].rawValue) (\(others))"
   }
 }
 
@@ -271,16 +240,15 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
         file: declared.file, line: declared.line)
       return nil
     }
-    let access: Access = declared.marker == .signedIn ? .signedIn : .signedOut
-    return output.map {
-      Method(name: name, call: .post(input: held(input), access: access), output: held($0))
-    }
+    let call: Method.Call =
+      declared.marker == .signedIn ? .signedIn(input: held(input)) : .signedOut(input: held(input))
+    return output.map { Method(name: name, call: call, output: held($0)) }
   case nil:
     return nil
   }
 }
 
-enum Named {
+private enum Named {
   case method
   case structure
 

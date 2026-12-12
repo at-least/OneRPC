@@ -213,10 +213,10 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
       switch method.call {
       case .get:
         ("", "\(pad)answer(ApiRequest(ApiVerb.GET, \(path), null), \"\(name)\", \(serializer))\n")
-      case .post(let input?, _):
+      case .signedOut(let input?), .signedIn(let input?):
         ("input: \(input.name)", posted("body(input, \"\(name)\", \(input.name).serializer())"))
       // the JSON of a type with no field
-      case .post(nil, _): ("", posted("\"{}\""))
+      case .signedOut(nil), .signedIn(nil): ("", posted("\"{}\""))
       }
     out += "\nsuspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"
   }

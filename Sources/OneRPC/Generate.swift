@@ -23,7 +23,7 @@ struct CheckedConfig {
 }
 
 /// notUTF8 names the schema's files that are no text: each is refused, and what it would declare is not missed.
-func generated(_ config: CheckedConfig, sources: [String: String], notUTF8: [String])
+private func generated(_ config: CheckedConfig, sources: [String: String], notUTF8: [String])
   throws(Refusal) -> [String: String]
 {
   let files = sources.sorted { $0.key < $1.key }.map { (file: $0.key, text: $0.value) }
@@ -39,8 +39,7 @@ func generated(_ config: CheckedConfig, sources: [String: String], notUTF8: [Str
   }
   if let server = config.server {
     written[server.path] = serverText(
-      methods: found.methods, errorBody: found.errorBody, apiModule: server.apiModule,
-      schemaFolder: config.schemaFolder)
+      found, apiModule: server.apiModule, schemaFolder: config.schemaFolder)
   }
   return written
 }
@@ -133,7 +132,7 @@ enum ConfigValue: String {
   case serverFolder = "server.folder"
   case serverAPIModule = "server.apiModule"
 
-  var whatToWrite: String {
+  fileprivate var whatToWrite: String {
     switch self {
     case .schemaFolder: "the schema's folder, \"Schema/\""
     case .swiftFolder: "the folder \(apiFileName) goes to, \"Sources/API/\""
@@ -144,7 +143,7 @@ enum ConfigValue: String {
     }
   }
 
-  func emptyFault(_ written: String) -> String? {
+  fileprivate func emptyFault(_ written: String) -> String? {
     written.isEmpty ? "\(rawValue) is \"\"; write \(whatToWrite)" : nil
   }
 }

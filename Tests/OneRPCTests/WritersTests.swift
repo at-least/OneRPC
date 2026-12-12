@@ -6,12 +6,15 @@ private func structure(_ name: StructName, isHeld: Bool) -> Structure? {
   isHeld ? Structure(name: name, fields: [field("id", .value(.string))]) : nil
 }
 
-private func post(
-  _ name: String, _ access: Access, takes: Bool = true, answers: Bool = true
-) -> Method {
+private func signedIn(_ name: String, takes: Bool = true, answers: Bool = true) -> Method {
   Method(
-    name: name,
-    call: .post(input: structure(.part(.input, of: name), isHeld: takes), access: access),
+    name: name, call: .signedIn(input: structure(.part(.input, of: name), isHeld: takes)),
+    output: structure(.part(.output, of: name), isHeld: answers))
+}
+
+private func signedOut(_ name: String, takes: Bool = true, answers: Bool = true) -> Method {
+  Method(
+    name: name, call: .signedOut(input: structure(.part(.input, of: name), isHeld: takes)),
     output: structure(.part(.output, of: name), isHeld: answers))
 }
 
@@ -86,11 +89,13 @@ struct WritersTests {
 
   @Test func aSignedInMethodIsARequirementThatTakesWhoCallsAndASignedOutOneTakesItsInputAlone() {
     let server = serverText(
-      methods: [
-        post("PutNote", .signedIn),
-        post("SignIn", .signedOut),
-        get("ListShelves"),
-      ], errorBody: "Refused", apiModule: "NotesAPI", schemaFolder: "Schema/")
+      Schema(
+        shared: [],
+        methods: [
+          signedIn("PutNote"),
+          signedOut("SignIn"),
+          get("ListShelves"),
+        ], errorBody: "Refused"), apiModule: "NotesAPI", schemaFolder: "Schema/")
     let wants = [
       "import NotesAPI\n",
       """
@@ -125,14 +130,16 @@ struct WritersTests {
   @Test func aHandlerTakesNoInputOfAMethodThatTakesNothingAndReturnsNothingOfOneThatAnswersNothing()
   {
     let server = serverText(
-      methods: [
-        post("Drop", .signedIn, answers: false),
-        post("WhoAmI", .signedIn, takes: false),
-        post("SignOut", .signedIn, takes: false, answers: false),
-        post("Report", .signedOut, answers: false),
-        post("Next", .signedOut, takes: false),
-        post("Ping", .signedOut, takes: false, answers: false),
-      ], errorBody: "Refused", apiModule: "API", schemaFolder: "Schema/")
+      Schema(
+        shared: [],
+        methods: [
+          signedIn("Drop", answers: false),
+          signedIn("WhoAmI", takes: false),
+          signedIn("SignOut", takes: false, answers: false),
+          signedOut("Report", answers: false),
+          signedOut("Next", takes: false),
+          signedOut("Ping", takes: false, answers: false),
+        ], errorBody: "Refused"), apiModule: "API", schemaFolder: "Schema/")
     for want in [
       "    func drop(_ input: API.Drop.Input, as identity: Identity) async throws(Failure)\n",
       "    func whoAmI(as identity: Identity) async throws(Failure) -> API.WhoAmI.Output\n",
@@ -165,15 +172,16 @@ struct WritersTests {
 
   @Test func aServerWhoseEveryPostTakesAnInputHoldsNoTypeToReadNothingAs() {
     let server = serverText(
-      methods: [post("Drop", .signedIn, answers: false)], errorBody: "Refused", apiModule: "API",
+      Schema(shared: [], methods: [signedIn("Drop", answers: false)], errorBody: "Refused"),
+      apiModule: "API",
       schemaFolder: "Schema/")
     #expect(!server.contains("APINothing"), "the server's file is\n\(server)")
   }
 
   @Test func anAPIWithNoSignedInMethodHasNoSignedInHandlerAndTakesNoIdentity() {
     let server = serverText(
-      methods: [post("SignIn", .signedOut)],
-      errorBody: "Refused", apiModule: "API", schemaFolder: "Schema/")
+      Schema(shared: [], methods: [signedOut("SignIn")], errorBody: "Refused"), apiModule: "API",
+      schemaFolder: "Schema/")
     let want = """
       public func apiAnswer<SignedOut: APISignedOutHandler>(
           to request: APIRequest, signedOut: SignedOut
@@ -187,8 +195,8 @@ struct WritersTests {
 
   @Test func anAPIWithNoSignedOutMethodHasNoSignedOutHandler() {
     let server = serverText(
-      methods: [post("PutNote", .signedIn)],
-      errorBody: "Refused", apiModule: "API", schemaFolder: "Schema/")
+      Schema(shared: [], methods: [signedIn("PutNote")], errorBody: "Refused"), apiModule: "API",
+      schemaFolder: "Schema/")
     let want = """
       public func apiAnswer<SignedIn: APISignedInHandler>(
           to request: APIRequest, signedIn: SignedIn, identity: () async throws(SignedIn.Failure) -> SignedIn.Identity, isolation: isolated (any Actor)? = #isolation
@@ -201,7 +209,7 @@ struct WritersTests {
 
   @Test func anAPIOfGetsAloneReadsNoInput() {
     let server = serverText(
-      methods: [get("ListShelves")], errorBody: "Refused", apiModule: "API",
+      Schema(shared: [], methods: [get("ListShelves")], errorBody: "Refused"), apiModule: "API",
       schemaFolder: "Schema/")
     #expect(!server.contains("func input"), "the server's file is\n\(server)")
     #expect(!server.contains("JSONDecoder"), "the server's file is\n\(server)")
@@ -209,8 +217,8 @@ struct WritersTests {
 
   @Test func aMethodNamedAsAWordSwiftReservesIsARequirementBetweenBackticks() {
     let server = serverText(
-      methods: [post("Default", .signedIn)],
-      errorBody: "Refused", apiModule: "API", schemaFolder: "Schema/")
+      Schema(shared: [], methods: [signedIn("Default")], errorBody: "Refused"), apiModule: "API",
+      schemaFolder: "Schema/")
     for want in [
       "    func `default`(_ input: API.Default.Input, as identity: Identity)",
       "signedIn.`default`(",

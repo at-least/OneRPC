@@ -113,6 +113,26 @@ private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws 
   return outside + (try #require(leafShape, "a wrapper is no leaf"))
 }
 
+extension FieldType {
+  /// The schema struct it holds, under any lists and optionals.
+  fileprivate var structure: String? {
+    switch self {
+    case .time: nil
+    case .value(let value): value.structure
+    }
+  }
+}
+
+extension Wire {
+  fileprivate var structure: String? {
+    switch self {
+    case .structure(let name): name
+    case .list(let inner), .optional(let inner): inner.structure
+    case .string, .bool, .int, .int64, .double: nil
+    }
+  }
+}
+
 struct IntegrationTests {
   @Test func theIntegrationProjectsHoldWhatTheModuleWritesNow() throws {
     let config = integration()
@@ -275,21 +295,21 @@ struct IntegrationTests {
     let methods = try integrationSchema().methods
     let hasGet = methods.contains { if case .get = $0.call { true } else { false } }
     let hasSignedOut = methods.contains {
-      if case .post(_, .signedOut) = $0.call { true } else { false }
+      if case .signedOut = $0.call { true } else { false }
     }
     let hasSignedIn = methods.contains {
-      if case .post(_, .signedIn) = $0.call { true } else { false }
+      if case .signedIn = $0.call { true } else { false }
     }
     let shapes = Set(
-      methods.compactMap { method in
-        if case .post(let input, _) = method.call {
+      methods.compactMap { method -> String? in
+        switch method.call {
+        case .get: nil
+        case .signedOut(let input), .signedIn(let input):
           "\(input == nil ? "no " : "")input, \(method.output == nil ? "no " : "")output"
-        } else {
-          nil
         }
       })
     let takesWhoCallsAlone = methods.contains {
-      if case .post(nil, .signedIn) = $0.call { true } else { false }
+      if case .signedIn(nil) = $0.call { true } else { false }
     }
     #expect(hasGet, "no integration method is a get")
     #expect(hasSignedOut, "no integration method is a signed-out post")
@@ -392,16 +412,6 @@ struct IntegrationTests {
         run.hasSuffix("env -u ONERPC_UPDATE "),
         "\(path) runs swift test after \"…\(run.suffix(40))\": write env -u ONERPC_UPDATE before it"
       )
-    }
-  }
-
-  @Test func theGateShowsOfAFailingTestRunWhatIntegrationShShows() throws {
-    let lines = "'✘|↳|error:|Test run with'"
-    for path in ["scripts/gate.sh", "integration.sh"] {
-      let script = try String(contentsOf: root.appending(path: path), encoding: .utf8)
-      #expect(
-        script.contains(lines),
-        "\(path) picks a failing run's lines by another pattern than \(lines)")
     }
   }
 

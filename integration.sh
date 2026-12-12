@@ -6,6 +6,7 @@ set -uo pipefail
 [ $# -eq 1 ] || { echo "usage: ./integration.sh <ssh host of a Mac that runs Swift>" >&2; exit 2; }
 [ "$(uname)" = Linux ] || { echo "./integration.sh runs from Linux, where it tests the servers' Swift; this is $(uname)" >&2; exit 2; }
 root=$(cd "$(dirname "$0")" && pwd)
+. "$root/scripts/failing-lines.sh"
 mac=$1
 failed=0
 
@@ -52,7 +53,7 @@ why() {
   lines=$(grep -E "$2" "$1" | head -60)
   if [ -n "$lines" ]; then printf '%s\n' "$lines"; else tail -n 20 "$1"; fi
 }
-swift_why() { why "$1" '✘|↳|error:|Test run with'; }
+swift_why() { why "$1" "$failing_lines"; }
 
 copy() { tar -C "$root" --exclude .build --exclude .gradle --exclude .kotlin --exclude build -cf - integration/wire.json "$@"; }
 

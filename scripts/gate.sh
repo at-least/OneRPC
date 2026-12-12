@@ -4,6 +4,7 @@ set -euo pipefail
 [ "$(uname)" = Linux ] || { echo "scripts/gate.sh runs from Linux and tests on the Mac over ssh; this is $(uname)" >&2; exit 2; }
 mac=$1
 cd "$(dirname "$0")/.."
+. scripts/failing-lines.sh
 PATH=$HOME/.local/share/swiftly/bin:$PATH
 
 run() {
@@ -32,11 +33,11 @@ reached() {
   exit 1
 }
 
-# swift test exits 0 when no test ran. A failing run prints what integration.sh's swift_why prints of one.
+# swift test exits 0 when no test ran. A failing run prints its failing_lines, as integration.sh's swift_why does.
 tests() {
   local output lines status=0
   output=$(env -u ONERPC_UPDATE swift test --skip-build 2>&1) || status=$?
-  lines=$(grep -E '✘|↳|error:|Test run with' <<<"$output" | head -60)
+  lines=$(grep -E "$failing_lines" <<<"$output" | head -60)
   if [ -n "$lines" ]; then printf '%s\n' "$lines"; else tail -n 20 <<<"$output"; fi
   [ "$status" -eq 0 ] || return "$status"
   if grep -q 'Test run with 0 tests' <<<"$output"; then
