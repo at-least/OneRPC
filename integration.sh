@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Swift's tests run twice: here on Linux, as the servers run them, and on the Mac, whose Foundation the apps have.
 # The Mac's leg needs checked-in files alone: it runs beside the steps here and is collected last.
 set -uo pipefail
 
@@ -37,7 +36,6 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# A step's seconds are counted from began, set where the step starts, or are given: the Mac's are measured there.
 began=$SECONDS
 result() {
   local seconds=${4:-$((SECONDS - began))}
@@ -69,18 +67,16 @@ swift_result() {
   fi
 }
 
-# $2 holds the output of swift build in integration/reduced, and $3 its exit status
 reduced_result() {
-  if [ "$3" = 0 ] && grep -q '^Build complete!' "$2"; then
-    result "$1" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a client call" "${4:-}"
+  local step=$1 build_output=$2 build_status=$3
+  if [ "$build_status" = 0 ] && grep -q '^Build complete!' "$build_output"; then
+    result "$step" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a client call" "${4:-}"
   else
-    swift_why "$2"
-    result "$1" failed "integration/reduced did not build: an API with fewer kinds of method has a server file its handlers or its call of apiAnswer do not fit" "${4:-}"
+    swift_why "$build_output"
+    result "$step" failed "integration/reduced did not build: an API with fewer kinds of method has a server file its handlers or its call of apiAnswer do not fit" "${4:-}"
   fi
 }
 
-# The Mac's leg: one ssh in the background, which takes the copy, tests and builds it, and gives back each
-# step's output with its exit status and seconds.
 cat >"$work/darwin.sh" <<'DARWIN'
 cd "$(dirname "$0")/integration" || exit
 SECONDS=0
@@ -126,7 +122,6 @@ else
     (cd "$work/linux/integration/swift" && env -u ONERPC_UPDATE swift test) >"$work/linux.out" 2>&1
     swift_result "swift (Linux)" "$work/linux.out"
     began=$SECONDS
-    # in the copy just built, each of the tests' handlers loses one method's function and their failure its body(of:)
     sed -i -e 's/^  func putDraft(/  func putDraftOfAnotherName(/' -e 's/^  func putNote(/  func putNoteOfAnotherName(/' \
       -e 's/^  static func body(of unanswered/  static func bodyOfAnotherName(of unanswered/' \
       "$work/linux/integration/swift/$server_tests_file"
@@ -149,11 +144,9 @@ else
     result "swift (reduced APIs, Linux)" not-run "integration/reduced could not be copied"
   fi
 
-  # The package README.md tells a consumer to write, from its own code blocks: a block whose first line is
-  # // <path>.swift is that file, the one whose second is // Package.swift: is the manifest, and the sh block that
-  # holds swift run generate is the commands, run as they are written. Its dependency alone is rewritten, from
-  # the repository's url to this checkout, by a link named OneRPC: a package is known by its folder's name. The
-  # package's folder stays under .build/ with its build products, and each run writes its files anew.
+  # README.md's code blocks are the consumer's package: a block whose first line is // <path>.swift is that file,
+  # the one whose second is // Package.swift: the manifest, and the sh block that holds swift run generate the
+  # commands. The link is named OneRPC: a package is known by its folder's name.
   began=$SECONDS
   consumer=$root/.build/readme/server
   mkdir -p "$consumer" && find "$consumer" -mindepth 1 -maxdepth 1 ! -name .build -exec rm -rf {} + &&

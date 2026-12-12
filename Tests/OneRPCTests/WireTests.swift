@@ -45,7 +45,6 @@ private func swiftNames(in text: String) -> (names: Set<String>, unread: [String
     } else if let declared = item.as(ProtocolDeclSyntax.self) {
       names.insert(declared.name.text)
     } else if let added = item.as(ExtensionDeclSyntax.self) {
-      // the other extensions are not read: no struct of `enum API` is in scope there
       if added.extendedType.trimmedDescription.hasPrefix("API.") {
         addUnqualified(under: added)
       }
@@ -101,8 +100,9 @@ struct WireTests {
       used.subtracting(takenNames).sorted() == [],
       "the generated files use these names, and a schema struct may take them: add each to takenNames in Wire.swift"
     )
-    // Date is what a field's type is read as, and API.Protocol and API.Type are Swift's own syntax; any other name
-    // here is one no template uses: take it out of takenNames.
-    #expect(takenNames.subtracting(used).sorted() == ["Date", "Protocol", "Type"])
+    #expect(
+      takenNames.subtracting(used).sorted() == ["Date", "Protocol", "Type"],
+      "takenNames holds names no template uses; beside Date, a field's type, and Protocol and Type, Swift's own syntax, take each out of takenNames"
+    )
   }
 }
