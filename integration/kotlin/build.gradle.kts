@@ -12,6 +12,13 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
+// main again, with no explicitApi(), as an app module compiles the generated file
+val app by sourceSets.creating { kotlin.srcDir("src/main/kotlin") }
+
+configurations[app.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+
+tasks.test { dependsOn(app.classesTaskName) }
+
 kotlin {
     jvmToolchain(21)
     // the generated file declares its own visibility, so a library module that holds it builds with explicitApi()

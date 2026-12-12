@@ -19,10 +19,19 @@ public struct Config: Sendable {
 public struct Kotlin: Sendable {
   public var sourceRoot: String
   public var package: String
+  public var visibility: Visibility
 
-  public init(sourceRoot: String, package: String) {
+  /// What each top-level declaration of the file is written as.
+  public enum Visibility: String, Sendable {
+    case `public`
+    /// For a library: the apps that take it see none of the file.
+    case `internal`
+  }
+
+  public init(sourceRoot: String, package: String, visibility: Visibility = .public) {
     self.sourceRoot = sourceRoot
     self.package = package
+    self.visibility = visibility
   }
 }
 

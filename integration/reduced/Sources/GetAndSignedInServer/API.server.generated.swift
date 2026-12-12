@@ -153,8 +153,6 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
     private static func why(_ error: any Error) -> String {
         guard let error = error as? DecodingError else { return "\(error)" }
         switch error {
-        case .keyNotFound(let key, let context):
-            return "\(path(context.codingPath + [key])) is required"
         case .valueNotFound(let type, let context):
             return "\(path(context.codingPath)): expected \(kind(type)), found null"
         case .typeMismatch(let type, let context):
@@ -163,7 +161,8 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
             return "the body is not JSON"
         case .dataCorrupted(let context):
             return "\(path(context.codingPath)): \(context.debugDescription)"
-        @unknown default:
+        // keyNotFound too, which no generated type throws: a missing key reads as the field's zero value
+        default:
             return "\(error)"
         }
     }

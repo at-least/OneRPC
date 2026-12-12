@@ -37,7 +37,8 @@ struct WritersTests {
     let kotlin = kotlinText(
       Schema(
         shared: [], methods: [method("ListShelves", call: .get, answers: true)],
-        errorBody: "Refused"), package: "app.api", pathPrefix: "", schemaFolder: "Schema/")
+        errorBody: "Refused"), package: "app.api", visibility: .public, pathPrefix: "",
+      schemaFolder: "Schema/")
     #expect(!kotlin.contains("ApiNothing"), "the Kotlin file is\n\(kotlin)")
   }
 

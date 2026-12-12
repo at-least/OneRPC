@@ -110,6 +110,22 @@ struct GenerateTests {
     #expect(!swiftGet.contains(listByPost))
   }
 
+  @Test func aLibrarysKotlinFileDeclaresNothingAnAppCanName() throws {
+    var config = withKotlin()
+    let open = try #require(try generate(config, root: root)[kotlinFile])
+    config.kotlin?.visibility = .internal
+    let closed = try #require(try generate(config, root: root)[kotlinFile])
+    let declaration =
+      #/^(?:@Serializable )?(?:(public|internal|private) )?(?:(?:data|enum|sealed|fun|suspend|const) )*(?:class|interface|object|fun|val) /#
+    let visibilities = { (text: String) in
+      text.split(separator: "\n").compactMap { $0.firstMatch(of: declaration) }
+        .map { $0.output.1.map(String.init) ?? "none" }
+    }
+    #expect(Set(visibilities(open)) == ["public", "private"])
+    #expect(
+      visibilities(closed) == visibilities(open).map { $0 == "public" ? "internal" : $0 })
+  }
+
   @Test func aConfigWithNoKotlinWritesNoKotlinFile() throws {
     var config = withKotlin()
     config.kotlin = nil

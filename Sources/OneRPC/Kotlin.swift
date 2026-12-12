@@ -42,19 +42,26 @@ let kotlinKeywords: Set<String> = [
   "while",
 ]
 
+/// A top-level declaration is written with the Config's visibility and a member with public, which in an internal
+/// type reaches no further than the type.
+///
 /// The error body's serializer is a property outside answer, where a type parameter's name would hide a struct of
 /// the same name. read catches IllegalArgumentException: a SerializationException is one, and the time serializer
 /// refuses a text with one.
-func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFolder: String)
-  -> String
-{
+func kotlinText(
+  _ schema: Schema, package: String, visibility: Kotlin.Visibility, pathPrefix: String,
+  schemaFolder: String
+) -> String {
+  let visibility = visibility.rawValue
   let structures = schema.structures
   let methods = schema.methods
   let hasTime = structures.contains(where: \.hasTime)
   let emptyStructures = Set(structures.filter(\.fields.isEmpty).map(\.name))
   var out = header(schemaFolder: schemaFolder)
+  // a library's explicitApi() wants the public that an app module, or an internal type's member, has no need of
+  out += "\n@file:Suppress(\"REDUNDANT_VISIBILITY_MODIFIER\")\n"
   if hasTime {
-    out += "\n@file:OptIn(kotlin.time.ExperimentalTime::class)\n"
+    out += "@file:OptIn(kotlin.time.ExperimentalTime::class)\n"
   }
   out += "\npackage " + package + "\n\n"
   out += """
@@ -88,7 +95,7 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
      * The one Json of the wire format: a key it does not know is skipped, and a missing or null key
      * reads as the field's zero value.
      */
-    public val ApiJson: Json = Json {
+    \(visibility) val ApiJson: Json = Json {
       ignoreUnknownKeys = true
       coerceInputValues = true
       encodeDefaults = true
@@ -97,24 +104,27 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
 
     """
   if hasTime {
-    out += kotlinTimeSerializer
+    out += kotlinTimeSerializer(visibility: visibility)
   }
   for structure in schema.shared {
-    out += declaration(of: structure, indent: "", emptyStructures: emptyStructures)
+    out += declaration(
+      of: structure, visibility: visibility, indent: "", emptyStructures: emptyStructures)
     out += "\n"
   }
   for method in methods where !method.structures.isEmpty {
     let declarations = method.structures.map {
-      declaration(of: $0, indent: "  ", emptyStructures: emptyStructures)
+      declaration(
+        of: $0, visibility: "public", indent: "  ", emptyStructures: emptyStructures)
     }
-    out += "public object \(method.name) {\n" + declarations.joined(separator: "\n") + "}\n\n"
+    out +=
+      "\(visibility) object \(method.name) {\n" + declarations.joined(separator: "\n") + "}\n\n"
   }
   let answersNothing = methods.contains { $0.output == nil }
   out += """
     /** What every method's path starts with, relative to the server's base URL. */
     private const val API_PATH_PREFIX = "\(pathPrefix)"
 
-    public enum class ApiVerb {
+    \(visibility) enum class ApiVerb {
       GET,
       POST,
     }
@@ -123,34 +133,34 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
      * One request of the API: [path] is relative to the server's base URL, and [body] is the JSON a
      * POST carries, null for a GET.
      */
-    public data class ApiRequest(
+    \(visibility) data class ApiRequest(
         public val verb: ApiVerb,
         public val path: String,
         public val body: String?,
     )
 
     /** What the server answered, whatever its status. */
-    public data class ApiResponse(public val status: Int, public val body: String)
+    \(visibility) data class ApiResponse(public val status: Int, public val body: String)
 
     /**
      * Sends one request to the server, its verb, path and body, and returns the answer, whatever the
      * status; send throws when it has no answer to return.
      */
-    public fun interface ApiTransport {
+    \(visibility) fun interface ApiTransport {
       public suspend fun send(request: ApiRequest): ApiResponse
     }
 
     /** What a method's client function throws, besides what send threw. */
-    public sealed class ApiCallException(message: String, cause: Throwable?) : Exception(message, cause)
+    \(visibility) sealed class ApiCallException(message: String, cause: Throwable?) : Exception(message, cause)
 
     /** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
-    public class ApiUnwritableInput(
+    \(visibility) class ApiUnwritableInput(
         public val method: String,
         cause: IllegalArgumentException,
     ) : ApiCallException("$method's input is not written as JSON", cause)
 
     /** The server answered with another status than 200 and the schema's error body. */
-    public class ApiRefused(
+    \(visibility) class ApiRefused(
         public val method: String,
         public val status: Int,
         public val error: \(schema.errorBody),
@@ -160,7 +170,7 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
      * The body is not JSON of what its status says it holds: a 200's the method's output, another's
      * the error body.
      */
-    public class ApiUnreadableAnswer(
+    \(visibility) class ApiUnreadableAnswer(
         public val method: String,
         public val response: ApiResponse,
         cause: IllegalArgumentException,
@@ -228,19 +238,20 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
         ("input: \(input.name)", posted("body(input, \"\(name)\", \(input.name).serializer())"))
       case .signedOut(nil), .signedIn(nil): ("", posted("\"{}\""))
       }
-    out += "\npublic suspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"
+    out +=
+      "\n\(visibility) suspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"
   }
   return out
 }
 
 private func declaration(
-  of structure: Structure, indent: String, emptyStructures: Set<StructName>
+  of structure: Structure, visibility: String, indent: String, emptyStructures: Set<StructName>
 ) -> String {
   let own = structure.name.own
   if structure.fields.isEmpty {
-    return "\(indent)@Serializable public data object \(own)\n"
+    return "\(indent)@Serializable \(visibility) data object \(own)\n"
   }
-  var out = "\(indent)@Serializable\n\(indent)public data class \(own)(\n"
+  var out = "\(indent)@Serializable\n\(indent)\(visibility) data class \(own)(\n"
   for field in structure.fields {
     let serializer = field.type == .time ? "@Serializable(with = ApiTimeSerializer::class) " : ""
     let type = kotlinType(field.type)
@@ -253,9 +264,10 @@ private func declaration(
 }
 
 /// It reads the JSON element, not decodeLong, which takes a text of digits too.
-private let kotlinTimeSerializer = """
+private func kotlinTimeSerializer(visibility: String) -> String {
+  """
   /** A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest. */
-  public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
+  \(visibility) object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
     override val descriptor: SerialDescriptor =
         PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
 
@@ -274,3 +286,4 @@ private let kotlinTimeSerializer = """
 
 
   """
+}

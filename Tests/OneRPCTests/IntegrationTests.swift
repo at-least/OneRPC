@@ -11,6 +11,7 @@ private let schemaFolder = "Tests/OneRPCTests/Fixtures/"
 private let kotlinPackage = "app.api"
 let integrationAPIFile = "integration/swift/Sources/App/API.generated.swift"
 let integrationKotlinFile = "integration/kotlin/src/main/kotlin/app/api/Api.generated.kt"
+private let internalKotlinFile = "integration/kotlin/src/main/kotlin/app/library/Api.generated.kt"
 private let serverFile = "integration/swift/Sources/Server/API.server.generated.swift"
 
 func integration() -> Config {
@@ -19,6 +20,14 @@ func integration() -> Config {
     swiftFolder: "integration/swift/Sources/App/",
     kotlin: Kotlin(sourceRoot: "integration/kotlin/src/main/kotlin/", package: kotlinPackage),
     server: Server(folder: "integration/swift/Sources/Server/", apiModule: "App"))
+}
+
+/// The same API as a library's Kotlin file, which the integration build compiles beside the public one.
+func internalKotlin() -> Config {
+  var config = integration()
+  config.kotlin?.package = "app.library"
+  config.kotlin?.visibility = .internal
+  return config
 }
 
 let reducedAPIs = [
@@ -137,6 +146,8 @@ struct IntegrationTests {
       integrationAPIFile: try #require(written[integrationAPIFile]),
       serverFile: try #require(written[serverFile]),
       integrationKotlinFile: try #require(written[integrationKotlinFile]),
+      internalKotlinFile: try #require(
+        try generate(internalKotlin(), root: root)[internalKotlinFile]),
       WireFixture.fixtureFile: try wire.fixture,
       WireFixture.swiftTestFile: try wire.swiftTest(),
       WireFixture.kotlinTestFile: try wire.kotlinTest(package: kotlinPackage),

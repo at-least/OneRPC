@@ -3,6 +3,7 @@
 // missing keys, number precision, times) is tested in github.com/newlix/OneRPC on every shape it writes:
 // add no test of it here.
 
+@file:Suppress("REDUNDANT_VISIBILITY_MODIFIER")
 @file:OptIn(kotlin.time.ExperimentalTime::class)
 
 package app.api

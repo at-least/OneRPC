@@ -9,8 +9,8 @@ write, so a method the server does not handle does not compile. A missing or nul
 so a server can drop a field without breaking an app already installed. The Swift types are public, `Codable`,
 `Hashable` and `Sendable`, with a public memberwise init that takes each field, an optional one (`T?`, `Date?`)
 defaulting to nil: a field added to the schema is an argument every place that builds the type gives. Every
-declaration of the Kotlin file the app may use is written `public`, so an Android library module built with
-`explicitApi()` takes it.
+declaration of the Kotlin file writes its visibility, `public` or, for a library's own use, `internal`, so an Android
+library module built with `explicitApi()` takes it, and an app module with extra warnings as errors does too.
 
 The schema is plain Swift in a folder no target compiles, which `OneRPC` reads as syntax. A method is an enum that
 says who calls it and holds what it takes and what it answers; a struct two methods share is declared beside them.
@@ -160,7 +160,9 @@ import Testing
 - `swiftFolder`: the folder `API.generated.swift` is written to, a target the server and the apps compile.
 - `kotlin`: `Kotlin(sourceRoot:package:)`, the Kotlin source root folder and the package the file declares
   (`app.api`); the file is `Api.generated.kt` under the package's folders,
-  `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin file.
+  `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin file. A library other apps take
+  (an SDK) gives `visibility: .internal`: its own module alone sees the file's types and functions, and an app that
+  takes the library can name none of them. Left out, it is `.public`.
 - `server`: `Server(folder:apiModule:)`, the folder `API.server.generated.swift`, the server's handlers, is written
   to, and the module that compiles `API.generated.swift`, which it imports, a name that is no word Swift reserves.
   The folder is outside `swiftFolder`, and `swiftFolder` outside it: a target the apps do not compile, and a target
@@ -310,6 +312,12 @@ answered 500 with `{}`, under the outcome it was the body of, and `unwritableErr
 other answer. The `identity` closure says its type, `() async throws(Refused) in`, even one that throws nothing: the
 compiler refuses it without.
 
+A missing or null key is never `.unreadableInput`: it reads as the field's zero value, so a handler cannot tell a
+`String` left out from one sent as `""`, nor an `Int` left out from 0. A field that must have a value is checked by
+the handler, which throws its own `Failure` naming the field: a batch whose `version` is `""` is otherwise stored as
+one of a version named `""`. Where the zero value is itself a right one and a key left out must be told
+from it, the field is `T?`, and `nil` is the key left out.
+
 ## Time
 
 A time is a field of type `Date?`, the one form for it: `Date`, `[Date]`, `Date??` and `Foundation.Date?` are refused.
@@ -367,7 +375,7 @@ the others and are printed last, with the seconds the Mac measured:
   block, run as it is written. It passes when `swift run generate` wrote the files and the package's one test
   passed. The package stays in `.build/readme/` with its build products;
 - kotlin: `scripts/kotlin-lint.sh lint`, then `./gradlew test` in `integration/kotlin`, the same wire tests and
-  client tests, built with `explicitApi()` and every warning an error. The lint is ktfmt's check of the layout of the
+  client tests, built with every warning an error, with `explicitApi()` and without. The lint is ktfmt's check of the layout of the
   Kotlin written by hand (`scripts/kotlin-lint.sh format` rewrites it) and detekt with `integration/kotlin/detekt.yml`
   on that and on the generated Kotlin; it fetches its jars once, into `~/.cache/onerpc-gate`.
 

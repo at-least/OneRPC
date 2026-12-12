@@ -8,12 +8,13 @@ struct CheckedConfig {
   let pathPrefix: String
   let schemaFolder: String
   let apiPath: String
-  let kotlin: (path: String, package: String)?
+  let kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?
   let server: (path: String, apiModule: String)?
 
   fileprivate init(
     pathPrefix: String, schemaFolder: String, apiPath: String,
-    kotlin: (path: String, package: String)?, server: (path: String, apiModule: String)?
+    kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?,
+    server: (path: String, apiModule: String)?
   ) {
     self.pathPrefix = pathPrefix
     self.schemaFolder = schemaFolder
@@ -34,7 +35,7 @@ private func generated(_ config: CheckedConfig, sources: [String: String], notUT
   ]
   if let kotlin = config.kotlin {
     written[kotlin.path] = kotlinText(
-      found, package: kotlin.package, pathPrefix: config.pathPrefix,
+      found, package: kotlin.package, visibility: kotlin.visibility, pathPrefix: config.pathPrefix,
       schemaFolder: config.schemaFolder)
   }
   if let server = config.server {
@@ -69,7 +70,7 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
     kotlin: config.kotlin.map {
       (
         $0.sourceRoot + packageNames($0.package).map { $0 + "/" }.joined() + kotlinFileName,
-        $0.package
+        $0.package, $0.visibility
       )
     },
     server: config.server.map { ($0.folder + serverFileName, $0.apiModule) })
