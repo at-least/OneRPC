@@ -125,7 +125,49 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
         do {
             return try JSONDecoder().decode(Input.self, from: body)
         } catch {
-            throw .unanswered(.unreadableInput(method: method, why: "\(error)"))
+            throw .unanswered(.unreadableInput(method: method, why: why(error)))
+        }
+    }
+
+    /// Why a body is not the input, the place named by its JSON keys: note.tags[1]: expected a string.
+    private static func why(_ error: any Error) -> String {
+        guard let error = error as? DecodingError else { return "\(error)" }
+        switch error {
+        case .keyNotFound(let key, let context):
+            return "\(path(context.codingPath + [key])) is required"
+        case .valueNotFound(let type, let context):
+            return "\(path(context.codingPath)): expected \(kind(type)), found null"
+        case .typeMismatch(let type, let context):
+            return "\(path(context.codingPath)): expected \(kind(type))"
+        case .dataCorrupted(let context) where context.codingPath.isEmpty:
+            return "the body is not JSON"
+        case .dataCorrupted(let context):
+            return "\(path(context.codingPath)): \(context.debugDescription)"
+        @unknown default:
+            return "\(error)"
+        }
+    }
+
+    private static func path(_ keys: [any CodingKey]) -> String {
+        guard !keys.isEmpty else { return "the body" }
+        var path = ""
+        for key in keys {
+            if let index = key.intValue {
+                path += "[\(index)]"
+            } else {
+                path += (path.isEmpty ? "" : ".") + key.stringValue
+            }
+        }
+        return path
+    }
+
+    private static func kind(_ type: Any.Type) -> String {
+        switch type {
+        case is String.Type: "a string"
+        case is Bool.Type: "true or false"
+        case is any Numeric.Type: "a number"
+        case is [Any].Type: "an array"
+        default: "an object"
         }
     }
 

@@ -3,6 +3,8 @@
 // missing keys, number precision, times) is tested in github.com/newlix/OneRPC on every shape it writes:
 // add no test of it here.
 
+@file:OptIn(kotlin.time.ExperimentalTime::class)
+
 package app.api
 
 import kotlinx.serialization.KSerializer
@@ -22,14 +24,14 @@ import kotlinx.serialization.json.long
  * The one Json of the wire format: a key it does not know is skipped, and a missing or null key
  * reads as the field's zero value.
  */
-val ApiJson = Json {
+public val ApiJson: Json = Json {
   ignoreUnknownKeys = true
   coerceInputValues = true
   encodeDefaults = true
 }
 
 /** A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest. */
-object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
+public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
   override val descriptor: SerialDescriptor =
       PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
 
@@ -47,112 +49,112 @@ object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
 }
 
 @Serializable
-data class Note(
-    @SerialName("id") val id: String = "",
-    @SerialName("body") val body: String = "",
-    @SerialName("pinned") val pinned: Boolean = false,
-    @SerialName("tags") val tags: List<String> = emptyList(),
-    @SerialName("length") val length: Long = 0L,
-    @SerialName("revision") val revision: Long = 0L,
-    @SerialName("limit") val limit: Long? = null,
-    @SerialName("edits") val edits: List<Long> = emptyList(),
-    @SerialName("title") val title: String? = null,
-    @SerialName("locked") val locked: Boolean? = null,
-    @SerialName("flags") val flags: List<Boolean> = emptyList(),
-    @SerialName("words") val words: Long = 0L,
-    @SerialName("views") val views: Long? = null,
-    @SerialName("marks") val marks: List<Long> = emptyList(),
-    @SerialName("due") @Serializable(with = ApiTimeSerializer::class) val due: kotlin.time.Instant? = null,
+public data class Note(
+    @SerialName("id") public val id: String = "",
+    @SerialName("body") public val body: String = "",
+    @SerialName("pinned") public val pinned: Boolean = false,
+    @SerialName("tags") public val tags: List<String> = emptyList(),
+    @SerialName("length") public val length: Long = 0L,
+    @SerialName("revision") public val revision: Long = 0L,
+    @SerialName("limit") public val limit: Long? = null,
+    @SerialName("edits") public val edits: List<Long> = emptyList(),
+    @SerialName("title") public val title: String? = null,
+    @SerialName("locked") public val locked: Boolean? = null,
+    @SerialName("flags") public val flags: List<Boolean> = emptyList(),
+    @SerialName("words") public val words: Long = 0L,
+    @SerialName("views") public val views: Long? = null,
+    @SerialName("marks") public val marks: List<Long> = emptyList(),
+    @SerialName("due") @Serializable(with = ApiTimeSerializer::class) public val due: kotlin.time.Instant? = null,
 )
 
 @Serializable
-data class Shelf(
-    @SerialName("name") val name: String = "",
-    @SerialName("notes") val notes: List<Note> = emptyList(),
-    @SerialName("top") val top: Note? = null,
-    @SerialName("weight") val weight: Double = 0.0,
-    @SerialName("rating") val rating: Double? = null,
-    @SerialName("heights") val heights: List<Double> = emptyList(),
-    @SerialName("rows") val rows: List<List<Note>> = emptyList(),
-    @SerialName("slots") val slots: List<Note?> = emptyList(),
-    @SerialName("labels") val labels: List<String>? = null,
-    @SerialName("opened") @Serializable(with = ApiTimeSerializer::class) val opened: kotlin.time.Instant? = null,
-    @SerialName("aliases") val aliases: List<String?>? = null,
+public data class Shelf(
+    @SerialName("name") public val name: String = "",
+    @SerialName("notes") public val notes: List<Note> = emptyList(),
+    @SerialName("top") public val top: Note? = null,
+    @SerialName("weight") public val weight: Double = 0.0,
+    @SerialName("rating") public val rating: Double? = null,
+    @SerialName("heights") public val heights: List<Double> = emptyList(),
+    @SerialName("rows") public val rows: List<List<Note>> = emptyList(),
+    @SerialName("slots") public val slots: List<Note?> = emptyList(),
+    @SerialName("labels") public val labels: List<String>? = null,
+    @SerialName("opened") @Serializable(with = ApiTimeSerializer::class) public val opened: kotlin.time.Instant? = null,
+    @SerialName("aliases") public val aliases: List<String?>? = null,
 )
 
-@Serializable data object Extra
+@Serializable public data object Extra
 
 @Serializable
-data class ErrorBody(
-    @SerialName("code") val code: String = "",
-    @SerialName("message") val message: String = "",
-    @SerialName("retryAfter") val retryAfter: Double = 0.0,
+public data class ErrorBody(
+    @SerialName("code") public val code: String = "",
+    @SerialName("message") public val message: String = "",
+    @SerialName("retryAfter") public val retryAfter: Double = 0.0,
 )
 
-object PutNote {
+public object PutNote {
   @Serializable
-  data class Input(
-      @SerialName("note") val note: Note = Note(),
-      @SerialName("shelf") val shelf: String = "",
+  public data class Input(
+      @SerialName("note") public val note: Note = Note(),
+      @SerialName("shelf") public val shelf: String = "",
   )
 
   @Serializable
-  data class Output(
-      @SerialName("shelf") val shelf: Shelf = Shelf(),
-  )
-}
-
-object PutDraft {
-  @Serializable
-  data class Input(
-      @SerialName("note") val note: Note = Note(),
-      @SerialName("weight") val weight: Double = 0.0,
-  )
-
-  @Serializable
-  data class Output(
-      @SerialName("shelf") val shelf: Shelf = Shelf(),
+  public data class Output(
+      @SerialName("shelf") public val shelf: Shelf = Shelf(),
   )
 }
 
-object ListShelves {
+public object PutDraft {
   @Serializable
-  data class Output(
-      @SerialName("shelves") val shelves: List<Shelf> = emptyList(),
-      @SerialName("url_path") val urlPath: String = "",
-      @SerialName("marker") val marker: Extra = Extra,
-      @SerialName("last_marker") val lastMarker: Extra? = null,
-      @SerialName("markers") val markers: List<Extra> = emptyList(),
+  public data class Input(
+      @SerialName("note") public val note: Note = Note(),
+      @SerialName("weight") public val weight: Double = 0.0,
+  )
+
+  @Serializable
+  public data class Output(
+      @SerialName("shelf") public val shelf: Shelf = Shelf(),
   )
 }
 
-object Is {
+public object ListShelves {
   @Serializable
-  data class Input(
-      @SerialName("default") val default: String = "",
-      @SerialName("val") val `val`: String = "",
-      @SerialName("class") val `class`: String = "",
+  public data class Output(
+      @SerialName("shelves") public val shelves: List<Shelf> = emptyList(),
+      @SerialName("url_path") public val urlPath: String = "",
+      @SerialName("marker") public val marker: Extra = Extra,
+      @SerialName("last_marker") public val lastMarker: Extra? = null,
+      @SerialName("markers") public val markers: List<Extra> = emptyList(),
   )
 }
 
-object DropNote {
+public object Is {
   @Serializable
-  data class Input(
-      @SerialName("id") val id: String = "",
+  public data class Input(
+      @SerialName("default") public val default: String = "",
+      @SerialName("val") public val `val`: String = "",
+      @SerialName("class") public val `class`: String = "",
   )
 }
 
-object WhoAmI {
+public object DropNote {
   @Serializable
-  data class Output(
-      @SerialName("name") val name: String = "",
+  public data class Input(
+      @SerialName("id") public val id: String = "",
+  )
+}
+
+public object WhoAmI {
+  @Serializable
+  public data class Output(
+      @SerialName("name") public val name: String = "",
   )
 }
 
 /** What every method's path starts with, relative to the server's base URL. */
 private const val API_PATH_PREFIX = "v1/"
 
-enum class ApiVerb {
+public enum class ApiVerb {
   GET,
   POST,
 }
@@ -161,37 +163,46 @@ enum class ApiVerb {
  * One request of the API: [path] is relative to the server's base URL, and [body] is the JSON a
  * POST carries, null for a GET.
  */
-data class ApiRequest(val verb: ApiVerb, val path: String, val body: String?)
+public data class ApiRequest(
+    public val verb: ApiVerb,
+    public val path: String,
+    public val body: String?,
+)
 
 /** What the server answered, whatever its status. */
-data class ApiResponse(val status: Int, val body: String)
+public data class ApiResponse(public val status: Int, public val body: String)
 
 /**
  * Sends one request to the server, its verb, path and body, and returns the answer, whatever the
  * status; send throws when it has no answer to return.
  */
-fun interface ApiTransport {
-  suspend fun send(request: ApiRequest): ApiResponse
+public fun interface ApiTransport {
+  public suspend fun send(request: ApiRequest): ApiResponse
 }
 
 /** What a method's client function throws, besides what send threw. */
-sealed class ApiCallException(message: String, cause: Throwable?) : Exception(message, cause)
+public sealed class ApiCallException(message: String, cause: Throwable?) : Exception(message, cause)
 
 /** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
-class ApiUnwritableInput(val method: String, cause: IllegalArgumentException) :
-    ApiCallException("$method's input is not written as JSON", cause)
+public class ApiUnwritableInput(
+    public val method: String,
+    cause: IllegalArgumentException,
+) : ApiCallException("$method's input is not written as JSON", cause)
 
 /** The server answered with another status than 200 and the schema's error body. */
-class ApiRefused(val method: String, val status: Int, val error: ErrorBody) :
-    ApiCallException("$method was answered $status: $error", null)
+public class ApiRefused(
+    public val method: String,
+    public val status: Int,
+    public val error: ErrorBody,
+) : ApiCallException("$method was answered $status: $error", null)
 
 /**
  * The body is not JSON of what its status says it holds: a 200's the method's output, another's
  * the error body.
  */
-class ApiUnreadableAnswer(
-    val method: String,
-    val response: ApiResponse,
+public class ApiUnreadableAnswer(
+    public val method: String,
+    public val response: ApiResponse,
     cause: IllegalArgumentException,
 ) : ApiCallException("$method's answer is not read from ${response.body}", cause)
 
@@ -226,24 +237,24 @@ private fun <I> body(input: I, method: String, serializer: KSerializer<I>): Stri
 /** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
 @Serializable private data object ApiNothing
 
-suspend fun ApiTransport.putNote(input: PutNote.Input): PutNote.Output =
+public suspend fun ApiTransport.putNote(input: PutNote.Input): PutNote.Output =
     answer(
         ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "PutNote", body(input, "PutNote", PutNote.Input.serializer())),
         "PutNote",
         PutNote.Output.serializer(),
     )
 
-suspend fun ApiTransport.putDraft(input: PutDraft.Input): PutDraft.Output =
+public suspend fun ApiTransport.putDraft(input: PutDraft.Input): PutDraft.Output =
     answer(
         ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "PutDraft", body(input, "PutDraft", PutDraft.Input.serializer())),
         "PutDraft",
         PutDraft.Output.serializer(),
     )
 
-suspend fun ApiTransport.listShelves(): ListShelves.Output =
+public suspend fun ApiTransport.listShelves(): ListShelves.Output =
     answer(ApiRequest(ApiVerb.GET, API_PATH_PREFIX + "ListShelves", null), "ListShelves", ListShelves.Output.serializer())
 
-suspend fun ApiTransport.ping() {
+public suspend fun ApiTransport.ping() {
   answer(
       ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "Ping", "{}"),
       "Ping",
@@ -251,7 +262,7 @@ suspend fun ApiTransport.ping() {
   )
 }
 
-suspend fun ApiTransport.`is`(input: Is.Input) {
+public suspend fun ApiTransport.`is`(input: Is.Input) {
   answer(
       ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "Is", body(input, "Is", Is.Input.serializer())),
       "Is",
@@ -259,7 +270,7 @@ suspend fun ApiTransport.`is`(input: Is.Input) {
   )
 }
 
-suspend fun ApiTransport.dropNote(input: DropNote.Input) {
+public suspend fun ApiTransport.dropNote(input: DropNote.Input) {
   answer(
       ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "DropNote", body(input, "DropNote", DropNote.Input.serializer())),
       "DropNote",
@@ -267,7 +278,7 @@ suspend fun ApiTransport.dropNote(input: DropNote.Input) {
   )
 }
 
-suspend fun ApiTransport.whoAmI(): WhoAmI.Output =
+public suspend fun ApiTransport.whoAmI(): WhoAmI.Output =
     answer(
         ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "WhoAmI", "{}"),
         "WhoAmI",

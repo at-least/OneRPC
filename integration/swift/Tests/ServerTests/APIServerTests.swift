@@ -204,8 +204,16 @@ struct APIServerTests {
     #expect(get.outcome == .output(method: "ListShelves"))
   }
 
-  @Test(arguments: ["no JSON", #"{"shelf":"full","note":7}"#])
-  func aBodyThatIsNotTheInputIsAnswered400AndReachesNoHandler(body: String) async {
+  @Test(arguments: [
+    ("no JSON", "the body is not JSON"),
+    ("[]", "the body: expected an object"),
+    (#"{"shelf":"full","note":7}"#, "note: expected an object"),
+    (#"{"note":{"marks":[1,"two"]}}"#, "note.marks[1]: expected a number"),
+    (#"{"note":{"tags":["a",null]}}"#, "note.tags[1]: expected a string, found null"),
+  ])
+  func aBodyThatIsNotTheInputIsAnswered400WithItsPlaceAndReachesNoHandler(
+    body: String, why expected: String
+  ) async {
     let answer = await answered(to: .post(name: "PutNote", body: Data(body.utf8)))
     #expect(answer.response.status == 400)
     #expect(text(answer.response) == refused("unreadableInput", message: "PutNote"))
@@ -213,7 +221,7 @@ struct APIServerTests {
       Issue.record("the outcome is \(answer.outcome)")
       return
     }
-    #expect(!why.isEmpty)
+    #expect(why == expected)
     #expect(answer.unwritableErrorBody == nil)
   }
 

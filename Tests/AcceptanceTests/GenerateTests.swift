@@ -152,6 +152,7 @@ struct GenerateTests {
       "val l: Long = 0L,\n",
       "val d: Double = 0.0,\n", "val t: kotlin.time.Instant? = null,\n", "val o: String? = null,\n",
       "val list: List<Long> = emptyList(),\n", "val e: E = E,\n", "val n: N = N(),\n",
+      "\n@file:OptIn(kotlin.time.ExperimentalTime::class)\n\npackage ",
     ] {
       #expect(kotlin.contains(line), "the Kotlin file has no \(line)")
     }
@@ -283,8 +284,8 @@ struct GenerateTests {
       }
 
       """,
-      "object Drop {\n  @Serializable\n  data class Input(\n",
-      "object Next {\n  @Serializable\n  data class Output(\n",
+      "public object Drop {\n  @Serializable\n  public data class Input(\n",
+      "public object Next {\n  @Serializable\n  public data class Output(\n",
     ]
     let server = [
       """
@@ -332,14 +333,14 @@ struct GenerateTests {
       "A.swift": "struct Label { var code: String; var message: String }\nstruct Extra {}"
     ]
     let written = kotlin(held: ["Label", "Extra"], schema)
-    for timeCode in ["ApiTimeSerializer", "Instant", "JsonDecoder", "descriptors"] {
+    for timeCode in ["ApiTimeSerializer", "Instant", "JsonDecoder", "descriptors", "OptIn"] {
       #expect(!written.contains(timeCode), "\(timeCode)")
     }
     #expect(
       fields(of: "Label", in: written)
-        == "    @SerialName(\"code\") val code: String = \"\",\n    @SerialName(\"message\") val message: String = \"\",\n"
+        == "    @SerialName(\"code\") public val code: String = \"\",\n    @SerialName(\"message\") public val message: String = \"\",\n"
     )
-    #expect(written.contains("@Serializable data object Extra\n"))
+    #expect(written.contains("@Serializable public data object Extra\n"))
     let config = withKotlin()
     let sources = schema.merging(reaching(["Label", "Extra"])) { written, _ in written }
     let swift = try #require(try generate(config, schema: sources)[apiFile])
@@ -351,8 +352,8 @@ struct GenerateTests {
   @Test func aFieldIsAVarByTheNameItsBackticksHold() {
     let source = "struct Card { var title: String; var `in`: String }"
     let want = """
-          @SerialName("title") val title: String = "",
-          @SerialName("in") val `in`: String = "",
+          @SerialName("title") public val title: String = "",
+          @SerialName("in") public val `in`: String = "",
 
       """
     #expect(fields(of: "Card", in: kotlin(held: ["Card"], ["A.swift": source])) == want)
@@ -384,9 +385,9 @@ struct GenerateTests {
     let written = try generate(
       config, schema: reaching(["A"]).merging(["A.swift": source]) { written, _ in written })
     let want = """
-          @SerialName("createdAt") val createdAt: String = "",
-          @SerialName("urlPath") val urlPath: String = "",
-          @SerialName("page_size") val page_size: Long = 0L,
+          @SerialName("createdAt") public val createdAt: String = "",
+          @SerialName("urlPath") public val urlPath: String = "",
+          @SerialName("page_size") public val page_size: Long = 0L,
 
       """
     #expect(fields(of: "A", in: try #require(written[kotlinFile])) == want)
@@ -408,9 +409,10 @@ struct GenerateTests {
     let written = kotlin(held: ["Outer"], sources)
     #expect(
       fields(of: "Inner", in: written)
-        == "    @SerialName(\"the_object\") val `object`: String = \"\",\n")
+        == "    @SerialName(\"the_object\") public val `object`: String = \"\",\n")
     #expect(
-      fields(of: "Outer", in: written) == "    @SerialName(\"inner\") val inner: Inner = Inner(),\n"
+      fields(of: "Outer", in: written)
+        == "    @SerialName(\"inner\") public val inner: Inner = Inner(),\n"
     )
   }
 
@@ -1417,16 +1419,16 @@ struct GenerateTests {
       #expect(swift.contains(want), "the Swift file is\n\(swift)")
     }
     let object = """
-      object PutNote {
+      public object PutNote {
         @Serializable
-        data class Input(
-            @SerialName("note") val note: Note = Note(),
+        public data class Input(
+            @SerialName("note") public val note: Note = Note(),
         )
       }
 
       """
     #expect(kotlin.contains(object), "the Kotlin file is\n\(kotlin)")
-    #expect(kotlin.contains("\n@Serializable\ndata class Refused(\n"))
+    #expect(kotlin.contains("\n@Serializable\npublic data class Refused(\n"))
   }
 
   @Test func theStructWrittenErrorIsWhatAClientThrowsAndWhatAServersFailureGives() throws {
@@ -1436,7 +1438,10 @@ struct GenerateTests {
     let written = try generate(config, schema: ["A.swift": source], errorBody: false)
     for (file, want) in [
       (apiFile, "    case refused(method: String, status: Int, error: API.Refused)\n"),
-      (kotlinFile, "class ApiRefused(val method: String, val status: Int, val error: Refused) :\n"),
+      (
+        kotlinFile,
+        "public class ApiRefused(\n    public val method: String,\n    public val status: Int,\n    public val error: Refused,\n) :"
+      ),
       (kotlinFile, "private val apiErrorBodySerializer = Refused.serializer()\n"),
       (serverFile, "    var body: API.Refused { get }\n"),
       (serverFile, "    static func body(of unanswered: APIUnanswered) -> API.Refused\n"),
@@ -1644,7 +1649,7 @@ struct GenerateTests {
 
   @Test func aFolderNamedAsASwiftFileIsReadForTheFilesUnderIt() {
     let written = kotlin(held: ["A"], ["Wire.swift/A.swift": "struct A { var a: String }"])
-    #expect(fields(of: "A", in: written) == "    @SerialName(\"a\") val a: String = \"\",\n")
+    #expect(fields(of: "A", in: written) == "    @SerialName(\"a\") public val a: String = \"\",\n")
   }
 
   @Test func aGeneratedFileMayBeOutsideRoot() throws {

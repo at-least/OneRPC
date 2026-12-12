@@ -14,7 +14,8 @@ dependencies {
 
 kotlin {
     jvmToolchain(21)
-    // no explicitApi(): the generated file is an app module's, where a written `public` is itself a warning
+    // the generated file declares its own visibility, so a library module that holds it builds with explicitApi()
+    explicitApi()
     compilerOptions {
         allWarningsAsErrors = true
         extraWarnings = true

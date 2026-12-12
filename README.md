@@ -8,7 +8,9 @@ with their JSON names and one client function per method; the server's holds one
 write, so a method the server does not handle does not compile. A missing or null key reads as the field's zero value,
 so a server can drop a field without breaking an app already installed. The Swift types are public, `Codable`,
 `Hashable` and `Sendable`, with a public memberwise init that takes each field, an optional one (`T?`, `Date?`)
-defaulting to nil: a field added to the schema is an argument every place that builds the type gives.
+defaulting to nil: a field added to the schema is an argument every place that builds the type gives. Every
+declaration of the Kotlin file the app may use is written `public`, so an Android library module built with
+`explicitApi()` takes it.
 
 The schema is plain Swift in a folder no target compiles, which `OneRPC` reads as syntax. A method is an enum that
 says who calls it and holds what it takes and what it answers; a struct two methods share is declared beside them.
@@ -298,7 +300,11 @@ output. `.failed(method:_:)` holds what the handler or `identity` threw, answere
 JSON; a 200 is an output's alone, so a failure that gives 200 is answered 500. `.unanswered` holds the `APIUnanswered`
 of a request `apiAnswer` answers itself, with its own status and `Failure.body(of:)`: `.noSuchMethod`, a name that is
 not a method's letter for letter (404); `.wrongVerb`, a get that was posted or a post that was got (405);
-`.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400);
+`.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400),
+its `why` naming the place by the input's JSON keys, an index in brackets: `the body is not JSON`, `the body: expected
+an object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, `an array`, `an object`),
+`note.tags[1]: expected a string, found null`, and for a value of the right kind that does not fit (a number past
+`Int64`) the place and the decoder's own reason;
 `.unwritableOutput`, an output JSON cannot hold, a `Double` that is no number (500). An error body JSON cannot hold is
 answered 500 with `{}`, under the outcome it was the body of, and `unwritableErrorBody` says why; it is nil for every
 other answer. The `identity` closure says its type, `() async throws(Refused) in`, even one that throws nothing: the
@@ -311,8 +317,10 @@ A time is a field of type `Date?`, the one form for it: `Date`, `[Date]`, `Date?
 On the wire it is the whole number of milliseconds since 1970 in UTC, `1796976000123`, which JavaScript's
 `Date.getTime()` gives and `new Date(ms)` takes; no time is no key as Swift writes it and `null` as Kotlin does, and
 both read either. The apps hold a Swift `Date?` and a Kotlin `kotlin.time.Instant?`, `nil` and `null` for no time or a
-missing key; the generated types read and write the number themselves, so the client's and the server's coders need
-no date strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
+missing key. A Kotlin file that holds a time starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the
+app needs no opt-in of its own. The generated types read and write the number themselves, so the client's and the
+server's coders need no date strategy, and a coder of the app's own (a cache on disk) reads and writes the same
+whatever its date strategy.
 A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
 under some whole milliseconds, so dropping what is finer would write the millisecond before.
 
@@ -348,7 +356,8 @@ the others and are printed last, with the seconds the Mac measured:
   input's JSON, reads its output, takes no input and returns nothing for a method that has none, and throws each case of
   `APICallError`. The server tests: `apiAnswer` answers each kind of method from its handler, one with no input or no
   output too, writes the same bytes each time, answers each failure and each unanswered request with its status and
-  error body and gives its outcome, and answers each client function given it as the transport;
+  error body and gives its outcome, an unreadable input's `why` naming its place, and answers each client function
+  given it as the transport;
 - swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;
 - swift (reduced APIs, Linux), swift (reduced APIs, Darwin): `swift build` in `integration/reduced`, every warning
@@ -358,9 +367,9 @@ the others and are printed last, with the seconds the Mac measured:
   block, run as it is written. It passes when `swift run generate` wrote the files and the package's one test
   passed. The package stays in `.build/readme/` with its build products;
 - kotlin: `scripts/kotlin-lint.sh lint`, then `./gradlew test` in `integration/kotlin`, the same wire tests and
-  client tests. The lint is ktfmt's check of the layout of the Kotlin written by hand
-  (`scripts/kotlin-lint.sh format` rewrites it) and detekt with `integration/kotlin/detekt.yml` on that and on the
-  generated Kotlin; it fetches its jars once, into `~/.cache/onerpc-gate`.
+  client tests, built with `explicitApi()` and every warning an error. The lint is ktfmt's check of the layout of the
+  Kotlin written by hand (`scripts/kotlin-lint.sh format` rewrites it) and detekt with `integration/kotlin/detekt.yml`
+  on that and on the generated Kotlin; it fetches its jars once, into `~/.cache/onerpc-gate`.
 
 It exits non-zero unless each ran and passed. The Mac's steps are NOT RUN for a Mac ssh does not reach and for one
 with no `swift`, each with that reason.

@@ -53,6 +53,9 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
   let hasTime = structures.contains(where: \.hasTime)
   let emptyStructures = Set(structures.filter(\.fields.isEmpty).map(\.name))
   var out = header(schemaFolder: schemaFolder)
+  if hasTime {
+    out += "\n@file:OptIn(kotlin.time.ExperimentalTime::class)\n"
+  }
   out += "\npackage " + package + "\n\n"
   out += """
     import kotlinx.serialization.KSerializer
@@ -85,7 +88,7 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
      * The one Json of the wire format: a key it does not know is skipped, and a missing or null key
      * reads as the field's zero value.
      */
-    val ApiJson = Json {
+    public val ApiJson: Json = Json {
       ignoreUnknownKeys = true
       coerceInputValues = true
       encodeDefaults = true
@@ -104,14 +107,14 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
     let declarations = method.structures.map {
       declaration(of: $0, indent: "  ", emptyStructures: emptyStructures)
     }
-    out += "object \(method.name) {\n" + declarations.joined(separator: "\n") + "}\n\n"
+    out += "public object \(method.name) {\n" + declarations.joined(separator: "\n") + "}\n\n"
   }
   let answersNothing = methods.contains { $0.output == nil }
   out += """
     /** What every method's path starts with, relative to the server's base URL. */
     private const val API_PATH_PREFIX = "\(pathPrefix)"
 
-    enum class ApiVerb {
+    public enum class ApiVerb {
       GET,
       POST,
     }
@@ -120,37 +123,46 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
      * One request of the API: [path] is relative to the server's base URL, and [body] is the JSON a
      * POST carries, null for a GET.
      */
-    data class ApiRequest(val verb: ApiVerb, val path: String, val body: String?)
+    public data class ApiRequest(
+        public val verb: ApiVerb,
+        public val path: String,
+        public val body: String?,
+    )
 
     /** What the server answered, whatever its status. */
-    data class ApiResponse(val status: Int, val body: String)
+    public data class ApiResponse(public val status: Int, public val body: String)
 
     /**
      * Sends one request to the server, its verb, path and body, and returns the answer, whatever the
      * status; send throws when it has no answer to return.
      */
-    fun interface ApiTransport {
-      suspend fun send(request: ApiRequest): ApiResponse
+    public fun interface ApiTransport {
+      public suspend fun send(request: ApiRequest): ApiResponse
     }
 
     /** What a method's client function throws, besides what send threw. */
-    sealed class ApiCallException(message: String, cause: Throwable?) : Exception(message, cause)
+    public sealed class ApiCallException(message: String, cause: Throwable?) : Exception(message, cause)
 
     /** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
-    class ApiUnwritableInput(val method: String, cause: IllegalArgumentException) :
-        ApiCallException("$method's input is not written as JSON", cause)
+    public class ApiUnwritableInput(
+        public val method: String,
+        cause: IllegalArgumentException,
+    ) : ApiCallException("$method's input is not written as JSON", cause)
 
     /** The server answered with another status than 200 and the schema's error body. */
-    class ApiRefused(val method: String, val status: Int, val error: \(schema.errorBody)) :
-        ApiCallException("$method was answered $status: $error", null)
+    public class ApiRefused(
+        public val method: String,
+        public val status: Int,
+        public val error: \(schema.errorBody),
+    ) : ApiCallException("$method was answered $status: $error", null)
 
     /**
      * The body is not JSON of what its status says it holds: a 200's the method's output, another's
      * the error body.
      */
-    class ApiUnreadableAnswer(
-        val method: String,
-        val response: ApiResponse,
+    public class ApiUnreadableAnswer(
+        public val method: String,
+        public val response: ApiResponse,
         cause: IllegalArgumentException,
     ) : ApiCallException("$method's answer is not read from ${response.body}", cause)
 
@@ -216,7 +228,7 @@ func kotlinText(_ schema: Schema, package: String, pathPrefix: String, schemaFol
         ("input: \(input.name)", posted("body(input, \"\(name)\", \(input.name).serializer())"))
       case .signedOut(nil), .signedIn(nil): ("", posted("\"{}\""))
       }
-    out += "\nsuspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"
+    out += "\npublic suspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"
   }
   return out
 }
@@ -226,16 +238,16 @@ private func declaration(
 ) -> String {
   let own = structure.name.own
   if structure.fields.isEmpty {
-    return "\(indent)@Serializable data object \(own)\n"
+    return "\(indent)@Serializable public data object \(own)\n"
   }
-  var out = "\(indent)@Serializable\n\(indent)data class \(own)(\n"
+  var out = "\(indent)@Serializable\n\(indent)public data class \(own)(\n"
   for field in structure.fields {
     let serializer = field.type == .time ? "@Serializable(with = ApiTimeSerializer::class) " : ""
     let type = kotlinType(field.type)
     let initial = kotlinDefault(field.type, emptyStructures: emptyStructures)
     let name = kotlinName(field.name)
     out +=
-      "\(indent)    @SerialName(\"\(field.jsonName)\") \(serializer)val \(name): \(type) = \(initial),\n"
+      "\(indent)    @SerialName(\"\(field.jsonName)\") \(serializer)public val \(name): \(type) = \(initial),\n"
   }
   return out + "\(indent))\n"
 }
@@ -243,7 +255,7 @@ private func declaration(
 /// It reads the JSON element, not decodeLong, which takes a text of digits too.
 private let kotlinTimeSerializer = """
   /** A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest. */
-  object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
+  public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
     override val descriptor: SerialDescriptor =
         PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
 

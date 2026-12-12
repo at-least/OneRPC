@@ -63,7 +63,7 @@ let takenNames: Set<String> = [
   "APIResponse",
   "APICallError", "APINothing", "ApiRequest", "ApiResponse", "ApiCallException", "ApiRefused",
   "ApiUnreadableAnswer", "ApiUnwritableInput", "ApiVerb", "IllegalArgumentException", "Exception",
-  "Throwable", "GET", "POST", "Input", "Output",
+  "Throwable", "OptIn", "GET", "POST", "Input", "Output",
 ]
 
 struct Schema {
