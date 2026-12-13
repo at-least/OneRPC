@@ -6,11 +6,11 @@ import java.io.File
 import kotlin.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -44,8 +44,6 @@ class ApiWireTest {
     assertEquals("ErrorBody", sample("ErrorBody"), roundTripped(ErrorBody.serializer(), sample("ErrorBody")))
     assertEquals("Album", sample("Album"), roundTripped(Album.serializer(), sample("Album")))
     assertEquals("Catalog", sample("Catalog"), roundTripped(Catalog.serializer(), sample("Catalog")))
-    assertEquals("Account", sample("Account"), roundTripped(Account.serializer(), sample("Account")))
-    assertEquals("Session", sample("Session"), roundTripped(Session.serializer(), sample("Session")))
     assertEquals("PutNote.Input", sample("PutNote.Input"), roundTripped(PutNote.Input.serializer(), sample("PutNote.Input")))
     assertEquals("PutNote.Output", sample("PutNote.Output"), roundTripped(PutNote.Output.serializer(), sample("PutNote.Output")))
     assertEquals("PutDraft.Input", sample("PutDraft.Input"), roundTripped(PutDraft.Input.serializer(), sample("PutDraft.Input")))
@@ -54,97 +52,118 @@ class ApiWireTest {
     assertEquals("Is.Input", sample("Is.Input"), roundTripped(Is.Input.serializer(), sample("Is.Input")))
     assertEquals("DropNote.Input", sample("DropNote.Input"), roundTripped(DropNote.Input.serializer(), sample("DropNote.Input")))
     assertEquals("WhoAmI.Output", sample("WhoAmI.Output"), roundTripped(WhoAmI.Output.serializer(), sample("WhoAmI.Output")))
-    assertEquals(18, samples.size)
+    assertEquals(16, samples.size)
   }
 
-  /** A key the server dropped or never sent, a null, and a key this build does not know. */
+  /** An optional key that is missing or null is null, and a key this build does not know is skipped. */
   @Test
-  fun everyTypeReadsAMissingNullOrUnknownKeyAsItsDefaults() {
-    each("{}", "{\"word\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
+  fun everyTypeReadsAMissingOrNullOptionalAsNullAndSkipsAnUnknownKey() {
+    each("{\"word\":\"\"}", "{\"word\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"word\":\"\"}") { json ->
       assertEquals("Reason from $json", Reason(word = Word("")), decoded(Reason.serializer(), json))
     }
-    each("{\"app\":\"\"}", "{\"app\":\"\",\"others\":null,\"last\":null,\"reason\":null}", "{\"app\":\"\",\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("Origin from $json", Origin(app = NoteApp(""), others = emptyList(), last = null, reason = Reason(word = Word(""))), decoded(Origin.serializer(), json))
+    each("{\"app\":\"\",\"others\":[],\"reason\":{\"word\":\"\"}}", "{\"app\":\"\",\"others\":[],\"last\":null,\"reason\":{\"word\":\"\"}}", "{\"zz_key_this_build_does_not_know\":1,\"app\":\"\",\"others\":[],\"reason\":{\"word\":\"\"}}") { json ->
+      assertEquals("Origin from $json", Origin(app = NoteApp(""), others = emptyList(), reason = Reason(word = Word(""))), decoded(Origin.serializer(), json))
     }
-    each("{}", "{\"id\":null,\"body\":null,\"pinned\":null,\"tags\":null,\"length\":null,\"revision\":null,\"limit\":null,\"edits\":null,\"title\":null,\"locked\":null,\"flags\":null,\"words\":null,\"views\":null,\"marks\":null,\"due\":null,\"origin\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("Note from $json", Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null), decoded(Note.serializer(), json))
+    each("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"limit\":null,\"edits\":[],\"title\":null,\"locked\":null,\"flags\":[],\"words\":0,\"views\":null,\"marks\":[],\"due\":null,\"origin\":null}", "{\"zz_key_this_build_does_not_know\":1,\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}") { json ->
+      assertEquals("Note from $json", Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList()), decoded(Note.serializer(), json))
     }
-    each("{}", "{\"name\":null,\"notes\":null,\"top\":null,\"weight\":null,\"rating\":null,\"heights\":null,\"rows\":null,\"slots\":null,\"labels\":null,\"opened\":null,\"aliases\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("Shelf from $json", Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null), decoded(Shelf.serializer(), json))
+    each("{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"top\":null,\"weight\":0,\"rating\":null,\"heights\":[],\"rows\":[],\"slots\":[],\"labels\":null,\"opened\":null,\"aliases\":null}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}") { json ->
+      assertEquals("Shelf from $json", Shelf(name = "", notes = emptyList(), weight = 0.0, heights = emptyList(), rows = emptyList(), slots = emptyList()), decoded(Shelf.serializer(), json))
     }
     each("{}", "{}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
       assertEquals("Extra from $json", Extra, decoded(Extra.serializer(), json))
     }
-    each("{\"code\":\"\"}", "{\"code\":\"\",\"message\":null,\"retryAfter\":null}", "{\"code\":\"\",\"zz_key_this_build_does_not_know\":1}") { json ->
+    each("{\"code\":\"\",\"message\":\"\",\"retryAfter\":0}", "{\"code\":\"\",\"message\":\"\",\"retryAfter\":0}", "{\"zz_key_this_build_does_not_know\":1,\"code\":\"\",\"message\":\"\",\"retryAfter\":0}") { json ->
       assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(ErrorBody.serializer(), json))
     }
-    each("{}", "{\"title\":null,\"rating\":null,\"isrc\":null,\"isReissue\":null,\"released\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("Album from $json", Album(title = "", rating = 0.0, isrc = null, isReissue = false, released = null), decoded(Album.serializer(), json))
+    each("{\"title\":\"\",\"rating\":0,\"isReissue\":false}", "{\"title\":\"\",\"rating\":0,\"isrc\":null,\"isReissue\":false,\"released\":null}", "{\"zz_key_this_build_does_not_know\":1,\"title\":\"\",\"rating\":0,\"isReissue\":false}") { json ->
+      assertEquals("Album from $json", Album(title = "", rating = 0.0, isReissue = false), decoded(Album.serializer(), json))
     }
-    each("{}", "{\"updated\":null,\"title\":null,\"cover\":null,\"albums\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("Catalog from $json", Catalog(updated = null, title = "", cover = null, albums = emptyList()), decoded(Catalog.serializer(), json))
+    each("{\"title\":\"\",\"albums\":[]}", "{\"updated\":null,\"title\":\"\",\"cover\":null,\"albums\":[]}", "{\"zz_key_this_build_does_not_know\":1,\"title\":\"\",\"albums\":[]}") { json ->
+      assertEquals("Catalog from $json", Catalog(title = "", albums = emptyList()), decoded(Catalog.serializer(), json))
     }
-    each("{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[],\"name\":null}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[],\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("Account from $json", Account(id = "", isOpen = false, notes = 0L, bytes = 0L, weight = 0.0, app = NoteApp(""), tags = emptyList(), name = ""), decoded(Account.serializer(), json))
+    each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}") { json ->
+      assertEquals("PutNote.Input from $json", PutNote.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList()), shelf = ""), decoded(PutNote.Input.serializer(), json))
     }
-    each("{\"account\":{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}}", "{\"account\":{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]},\"last\":null,\"others\":null,\"ends\":null}", "{\"account\":{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]},\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("Session from $json", Session(account = Account(id = "", isOpen = false, notes = 0L, bytes = 0L, weight = 0.0, app = NoteApp(""), tags = emptyList(), name = ""), last = null, others = emptyList(), ends = null), decoded(Session.serializer(), json))
+    each("{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"zz_key_this_build_does_not_know\":1,\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}") { json ->
+      assertEquals("PutNote.Output from $json", PutNote.Output(shelf = Shelf(name = "", notes = emptyList(), weight = 0.0, heights = emptyList(), rows = emptyList(), slots = emptyList())), decoded(PutNote.Output.serializer(), json))
     }
-    each("{}", "{\"note\":null,\"shelf\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("PutNote.Input from $json", PutNote.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null), shelf = ""), decoded(PutNote.Input.serializer(), json))
+    each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}", "{\"zz_key_this_build_does_not_know\":1,\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}") { json ->
+      assertEquals("PutDraft.Input from $json", PutDraft.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList()), weight = 0.0), decoded(PutDraft.Input.serializer(), json))
     }
-    each("{}", "{\"shelf\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("PutNote.Output from $json", PutNote.Output(shelf = Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null)), decoded(PutNote.Output.serializer(), json))
+    each("{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"zz_key_this_build_does_not_know\":1,\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}") { json ->
+      assertEquals("PutDraft.Output from $json", PutDraft.Output(shelf = Shelf(name = "", notes = emptyList(), weight = 0.0, heights = emptyList(), rows = emptyList(), slots = emptyList())), decoded(PutDraft.Output.serializer(), json))
     }
-    each("{}", "{\"note\":null,\"weight\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("PutDraft.Input from $json", PutDraft.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null), weight = 0.0), decoded(PutDraft.Input.serializer(), json))
+    each("{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"last_marker\":null,\"markers\":[]}", "{\"zz_key_this_build_does_not_know\":1,\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":[]}") { json ->
+      assertEquals("ListShelves.Output from $json", ListShelves.Output(shelves = emptyList(), urlPath = "", marker = Extra, markers = emptyList()), decoded(ListShelves.Output.serializer(), json))
     }
-    each("{}", "{\"shelf\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("PutDraft.Output from $json", PutDraft.Output(shelf = Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null)), decoded(PutDraft.Output.serializer(), json))
-    }
-    each("{\"url_path\":\"\"}", "{\"shelves\":null,\"url_path\":\"\",\"marker\":null,\"last_marker\":null,\"markers\":null}", "{\"url_path\":\"\",\"zz_key_this_build_does_not_know\":1}") { json ->
-      assertEquals("ListShelves.Output from $json", ListShelves.Output(shelves = emptyList(), urlPath = "", marker = Extra, lastMarker = null, markers = emptyList()), decoded(ListShelves.Output.serializer(), json))
-    }
-    each("{}", "{\"default\":null,\"val\":null,\"class\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
+    each("{\"default\":\"\",\"val\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"val\":\"\",\"class\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"default\":\"\",\"val\":\"\",\"class\":\"\"}") { json ->
       assertEquals("Is.Input from $json", Is.Input(default = "", `val` = "", `class` = ""), decoded(Is.Input.serializer(), json))
     }
-    each("{\"id\":\"\"}", "{\"id\":\"\"}", "{\"id\":\"\",\"zz_key_this_build_does_not_know\":1}") { json ->
+    each("{\"id\":\"\"}", "{\"id\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"id\":\"\"}") { json ->
       assertEquals("DropNote.Input from $json", DropNote.Input(id = ""), decoded(DropNote.Input.serializer(), json))
     }
-    each("{}", "{\"name\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
+    each("{\"name\":\"\"}", "{\"name\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\"}") { json ->
       assertEquals("WhoAmI.Output from $json", WhoAmI.Output(name = ""), decoded(WhoAmI.Output.serializer(), json))
     }
   }
 
-  /** A key the schema writes @Always is refused when it is missing and when it is null. */
+  /** A key of a field that is not optional is refused when it is missing and when it is null. */
   @Test
-  fun aTypeIsNotReadWithoutAnAlwaysField() {
-    each("{}", "{\"app\":null}") { json ->
+  fun noTypeIsReadWithoutAFieldThatIsNotOptional() {
+    each("{}", "{\"word\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Reason.serializer(), json) }
+    }
+    each("{\"others\":[],\"reason\":{\"word\":\"\"}}", "{\"app\":null,\"others\":[],\"reason\":{\"word\":\"\"}}", "{\"app\":\"\",\"reason\":{\"word\":\"\"}}", "{\"app\":\"\",\"others\":null,\"reason\":{\"word\":\"\"}}", "{\"app\":\"\",\"others\":[]}", "{\"app\":\"\",\"others\":[],\"reason\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(Origin.serializer(), json) }
     }
-    each("{}", "{\"code\":null}") { json ->
+    each("{\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":null,\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":null,\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":null,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":null,\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":null,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":null,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":null,\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":null,\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":null,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Note.serializer(), json) }
+    }
+    each("{\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":null,\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":null,\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":null,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":null,\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":null,\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Shelf.serializer(), json) }
+    }
+    each("{\"message\":\"\",\"retryAfter\":0}", "{\"code\":null,\"message\":\"\",\"retryAfter\":0}", "{\"code\":\"\",\"retryAfter\":0}", "{\"code\":\"\",\"message\":null,\"retryAfter\":0}", "{\"code\":\"\",\"message\":\"\"}", "{\"code\":\"\",\"message\":\"\",\"retryAfter\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(ErrorBody.serializer(), json) }
     }
-    each("{\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":null,\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":null,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":null,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":null,\"weight\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":null,\"app\":\"\",\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":null,\"tags\":[]}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\"}", "{\"id\":\"\",\"isOpen\":false,\"notes\":0,\"bytes\":0,\"weight\":0,\"app\":\"\",\"tags\":null}") { json ->
-      assertThrows(json, IllegalArgumentException::class.java) { decoded(Account.serializer(), json) }
+    each("{\"rating\":0,\"isReissue\":false}", "{\"title\":null,\"rating\":0,\"isReissue\":false}", "{\"title\":\"\",\"isReissue\":false}", "{\"title\":\"\",\"rating\":null,\"isReissue\":false}", "{\"title\":\"\",\"rating\":0}", "{\"title\":\"\",\"rating\":0,\"isReissue\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Album.serializer(), json) }
     }
-    each("{}", "{\"account\":null}") { json ->
-      assertThrows(json, IllegalArgumentException::class.java) { decoded(Session.serializer(), json) }
+    each("{\"albums\":[]}", "{\"title\":null,\"albums\":[]}", "{\"title\":\"\"}", "{\"title\":\"\",\"albums\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Catalog.serializer(), json) }
     }
-    each("{}", "{\"url_path\":null}") { json ->
+    each("{\"shelf\":\"\"}", "{\"note\":null,\"shelf\":\"\"}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(PutNote.Input.serializer(), json) }
+    }
+    each("{}", "{\"shelf\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(PutNote.Output.serializer(), json) }
+    }
+    each("{\"weight\":0}", "{\"note\":null,\"weight\":0}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(PutDraft.Input.serializer(), json) }
+    }
+    each("{}", "{\"shelf\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(PutDraft.Output.serializer(), json) }
+    }
+    each("{\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":null,\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":null,\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":null,\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{}}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(ListShelves.Output.serializer(), json) }
+    }
+    each("{\"val\":\"\",\"class\":\"\"}", "{\"default\":null,\"val\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"val\":null,\"class\":\"\"}", "{\"default\":\"\",\"val\":\"\"}", "{\"default\":\"\",\"val\":\"\",\"class\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Is.Input.serializer(), json) }
     }
     each("{}", "{\"id\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(DropNote.Input.serializer(), json) }
     }
+    each("{}", "{\"name\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(WhoAmI.Output.serializer(), json) }
+    }
   }
 
-  /** The constructor takes no argument or one, the rest defaulting, and what it builds is a map key. */
+  /** The constructor takes each field that is not optional, and what it builds is a map key. */
   @Test
-  fun aTypeBuiltWithOneArgumentIsAKeyApartFromItsDefaults() {
-    val keys = mapOf(Note() to "none", Note(words = 1L) to "one")
-    assertEquals("one", keys[Note(words = 1L)])
-    assertEquals("none", keys[Note()])
+  fun aTypeIsBuiltWithEachArgumentThatIsNotOptionalAndIsAKey() {
+    val keys = mapOf(Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList()) to "none", Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 1L, marks = emptyList()) to "one")
+    assertEquals("one", keys[Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 1L, marks = emptyList())])
+    assertEquals("none", keys[Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList())])
   }
 
   /**
@@ -154,26 +173,26 @@ class ApiWireTest {
    */
   @Test
   fun aTimeIsWrittenAsTheNearestMillisecondAndATextIsRefused() {
-    val made = Note(due = Instant.fromEpochSeconds(1796976000L, 123_400_000))
+    val made = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList(), due = Instant.fromEpochSeconds(1796976000L, 123_400_000))
     val written = ApiJson.encodeToJsonElement(Note.serializer(), made).jsonObject
     assertEquals(JsonPrimitive(1796976000123L), written["due"])
     assertEquals(Instant.fromEpochMilliseconds(1796976000123L), ApiJson.decodeFromJsonElement(Note.serializer(), written).due)
     for ((nanoseconds, milliseconds) in listOf(123_500_000 to 1796976000124L, 999_600_000 to 1796976001000L)) {
-      val pastTheHalf = Note(due = Instant.fromEpochSeconds(1796976000L, nanoseconds))
+      val pastTheHalf = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList(), due = Instant.fromEpochSeconds(1796976000L, nanoseconds))
       assertEquals(
           JsonPrimitive(milliseconds),
           ApiJson.encodeToJsonElement(Note.serializer(), pastTheHalf).jsonObject["due"])
     }
     for (text in listOf("\"tomorrow\"", "\"1796976000123\"", "1796976000123.5")) {
-      assertThrows(text, IllegalArgumentException::class.java) { decoded(Note.serializer(), "{\"due\":$text}") }
+      assertThrows(text, IllegalArgumentException::class.java) { decoded(Note.serializer(), "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":$text}") }
     }
   }
 
-  /** No time is null, as Kotlin writes it; Swift writes no key, and both read either. */
+  /** No time is no key, as in Swift. */
   @Test
-  fun noTimeIsWrittenAsNull() {
-    val written = ApiJson.encodeToJsonElement(Note.serializer(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null)).jsonObject
-    assertEquals(JsonNull, written["due"])
+  fun noTimeIsWrittenAsNoKey() {
+    val written = ApiJson.encodeToJsonElement(Note.serializer(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList())).jsonObject
+    assertNull(written["due"])
   }
 
   /** A document is read from the bytes its Swift server writes, where no value is no key. */
@@ -217,7 +236,7 @@ class ApiWireTest {
     assertEquals(names, words.map { it.rawValue })
     assertEquals(words, Word.known)
     assertEquals(listOf(NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk), NoteApp.known)
-    for (wrong in listOf("""{"app":1}""", """{"app":"notes","others":[null]}""")) {
+    for (wrong in listOf("""{"app":1,"others":[],"reason":{"word":""}}""", """{"app":"notes","others":[null],"reason":{"word":""}}""")) {
       assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
     }
   }

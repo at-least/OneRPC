@@ -5,13 +5,12 @@ Agents write this project entirely, and it is fully optimized for agent vibe cod
 Writes both sides' code of an API from one schema: the Swift file a Swift server and its Swift apps compile, and, when
 asked, the Kotlin file of an Android app and the Swift file of the server's handlers. The first two hold the API's
 types with their JSON names and one client function per method; the server's holds one function per method for the
-server to write, so a method the server does not handle does not compile. A missing or null key reads as the field's
-zero value, unless the schema writes the field `@Always` ([Always](#always)), so a server can drop a field without
-breaking an app already installed. The Swift types are public, `Codable`, `Hashable` and `Sendable`, with a public
-memberwise init that takes each field, an optional one (`T?`, `Date?`) defaulting to nil: a field added to the schema
-is an argument every place that builds the type gives. Every declaration of the Kotlin file writes its visibility,
-`public` or, for a library's own use, `internal`, so an Android library module built with `explicitApi()` takes it,
-and an app module with extra warnings as errors does too.
+server to write, so a method the server does not handle does not compile. A body without a field of the schema is not
+read, in either direction, unless the field is written `T?` ([Required](#required)). The Swift types are public,
+`Codable`, `Hashable` and `Sendable`, with a public memberwise init that takes each field, an optional one (`T?`,
+`Date?`) defaulting to nil: a field added to the schema is an argument every place that builds the type gives. Every
+declaration of the Kotlin file writes its visibility, `public` or, for a library's own use, `internal`, so an Android
+library module built with `explicitApi()` takes it, and an app module with extra warnings as errors does too.
 
 The schema is plain Swift in a folder no target compiles, which `OneRPC` reads as syntax. A method is an enum that
 says who calls it and holds what it takes and what it answers; a struct two methods share is declared beside them, and
@@ -47,7 +46,7 @@ enum ListNotes: Get {
 }
 
 struct ErrorBody: Error {
-  @Always var code: String
+  var code: String
   var message: String
 }
 ```
@@ -102,43 +101,21 @@ struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` 
 A field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
 is written plain, and the generated Kotlin file puts it between backticks.
 
-## Always
+## Required
 
-A proxy or a captive portal answers a 200 with `{}`, or a 401 with `{"message": …}`. Read as any missing key is, the
-first is an output of zero values and the second a refusal that signs the user out. A field the server always sends is
-written `@Always`, and a body where its key is missing or null is not read:
+A field of type `T` is always in the JSON: a body where its key is missing or null is not read, the same in Swift and
+in Kotlin, for an input, an output, an error body and a document. `T?` is the one way to write a field that may have
+no value, and it reads as nil when its key is missing or null. A key the schema does not name is skipped.
 
-```swift
-// Schema/Session.swift
-struct Account {
-  @Always var id: String
-  var name: String
-}
-
-enum RenewSession: SignedIn {
-  struct Input {}
-
-  struct Output {
-    @Always var account: Account
-  }
-}
-```
-
-- A client function throws `.unreadableAnswer`, its `why` `account: missing` (in Kotlin `ApiUnreadableAnswer`, its
-  `place` `account`), with the status on its `response`. `apiAnswer` answers an input without it as
-  `.unreadableInput`. So write it on one field of each output an app trusts, and on the error body's `code`. A method
-  with no output has no field to write it on: any JSON object is its answer.
-- The `{}` `apiAnswer` gives for an error body JSON cannot hold is `.unreadableAnswer` too, its status the 500.
-- It says the key is there, not that its value is a good one: `""` is read.
-- A struct that holds an `@Always` field has no zero value, so a field of its type is `@Always` too, or `T?` or in a
-  list; `generate` refuses another. One element of a list without its `@Always` field makes the whole body unread.
-- Its type is no optional, so no time, and no struct with no field.
-- It is written on a field alone: on a struct, a method or a case it is refused.
-- In Kotlin its constructor argument has no default.
-- The server can never drop it again: an app installed with it reads no body that lacks it. Nor can it be added to a
-  document while older ones without the key are still stored, nor to an input while an installed app sends none: the
-  server answers that app 400. Take it for an id, a token or a code, not for each
-  field that happens to be sent.
+- So what another machine answers (a proxy's 200 with `{}`, a captive portal's 401 with `{"message": …}`) is neither
+  an output nor a refusal. A client function throws `.unreadableAnswer`, its `why` `account: missing` (in Kotlin
+  `ApiUnreadableAnswer`, its `place` `account`), with the status on its `response`; `apiAnswer` answers such an input
+  as `.unreadableInput`.
+- A method with no output has no field to miss: any JSON object is its answer, a proxy's `{}` too.
+- The error body has a field that is no `T?`, which `generate` sees to.
+- That a key is there says nothing of its value: `""` is read, and a server that takes no empty name checks it.
+- One element of a list that lacks a field makes the whole body unread.
+- A time is `Date?` alone ([Time](#time)), nil when its key is missing.
 
 ## Known values
 
@@ -193,8 +170,7 @@ when (provider) {
 - `Provider.known` is the list of the constants, in the schema's order. Code that turns the generated type into an enum
   of its own compiles when the schema gains a value, which falls to its `default`: a test that gives it each of
   `known` fails then.
-- A missing or null key reads as `Provider(rawValue: "")`, no case's value: a case of `""` is refused, and a field that
-  may have no value is `Provider?`.
+- A case of `""` is refused: a field that may have no value is written `Provider?`.
 - The enum holds cases alone, at least one, no two of one value. A case's name begins with a small letter and is ASCII
   letters, digits and `_`; a raw value of any other spelling is written beside it, one string literal with no backslash,
   quote or dollar sign. No case is named `rawValue` or `known`, which the generated type has, or `self`, `none` or
@@ -237,9 +213,8 @@ let catalog = try JSONDecoder().decode(API.Catalog.self, from: bytes)
 val catalog = ApiJson.decodeFromString(Catalog.serializer(), text)
 ```
 
-A missing key reads as the field's zero value (an `@Always` field's is refused), so a field can be added while older
-documents are still stored, and an app already installed skips a key it does not know. Kotlin only reads a document:
-it writes `null` where Swift writes no key and sorts no keys, so its bytes are others.
+An app skips a key it does not know, and does not read a document that lacks a field of its schema's. Kotlin only
+reads a document: it sorts no keys, so its bytes are others.
 
 ## Refusals
 
@@ -391,8 +366,8 @@ do {
 }
 ```
 
-A JSON object another machine answered with (a proxy's 502) lacks the error body's `@Always` field and is
-`.unreadableAnswer`. With no field of the error body `@Always`, it is `.refused` with no field set.
+A JSON object another machine answered with (a proxy's 502) lacks the error body's fields and is `.unreadableAnswer`,
+and so is the `{}` `apiAnswer` gives for an error body JSON cannot hold.
 
 ## Server
 
@@ -511,20 +486,16 @@ things Foundation's decoder tells apart by no place (a fraction for an `Int`, a 
 answered 500 with `{}`, under the outcome it was the body of, and `unwritableErrorBody` says why; it is nil for every
 other answer.
 
-A missing or null key is `.unreadableInput` for an `@Always` field alone, `id: missing` or `id: expected a string,
-found null`. For another it reads as the field's zero value, so a handler cannot tell a `String` left out from one
-sent as `""`, nor an `Int` left out from 0. A field that must have a value is checked by the handler, which throws its
-own `Failure` naming the field: a batch whose `version` is `""` is otherwise stored as one of a version named `""`.
-Where the zero value is itself a right one and a key left out must be told from it, the field is `T?`, and `nil` is
-the key left out.
+A missing or null key of a field that is no `T?` is `.unreadableInput`, `id: missing` or `id: expected a string, found
+null`, so a handler gets no input with a value the caller did not send. What the value may be (a name that is not
+`""`) the handler checks, and throws its own `Failure` naming the field.
 
 ## Time
 
 A time is a field of type `Date?`, the one form for it: `Date`, `[Date]`, `Date??` and `Foundation.Date?` are refused.
 
 On the wire it is the whole number of milliseconds since 1970 in UTC, `1796976000123`, which JavaScript's
-`Date.getTime()` gives and `new Date(ms)` takes; no time is no key as Swift writes it and `null` as Kotlin does, and
-both read either. The apps hold a Swift `Date?` and a Kotlin `kotlin.time.Instant?`, `nil` and `null` for no time or a
+`Date.getTime()` gives and `new Date(ms)` takes; no time is no key, and `null` is read as no time too. The apps hold a Swift `Date?` and a Kotlin `kotlin.time.Instant?`, `nil` and `null` for no time or a
 missing key. A Kotlin file that holds a time starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the
 app needs no opt-in of its own. The generated types read and write the number themselves, so the client's and the
 server's coders need no date strategy, and a coder of the app's own (a cache on disk) reads and writes the same
@@ -534,7 +505,7 @@ under some whole milliseconds, so dropping what is finer would write the millise
 
 ## Tests
 
-The wire format (JSON names, zero values for missing keys, number precision, times) is tested on this module's own
+The wire format (JSON names, missing and null keys, number precision, times) is tested on this module's own
 schema, `Tests/OneRPCTests/Fixtures/Wire.swift`, whose fields hold every shape `generate` takes; a test fails when
 it takes a shape no such field holds. `integration/` holds what the module writes from it: the two generated API
 files and the server's, a sample of every type in `wire.json`, and each app's wire tests; the client tests and the
@@ -556,13 +527,13 @@ seconds, or as NOT RUN. Above a FAILED line it prints what the failing test want
 the others and are printed last, with the seconds the Mac measured:
 - generated: the module's test that `integration/` holds what the module writes now;
 - swift (Linux), swift (Darwin): `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests:
-  every type decodes its sample and encodes it back digit for digit, reads a missing, null or unknown key as its zero
-  values, refuses a missing or null key of an `@Always` field, is built by its memberwise init (with each argument
-  that is not optional, the optional ones nil; in Kotlin a `Note` with no argument, as it has no `@Always` field) as a
-  dictionary key apart from one of another `Int`, and writes a time the app made as the nearest millisecond, refuses a
-  text where a time goes and writes no time as no key (in Kotlin, as null); a document is written as the exact bytes
-  the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes too; a known value is its
-  constant and in its type's `known`, and one this build does not know is kept and written back.
+  every type decodes its sample and encodes it back digit for digit, reads a missing or null key of a `T?` as nil,
+  refuses one of another field, each in turn, skips a key it does not know, is built by its memberwise init, each
+  argument that is not optional given, as a dictionary key apart from one of another `Int`, and writes a time the app
+  made as the nearest millisecond, refuses a text where a time goes and writes no time as no key; a document is
+  written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes
+  too; a known value is its constant and in its type's `known`, and one this build does not know is kept and written
+  back.
   The client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
   input and returns nothing for a method that has none, and throws each case of `APICallError`, which prints nothing
   of a body it did not read. The server tests: `apiAnswer` answers each kind of method from its handler, one with no

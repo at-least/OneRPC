@@ -30,7 +30,7 @@ struct Note {
 
 struct Origin {
   /// The app the note was written in.
-  @Always var app: NoteApp
+  var app: NoteApp
   var others: [NoteApp]
   var last: NoteApp?
   var reason: Reason
@@ -102,7 +102,7 @@ enum PutDraft: SignedOut {
 enum ListShelves: Get {
   struct Output {
     var shelves: [Shelf]
-    @Always var urlPath: String
+    var urlPath: String
     var marker: Extra
     var lastMarker: Extra?
     var markers: [Extra]
@@ -138,7 +138,7 @@ enum Is: SignedOut {
 /// Answers nothing, and the same for a note that is not there.
 enum DropNote: SignedIn {
   struct Input {
-    @Always var id: String
+    var id: String
   }
 
   struct Output {}
@@ -154,7 +154,7 @@ enum WhoAmI: SignedIn {
 
 /// What every refused call is answered with.
 struct ErrorBody: Error {
-  @Always var code: String
+  var code: String
   var message: String
   /// Seconds; 0 when trying again does not help.
   var retryAfter: Double
@@ -179,26 +179,4 @@ struct Album {
   var isrc: String?
   var isReissue: Bool
   var released: Date?
-}
-
-/// Who signed in.
-struct Session: Document {
-  @Always var account: Account
-  /// The account signed in before it.
-  var last: Account?
-  var others: [Account]
-  var ends: Date?
-}
-
-// Its fields are @Always in each shape one takes.
-struct Account {
-  /// Never left out.
-  @Always var id: String
-  @Always var isOpen: Bool
-  @Always var notes: Int
-  @Always var bytes: Int64
-  @Always var weight: Double
-  @Always var app: NoteApp
-  @Always var tags: [String]
-  var name: String
 }

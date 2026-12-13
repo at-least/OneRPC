@@ -129,42 +129,43 @@ struct WireFixture {
       found, "no type of the fixture's schema has a field of \(wanted), which an app's test builds")
   }
 
-  /// The least JSON the type is read from, its @Always keys with their zero values, then with the others null, then
-  /// with a key this build does not know.
-  private func jsonWithNoValue(_ structure: Structure) throws -> [String] {
-    let always = try structure.fields.filter(\.isAlways).map(zeroPair)
-    let all = try structure.fields.map { field in
-      field.isAlways ? try zeroPair(field) : "\"\(field.jsonName)\":null"
+  /// The type's JSON, each field with its zero value but those given by their JSON names, and no optional one.
+  private func json(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
+    let pairs = try structure.fields.compactMap { field in
+      try (setting[field.jsonName] ?? zero(field.type)).map { "\"\(field.jsonName)\":\($0)" }
     }
-    return [always, all, always + [Self.unknownPair]].map { "{\($0.joined(separator: ","))}" }
+    return "{\(pairs.joined(separator: ","))}"
   }
 
-  /// That JSON with each @Always key taken out, and null, in turn.
-  private func jsonLackingAnAlwaysField(_ structure: Structure) throws -> [String] {
-    let always = structure.fields.filter(\.isAlways)
-    return try always.flatMap { lacked in
-      let missing = try always.filter { $0 != lacked }.map(zeroPair)
-      let null = try always.map {
-        $0 == lacked ? "\"\($0.jsonName)\":null" : try zeroPair($0)
-      }
-      return [missing, null].map { "{\($0.joined(separator: ","))}" }
+  private func zero(_ type: FieldType) throws -> String? {
+    switch type {
+    case .value(.string), .value(.known): "\"\""
+    case .value(.bool): "false"
+    case .value(.int), .value(.int64), .value(.double): "0"
+    case .value(.list): "[]"
+    case .value(.structure(let name)): try json(structure(named: .shared(name)))
+    case .value(.optional), .time: nil
     }
   }
 
-  private static let unknownPair = #""zz_key_this_build_does_not_know":1"#
+  /// The type's JSON with no optional key, with each of them null, and with a key this build does not know.
+  private func jsonWithNoOptional(_ structure: Structure) throws -> [String] {
+    let optional = structure.fields.filter(\.type.isOptional).map { ($0.jsonName, "null") }
+    let least = try json(structure)
+    let unknown = #"{"zz_key_this_build_does_not_know":1"# + (least == "{}" ? "" : ",")
+    return try [
+      least, json(structure, setting: Dictionary(uniqueKeysWithValues: optional)),
+      unknown + least.dropFirst(),
+    ]
+  }
 
-  private func zeroPair(_ field: Field) throws -> String {
-    let zero: String =
-      switch field.type {
-      case .value(.string), .value(.known): "\"\""
-      case .value(.bool): "false"
-      case .value(.int), .value(.int64), .value(.double): "0"
-      case .value(.list): "[]"
-      case .value(.structure(let name)):
-        try jsonWithNoValue(structure(named: .shared(name)))[0]
-      case .value(.optional), .time: "null"
-      }
-    return "\"\(field.jsonName)\":\(zero)"
+  /// That JSON with the key of each field that is not optional taken out, and null, in turn.
+  private func jsonLackingOne(_ structure: Structure) throws -> [String] {
+    try structure.fields.filter { !$0.type.isOptional }.flatMap { lacked in
+      let others = Structure(
+        name: structure.name, comment: [], fields: structure.fields.filter { $0 != lacked })
+      return try [json(others), json(structure, setting: [lacked.jsonName: "null"])]
+    }
   }
 
   func swiftBuilt(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
@@ -187,27 +188,27 @@ struct WireFixture {
     return "API.\(structure.name)(\(arguments.joined(separator: ", ")))"
   }
 
-  /// The Kotlin type built with every field given: each zero value written here, not the constructor's default,
-  /// which is what the generated file says a missing key reads as.
-  func kotlinBuilt(_ structure: Structure) throws -> String {
+  func kotlinBuilt(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
     if structure.fields.isEmpty {
       return "\(structure.name)"
     }
     var arguments: [String] = []
     for field in structure.fields {
-      let zero =
+      let zero: String? =
         switch field.type {
         case .value(.string): "\"\""
         case .value(.bool): "false"
         case .value(.int), .value(.int64): "0L"
         case .value(.double): "0.0"
         case .value(.list): "emptyList()"
-        case .value(.optional), .time: "null"
+        case .value(.optional), .time: nil
         case .value(.structure(let name)): try kotlinBuilt(try self.structure(named: .shared(name)))
         case .value(.known(let name)): "\(name)(\"\")"
         }
       let name = kotlinKeywords.contains(field.name) ? "`\(field.name)`" : field.name
-      arguments.append("\(name) = \(zero)")
+      if let value = setting[field.name] ?? zero {
+        arguments.append("\(name) = \(value)")
+      }
     }
     return "\(structure.name)(\(arguments.joined(separator: ", ")))"
   }
@@ -272,14 +273,14 @@ struct WireFixture {
     out += "        try #expect(samples().count == \(structures.count))\n    }\n"
     out += """
 
-          /// A key the server dropped or never sent, a null, and a key this
-          /// build does not know: each still decodes, as its zero values.
-          @Test func everyTypeReadsAMissingNullOrUnknownKeyAsItsDefaults() throws {
+          /// An optional key that is missing or null is nil, and a key this build does
+          /// not know is skipped.
+          @Test func everyTypeReadsAMissingOrNullOptionalAsNilAndSkipsAnUnknownKey() throws {
 
       """
     for structure in structures {
       let name = structure.name
-      let texts = try jsonWithNoValue(structure).map(Self.swiftRawString).joined(separator: ", ")
+      let texts = try jsonWithNoOptional(structure).map(Self.swiftRawString).joined(separator: ", ")
       out += "        for json in [\(texts)] {\n"
       out +=
         "            try #expect(Set([decoded(API.\(name).self, json)]) == [\(try swiftBuilt(structure))], \"\(name) from \\(json)\")\n"
@@ -288,12 +289,12 @@ struct WireFixture {
     out += """
           }
 
-          /// A key the schema writes @Always is refused when it is missing and when it is null.
-          @Test func aTypeIsNotReadWithoutAnAlwaysField() {
+          /// A key of a field that is not optional is refused when it is missing and when it is null.
+          @Test func noTypeIsReadWithoutAFieldThatIsNotOptional() {
 
       """
-    for structure in structures where structure.fields.contains(where: \.isAlways) {
-      let texts = try jsonLackingAnAlwaysField(structure).map(Self.swiftRawString)
+    for structure in structures where structure.fields.contains(where: { !$0.type.isOptional }) {
+      let texts = try jsonLackingOne(structure).map(Self.swiftRawString)
       out += "        for json in [\(texts.joined(separator: ", "))] {\n"
       out +=
         "            #expect(throws: DecodingError.self, \"\(structure.name) from \\(json)\") { try decoded(API.\(structure.name).self, json) }\n        }\n"
@@ -338,14 +339,13 @@ struct WireFixture {
               let pastTheHalf = try encoder.encode(\#(try at("\(made).1236")))
               #expect(String(decoding: pastTheHalf, as: UTF8.self).contains(#""\#(key)":\#(made)124"#))
               // a Date holds this one a hair under its millisecond: a writer that drops the fraction writes ...819
-              #expect(try roundTripped(API.\#(type).self, #"{"\#(key)":\#(under)}"#).contains(#""\#(key)":\#(under)"#))
+              #expect(try roundTripped(API.\#(type).self, \#(Self.swiftRawString(try json(timed, setting: [key: String(under)])))).contains(#""\#(key)":\#(under)"#))
               #expect(throws: EncodingError.self) { try encoder.encode(\#(try at(".infinity"))) }
               for text in [#""tomorrow""#, #""\#(made)123""#] {
-                  #expect(throws: DecodingError.self, "\(text)") { try decoder.decode(API.\#(type).self, from: Data("{\"\#(key)\":\(text)}".utf8)) }
+                  #expect(throws: DecodingError.self, "\(text)") { try decoder.decode(API.\#(type).self, from: Data(\#(Self.swiftRawString(try json(timed, setting: [key: "\\#(text)"]))).utf8)) }
               }
           }
 
-          /// No time is no key, as Swift writes it; Kotlin writes null, and both read either.
           @Test func noTimeIsWrittenAsNoKey() throws {
               let encoder = JSONEncoder()
               #expect(try !String(decoding: encoder.encode(\#(try swiftBuilt(timed))), as: UTF8.self).contains(#""\#(key)""#))
@@ -386,7 +386,7 @@ struct WireFixture {
               #expect(words.map(\.rawValue) == names)
               #expect(API.Word.known == words)
               #expect(API.NoteApp.known == [.notes, .paper, .web, .desk])
-              for wrong in [#"{"app":1}"#, #"{"app":"notes","others":[null]}"#] {
+              for wrong in [#"{"app":1,"others":[],"reason":{"word":""}}"#, #"{"app":"notes","others":[null],"reason":{"word":""}}"#] {
                   #expect(throws: DecodingError.self, "\(wrong)") { try decoded(API.Origin.self, wrong) }
               }
           }
@@ -406,11 +406,11 @@ struct WireFixture {
       import kotlin.time.Instant
       import kotlinx.serialization.KSerializer
       import kotlinx.serialization.json.JsonElement
-      import kotlinx.serialization.json.JsonNull
       import kotlinx.serialization.json.JsonObject
       import kotlinx.serialization.json.JsonPrimitive
       import kotlinx.serialization.json.jsonObject
       import org.junit.Assert.assertEquals
+      import org.junit.Assert.assertNull
       import org.junit.Assert.assertThrows
       import org.junit.Test
 
@@ -446,15 +446,15 @@ struct WireFixture {
     out += "    assertEquals(\(structures.count), samples.size)\n  }\n"
     out += """
 
-        /** A key the server dropped or never sent, a null, and a key this build does not know. */
+        /** An optional key that is missing or null is null, and a key this build does not know is skipped. */
         @Test
-        fun everyTypeReadsAMissingNullOrUnknownKeyAsItsDefaults() {
+        fun everyTypeReadsAMissingOrNullOptionalAsNullAndSkipsAnUnknownKey() {
 
       """
     for structure in structures {
       let name = structure.name
       let initial = try kotlinBuilt(structure)
-      let texts = try jsonWithNoValue(structure).map(Self.quoted).joined(separator: ", ")
+      let texts = try jsonWithNoOptional(structure).map(Self.quoted).joined(separator: ", ")
       out += "    each(\(texts)) { json ->\n"
       out +=
         "      assertEquals(\"\(name) from $json\", \(initial), decoded(\(name).serializer(), json))\n    }\n"
@@ -462,32 +462,37 @@ struct WireFixture {
     out += """
         }
 
-        /** A key the schema writes @Always is refused when it is missing and when it is null. */
+        /** A key of a field that is not optional is refused when it is missing and when it is null. */
         @Test
-        fun aTypeIsNotReadWithoutAnAlwaysField() {
+        fun noTypeIsReadWithoutAFieldThatIsNotOptional() {
 
       """
-    for structure in structures where structure.fields.contains(where: \.isAlways) {
-      let texts = try jsonLackingAnAlwaysField(structure).map(Self.quoted)
+    for structure in structures where structure.fields.contains(where: { !$0.type.isOptional }) {
+      let texts = try jsonLackingOne(structure).map(Self.quoted)
       out += "    each(\(texts.joined(separator: ", "))) { json ->\n"
       out +=
         "      assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n    }\n"
     }
     let (keyed, int) = try field(.value(.int))
+    let (zero, one) = (try kotlinBuilt(keyed), try kotlinBuilt(keyed, setting: [int.name: "1L"]))
     out += #"""
         }
 
-        /** The constructor takes no argument or one, the rest defaulting, and what it builds is a map key. */
+        /** The constructor takes each field that is not optional, and what it builds is a map key. */
         @Test
-        fun aTypeBuiltWithOneArgumentIsAKeyApartFromItsDefaults() {
-          val keys = mapOf(\#(keyed.name)() to "none", \#(keyed.name)(\#(int.name) = 1L) to "one")
-          assertEquals("one", keys[\#(keyed.name)(\#(int.name) = 1L)])
-          assertEquals("none", keys[\#(keyed.name)()])
+        fun aTypeIsBuiltWithEachArgumentThatIsNotOptionalAndIsAKey() {
+          val keys = mapOf(\#(zero) to "none", \#(one) to "one")
+          assertEquals("one", keys[\#(one)])
+          assertEquals("none", keys[\#(zero)])
         }
 
       """#
     let (timed, time) = try field(.time)
     let (type, name, key, made) = (timed.name, time.name, time.jsonName, Self.madeSecond)
+    let at = { (nanoseconds: String) in
+      try kotlinBuilt(
+        timed, setting: [name: "Instant.fromEpochSeconds(\(made)L, \(nanoseconds))"])
+    }
     out += #"""
 
         /**
@@ -497,26 +502,26 @@ struct WireFixture {
          */
         @Test
         fun aTimeIsWrittenAsTheNearestMillisecondAndATextIsRefused() {
-          val made = \#(type)(\#(name) = Instant.fromEpochSeconds(\#(made)L, 123_400_000))
+          val made = \#(try at("123_400_000"))
           val written = ApiJson.encodeToJsonElement(\#(type).serializer(), made).jsonObject
           assertEquals(JsonPrimitive(\#(made)123L), written["\#(key)"])
           assertEquals(Instant.fromEpochMilliseconds(\#(made)123L), ApiJson.decodeFromJsonElement(\#(type).serializer(), written).\#(name))
           for ((nanoseconds, milliseconds) in listOf(123_500_000 to \#(made)124L, 999_600_000 to \#(made + 1)000L)) {
-            val pastTheHalf = \#(type)(\#(name) = Instant.fromEpochSeconds(\#(made)L, nanoseconds))
+            val pastTheHalf = \#(try at("nanoseconds"))
             assertEquals(
                 JsonPrimitive(milliseconds),
                 ApiJson.encodeToJsonElement(\#(type).serializer(), pastTheHalf).jsonObject["\#(key)"])
           }
           for (text in listOf("\"tomorrow\"", "\"\#(made)123\"", "\#(made)123.5")) {
-            assertThrows(text, IllegalArgumentException::class.java) { decoded(\#(type).serializer(), "{\"\#(key)\":$text}") }
+            assertThrows(text, IllegalArgumentException::class.java) { decoded(\#(type).serializer(), \#(Self.quoted(try json(timed, setting: [key: "$text"])))) }
           }
         }
 
-        /** No time is null, as Kotlin writes it; Swift writes no key, and both read either. */
+        /** No time is no key, as in Swift. */
         @Test
-        fun noTimeIsWrittenAsNull() {
+        fun noTimeIsWrittenAsNoKey() {
           val written = ApiJson.encodeToJsonElement(\#(type).serializer(), \#(try kotlinBuilt(timed))).jsonObject
-          assertEquals(JsonNull, written["\#(key)"])
+          assertNull(written["\#(key)"])
         }
 
         /** A document is read from the bytes its Swift server writes, where no value is no key. */
@@ -560,7 +565,7 @@ struct WireFixture {
           assertEquals(names, words.map { it.rawValue })
           assertEquals(words, Word.known)
           assertEquals(listOf(NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk), NoteApp.known)
-          for (wrong in listOf("""{"app":1}""", """{"app":"notes","others":[null]}""")) {
+          for (wrong in listOf("""{"app":1,"others":[],"reason":{"word":""}}""", """{"app":"notes","others":[null],"reason":{"word":""}}""")) {
             assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
           }
         }

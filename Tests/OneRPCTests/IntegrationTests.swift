@@ -193,7 +193,7 @@ struct IntegrationTests {
 
   @Test func everyTypesSampleSetsEachFieldToAValueOfItsOwn() throws {
     let wire = try fixture()
-    #expect(wire.structures.count == 18)
+    #expect(wire.structures.count == 16)
     for structure in wire.structures {
       let sample = try wire.sample(of: structure)
       guard case .object(let fields) = sample else {
@@ -290,14 +290,15 @@ struct IntegrationTests {
         "NoteApp", "NoteApp?", "[NoteApp]", "[NoteApp]?", "[NoteApp?]", "[[NoteApp]]",
         "[NoteApp?]?",
       ])
-    let always = Set(
-      try wire.structures.flatMap(\.fields).filter(\.isAlways).map {
+    let required = Set(
+      try wire.structures.flatMap(\.fields).filter { !$0.type.isOptional }.map {
         try shape(of: $0.type, emptyStructures: empty)
       })
     #expect(
-      always == [
+      required.isSuperset(of: [
         "string", "bool", "int", "int64", "double", "known value", "[]string", "struct",
-      ], "the integration types' @Always fields do not hold each shape one takes")
+        "empty struct",
+      ]), "no integration type has a field of each shape that is refused when its key is missing")
     let isNestedTwoDeep = try wire.structures.contains { outer in
       try outer.fields.contains { field in
         try field.type.structure.map {
@@ -340,8 +341,8 @@ struct IntegrationTests {
       try integrationSchema().errorBody == "ErrorBody",
       "the integration schema's error body is not the struct named ErrorBody")
     #expect(
-      try integrationSchema().documents == [.shared("Catalog"), .shared("Session")],
-      "the integration schema's documents are not the structs named Catalog and Session")
+      try integrationSchema().documents == [.shared("Catalog")],
+      "the integration schema's document is not the struct named Catalog")
   }
 
   @Test func theAppsTestsHoldTheirJudgments() throws {
@@ -367,24 +368,25 @@ struct IntegrationTests {
       #"API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [])"#
     let one = note.replacing("words: 0", with: "words: 1")
     let kotlinNote =
-      #"Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null)"#
+      #"Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList())"#
+    let kotlinOne = kotlinNote.replacing("words = 0L", with: "words = 1L")
     let due = { (seconds: String) in
       note.replacing(")", with: ", due: Date(timeIntervalSince1970: \(seconds)))")
     }
     for line in [
-      "try #expect(samples().count == 18)",
+      "try #expect(samples().count == 16)",
       #"== [API.PutNote.Input(note: \#(note), shelf: "")], "PutNote.Input from \(json)")"#,
       #"== [API.Extra()], "Extra from \(json)")"#,
       "#expect(\(note).due == nil)",
       "        let url = URL(fileURLWithPath: #filePath)\n            "
         + String(repeating: ".deletingLastPathComponent()", count: 5) + "\n",
       "\nimport App\n",
-      ##"#"{"code":"","message":null,"retryAfter":null}"#"##,
+      ##"#"{"code":"","message":"","retryAfter":null}"#"##,
       #"let keys = [\#(note): "none", \#(one): "one"]"#,
       "let made = \(due("1796976000.1234"))",
       ##"#expect(String(decoding: written, as: UTF8.self).contains(#""due":1796976000123"#))"##,
       "#expect(try decoder.decode(API.Note.self, from: written).due == Date(timeIntervalSince1970: 1796976000.123))",
-      ##"#expect(try roundTripped(API.Note.self, #"{"due":71269749820}"#).contains(#""due":71269749820"#))"##,
+      ##"#expect(try roundTripped(API.Note.self, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":71269749820}"#).contains(#""due":71269749820"#))"##,
       "decoder.dateDecodingStrategy = .iso8601",
       "encoder.dateEncodingStrategy = .iso8601",
       ##"#expect(try !String(decoding: encoder.encode(\##(note)), as: UTF8.self).contains(#""due""#))"##,
@@ -399,15 +401,15 @@ struct IntegrationTests {
     }
     #expect(!swift.contains("@testable"))
     for line in [
-      "assertEquals(18, samples.size)",
+      "assertEquals(16, samples.size)",
       #"File("../../integration/wire.json")"#,
       #"assertEquals("Extra from $json", Extra, decoded(Extra.serializer(), json))"#,
       #"assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(ErrorBody.serializer(), json))"#,
       #"assertEquals("PutDraft.Input from $json", PutDraft.Input(note = \#(kotlinNote), weight = 0.0), decoded(PutDraft.Input.serializer(), json))"#,
       "val written = ApiJson.encodeToJsonElement(Note.serializer(), \(kotlinNote)).jsonObject",
-      #"assertEquals(JsonNull, written["due"])"#,
-      #"val keys = mapOf(Note() to "none", Note(words = 1L) to "one")"#,
-      "val made = Note(due = Instant.fromEpochSeconds(1796976000L, 123_400_000))",
+      #"assertNull(written["due"])"#,
+      #"val keys = mapOf(\#(kotlinNote) to "none", \#(kotlinOne) to "one")"#,
+      "val made = \(kotlinNote.dropLast()), due = Instant.fromEpochSeconds(1796976000L, 123_400_000))",
       #"assertEquals(JsonPrimitive(1796976000123L), written["due"])"#,
       "assertEquals(Instant.fromEpochMilliseconds(1796976000123L), ApiJson.decodeFromJsonElement(Note.serializer(), written).due)",
       #"for (text in listOf("\"tomorrow\"", "\"1796976000123\"", "1796976000123.5")) {"#,

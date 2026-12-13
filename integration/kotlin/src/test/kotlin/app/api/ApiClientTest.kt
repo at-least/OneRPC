@@ -22,11 +22,51 @@ class ApiClientTest {
         return checkNotNull(result) { "the call waited" }.getOrThrow()
     }
 
+    private fun note(id: String) =
+        Note(
+            id = id,
+            body = "",
+            pinned = false,
+            tags = emptyList(),
+            length = 0,
+            revision = 0,
+            edits = emptyList(),
+            flags = emptyList(),
+            words = 0,
+            marks = emptyList(),
+        )
+
+    private val shelf =
+        Shelf(
+            name = "inbox",
+            notes = emptyList(),
+            weight = 0.0,
+            heights = emptyList(),
+            rows = emptyList(),
+            slots = emptyList(),
+        )
+
+    private val noteJson = ApiJson.encodeToString(Note.serializer(), note("n1"))
+
+    /** The answer of a listShelves whose one shelf holds these notes. */
+    private fun answerHolding(notes: String): String =
+        ApiJson.encodeToString(
+                ListShelves.Output.serializer(),
+                ListShelves.Output(listOf(shelf), "shelves", Extra, markers = emptyList()),
+            )
+            .replace(""""notes":[]""", """"notes":$notes""")
+
     @Test
     fun aPostIsSentAsItsInputsJsonToItsMethodsPathAndItsOutputIsRead() {
-        val input = PutNote.Input(note = Note(id = "n1"), shelf = "inbox")
-        val output = result { transport(200, """{"shelf":{"name":"inbox"}}""").putNote(input) }
-        assertEquals(PutNote.Output(shelf = Shelf(name = "inbox")), output)
+        val input = PutNote.Input(note = note("n1"), shelf = "inbox")
+        val output = result {
+            transport(
+                    200,
+                    ApiJson.encodeToString(PutNote.Output.serializer(), PutNote.Output(shelf)),
+                )
+                .putNote(input)
+        }
+        assertEquals(PutNote.Output(shelf), output)
         assertEquals(1, sent.size)
         assertEquals(ApiVerb.POST, sent[0].verb)
         assertEquals("v1/PutNote", sent[0].path)
@@ -36,7 +76,7 @@ class ApiClientTest {
 
     @Test
     fun aGetIsSentToItsMethodsPathWithNoBody() {
-        val output = result { transport(200, """{"url_path":"shelves"}""").listShelves() }
+        val output = result { transport(200, answerHolding("[]")).listShelves() }
         assertEquals("shelves", output.urlPath)
         assertEquals(listOf(ApiRequest(ApiVerb.GET, "v1/ListShelves", null)), sent)
     }
@@ -46,11 +86,17 @@ class ApiClientTest {
         for (status in listOf(404, 204)) {
             val thrown =
                 assertThrows(ApiRefused::class.java) {
-                    result { transport(status, """{"code":"912345678"}""").listShelves() }
+                    result {
+                        transport(status, """{"code":"912345678","message":"","retryAfter":0}""")
+                            .listShelves()
+                    }
                 }
             assertEquals("ListShelves", thrown.method)
             assertEquals(status, thrown.status)
-            assertEquals(ErrorBody(code = "912345678"), thrown.error)
+            assertEquals(
+                ErrorBody(code = "912345678", message = "", retryAfter = 0.0),
+                thrown.error,
+            )
             assertEquals("ListShelves was answered $status", thrown.message)
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
@@ -58,15 +104,15 @@ class ApiClientTest {
 
     /** A proxy's 401 does not sign the user out, nor is its 200 an answer. */
     @Test
-    fun aJsonObjectWithoutAnAlwaysFieldIsThrownAsUnreadable() {
+    fun aJsonObjectWithoutAFieldThatIsNotOptionalIsThrownAsUnreadable() {
         val answers =
             listOf(
                 ApiResponse(401, "{}") to "code",
                 ApiResponse(502, """{"message":"bad gateway"}""") to "code",
                 ApiResponse(401, """{"code":null}""") to "code",
-                ApiResponse(200, "{}") to "url_path",
-                ApiResponse(200, """{"message":"sign in"}""") to "url_path",
-                ApiResponse(200, """{"shelves":[{"notes":[{},{"origin":{}}]}]}""") to
+                ApiResponse(200, "{}") to "shelves",
+                ApiResponse(200, """{"message":"sign in"}""") to "shelves",
+                ApiResponse(200, answerHolding("""[$noteJson,{"origin":{}}]""")) to
                     "shelves[0].notes[1].origin.app",
             )
         for ((answer, place) in answers) {
@@ -141,7 +187,7 @@ class ApiClientTest {
 
     @Test
     fun anInputJsonCannotHoldIsThrownAndNothingIsSent() {
-        val heavy = PutDraft.Input(note = Note(id = "912345678"), weight = Double.NaN)
+        val heavy = PutDraft.Input(note = note("912345678"), weight = Double.NaN)
         val thrown =
             assertThrows(ApiUnwritableInput::class.java) {
                 result { transport(200, "{}").putDraft(heavy) }

@@ -64,7 +64,7 @@ struct StructuresTests {
           "A has the function f; a schema struct holds fields (var name: Type) and a CodingKeys enum, nothing else; take it out",
           file: file, line: 3),
         Fault(
-          "A.a has an initial value; take it out: a missing key reads as the type's zero value",
+          "A.a has an initial value; take it out: a missing key is never read as a value, and a field that may be left out is T?",
           file: file, line: 2),
       ])
     ) {
@@ -146,15 +146,18 @@ struct StructuresTests {
     }
   }
 
-  @Test func anErrorBodyWithNoFieldIsRefused() {
+  @Test(arguments: [
+    "struct E: Error {}", "struct E: Error { var code: String?; var tries: [Int]? }",
+  ])
+  func anErrorBodyWithNoFieldThatIsAlwaysThereIsRefused(body: String) {
     #expect(
       throws: Refusal([
         Fault(
-          "E is the schema's error body and has no field; give it one, var code: String, so a body that is no JSON object is not read as it",
+          "E is the schema's error body and has no field that is always there; give it one, var code: String, so the {} of a proxy is not read as it",
           file: file, line: 1)
       ])
     ) {
-      _ = try schema("struct E: Error {}\nenum P: Get { struct Output {} }")
+      _ = try schema(body + "\nenum P: Get { struct Output {} }")
     }
   }
 

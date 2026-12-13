@@ -42,9 +42,36 @@ private func shelf(name: String) -> API.Shelf {
     labels: nil, opened: nil, aliases: nil)
 }
 
+/// A note's JSON: each key it is not read without, and those given.
+private func noteJSON(_ given: [String: String] = [:]) -> String {
+  let least = [
+    "id": #""n1""#, "body": #""""#, "pinned": "false", "tags": "[]", "length": "0",
+    "revision": "0", "edits": "[]", "flags": "[]", "words": "0", "marks": "[]",
+  ]
+  return object(least.merging(given) { $1 })
+}
+
+private func object(_ fields: [String: String]) -> String {
+  "{" + fields.map { "\"\($0.key)\":\($0.value)" }.joined(separator: ",") + "}"
+}
+
+/// A shelf's JSON, the same way.
+private func shelfJSON(_ given: [String: String] = [:]) -> String {
+  let least = [
+    "name": #""inbox""#, "notes": "[]", "weight": "0", "heights": "[]", "rows": "[]",
+    "slots": "[]",
+  ]
+  return object(least.merging(given) { $1 })
+}
+
+/// The JSON of a ListShelves' output.
+private func output(shelves: String = "[]", urlPath: String = #""shelves""#) -> String {
+  object(["shelves": shelves, "url_path": urlPath, "marker": "{}", "markers": "[]"])
+}
+
 struct APIClientTests {
   @Test func aPostIsSentAsItsInputsJSONToItsMethodsPathAndItsOutputIsRead() async throws {
-    let transport = Transport(status: 200, body: #"{"shelf":{"name":"inbox"}}"#)
+    let transport = Transport(status: 200, body: object(["shelf": shelfJSON()]))
     let input = API.PutNote.Input(note: note(id: "n1"), shelf: "inbox")
     let output = try await transport.putNote(input)
     #expect(output == API.PutNote.Output(shelf: shelf(name: "inbox")))
@@ -66,7 +93,7 @@ struct APIClientTests {
   }
 
   @Test func aGetIsSentToItsMethodsPathWithNoBody() async throws {
-    let transport = Transport(status: 200, body: #"{"url_path":"shelves"}"#)
+    let transport = Transport(status: 200, body: output())
     let output = try await transport.listShelves()
     #expect(output.urlPath == "shelves")
     let sent = await transport.sent.requests
@@ -78,7 +105,7 @@ struct APIClientTests {
 
   @Test(arguments: [404, 204])
   func anAnswerOfAnotherStatusThan200IsThrownWithItsStatusAndTheErrorBody(status: Int) async {
-    let transport = Transport(status: status, body: #"{"code":"gone"}"#)
+    let transport = Transport(status: status, body: #"{"code":"gone","message":"","retryAfter":0}"#)
     let gone = API.ErrorBody(code: "gone", message: "", retryAfter: 0)
     await #expect(
       throws: APICallError<Offline>.refused(method: "ListShelves", status: status, error: gone)
@@ -114,13 +141,14 @@ struct APIClientTests {
   @Test(arguments: [
     (401, "{}", "code: missing"), (502, #"{"message":"bad gateway"}"#, "code: missing"),
     (401, #"{"code":null}"#, "code: expected a string, found null"),
-    (200, "{}", "url_path: missing"), (200, #"{"message":"sign in"}"#, "url_path: missing"),
+    (200, "{}", "shelves: missing"), (200, #"{"message":"sign in"}"#, "shelves: missing"),
     (
-      200, #"{"shelves":[{"notes":[{},{"origin":{}}]}]}"#,
+      200,
+      output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON()),\(noteJSON(["origin": "{}"]))]"]))]"),
       "shelves[0].notes[1].origin.app: missing"
     ),
   ])
-  func aJSONObjectWithoutAnAlwaysFieldIsThrownAsUnreadable(
+  func aJSONObjectWithoutAFieldThatIsNotOptionalIsThrownAsUnreadable(
     status: Int, body: String, why: String
   ) async {
     let transport = Transport(status: status, body: body)
@@ -154,16 +182,20 @@ struct APIClientTests {
     ("912345678, a proxy's page", "the body is not JSON, or holds a number its field cannot"),
     (#"{"url_path":"912345678""#, "the body is not JSON, or holds a number its field cannot"),
     (
-      #"{"shelves":[{"notes":[{"words":912345678.5}]}]}"#,
+      output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": "912345678.5"]))]"]))]"),
       "the body is not JSON, or holds a number its field cannot"
     ),
     (#"["912345678"]"#, "the body: expected an object"),
-    (#"{"url_path":{"912345678":1}}"#, "url_path: expected a string"),
+    (output(urlPath: #"{"912345678":1}"#), "url_path: expected a string"),
     (
-      #"{"shelves":[{"notes":[{"words":"912345678"}]}]}"#,
+      output(
+        shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": #""912345678""#]))]"]))]"),
       "shelves[0].notes[0].words: expected a number"
     ),
-    (#"{"shelves":[{"opened":"912345678"}]}"#, "shelves[0].opened: expected a number"),
+    (
+      output(shelves: "[\(shelfJSON(["opened": #""912345678""#]))]"),
+      "shelves[0].opened: expected a number"
+    ),
   ])
   func a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndTheErrorPrintsNothingOfIt(
     body: String, why expected: String

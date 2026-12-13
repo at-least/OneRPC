@@ -103,9 +103,6 @@ struct Property {
   let isEscaped: Bool
   let type: WrittenType?
   let typeText: String
-  /// Written @Always: a body that lacks it is not read.
-  let isAlways: Bool
-  /// Those written beside @Always, which no field has.
   let attributes: [String]
 }
 
@@ -389,22 +386,11 @@ private struct Reader {
     }
   }
 
-  /// Ignored, it would leave its writer sure that {} is refused.
-  private mutating func refuseAlways(in attributes: AttributeListSyntax, on name: String, line: Int)
-  {
-    if attributes.contains(where: { $0.trimmedDescription == "@Always" }) {
-      fault(
-        "\(name) is written with @Always; write it on each field the server always sends, @Always var name: Type",
-        line: line)
-    }
-  }
-
   private mutating func structDeclared(_ node: StructDeclSyntax, named name: StructName)
     -> StructDeclaration
   {
     var declared = StructDeclaration(
       name: name, file: file, line: line(of: node.structKeyword), comment: comment(on: node))
-    refuseAlways(in: node.attributes, on: "\(name)", line: declared.line)
     declared.inheritance = Inheritance(inherited(node.inheritanceClause))
     if let generic = node.genericParameterClause?.trimmedDescription {
       fault(
@@ -487,7 +473,6 @@ private struct Reader {
     }
     var declared = MethodDeclaration(
       name: name, file: file, line: line, comment: comment(on: node))
-    refuseAlways(in: node.attributes, on: name, line: line)
     if inherited.count == 1 {
       declared.marker = Marker(rawValue: inherited[0])
     } else {
@@ -572,10 +557,6 @@ private struct Reader {
         return
       }
       keysLine = line(of: member)
-      let written = keys.memberBlock.members.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) }
-      for attributes in [keys.attributes] + written.map(\.attributes) {
-        refuseAlways(in: attributes, on: "\(name)'s CodingKeys", line: line(of: attributes))
-      }
       let isOfStrings = keys.inheritanceClause?.inheritedTypes.contains {
         $0.type.trimmedDescription == "String"
       }
@@ -623,11 +604,7 @@ private struct Reader {
 
   private mutating func read(_ variable: VariableDeclSyntax, into declared: inout StructDeclaration)
   {
-    var attributes = variable.attributes.map(\.trimmedDescription)
-    let always = attributes.firstIndex(of: "@Always")
-    if let always {
-      attributes.remove(at: always)
-    }
+    let attributes = variable.attributes.map(\.trimmedDescription)
     let modifiers = variable.modifiers.map(\.trimmedDescription)
     for binding in variable.bindings {
       let line = line(of: binding)
@@ -660,10 +637,7 @@ private struct Reader {
           line: line)
       } else if binding.initializer != nil {
         fault(
-          "\(field) has an initial value; take it out: "
-            + (always == nil
-              ? "a missing key reads as the type's zero value"
-              : "a body without an @Always field is not read"),
+          "\(field) has an initial value; take it out: a missing key is never read as a value, and a field that may be left out is T?",
           line: line)
       }
       let type = binding.typeAnnotation?.type
@@ -672,8 +646,7 @@ private struct Reader {
           name: name, line: line, comment: comment(on: variable),
           isEscaped: written.hasPrefix("`"),
           type: type.map(WrittenType.init),
-          typeText: type?.trimmedDescription ?? "", isAlways: always != nil, attributes: attributes)
-      )
+          typeText: type?.trimmedDescription ?? "", attributes: attributes))
     }
   }
 

@@ -1,16 +1,4 @@
 {
-  "Account": {
-    "app": "Account.app",
-    "bytes": 9007199254741003,
-    "id": "Account.id",
-    "isOpen": true,
-    "name": "Account.name",
-    "notes": 9007199254741001,
-    "tags": [
-      "Account.tags[0]"
-    ],
-    "weight": 6.333333333333333
-  },
   "Album": {
     "isReissue": true,
     "isrc": "Album.isrc",
@@ -678,47 +666,6 @@
   },
   "Reason": {
     "word": "Reason.word"
-  },
-  "Session": {
-    "account": {
-      "app": "Session.account.app",
-      "bytes": 9007199254741005,
-      "id": "Session.account.id",
-      "isOpen": true,
-      "name": "Session.account.name",
-      "notes": 9007199254741003,
-      "tags": [
-        "Session.account.tags[0]"
-      ],
-      "weight": 7.333333333333333
-    },
-    "ends": 1797246295035,
-    "last": {
-      "app": "Session.last.app",
-      "bytes": 9007199254741027,
-      "id": "Session.last.id",
-      "isOpen": true,
-      "name": "Session.last.name",
-      "notes": 9007199254741025,
-      "tags": [
-        "Session.last.tags[0]"
-      ],
-      "weight": 18.333333333333332
-    },
-    "others": [
-      {
-        "app": "Session.others[0].app",
-        "bytes": 9007199254741049,
-        "id": "Session.others[0].id",
-        "isOpen": true,
-        "name": "Session.others[0].name",
-        "notes": 9007199254741047,
-        "tags": [
-          "Session.others[0].tags[0]"
-        ],
-        "weight": 29.333333333333332
-      }
-    ]
   },
   "Shelf": {
     "aliases": [

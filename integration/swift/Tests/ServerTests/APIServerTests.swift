@@ -140,7 +140,7 @@ private func logged(_ request: APIRequest, identity: String? = "ann") async
 }
 
 private func answerToPutNote(onShelf shelf: String) async -> APIAnswer<Failure> {
-  await answered(to: .post(name: "PutNote", body: Data(#"{"shelf":"\#(shelf)"}"#.utf8)))
+  await answered(to: .post(name: "PutNote", body: note(onShelf: shelf)))
 }
 
 private func text(_ response: APIResponse) -> String {
@@ -177,7 +177,29 @@ private actor Router {
   }
 }
 
-private let note = Data(#"{"note":{"id":"n1"}}"#.utf8)
+/// A note's JSON: each key it is not read without, and those given.
+private func noteJSON(_ given: [String: String] = [:]) -> String {
+  let least = [
+    "id": #""n1""#, "body": #""""#, "pinned": "false", "tags": "[]", "length": "0",
+    "revision": "0", "edits": "[]", "flags": "[]", "words": "0", "marks": "[]",
+  ]
+  return object(least.merging(given) { $1 })
+}
+
+private func object(_ fields: [String: String]) -> String {
+  "{" + fields.map { "\"\($0.key)\":\($0.value)" }.joined(separator: ",") + "}"
+}
+
+/// The JSON of a PutNote's input and of a PutDraft's, each of which skips the other's key.
+private func input(note: String = noteJSON(), shelf: String = #""inbox""#) -> String {
+  object(["note": note, "shelf": shelf, "weight": "0"])
+}
+
+private let note = Data(input().utf8)
+
+private func note(onShelf shelf: String) -> Data {
+  Data(input(shelf: "\"\(shelf)\"").utf8)
+}
 
 struct APIServerTests {
   @Test func eachClientFunctionIsAnsweredByItsHandler() async throws {
@@ -233,7 +255,7 @@ struct APIServerTests {
 
   @Test func aTaskLocalSetInTheClosureIsSeenByTheHandlerAndWhileTheInputIsRefused() async throws {
     let handled = await logged(
-      .post(name: "PutNote", body: Data(#"{"shelf":"logged"}"#.utf8)))
+      .post(name: "PutNote", body: note(onShelf: "logged")))
     #expect(
       try JSONDecoder().decode(API.PutNote.Output.self, from: handled.answer.response.body).shelf
         .name == "ann")
@@ -278,7 +300,8 @@ struct APIServerTests {
   }
 
   @Test func aValueTheServerDoesNotKnowReachesTheHandlerAndIsWrittenAsItCame() async throws {
-    let body = #"{"note":{"origin":{"app":"slate"}}}"#
+    let origin = #"{"app":"slate","others":[],"reason":{"word":"in"}}"#
+    let body = input(note: noteJSON(["origin": origin]))
     let answer = await answered(to: .post(name: "PutDraft", body: Data(body.utf8)), identity: nil)
     #expect(answer.outcome == .output(method: "PutDraft"))
     #expect(text(answer.response).contains(#""app":"slate""#))
@@ -286,17 +309,22 @@ struct APIServerTests {
 
   @Test(arguments: [
     ("no JSON", "the body is not JSON, or holds a number its field cannot"),
-    (#"{"note":{"words":1.5}}"#, "the body is not JSON, or holds a number its field cannot"),
-    ("[]", "the body: expected an object"),
-    (#"{"shelf":"full","note":7}"#, "note: expected an object"),
-    (#"{"note":{"marks":[1,"two"]}}"#, "note.marks[1]: expected a number"),
-    (#"{"note":{"tags":["a",null]}}"#, "note.tags[1]: expected a string, found null"),
-    (#"{"note":{"origin":{"app":7}}}"#, "note.origin.app: expected a string"),
     (
-      #"{"note":{"origin":{"app":"notes","others":[null]}}}"#,
+      input(note: noteJSON(["words": "1.5"])),
+      "the body is not JSON, or holds a number its field cannot"
+    ),
+    ("[]", "the body: expected an object"),
+    (input(note: "7"), "note: expected an object"),
+    (input(note: noteJSON(["marks": #"[1,"two"]"#])), "note.marks[1]: expected a number"),
+    (
+      input(note: noteJSON(["tags": #"["a",null]"#])), "note.tags[1]: expected a string, found null"
+    ),
+    (input(note: noteJSON(["origin": #"{"app":7}"#])), "note.origin.app: expected a string"),
+    (
+      input(note: noteJSON(["origin": #"{"app":"notes","others":[null]}"#])),
       "note.origin.others[0]: expected a string, found null"
     ),
-    (#"{"note":{"origin":{}}}"#, "note.origin.app: missing"),
+    (input(note: noteJSON(["origin": "{}"])), "note.origin.app: missing"),
   ])
   func aBodyThatIsNotTheInputIsAnswered400WithItsPlaceAndReachesNoHandler(
     body: String, why expected: String
@@ -313,7 +341,7 @@ struct APIServerTests {
   }
 
   @Test(arguments: [("{}", "id: missing"), (#"{"id":null}"#, "id: expected a string, found null")])
-  func anInputWithoutAnAlwaysFieldIsAnswered400(body: String, why: String) async {
+  func anInputWithoutAFieldThatIsNotOptionalIsAnswered400(body: String, why: String) async {
     let answer = await answered(to: .post(name: "DropNote", body: Data(body.utf8)))
     #expect(answer.response.status == 400)
     #expect(answer.outcome == .unanswered(.unreadableInput(method: "DropNote", why: why)))

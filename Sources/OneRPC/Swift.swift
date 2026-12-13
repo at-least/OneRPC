@@ -9,12 +9,6 @@ private func escaped(_ name: String, isEscaped: Bool) -> String {
   isEscaped || Parser.parse(source: "_ = \(name)").hasError ? "`\(name)`" : name
 }
 
-/// A label takes any word bare but the one that would open a parameter (inout); backticks around another are a
-/// warning.
-private func label(_ field: Field) -> String {
-  Parser.parse(source: "f(\(field.name): 0)").hasError ? "`\(field.name)`" : field.name
-}
-
 private func swiftType(_ type: FieldType) -> String {
   switch type {
   case .time: "Foundation.Date?"
@@ -35,18 +29,6 @@ private func swiftType(_ type: Wire, structPrefix: String = "") -> String {
   }
 }
 
-private func swiftZero(_ type: FieldType, emptyStructures: Set<StructName>) -> String? {
-  switch type {
-  case .value(.string): "\"\""
-  case .value(.bool): "false"
-  case .value(.int), .value(.int64), .value(.double): "0"
-  case .value(.list): "[]"
-  case .value(.optional), .time: nil
-  case .value(.structure(let name)): emptyStructures.contains(.shared(name)) ? ".init()" : ".zero"
-  case .value(.known): ".init(rawValue: \"\")"
-  }
-}
-
 /// A schema's comment as it is written there.
 func swiftComment(_ lines: [String], indent: String) -> String {
   lines.map { "\(indent)///\($0)\n" }.joined()
@@ -60,8 +42,8 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     import Foundation
 
     /// The wire types of \(schemaFolder). An app type that needs another shape
-    /// converts from these. A missing or null key reads as the field's zero value,
-    /// and is refused for a field the schema writes @Always.
+    /// converts from these. A missing or null key is nil for an optional field and is
+    /// refused for any other.
     public enum API {
 
     """
@@ -82,18 +64,8 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
 
 
     """
-  let emptyStructures = Set(structures.filter(\.fields.isEmpty).map(\.name))
-  let heldBare = Set(
-    structures.flatMap(\.fields).compactMap { field -> StructName? in
-      if !field.isAlways, case .value(.structure(let name)) = field.type {
-        .shared(name)
-      } else {
-        nil
-      }
-    })
-  for structure in structures where !structure.fields.isEmpty {
-    out += coding(
-      of: structure, hasZero: heldBare.contains(structure.name), emptyStructures: emptyStructures)
+  for structure in structures where structure.hasTime {
+    out += timeCoding(of: structure)
   }
   for document in schema.documents {
     out += """
@@ -119,7 +91,18 @@ private func declaration(of structure: Structure, indent: String) -> String {
   var out = swiftComment(structure.comment, indent: indent)
   out += "\(indent)public struct \(structure.name.own): Codable, Hashable, Sendable {\n"
   if structure.fields.isEmpty {
-    return out + "\(indent)    public init() {}\n\(indent)}\n"
+    // the init Swift would write reads null, a list and a number too
+    return out + """
+      \(indent)    public init() {}
+
+      \(indent)    private enum CodingKeys: CodingKey {}
+
+      \(indent)    public init(from decoder: Decoder) throws {
+      \(indent)        _ = try decoder.container(keyedBy: CodingKeys.self)
+      \(indent)    }
+      \(indent)}
+
+      """
   }
   for field in structure.fields {
     out += swiftComment(field.comment, indent: indent + "    ")
@@ -172,58 +155,41 @@ private func declaration(of known: KnownValues) -> String {
   return out + "    }\n"
 }
 
-/// zero is fileprivate, so the app builds the type with each argument.
-private func coding(of structure: Structure, hasZero: Bool, emptyStructures: Set<StructName>)
-  -> String
-{
-  var out = "extension API.\(structure.name) {\n"
-  if hasZero {
-    let arguments = structure.fields.compactMap { field in
-      swiftZero(field.type, emptyStructures: emptyStructures).map { "\(label(field)): \($0)" }
-    }
-    out +=
-      "    fileprivate static let zero = API.\(structure.name)(\(arguments.joined(separator: ", ")))\n\n"
-  }
-  out += "    public init(from decoder: Decoder) throws {\n"
-  out += "        let c = try decoder.container(keyedBy: CodingKeys.self)\n        try self.init(\n"
-  for (index, field) in structure.fields.enumerated() {
-    let comma = index == structure.fields.count - 1 ? "" : ","
-    let key = ".\(escapedName(field))"
-    out += "            \(label(field)): "
+/// A time is the whole number of milliseconds, whatever the coder's own date strategy; a type with none is coded by
+/// the conformance Swift writes, which refuses a missing or null key of a field that is not optional.
+private func timeCoding(of structure: Structure) -> String {
+  var read = ""
+  var written = ""
+  for field in structure.fields {
+    let name = escapedName(field)
+    // self.: a field may be named c, encoder or decoder
     switch field.type {
     case .time:
-      out += "c.time(forKey: \(key))"
+      read += "        self.\(name) = try c.time(forKey: .\(name))\n"
+      written += "        try c.encode(time: self.\(name), forKey: .\(name))\n"
+    case .value(.optional(let inner)):
+      read +=
+        "        self.\(name) = try c.decodeIfPresent(\(swiftType(inner, structPrefix: "API.")).self, forKey: .\(name))\n"
+      written += "        try c.encodeIfPresent(self.\(name), forKey: .\(name))\n"
     case .value(let value):
-      if field.isAlways {
-        out += "c.decode(\(swiftType(value, structPrefix: "API.")).self, forKey: \(key))"
-        break
-      }
-      let zero = swiftZero(field.type, emptyStructures: emptyStructures).map { " ?? " + $0 } ?? ""
-      let read = if case .optional(let inner) = value { inner } else { value }
-      out +=
-        "c.decodeIfPresent(\(swiftType(read, structPrefix: "API.")).self, forKey: \(key))\(zero)"
+      read +=
+        "        self.\(name) = try c.decode(\(swiftType(value, structPrefix: "API.")).self, forKey: .\(name))\n"
+      written += "        try c.encode(self.\(name), forKey: .\(name))\n"
     }
-    out += comma + "\n"
   }
-  out += "        )\n    }\n"
-  if structure.hasTime {
-    out += "\n    public func encode(to encoder: Encoder) throws {\n"
-    out += "        var c = encoder.container(keyedBy: CodingKeys.self)\n"
-    for field in structure.fields {
-      let key = ".\(escapedName(field))"
-      switch field.type {
-      // self.: a field may be named c or encoder
-      case .time: out += "        try c.encode(time: self.\(escapedName(field)), forKey: \(key))\n"
-      case .value(.optional):
-        out += "        try c.encodeIfPresent(self.\(escapedName(field)), forKey: \(key))\n"
-      case .value(.string), .value(.bool), .value(.int), .value(.int64), .value(.double),
-        .value(.structure), .value(.known), .value(.list):
-        out += "        try c.encode(self.\(escapedName(field)), forKey: \(key))\n"
-      }
+  return """
+    extension API.\(structure.name) {
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+    \(read)    }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+    \(written)    }
     }
-    out += "    }\n"
-  }
-  return out + "}\n\n"
+
+
+    """
 }
 
 private let swiftTimeCoding = #"""

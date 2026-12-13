@@ -10,15 +10,14 @@ private func method(_ name: String, call: Method.Call, answers: Bool) -> Method 
         name: .part(.output, of: name), comment: [],
         fields: [
           Field(
-            name: "id", comment: [], isEscaped: false, jsonName: "id", type: .value(.string),
-            isAlways: false)
+            name: "id", comment: [], isEscaped: false, jsonName: "id", type: .value(.string))
         ])
       : nil)
 }
 
 private func swiftFile(fieldNamed name: String) -> String {
   let field = Field(
-    name: name, comment: [], isEscaped: true, jsonName: name, type: .value(.int), isAlways: false)
+    name: name, comment: [], isEscaped: true, jsonName: name, type: .value(.int))
   return swiftText(
     Schema(
       shared: [Structure(name: .shared("A"), comment: [], fields: [field])], knownValues: [],
@@ -44,13 +43,6 @@ struct WritersTests {
   @Test func aFieldTheSchemaWritesBetweenBackticksIsDeclaredBetweenThem() {
     let swift = swiftFile(fieldNamed: "async")
     #expect(swift.contains("    public var `async`: Int\n"), "the Swift file is\n\(swift)")
-  }
-
-  @Test func aFieldNamedAsTheWordThatOpensAParameterIsALabelBetweenBackticks() {
-    let swift = swiftFile(fieldNamed: "inout")
-    #expect(
-      swift.contains("            `inout`: c.decodeIfPresent(Int.self, forKey: .`inout`) ?? 0\n"),
-      "the Swift file is\n\(swift)")
   }
 
   @Test func aKotlinFileWhoseEveryMethodAnswersHoldsNoTypeToReadNothingAs() {

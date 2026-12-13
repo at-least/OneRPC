@@ -18,19 +18,6 @@ private func kotlinType(_ type: Wire) -> String {
   }
 }
 
-private func kotlinDefault(_ type: FieldType, emptyStructures: Set<StructName>) -> String {
-  switch type {
-  case .value(.string): "\"\""
-  case .value(.bool): "false"
-  case .value(.int), .value(.int64): "0L"
-  case .value(.double): "0.0"
-  case .value(.list): "emptyList()"
-  case .value(.optional), .time: "null"
-  case .value(.structure(let name)): emptyStructures.contains(.shared(name)) ? name : name + "()"
-  case .value(.known(let name)): name + "(\"\")"
-  }
-}
-
 private func kotlinName(_ name: String) -> String {
   kotlinKeywords.contains(name) ? "`\(name)`" : name
 }
@@ -75,7 +62,6 @@ func kotlinText(
   let structures = schema.structures
   let methods = schema.methods
   let hasTime = structures.contains(where: \.hasTime)
-  let emptyStructures = Set(structures.filter(\.fields.isEmpty).map(\.name))
   var out = header(schemaFolder: schemaFolder)
   // a library's explicitApi() wants the public that an app module, or an internal type's member, has no need of
   out += "\n@file:Suppress(\"REDUNDANT_VISIBILITY_MODIFIER\")\n"
@@ -111,14 +97,10 @@ func kotlinText(
   out += """
 
     /**
-     * The one Json of the wire format: a key it does not know is skipped, and a missing or null key
-     * reads as the field's zero value, and is refused for a field the schema writes @Always.
+     * The one Json of the wire format: a key it does not know is skipped, a missing or null key is
+     * null for a nullable field and refused for any other, and a null writes no key.
      */
-    \(visibility) val ApiJson: Json = Json {
-      ignoreUnknownKeys = true
-      coerceInputValues = true
-      encodeDefaults = true
-    }
+    \(visibility) val ApiJson: Json = Json { ignoreUnknownKeys = true }
 
 
     """
@@ -127,7 +109,7 @@ func kotlinText(
   }
   for structure in schema.shared {
     out += declaration(
-      of: structure, visibility: visibility, indent: "", emptyStructures: emptyStructures)
+      of: structure, visibility: visibility, indent: "")
     out += "\n"
   }
   for known in schema.knownValues {
@@ -136,7 +118,7 @@ func kotlinText(
   for method in methods where !method.structures.isEmpty {
     let declarations = method.structures.map {
       declaration(
-        of: $0, visibility: "public", indent: "  ", emptyStructures: emptyStructures)
+        of: $0, visibility: "public", indent: "  ")
     }
     out +=
       "\(visibility) object \(method.name) {\n" + declarations.joined(separator: "\n") + "}\n\n"
@@ -303,7 +285,7 @@ func kotlinText(
 }
 
 private func declaration(
-  of structure: Structure, visibility: String, indent: String, emptyStructures: Set<StructName>
+  of structure: Structure, visibility: String, indent: String
 ) -> String {
   let own = structure.name.own
   let comment = kotlinComment(structure.comment, indent: indent)
@@ -314,8 +296,7 @@ private func declaration(
   for field in structure.fields {
     let serializer = field.type == .time ? "@Serializable(with = ApiTimeSerializer::class) " : ""
     let type = kotlinType(field.type)
-    let initial =
-      field.isAlways ? "" : " = " + kotlinDefault(field.type, emptyStructures: emptyStructures)
+    let initial = field.type.isOptional ? " = null" : ""
     let name = kotlinName(field.name)
     out += kotlinComment(field.comment, indent: indent + "    ")
     out +=
