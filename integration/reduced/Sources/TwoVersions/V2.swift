@@ -29,7 +29,7 @@ enum V2 {
     func putNote(_ input: API.PutNote.Input, as identity: String) async throws(Refused)
       -> API.PutNote.Output
     {
-      API.PutNote.Output(notes: [identity + input.note])
+      API.PutNote.Output(notes: ["newer " + input.note])
     }
   }
 }

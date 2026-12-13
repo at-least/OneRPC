@@ -24,6 +24,7 @@ let package = Package(
       dependencies: ["GetAndSignedIn", "SignedOutAndSignedIn"].flatMap { api in
         [.target(name: api + "API"), .target(name: api + "Server")]
       },
-      swiftSettings: strict)
+      swiftSettings: strict),
+    .testTarget(name: "TwoVersionsTests", dependencies: ["TwoVersions"], swiftSettings: strict),
   ]
 )

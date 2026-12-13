@@ -287,11 +287,15 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
   let folder = config.schemaFolder
   let (sources, notUTF8) = try schemaSources(root: root, schemaFolder: folder)
   let files = sources.sorted { $0.key < $1.key }.map { (file: $0.key, text: $0.value) }
-  let found = try schema(sources: files, notUTF8: notUTF8, schemaFolder: folder)
-  if let record = try releasedRecord(in: root.appending(path: folder)) {
-    try refuseChanges(
-      of: found, pathPrefix: config.pathPrefix, since: record, sources: files, schemaFolder: folder)
+  try refuseAVersionInside(folder, root: root)
+  let released = try Released(in: folder, root: root)
+  let found: Schema
+  do throws(Refusal) {
+    found = try schema(sources: files, notUTF8: notUTF8, schemaFolder: folder)
+  } catch {
+    throw Refusal(error, after: released?.gone(from: files) ?? [])
   }
+  try released?.refuseChanges(of: found, pathPrefix: config.pathPrefix, sources: files)
   return found
 }
 

@@ -13,6 +13,7 @@ wire_tests=8
 client_tests=12
 kotlin_client_tests=12
 server_tests=23
+two_versions_tests=2
 kotlin_reports=TEST-app.api
 server_tests_file=Tests/ServerTests/APIServerTests.swift
 
@@ -69,11 +70,11 @@ swift_result() {
 
 reduced_result() {
   local step=$1 build_output=$2 build_status=$3
-  if [ "$build_status" = 0 ] && grep -q '^Build complete!' "$build_output"; then
-    result "$step" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a client call, and one module with two versions' handlers" "${4:-}"
+  if [ "$build_status" = 0 ] && grep -Eq "Test run with $two_versions_tests tests in 1 suite passed" "$build_output"; then
+    result "$step" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a client call, and one module answers two versions" "${4:-}"
   else
     swift_why "$build_output"
-    result "$step" failed "integration/reduced did not build: an API with fewer kinds of method has a server file its handlers or its call of apiAnswer do not fit, or one module does not hold two versions" "${4:-}"
+    result "$step" failed "integration/reduced did not build: an API with fewer kinds of method has a server file its handlers or its call of apiAnswer do not fit, or one module does not answer two versions" "${4:-}"
   fi
 }
 
@@ -83,7 +84,7 @@ SECONDS=0
 (cd swift && env -u ONERPC_UPDATE swift test) >swift.out 2>&1
 echo "$SECONDS" >swift.seconds
 SECONDS=0
-(cd reduced && swift build) >reduced.out 2>&1
+(cd reduced && env -u ONERPC_UPDATE swift test) >reduced.out 2>&1
 echo "$? $SECONDS" >reduced.status
 tar -cf - swift.out swift.seconds reduced.out reduced.status
 DARWIN
@@ -136,7 +137,7 @@ else
       result "swift (missing conformance)" failed "the build failed, and not with all three of: APISignedOutHandler, APISignedInHandler and APIFailure not conformed to"
     fi
     began=$SECONDS
-    (cd "$work/linux/integration/reduced" && swift build) >"$work/reduced.out" 2>&1
+    (cd "$work/linux/integration/reduced" && env -u ONERPC_UPDATE swift test) >"$work/reduced.out" 2>&1
     reduced_result "swift (reduced APIs, Linux)" "$work/reduced.out" $?
   else
     result "swift (Linux)" failed "integration/swift and integration/reduced could not be copied"
@@ -156,7 +157,7 @@ else
         if (!inside) { inside = 1; count = 0; commands = 0; fence = $0; split("", lines); next }
         inside = 0
         file = ""
-        if (lines[1] ~ /^\/\/ [A-Za-z\/]+\.swift$/) file = substr(lines[1], 4)
+        if (lines[1] ~ /^\/\/ [A-Za-z0-9\/]+\.swift$/) file = substr(lines[1], 4)
         else if (lines[2] ~ /^\/\/ Package\.swift:/) file = "Package.swift"
         else if (fence == "```sh" && commands) file = "commands.sh"
         if (file == "") next
@@ -172,7 +173,7 @@ else
     ' "$root/README.md" &&
     sed -i 's|\.package(url: "https://github.com/newlix/OneRPC.git", \.upToNextMinor(from: "[0-9.]*"))|.package(path: "../OneRPC")|' "$consumer/Package.swift"
   missing=""
-  for file in Schema/Notes.swift Package.swift Sources/generate/main.swift Tests/GenerateTests/GenerateTests.swift commands.sh; do
+  for file in Schema/v1/Notes.swift Package.swift Sources/generate/main.swift Tests/GenerateTests/GenerateTests.swift commands.sh; do
     [ -f "$consumer/$file" ] || missing="$missing $file"
   done
   if [ -n "$missing" ]; then

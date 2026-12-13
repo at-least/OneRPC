@@ -61,6 +61,11 @@ public struct Refusal: Error, Equatable, CustomStringConvertible {
     }
     description = inOrder.map { Refusal($0.element.text).description }.joined(separator: "\n")
   }
+
+  init(_ refusal: Refusal, after faults: [Fault]) {
+    description = (faults.map { Refusal($0.text).description } + [refusal.description])
+      .joined(separator: "\n")
+  }
 }
 
 struct Fault: Equatable {

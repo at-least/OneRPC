@@ -184,9 +184,9 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
       ))
   }
   let documents = firsts.filter { $0.inheritance == .document }
-  for document in documents where document.properties.isEmpty {
+  for document in documents where document.properties.allSatisfy(\.mayBeLeftOut) {
     walk.refuse(
-      "\(document.name) is a document and has no field; give it one, var id: String, so JSON that is no object is not read as it",
+      "\(document.name) is a document and has no field that is always there; give it one, var id: String, so {} is not read as it",
       file: document.file, line: document.line)
   }
   for inheriting in firsts where inheriting.inheritance != .nothing {

@@ -35,8 +35,15 @@ let reducedAPIs = [
 ]
 
 func reduced(_ name: String) -> Config {
-  Config(
-    pathPrefix: "", schemaFolder: "Tests/OneRPCTests/ReducedFixtures/\(name)/",
+  // the two that TwoVersions answers side by side have the prefixes of two versions
+  let prefix =
+    switch name {
+    case "GetAndSignedIn": "v1/"
+    case "SignedOutAndSignedIn": "v2/"
+    default: ""
+    }
+  return Config(
+    pathPrefix: prefix, schemaFolder: "Tests/OneRPCTests/ReducedFixtures/\(name)/",
     swiftFolder: "integration/reduced/Sources/\(name)API/", kotlin: nil,
     server: Server(folder: "integration/reduced/Sources/\(name)Server/", apiModule: name + "API"))
 }

@@ -2,11 +2,12 @@ import Foundation
 import OneRPC
 import Testing
 
-private let record = "Schema/API.released.txt"
+private let record = "Schema/v1/API.released.txt"
 
-private func config(pathPrefix: String = "v1/") -> Config {
+private func config(pathPrefix: String = "v1/", schemaFolder: String = "Schema/v1/") -> Config {
   Config(
-    pathPrefix: pathPrefix, schemaFolder: "Schema/", swiftFolder: "API/", kotlin: nil, server: nil)
+    pathPrefix: pathPrefix, schemaFolder: schemaFolder, swiftFolder: "API/", kotlin: nil,
+    server: nil)
 }
 
 private let notes = """
@@ -18,9 +19,9 @@ private let notes = """
     var rows: [[Int?]]
     enum CodingKeys: String, CodingKey { case id, due = "due: at", app, rows }
   }
-  enum NoteApp: String { case notes }
+  enum NoteApp: String { case notes, web = "the web" }
   struct Extra {}
-  struct Catalog: Document { var top: Note? }
+  struct Catalog: Document { var all: [Note]; var top: Note? }
   struct Refused: Error { var code: String }
   enum PutNote: SignedIn {
     struct Input { var note: Note; var extra: Extra }
@@ -43,7 +44,7 @@ private final class Project {
     try? FileManager.default.removeItem(at: root)
   }
 
-  func write(_ text: String, to path: String = "Schema/Notes.swift") throws {
+  func write(_ text: String, to path: String = "Schema/v1/Notes.swift") throws {
     let file = root.appending(path: path)
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -73,15 +74,19 @@ struct ReleaseTests {
         // What the released apps send and read, written by OneRPC's release(). DO NOT EDIT.
         // generate refuses a schema that changes it; a new method or a new document is no change.
         Catalog: Document
+        Catalog.all: [Note]
         Catalog.top: Note?
         Extra: struct
         ListNotes: Get
         ListNotes.Output.notes: [Note]
         Note: struct
-        Note.app: String
+        Note.app: NoteApp
         Note.due: at: Date?
         Note.id: String
         Note.rows: [[Int?]]
+        NoteApp: String
+        NoteApp.notes: known value
+        NoteApp.the web: known value
         Ping: SignedOut
         PutNote: SignedIn
         PutNote.Input.extra: Extra
@@ -95,25 +100,43 @@ struct ReleaseTests {
   }
 
   @Test(arguments: [
-    ("var id: String\n", "var id: Int\n", 3, "Note.id is Int and is released as String"),
-    ("var id: String\n", "var id: String?\n", 3, "Note.id is String? and is released as String"),
-    ("var top: Note?", "var top: Note", 11, "Catalog.top is Note and is released as Note?"),
+    (
+      "var id: String\n", "var id: Int\n", 3,
+      "Note.id is Int and is released as String; put it back"
+    ),
+    (
+      "var id: String\n", "var id: String?\n", 3,
+      "Note.id is String? and is released as String; put it back"
+    ),
+    (
+      "var top: Note?", "var top: Note", 11,
+      "Catalog.top is Note and is released as Note?; put it back"
+    ),
     (
       "\"due: at\"", "\"due\"", 2,
-      "Note.due: at is gone and is released as Date?"
+      "Note.due: at is gone and is released as Date?; put it back"
     ),
-    ("var note: Note; ", "", 14, "PutNote.Input.note is gone and is released as Note"),
+    ("var note: Note; ", "", 14, "PutNote.Input.note is gone and is released as Note; put it back"),
     (
-      "var code: String }", "var code: String; var why: String? }", 12,
-      "Refused.why is added and Refused is released"
+      "web = \"the web\"", "web", 9,
+      "NoteApp.the web is gone and is released as known value; put it back"
+    ),
+    (
+      "var app: NoteApp", "var app: NoteApp?", 5,
+      "Note.app is NoteApp? and is released as NoteApp; put it back"
     ),
     (
       "enum Ping: SignedOut { struct Input {}",
       "enum Ping: SignedOut { struct Input { var a: Int? }",
-      18, "Ping.Input.a is added and Ping is released"
+      18, "Ping.Input.a is added and Ping is released; take it out"
     ),
-    ("Extra {}", "Extra { var a: Int? }", 10, "Extra.a is added and Extra is released"),
-    ("Ping: SignedOut", "Ping: SignedIn", 18, "Ping is SignedIn and is released as SignedOut"),
+    (
+      "Extra {}", "Extra { var a: Int? }", 10, "Extra.a is added and Extra is released; take it out"
+    ),
+    (
+      "Ping: SignedOut", "Ping: SignedIn", 18,
+      "Ping is SignedIn and is released as SignedOut; put it back"
+    ),
   ])
   func aChangeOfWhatIsReleasedIsRefusedWhereItIsWritten(
     was: String, now: String, line: Int, what: String
@@ -124,7 +147,7 @@ struct ReleaseTests {
     let refusal = project.refusal()
     #expect(
       refusal.contains(
-        "OneRPC: Schema/Notes.swift:\(line): \(what) (\(record)); an installed app holds it as it was, so put it back, and write the change as a method or a document of another name or as a new version, a schema folder and a pathPrefix of its own"
+        "OneRPC: Schema/v1/Notes.swift:\(line): \(what), as installed apps hold \(what.prefix { $0 != "." && $0 != " " }) as \(record) has it, and write the change as a method or a document of another name, or in a new version, a schemaFolder beside this one with a pathPrefix of its own"
       ), "the refusal is\n\(refusal)")
   }
 
@@ -135,7 +158,8 @@ struct ReleaseTests {
       notes.replacing("enum ListNotes: Get { struct Output { var notes: [Note] } }\n", with: ""))
     let refusal = project.refusal()
     #expect(
-      refusal.hasPrefix("OneRPC: ListNotes is gone and is released as Get (\(record));"),
+      refusal.hasPrefix(
+        "OneRPC: ListNotes is gone and is released as Get; put it back, as installed apps"),
       "the refusal is\n\(refusal)")
     #expect(!refusal.contains("\n"), "the refusal is\n\(refusal)")
   }
@@ -150,11 +174,10 @@ struct ReleaseTests {
         struct Tags: Document { var all: [Tag] }
         """
     ),
-    ("a known value", notes.replacing("case notes }", with: "case notes, paper }")),
+    ("a known value", notes.replacing("case notes, web", with: "case notes, paper, web")),
     (
-      "known values taken for a String",
-      notes.replacing("var app: NoteApp", with: "var app: String").replacing(
-        "enum NoteApp: String { case notes }\n", with: "")
+      "a struct that is a document too",
+      notes.replacing("struct Note {", with: "struct Note: Document {")
     ),
     (
       "another order, a comment and a field's other Swift name",
@@ -198,7 +221,7 @@ struct ReleaseTests {
     try release(config(), root: project.root)
     #expect(
       project.refusal(pathPrefix: "v2/")
-        == "OneRPC: pathPrefix is \"v2/\" and \(record) was released with \"v1/\"; a new version is a schema folder of its own, which has no API.released.txt until its own release"
+        == "OneRPC: pathPrefix is \"v2/\" and \(record) is released with \"v1/\"; write \"v1/\", or, for a new version, a schemaFolder beside this one, which has no API.released.txt until its own release"
     )
   }
 
@@ -208,7 +231,99 @@ struct ReleaseTests {
     try project.write(try project.text(of: record) + "=======\n", to: record)
     #expect(
       project.refusal()
-        == "OneRPC: \(record):20: \"=======\" is no line release() writes; restore the file as it was committed"
+        == "OneRPC: \(record):24: \"=======\" is no line release() writes; restore the file as it was committed"
     )
+  }
+
+  @Test func theErrorBodysChangeIsANewVersionAloneAsTheSchemaHasOne() throws {
+    let project = try Project(notes)
+    try release(config(), root: project.root)
+    try project.write(
+      notes.replacing("var code: String }", with: "var code: String; var why: String? }"))
+    #expect(
+      project.refusal()
+        == "OneRPC: Schema/v1/Notes.swift:12: Refused.why is added and Refused is released; take it out, as installed apps hold Refused as \(record) has it, and write the change in a new version, a schemaFolder beside this one with a pathPrefix of its own"
+    )
+  }
+
+  /// Windows and git's autocrlf write them.
+  @Test func aRecordWithCarriageReturnsHoldsWhatItHeld() throws {
+    let project = try Project(notes)
+    try release(config(), root: project.root)
+    try project.write(try project.text(of: record).replacing("\n", with: "\r\n"), to: record)
+    #expect(project.refusal() == "generate refused nothing")
+    try project.write(notes.replacing("var id: String\n", with: "var id: Int\n"))
+    #expect(project.refusal().contains("Note.id is Int and is released as String"))
+  }
+
+  @Test func aRecordThatHoldsNothingIsRefusedAndNotTakenForNoRelease() throws {
+    let project = try Project(notes)
+    try project.write("", to: record)
+    #expect(
+      project.refusal()
+        == "OneRPC: \(record) has no line pathPrefix, which release() writes; restore the file as it was committed"
+    )
+  }
+
+  @Test func aJSONNameOfOtherBytesIsAnotherName() throws {
+    let accented = notes.replacing("\"due: at\"", with: "\"\u{E9}\"")
+    let project = try Project(accented)
+    try release(config(), root: project.root)
+    try project.write(notes.replacing("\"due: at\"", with: "\"e\u{301}\""))
+    #expect(project.refusal().contains("is gone and is released as Date?"))
+  }
+
+  /// Told of the struct alone, its writer would take that out too.
+  @Test func aReleasedMethodTakenOutIsToldBesideWhatItLeavesBehind() throws {
+    let alone = """
+      struct Note { var id: String }
+      struct Refused: Error { var code: String }
+      enum PutNote: SignedIn { struct Input { var note: Note }; struct Output {} }
+      enum Ping: SignedOut { struct Input {}; struct Output {} }
+      """
+    let project = try Project(alone)
+    try release(config(), root: project.root)
+    try project.write(
+      alone.replacing(
+        "enum PutNote: SignedIn { struct Input { var note: Note }; struct Output {} }\n", with: ""))
+    let refusal = project.refusal()
+    #expect(
+      refusal.hasPrefix(
+        "OneRPC: PutNote is gone and is released as SignedIn (\(record)); put it back\nOneRPC: Schema/v1/Notes.swift:1: Note is declared and no method or document reaches it;"
+      ), "the refusal is\n\(refusal)")
+  }
+
+  @Test func aVersionsFolderInsideAnothersIsRefused() throws {
+    let project = try Project(notes)
+    try release(config(), root: project.root)
+    try project.write(notes, to: "Schema/v1/v2/Notes.swift")
+    do {
+      _ = try generate(
+        config(pathPrefix: "v2/", schemaFolder: "Schema/v1/v2/"), root: project.root)
+      Issue.record("generate read v2 inside the released v1")
+    } catch {
+      #expect(
+        "\(error)"
+          == "OneRPC: schemaFolder \"Schema/v1/v2/\" is inside \"Schema/v1/\", which is released and is read with its subfolders; write each version's folder beside the other's"
+      )
+    }
+    do {
+      _ = try generate(config(schemaFolder: "Schema/"), root: project.root)
+      Issue.record("generate read Schema/ with the released v1 in it")
+    } catch {
+      #expect(
+        "\(error)"
+          == "OneRPC: schemaFolder \"Schema/\" holds \(record), another version's, and is read with its subfolders; write each version's folder beside the other's"
+      )
+    }
+  }
+
+  @Test func twoVersionsBesideEachOtherAreEachTheirOwn() throws {
+    let project = try Project(notes)
+    try release(config(), root: project.root)
+    try project.write(
+      notes.replacing("var id: String\n", with: "var id: Int\n"), to: "Schema/v2/Notes.swift")
+    _ = try generate(config(pathPrefix: "v2/", schemaFolder: "Schema/v2/"), root: project.root)
+    #expect(project.refusal() == "generate refused nothing")
   }
 }

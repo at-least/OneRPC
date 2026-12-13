@@ -70,7 +70,7 @@ public enum API {
     }
 
     /// What every method's path starts with, relative to the server's base URL.
-    public static let pathPrefix = ""
+    public static let pathPrefix = "v1/"
 }
 
 /// One request of the API: name is its method's, the path after API.pathPrefix.

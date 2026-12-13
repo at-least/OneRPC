@@ -19,7 +19,7 @@ Each struct's `var` properties are its fields, and a field's JSON name is its pr
 in a `CodingKeys` enum the struct declares).
 
 ```swift
-// Schema/Notes.swift
+// Schema/v1/Notes.swift
 import Foundation
 
 struct Note {
@@ -59,9 +59,10 @@ struct ErrorBody: Error {
 - A schema struct outside the methods is one that the fields of a method or a document hold, a document, or the error
   body. One that none of these reaches or that inherits anything else is refused.
 - `struct Name: Error` is the schema's error body: every schema has exactly one, the body of each response of another
-  status than 200, which a client function throws and a server's failure gives. It has at least one field.
+  status than 200, which a client function throws and a server's failure gives. It has at least one
+  field that is no `T?`.
 - `struct Name: Document` is a JSON document that is no method's input or output ([Document](#document)). It has at
-  least one field, and a field may hold it as it holds any schema struct.
+  least one field that is no `T?`, and a field may hold it as it holds any schema struct.
 - `enum Name: String` is the known values of a field ([Known values](#known-values)). One that no method, document or
   error body reaches is refused, as a struct is.
 - A file's top level holds `import` lines, schema structs, enums of known values and methods, nothing else: a struct
@@ -112,7 +113,7 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   `ApiUnreadableAnswer`, its `place` `account`), with the status on its `response`; `apiAnswer` answers such an input
   as `.unreadableInput`.
 - A method with no output has no field to miss: any JSON object is its answer, a proxy's `{}` too.
-- The error body has a field that is no `T?`, which `generate` sees to.
+- The error body and each document have a field that is no `T?`, which `generate` sees to, so `{}` is neither.
 - That a key is there says nothing of its value: `""` is read, and a server that takes no empty name checks it.
 - One element of a list that lacks a field makes the whole body unread.
 - A time is `Date?` alone ([Time](#time)), nil when its key is missing.
@@ -122,7 +123,7 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 A field that is one of a few strings has an enum of them as its type, not `String` with the strings in a comment:
 
 ```swift
-// Schema/Link.swift
+// Schema/v1/Link.swift
 /// Who signs the caller in.
 enum Provider: String {
   case google, apple
@@ -184,7 +185,7 @@ path, no client function and no handler; it and every struct it holds are genera
 has a method all the same.
 
 ```swift
-// Schema/Catalog.swift
+// Schema/v1/Catalog.swift
 struct Catalog: Document {
   var albums: [Album]
 }
@@ -223,8 +224,8 @@ of its own (a file that cannot be read or written throws Foundation's own error)
 order, and with one the schema is not read; else the schema's by file path then line, each with the way to write it:
 
 ```
-OneRPC: Schema/Notes.swift:6: Note.due has type Date; a time is a field of type Date?, nil for no time
-OneRPC: Schema/Notes.swift:11: Body is declared inside PutNote.Input; declare it at the top level
+OneRPC: Schema/v1/Notes.swift:6: Note.due has type Date; a time is a field of type Date?, nil for no time
+OneRPC: Schema/v1/Notes.swift:11: Body is declared inside PutNote.Input; declare it at the top level
 ```
 
 ## Generate
@@ -254,7 +255,7 @@ import OneRPC
 
 func config() -> Config {
   Config(
-    pathPrefix: "v1/", schemaFolder: "Schema/", swiftFolder: "Sources/API/",
+    pathPrefix: "v1/", schemaFolder: "Schema/v1/", swiftFolder: "Sources/API/",
     kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"), server: nil)
 }
 
@@ -297,7 +298,7 @@ import Testing
 
 @Test func theGeneratedFilesAreWhatTheSchemaGenerates() throws {
   let stale = try staleFiles(config(), root: root())
-  #expect(stale == [], "not what Schema/ generates: swift run generate, and commit the result")
+  #expect(stale == [], "not what Schema/v1/ generates: swift run generate, and commit the result")
 }
 ```
 
@@ -305,22 +306,23 @@ import Testing
 
 An app stays installed for years, so what a released one calls never changes: a change is a new version beside the
 old, not one endpoint that takes what every version sends. `swift run generate release` writes the schema's wire to
-`Schema/API.released.txt`, which is committed; from then on `generate` refuses a schema that changes a line of it:
+`Schema/v1/API.released.txt`, which is committed; from then on `generate` refuses a schema that changes a line of it:
 
 ```
-OneRPC: Schema/Notes.swift:5: Note.id is Int and is released as String (Schema/API.released.txt); an installed app holds it as it was, so put it back, and write the change as a method or a document of another name or as a new version, a schema folder and a pathPrefix of its own
+OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put it back, as installed apps hold Note as Schema/v1/API.released.txt has it, and write the change as a method or a document of another name, or in a new version, a schemaFolder beside this one with a pathPrefix of its own
 ```
 
 - The step that ships an app runs it before the build, every time, and commits the file: what is released already
   stays as it is and what is new joins it. With no such file nothing is released, and the schema changes freely.
 - Released: each method, its kind, each document, the error body, every struct they hold with each field's JSON name
-  and type, and `pathPrefix`. None of their fields is added, taken out, retyped or turned into `T?` or back.
-- Free: a new method, a new document and the structs new with them; an enum's cases, as an app keeps a value it does
-  not know; a comment, the order of the fields, a field's Swift name under the same JSON name.
-- A change of one method is a method of another name; a change of a struct many methods hold is a new version: a copy
-  of the schema folder without its `API.released.txt`, with a `Config` of its own whose `pathPrefix`, folders,
-  `apiModule` and Kotlin package are its own. There a field that was `T?` only for older data is written `T`, and what
-  nobody calls is left out.
+  and type, each known value as it is on the wire, and `pathPrefix`. No field is added, taken out, retyped or turned
+  into `T?` or back, and no known value is taken out or respelled.
+- Free: a new method, a new document and what is new with them; a known value more, as an app keeps one it does not
+  know; a comment, the order of the fields, a field's Swift name under the same JSON name.
+- A change of one method is a method of another name; a change of the error body or of a struct many methods hold is a
+  new version: a copy of the schema folder without its `API.released.txt`, beside the old one and never inside it,
+  with a `Config` of its own whose `pathPrefix`, folders, `apiModule` and Kotlin package are its own. What nobody
+  calls is left out of it.
 - An old version is served until no installed app calls it; then its folders are deleted whole.
 - A file an app keeps on the device in a generated type is read by the app's next version too: its name holds the
   version of the API, or the app drops one it does not read.
@@ -561,8 +563,8 @@ and `apiAnswer` takes `signedInCall` and runs on the caller's actor only when a 
 schema has every kind, so `integration/reduced` holds the files of five APIs that have fewer, each from a schema
 under `Tests/OneRPCTests/ReducedFixtures/` (gets alone, signed-in posts alone, signed-out posts alone, a get with
 signed-in posts, signed-out with signed-in posts), and beside each server file a `Handlers.swift` written by hand:
-the handlers, a call of `apiAnswer` and a client call. Its `TwoVersions` is one module with the handlers
-of two APIs, as a server of two versions has.
+the handlers, a call of `apiAnswer` and a client call. Its `TwoVersions` answers two of
+them side by side, as a server of two versions does.
 
 `swift test` fails while a generated file under `integration/` is stale, and `ONERPC_UPDATE=1 swift test` rewrites
 them.
@@ -589,8 +591,8 @@ the others and are printed last, with the seconds the Mac measured:
   under the task-local the closure sets, who calls known after the answer for a signed-in call alone;
 - swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;
-- swift (reduced APIs, Linux), swift (reduced APIs, Darwin): `swift build` in `integration/reduced`, every warning
-  an error, on Linux and on the Mac;
+- swift (reduced APIs, Linux), swift (reduced APIs, Darwin): `swift test` in `integration/reduced`, every warning
+  an error, on Linux and on the Mac: each API builds, and one module answers the paths of two versions;
 - readme: on Linux, the package this README tells a consumer to write, made of its own code blocks: each block
   whose first line is `// <path>.swift`, `Package.swift` with its dependency pointed at this checkout, and the commands
   block, run as it is written. It passes when `swift run generate` wrote the files and the package's one test

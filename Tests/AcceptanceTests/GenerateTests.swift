@@ -1548,13 +1548,14 @@ struct GenerateTests {
   }
 
   private static let noField =
-    "is a document and has no field; give it one, var id: String, so JSON that is no object is not read as it"
+    "is a document and has no field that is always there; give it one, var id: String, so {} is not read as it"
 
   private static let documentIsAStruct =
     "a document is a struct, struct D: Document { var field: Type }"
 
   @Test(arguments: [
     ("struct D: Document {}", "D \(noField)"),
+    ("struct D: Document { var a: Int? }", "D \(noField)"),
     (
       "struct D: Document, Error { var a: Int }",
       "D is written : Document, Error; \(inheritsNothing)"
@@ -1754,7 +1755,7 @@ struct GenerateTests {
   @Test(arguments: [
     "enum Put: SignedIn { struct Input { var kind: Kind }; struct Output {} }",
     "enum Put: SignedIn { struct Input {}; struct Output { var kinds: [Kind] } }",
-    "struct Page: Document { var kind: Kind? }\nenum Put: SignedIn \(emptyTypes)",
+    "struct Page: Document { var kind: Kind }\nenum Put: SignedIn \(emptyTypes)",
     "struct E: Error { var kind: Kind }\nenum Put: SignedIn \(emptyTypes)",
   ])
   func anEnumOfKnownValuesIsHeldByAMethodADocumentAndTheErrorBody(source: String) throws {
@@ -2073,7 +2074,7 @@ struct GenerateTests {
         /// Tells it is there.
         enum Ping: SignedOut \(emptyTypes)
         /// A document.
-        struct Page: Document { var top: Note? }
+        struct Page: Document { var top: Note }
         /// A refused call.
         struct Refused: Error { var code: String }
         """
