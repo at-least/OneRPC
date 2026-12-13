@@ -47,6 +47,8 @@ struct Field: Equatable {
   let isEscaped: Bool
   let jsonName: String
   let type: FieldType
+  /// A missing or null key is refused, not read as the zero value.
+  let isAlways: Bool
 }
 
 struct Structure: Equatable {
@@ -201,6 +203,9 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
         "\(declaration.name) is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, \(declaration.knownValues == nil ? "write it struct \(declaration.name): Document if it is a JSON document of its own, " : "")or take it out",
         file: declaration.file, line: declaration.line)
     }
+  }
+  for holder in firsts + read.methods.flatMap({ [$0.input, $0.output].compactMap(\.self) }) {
+    walk.refuseStructsWithNoZero(in: holder)
   }
   for cycle in cycles(in: walk.found) {
     if let first = walk.declared[cycle[0]] {
@@ -405,6 +410,38 @@ private struct Walk {
     }
   }
 
+  /// A struct that holds an @Always field has no zero value to read its own missing key as. Read as one all the same,
+  /// {} would pass for a holder of it.
+  mutating func refuseStructsWithNoZero(in holder: StructDeclaration) {
+    for property in holder.properties {
+      guard case .named(let name) = property.type else { continue }
+      if property.isAlways {
+        // an empty struct's init(from:) in Swift reads null too, so the mark would hold in Kotlin alone
+        if let held = declared[.shared(name)], held.knownValues == nil, held.properties.isEmpty {
+          refuse(
+            "\(holder.name).\(property.name) is @Always and has type \(name), which has no field to be there; take @Always off",
+            file: holder.file, line: property.line)
+        }
+        continue
+      }
+      guard let always = alwaysField(under: name, seen: []) else { continue }
+      refuse(
+        "\(holder.name).\(property.name) has type \(name), which holds the @Always field \(always), and a missing \(property.name) would read as \(name) without it; write @Always var \(property.name): \(name), or var \(property.name): \(name)? where it may be left out",
+        file: holder.file, line: property.line)
+    }
+  }
+
+  private func alwaysField(under name: String, seen: Set<String>) -> String? {
+    guard !seen.contains(name), let held = declared[.shared(name)] else { return nil }
+    if let always = held.properties.first(where: \.isAlways) {
+      return "\(name).\(always.name)"
+    }
+    return held.properties.lazy.compactMap { property in
+      guard case .named(let inner) = property.type else { return nil }
+      return alwaysField(under: inner, seen: seen.union([name]))
+    }.first
+  }
+
   mutating func visit(methodPart declaration: StructDeclaration) -> Structure {
     if declaration.inheritance != .nothing {
       refuseInheritance(of: declaration)
@@ -478,7 +515,7 @@ private struct Walk {
         fields.append(
           Field(
             name: property.name, comment: property.comment, isEscaped: property.isEscaped,
-            jsonName: jsonName, type: type))
+            jsonName: jsonName, type: type, isAlways: property.isAlways))
       }
     }
     for key in declaration.codingKeys ?? []
@@ -611,7 +648,7 @@ private struct Walk {
     if let attribute = property.attributes.first {
       faults.append(
         fault(
-          "\(field) has the attribute \(attribute); a field is written var \(property.name): Type alone"
+          "\(field) has the attribute \(attribute); a field is written var \(property.name): Type, or @Always var \(property.name): Type"
         ))
       return nil
     }
@@ -630,6 +667,16 @@ private struct Walk {
         fault(
           "\(field) has type \(property.typeText), an optional of an optional, which JSON cannot tell from an optional; write \(once)"
         ))
+      return nil
+    }
+    if property.isAlways, case .optional(let inner) = written {
+      let fix =
+        inner == .date
+        ? "a time is none when its key is missing, so take @Always off"
+        : "take the ? off, or take @Always off"
+      faults.append(
+        fault(
+          "\(field) is @Always and has type \(property.typeText), which may be left out; \(fix)"))
       return nil
     }
     if written == .optional(.date) {

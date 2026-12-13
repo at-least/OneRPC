@@ -193,7 +193,7 @@ struct IntegrationTests {
 
   @Test func everyTypesSampleSetsEachFieldToAValueOfItsOwn() throws {
     let wire = try fixture()
-    #expect(wire.structures.count == 16)
+    #expect(wire.structures.count == 18)
     for structure in wire.structures {
       let sample = try wire.sample(of: structure)
       guard case .object(let fields) = sample else {
@@ -290,6 +290,14 @@ struct IntegrationTests {
         "NoteApp", "NoteApp?", "[NoteApp]", "[NoteApp]?", "[NoteApp?]", "[[NoteApp]]",
         "[NoteApp?]?",
       ])
+    let always = Set(
+      try wire.structures.flatMap(\.fields).filter(\.isAlways).map {
+        try shape(of: $0.type, emptyStructures: empty)
+      })
+    #expect(
+      always == [
+        "string", "bool", "int", "int64", "double", "known value", "[]string", "struct",
+      ], "the integration types' @Always fields do not hold each shape one takes")
     let isNestedTwoDeep = try wire.structures.contains { outer in
       try outer.fields.contains { field in
         try field.type.structure.map {
@@ -332,8 +340,8 @@ struct IntegrationTests {
       try integrationSchema().errorBody == "ErrorBody",
       "the integration schema's error body is not the struct named ErrorBody")
     #expect(
-      try integrationSchema().documents == [.shared("Catalog")],
-      "the integration schema's document is not the struct named Catalog alone")
+      try integrationSchema().documents == [.shared("Catalog"), .shared("Session")],
+      "the integration schema's documents are not the structs named Catalog and Session")
   }
 
   @Test func theAppsTestsHoldTheirJudgments() throws {
@@ -364,14 +372,14 @@ struct IntegrationTests {
       note.replacing(")", with: ", due: Date(timeIntervalSince1970: \(seconds)))")
     }
     for line in [
-      "try #expect(samples().count == 16)",
+      "try #expect(samples().count == 18)",
       #"== [API.PutNote.Input(note: \#(note), shelf: "")], "PutNote.Input from \(json)")"#,
       #"== [API.Extra()], "Extra from \(json)")"#,
       "#expect(\(note).due == nil)",
       "        let url = URL(fileURLWithPath: #filePath)\n            "
         + String(repeating: ".deletingLastPathComponent()", count: 5) + "\n",
       "\nimport App\n",
-      ##"#"{"code":null,"message":null,"retryAfter":null}"#"##,
+      ##"#"{"code":"","message":null,"retryAfter":null}"#"##,
       #"let keys = [\#(note): "none", \#(one): "one"]"#,
       "let made = \(due("1796976000.1234"))",
       ##"#expect(String(decoding: written, as: UTF8.self).contains(#""due":1796976000123"#))"##,
@@ -391,7 +399,7 @@ struct IntegrationTests {
     }
     #expect(!swift.contains("@testable"))
     for line in [
-      "assertEquals(16, samples.size)",
+      "assertEquals(18, samples.size)",
       #"File("../../integration/wire.json")"#,
       #"assertEquals("Extra from $json", Extra, decoded(Extra.serializer(), json))"#,
       #"assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(ErrorBody.serializer(), json))"#,

@@ -311,6 +311,13 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
+  @Test(arguments: [("{}", "id: missing"), (#"{"id":null}"#, "id: expected a string, found null")])
+  func anInputWithoutAnAlwaysFieldIsAnswered400(body: String, why: String) async {
+    let answer = await answered(to: .post(name: "DropNote", body: Data(body.utf8)))
+    #expect(answer.response.status == 400)
+    #expect(answer.outcome == .unanswered(.unreadableInput(method: "DropNote", why: why)))
+  }
+
   @Test(arguments: [
     ("{}", true), (#"{"id":"n1"}"#, true), ("[]", false), ("7", false), ("no JSON", false),
     ("", false),
@@ -392,11 +399,9 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
-  @Test func anErrorBodyJSONCannotHoldIsAnswered500WithNoFieldSet() async throws {
+  @Test func anErrorBodyJSONCannotHoldIsAnswered500WithAnEmptyObject() async throws {
     let answer = await answerToPutNote(onShelf: "holds no number")
     #expect(answer.response == APIResponse(status: 500, body: Data("{}".utf8)))
-    #expect(
-      try JSONDecoder().decode(API.ErrorBody.self, from: answer.response.body) == errorBody(""))
     #expect(answer.outcome == .failed(method: "PutNote", .holdsNoNumber))
     // the cause is Foundation's own text, another on each platform
     #expect(answer.unwritableErrorBody?.isEmpty == false)

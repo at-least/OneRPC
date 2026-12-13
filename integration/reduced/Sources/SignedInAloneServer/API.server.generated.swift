@@ -214,8 +214,9 @@ extension Error {
             return "the body is not JSON, or holds a number its field cannot"
         case .dataCorrupted(let context):
             return "\(path(context.codingPath)): a value the field cannot hold"
-        // keyNotFound too, which no generated type throws: a missing key reads as the field's zero value
-        default:
+        case .keyNotFound(let key, let context):
+            return "\(path(context.codingPath + [key])): missing"
+        @unknown default:
             return "\(error)"
         }
     }

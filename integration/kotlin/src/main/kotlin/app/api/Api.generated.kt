@@ -23,7 +23,7 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * The one Json of the wire format: a key it does not know is skipped, and a missing or null key
- * reads as the field's zero value.
+ * reads as the field's zero value, and is refused for a field the schema writes @Always.
  */
 public val ApiJson: Json = Json {
   ignoreUnknownKeys = true
@@ -117,7 +117,7 @@ public data class Shelf(
 /** What every refused call is answered with. */
 @Serializable
 public data class ErrorBody(
-    @SerialName("code") public val code: String = "",
+    @SerialName("code") public val code: String,
     @SerialName("message") public val message: String = "",
     /** Seconds; 0 when trying again does not help. */
     @SerialName("retryAfter") public val retryAfter: Double = 0.0,
@@ -139,6 +139,29 @@ public data class Catalog(
     @SerialName("title") public val title: String = "",
     @SerialName("cover") public val cover: Album? = null,
     @SerialName("albums") public val albums: List<Album> = emptyList(),
+)
+
+@Serializable
+public data class Account(
+    /** Never left out. */
+    @SerialName("id") public val id: String,
+    @SerialName("isOpen") public val isOpen: Boolean,
+    @SerialName("notes") public val notes: Long,
+    @SerialName("bytes") public val bytes: Long,
+    @SerialName("weight") public val weight: Double,
+    @SerialName("app") public val app: NoteApp,
+    @SerialName("tags") public val tags: List<String>,
+    @SerialName("name") public val name: String = "",
+)
+
+/** Who signed in. */
+@Serializable
+public data class Session(
+    @SerialName("account") public val account: Account,
+    /** The account signed in before it. */
+    @SerialName("last") public val last: Account? = null,
+    @SerialName("others") public val others: List<Account> = emptyList(),
+    @SerialName("ends") @Serializable(with = ApiTimeSerializer::class) public val ends: kotlin.time.Instant? = null,
 )
 
 /** An app notes come from. */
@@ -211,7 +234,7 @@ public object ListShelves {
   @Serializable
   public data class Output(
       @SerialName("shelves") public val shelves: List<Shelf> = emptyList(),
-      @SerialName("url_path") public val urlPath: String = "",
+      @SerialName("url_path") public val urlPath: String,
       @SerialName("marker") public val marker: Extra = Extra,
       @SerialName("last_marker") public val lastMarker: Extra? = null,
       @SerialName("markers") public val markers: List<Extra> = emptyList(),
@@ -230,7 +253,7 @@ public object Is {
 public object DropNote {
   @Serializable
   public data class Input(
-      @SerialName("id") public val id: String = "",
+      @SerialName("id") public val id: String,
   )
 }
 
@@ -317,10 +340,14 @@ private fun <T> read(response: ApiResponse, method: String, serializer: KSeriali
     }
 
 /** The decoder's own message quotes the body, so its path alone is taken, and it is no cause. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 private fun place(e: IllegalArgumentException): String {
   val said = e.message.orEmpty().substringBefore("\nJSON input:")
   val path = "at path: \\$(\\S*)".toRegex().findAll(said).lastOrNull() ?: return "a time"
-  return path.groupValues[1].removePrefix(".").ifEmpty { "the body" }
+  // the path of a missing key is its holder's
+  val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
+  val keys = listOfNotNull(path.groupValues[1].removePrefix(".").ifEmpty { null }, missing)
+  return keys.joinToString(".").ifEmpty { "the body" }
 }
 
 private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =

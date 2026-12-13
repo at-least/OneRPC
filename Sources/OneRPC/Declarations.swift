@@ -103,6 +103,9 @@ struct Property {
   let isEscaped: Bool
   let type: WrittenType?
   let typeText: String
+  /// Written @Always: a body that lacks it is not read.
+  let isAlways: Bool
+  /// Those written beside @Always, which no field has.
   let attributes: [String]
 }
 
@@ -604,7 +607,11 @@ private struct Reader {
 
   private mutating func read(_ variable: VariableDeclSyntax, into declared: inout StructDeclaration)
   {
-    let attributes = variable.attributes.map(\.trimmedDescription)
+    var attributes = variable.attributes.map(\.trimmedDescription)
+    let always = attributes.firstIndex(of: "@Always")
+    if let always {
+      attributes.remove(at: always)
+    }
     let modifiers = variable.modifiers.map(\.trimmedDescription)
     for binding in variable.bindings {
       let line = line(of: binding)
@@ -646,7 +653,8 @@ private struct Reader {
           name: name, line: line, comment: comment(on: variable),
           isEscaped: written.hasPrefix("`"),
           type: type.map(WrittenType.init),
-          typeText: type?.trimmedDescription ?? "", attributes: attributes))
+          typeText: type?.trimmedDescription ?? "", isAlways: always != nil, attributes: attributes)
+      )
     }
   }
 

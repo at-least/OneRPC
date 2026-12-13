@@ -8,8 +8,6 @@ import Testing
 /// encodes back to the same JSON: the names and types are the schema's. The import
 /// is plain, so every type, init and conformance used here is public.
 struct APIWireTests {
-    private static let unknownKey = #"{"zz_key_this_build_does_not_know":1}"#
-
     /// read each time, not a stored static: [String: Any] is not Sendable under Swift 6.
     private func samples() throws -> [String: Any] {
         let url = URL(fileURLWithPath: #filePath)
@@ -40,6 +38,8 @@ struct APIWireTests {
         try #expect(roundTripped(API.ErrorBody.self, #"{"code":"ErrorBody.code","message":"ErrorBody.message","retryAfter":4.333333333333333}"#) == #"{"code":"ErrorBody.code","message":"ErrorBody.message","retryAfter":4.333333333333333}"#, "ErrorBody")
         try #expect(roundTripped(API.Album.self, #"{"isReissue":true,"isrc":"Album.isrc","rating":3.3333333333333335,"released":1797032482008,"title":"Album.title"}"#) == #"{"isReissue":true,"isrc":"Album.isrc","rating":3.3333333333333335,"released":1797032482008,"title":"Album.title"}"#, "Album")
         try #expect(roundTripped(API.Catalog.self, #"{"albums":[{"isReissue":true,"isrc":"Catalog.albums[0].isrc","rating":15.333333333333334,"released":1797127510020,"title":"Catalog.albums[0].title"}],"cover":{"isReissue":true,"isrc":"Catalog.cover.isrc","rating":7.333333333333333,"released":1797064158012,"title":"Catalog.cover.title"},"title":"Catalog.title","updated":1796992887003}"#) == #"{"albums":[{"isReissue":true,"isrc":"Catalog.albums[0].isrc","rating":15.333333333333334,"released":1797127510020,"title":"Catalog.albums[0].title"}],"cover":{"isReissue":true,"isrc":"Catalog.cover.isrc","rating":7.333333333333333,"released":1797064158012,"title":"Catalog.cover.title"},"title":"Catalog.title","updated":1796992887003}"#, "Catalog")
+        try #expect(roundTripped(API.Account.self, #"{"app":"Account.app","bytes":9007199254741003,"id":"Account.id","isOpen":true,"name":"Account.name","notes":9007199254741001,"tags":["Account.tags[0]"],"weight":6.333333333333333}"#) == #"{"app":"Account.app","bytes":9007199254741003,"id":"Account.id","isOpen":true,"name":"Account.name","notes":9007199254741001,"tags":["Account.tags[0]"],"weight":6.333333333333333}"#, "Account")
+        try #expect(roundTripped(API.Session.self, #"{"account":{"app":"Session.account.app","bytes":9007199254741005,"id":"Session.account.id","isOpen":true,"name":"Session.account.name","notes":9007199254741003,"tags":["Session.account.tags[0]"],"weight":7.333333333333333},"ends":1797246295035,"last":{"app":"Session.last.app","bytes":9007199254741027,"id":"Session.last.id","isOpen":true,"name":"Session.last.name","notes":9007199254741025,"tags":["Session.last.tags[0]"],"weight":18.333333333333332},"others":[{"app":"Session.others[0].app","bytes":9007199254741049,"id":"Session.others[0].id","isOpen":true,"name":"Session.others[0].name","notes":9007199254741047,"tags":["Session.others[0].tags[0]"],"weight":29.333333333333332}]}"#) == #"{"account":{"app":"Session.account.app","bytes":9007199254741005,"id":"Session.account.id","isOpen":true,"name":"Session.account.name","notes":9007199254741003,"tags":["Session.account.tags[0]"],"weight":7.333333333333333},"ends":1797246295035,"last":{"app":"Session.last.app","bytes":9007199254741027,"id":"Session.last.id","isOpen":true,"name":"Session.last.name","notes":9007199254741025,"tags":["Session.last.tags[0]"],"weight":18.333333333333332},"others":[{"app":"Session.others[0].app","bytes":9007199254741049,"id":"Session.others[0].id","isOpen":true,"name":"Session.others[0].name","notes":9007199254741047,"tags":["Session.others[0].tags[0]"],"weight":29.333333333333332}]}"#, "Session")
         try #expect(roundTripped(API.PutNote.Input.self, #"{"note":{"body":"PutNote.Input.note.body","due":1797175024026,"edits":[9007199254741019],"flags":[true],"id":"PutNote.Input.note.id","length":9007199254741009,"limit":9007199254741015,"locked":true,"marks":[9007199254741041],"origin":{"app":"PutNote.Input.note.origin.app","last":"PutNote.Input.note.origin.last","others":["PutNote.Input.note.origin.others[0]"],"reason":{"word":"PutNote.Input.note.origin.reason.word"}},"pinned":true,"revision":9007199254741011,"tags":["PutNote.Input.note.tags[0]"],"title":"PutNote.Input.note.title","views":9007199254741037,"words":9007199254741033},"shelf":"PutNote.Input.shelf"}"#) == #"{"note":{"body":"PutNote.Input.note.body","due":1797175024026,"edits":[9007199254741019],"flags":[true],"id":"PutNote.Input.note.id","length":9007199254741009,"limit":9007199254741015,"locked":true,"marks":[9007199254741041],"origin":{"app":"PutNote.Input.note.origin.app","last":"PutNote.Input.note.origin.last","others":["PutNote.Input.note.origin.others[0]"],"reason":{"word":"PutNote.Input.note.origin.reason.word"}},"pinned":true,"revision":9007199254741011,"tags":["PutNote.Input.note.tags[0]"],"title":"PutNote.Input.note.title","views":9007199254741037,"words":9007199254741033},"shelf":"PutNote.Input.shelf"}"#, "PutNote.Input")
         try #expect(roundTripped(API.PutNote.Output.self, #"{"shelf":{"aliases":["PutNote.Output.shelf.aliases[0]"],"heights":[76.33333333333333],"labels":["PutNote.Output.shelf.labels[0]"],"name":"PutNote.Output.shelf.name","notes":[{"body":"PutNote.Output.shelf.notes[0].body","due":1797198781029,"edits":[9007199254741025],"flags":[true],"id":"PutNote.Output.shelf.notes[0].id","length":9007199254741015,"limit":9007199254741021,"locked":true,"marks":[9007199254741047],"origin":{"app":"PutNote.Output.shelf.notes[0].origin.app","last":"PutNote.Output.shelf.notes[0].origin.last","others":["PutNote.Output.shelf.notes[0].origin.others[0]"],"reason":{"word":"PutNote.Output.shelf.notes[0].origin.reason.word"}},"pinned":true,"revision":9007199254741017,"tags":["PutNote.Output.shelf.notes[0].tags[0]"],"title":"PutNote.Output.shelf.notes[0].title","views":9007199254741043,"words":9007199254741039}],"opened":1798164899151,"rating":74.33333333333333,"rows":[[{"body":"PutNote.Output.shelf.rows[0][0].body","due":1797784787103,"edits":[9007199254741173],"flags":[true],"id":"PutNote.Output.shelf.rows[0][0].id","length":9007199254741163,"limit":9007199254741169,"locked":true,"marks":[9007199254741195],"origin":{"app":"PutNote.Output.shelf.rows[0][0].origin.app","last":"PutNote.Output.shelf.rows[0][0].origin.last","others":["PutNote.Output.shelf.rows[0][0].origin.others[0]"],"reason":{"word":"PutNote.Output.shelf.rows[0][0].origin.reason.word"}},"pinned":true,"revision":9007199254741165,"tags":["PutNote.Output.shelf.rows[0][0].tags[0]"],"title":"PutNote.Output.shelf.rows[0][0].title","views":9007199254741191,"words":9007199254741187}]],"slots":[{"body":"PutNote.Output.shelf.slots[0].body","due":1798061952138,"edits":[9007199254741243],"flags":[true],"id":"PutNote.Output.shelf.slots[0].id","length":9007199254741233,"limit":9007199254741239,"locked":true,"marks":[9007199254741265],"origin":{"app":"PutNote.Output.shelf.slots[0].origin.app","last":"PutNote.Output.shelf.slots[0].origin.last","others":["PutNote.Output.shelf.slots[0].origin.others[0]"],"reason":{"word":"PutNote.Output.shelf.slots[0].origin.reason.word"}},"pinned":true,"revision":9007199254741235,"tags":["PutNote.Output.shelf.slots[0].tags[0]"],"title":"PutNote.Output.shelf.slots[0].title","views":9007199254741261,"words":9007199254741257}],"top":{"body":"PutNote.Output.shelf.top.body","due":1797468027063,"edits":[9007199254741093],"flags":[true],"id":"PutNote.Output.shelf.top.id","length":9007199254741083,"limit":9007199254741089,"locked":true,"marks":[9007199254741115],"origin":{"app":"PutNote.Output.shelf.top.origin.app","last":"PutNote.Output.shelf.top.origin.last","others":["PutNote.Output.shelf.top.origin.others[0]"],"reason":{"word":"PutNote.Output.shelf.top.origin.reason.word"}},"pinned":true,"revision":9007199254741085,"tags":["PutNote.Output.shelf.top.tags[0]"],"title":"PutNote.Output.shelf.top.title","views":9007199254741111,"words":9007199254741107},"weight":72.33333333333333}}"#) == #"{"shelf":{"aliases":["PutNote.Output.shelf.aliases[0]"],"heights":[76.33333333333333],"labels":["PutNote.Output.shelf.labels[0]"],"name":"PutNote.Output.shelf.name","notes":[{"body":"PutNote.Output.shelf.notes[0].body","due":1797198781029,"edits":[9007199254741025],"flags":[true],"id":"PutNote.Output.shelf.notes[0].id","length":9007199254741015,"limit":9007199254741021,"locked":true,"marks":[9007199254741047],"origin":{"app":"PutNote.Output.shelf.notes[0].origin.app","last":"PutNote.Output.shelf.notes[0].origin.last","others":["PutNote.Output.shelf.notes[0].origin.others[0]"],"reason":{"word":"PutNote.Output.shelf.notes[0].origin.reason.word"}},"pinned":true,"revision":9007199254741017,"tags":["PutNote.Output.shelf.notes[0].tags[0]"],"title":"PutNote.Output.shelf.notes[0].title","views":9007199254741043,"words":9007199254741039}],"opened":1798164899151,"rating":74.33333333333333,"rows":[[{"body":"PutNote.Output.shelf.rows[0][0].body","due":1797784787103,"edits":[9007199254741173],"flags":[true],"id":"PutNote.Output.shelf.rows[0][0].id","length":9007199254741163,"limit":9007199254741169,"locked":true,"marks":[9007199254741195],"origin":{"app":"PutNote.Output.shelf.rows[0][0].origin.app","last":"PutNote.Output.shelf.rows[0][0].origin.last","others":["PutNote.Output.shelf.rows[0][0].origin.others[0]"],"reason":{"word":"PutNote.Output.shelf.rows[0][0].origin.reason.word"}},"pinned":true,"revision":9007199254741165,"tags":["PutNote.Output.shelf.rows[0][0].tags[0]"],"title":"PutNote.Output.shelf.rows[0][0].title","views":9007199254741191,"words":9007199254741187}]],"slots":[{"body":"PutNote.Output.shelf.slots[0].body","due":1798061952138,"edits":[9007199254741243],"flags":[true],"id":"PutNote.Output.shelf.slots[0].id","length":9007199254741233,"limit":9007199254741239,"locked":true,"marks":[9007199254741265],"origin":{"app":"PutNote.Output.shelf.slots[0].origin.app","last":"PutNote.Output.shelf.slots[0].origin.last","others":["PutNote.Output.shelf.slots[0].origin.others[0]"],"reason":{"word":"PutNote.Output.shelf.slots[0].origin.reason.word"}},"pinned":true,"revision":9007199254741235,"tags":["PutNote.Output.shelf.slots[0].tags[0]"],"title":"PutNote.Output.shelf.slots[0].title","views":9007199254741261,"words":9007199254741257}],"top":{"body":"PutNote.Output.shelf.top.body","due":1797468027063,"edits":[9007199254741093],"flags":[true],"id":"PutNote.Output.shelf.top.id","length":9007199254741083,"limit":9007199254741089,"locked":true,"marks":[9007199254741115],"origin":{"app":"PutNote.Output.shelf.top.origin.app","last":"PutNote.Output.shelf.top.origin.last","others":["PutNote.Output.shelf.top.origin.others[0]"],"reason":{"word":"PutNote.Output.shelf.top.origin.reason.word"}},"pinned":true,"revision":9007199254741085,"tags":["PutNote.Output.shelf.top.tags[0]"],"title":"PutNote.Output.shelf.top.title","views":9007199254741111,"words":9007199254741107},"weight":72.33333333333333}}"#, "PutNote.Output")
         try #expect(roundTripped(API.PutDraft.Input.self, #"{"note":{"body":"PutDraft.Input.note.body","due":1797175024026,"edits":[9007199254741019],"flags":[true],"id":"PutDraft.Input.note.id","length":9007199254741009,"limit":9007199254741015,"locked":true,"marks":[9007199254741041],"origin":{"app":"PutDraft.Input.note.origin.app","last":"PutDraft.Input.note.origin.last","others":["PutDraft.Input.note.origin.others[0]"],"reason":{"word":"PutDraft.Input.note.origin.reason.word"}},"pinned":true,"revision":9007199254741011,"tags":["PutDraft.Input.note.tags[0]"],"title":"PutDraft.Input.note.title","views":9007199254741037,"words":9007199254741033},"weight":35.333333333333336}"#) == #"{"note":{"body":"PutDraft.Input.note.body","due":1797175024026,"edits":[9007199254741019],"flags":[true],"id":"PutDraft.Input.note.id","length":9007199254741009,"limit":9007199254741015,"locked":true,"marks":[9007199254741041],"origin":{"app":"PutDraft.Input.note.origin.app","last":"PutDraft.Input.note.origin.last","others":["PutDraft.Input.note.origin.others[0]"],"reason":{"word":"PutDraft.Input.note.origin.reason.word"}},"pinned":true,"revision":9007199254741011,"tags":["PutDraft.Input.note.tags[0]"],"title":"PutDraft.Input.note.title","views":9007199254741037,"words":9007199254741033},"weight":35.333333333333336}"#, "PutDraft.Input")
@@ -48,59 +48,84 @@ struct APIWireTests {
         try #expect(roundTripped(API.Is.Input.self, #"{"class":"Is.Input.class","default":"Is.Input.default","val":"Is.Input.val"}"#) == #"{"class":"Is.Input.class","default":"Is.Input.default","val":"Is.Input.val"}"#, "Is.Input")
         try #expect(roundTripped(API.DropNote.Input.self, #"{"id":"DropNote.Input.id"}"#) == #"{"id":"DropNote.Input.id"}"#, "DropNote.Input")
         try #expect(roundTripped(API.WhoAmI.Output.self, #"{"name":"WhoAmI.Output.name"}"#) == #"{"name":"WhoAmI.Output.name"}"#, "WhoAmI.Output")
-        try #expect(samples().count == 16)
+        try #expect(samples().count == 18)
     }
 
     /// A key the server dropped or never sent, a null, and a key this
     /// build does not know: each still decodes, as its zero values.
     @Test func everyTypeReadsAMissingNullOrUnknownKeyAsItsDefaults() throws {
-        for json in ["{}", #"{"word":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"word":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Reason.self, json)]) == [API.Reason(word: API.Word(rawValue: ""))], "Reason from \(json)")
         }
-        for json in ["{}", #"{"app":null,"others":null,"last":null,"reason":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"app":null,"others":null,"last":null,"reason":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Origin.self, json)]) == [API.Origin(app: API.NoteApp(rawValue: ""), others: [], reason: API.Reason(word: API.Word(rawValue: "")))], "Origin from \(json)")
         }
-        for json in ["{}", #"{"id":null,"body":null,"pinned":null,"tags":null,"length":null,"revision":null,"limit":null,"edits":null,"title":null,"locked":null,"flags":null,"words":null,"views":null,"marks":null,"due":null,"origin":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"id":null,"body":null,"pinned":null,"tags":null,"length":null,"revision":null,"limit":null,"edits":null,"title":null,"locked":null,"flags":null,"words":null,"views":null,"marks":null,"due":null,"origin":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Note.self, json)]) == [API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [])], "Note from \(json)")
         }
-        for json in ["{}", #"{"name":null,"notes":null,"top":null,"weight":null,"rating":null,"heights":null,"rows":null,"slots":null,"labels":null,"opened":null,"aliases":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"name":null,"notes":null,"top":null,"weight":null,"rating":null,"heights":null,"rows":null,"slots":null,"labels":null,"opened":null,"aliases":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Shelf.self, json)]) == [API.Shelf(name: "", notes: [], weight: 0, heights: [], rows: [], slots: [])], "Shelf from \(json)")
         }
-        for json in ["{}", #"{}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Extra.self, json)]) == [API.Extra()], "Extra from \(json)")
         }
-        for json in ["{}", #"{"code":null,"message":null,"retryAfter":null}"#, Self.unknownKey] {
+        for json in [#"{"code":""}"#, #"{"code":"","message":null,"retryAfter":null}"#, #"{"code":"","zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.ErrorBody.self, json)]) == [API.ErrorBody(code: "", message: "", retryAfter: 0)], "ErrorBody from \(json)")
         }
-        for json in ["{}", #"{"title":null,"rating":null,"isrc":null,"isReissue":null,"released":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"title":null,"rating":null,"isrc":null,"isReissue":null,"released":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Album.self, json)]) == [API.Album(title: "", rating: 0, isReissue: false)], "Album from \(json)")
         }
-        for json in ["{}", #"{"updated":null,"title":null,"cover":null,"albums":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"updated":null,"title":null,"cover":null,"albums":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Catalog.self, json)]) == [API.Catalog(title: "", albums: [])], "Catalog from \(json)")
         }
-        for json in ["{}", #"{"note":null,"shelf":null}"#, Self.unknownKey] {
+        for json in [#"{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":[]}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":[],"name":null}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":[],"zz_key_this_build_does_not_know":1}"#] {
+            try #expect(Set([decoded(API.Account.self, json)]) == [API.Account(id: "", isOpen: false, notes: 0, bytes: 0, weight: 0, app: API.NoteApp(rawValue: ""), tags: [], name: "")], "Account from \(json)")
+        }
+        for json in [#"{"account":{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":[]}}"#, #"{"account":{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":[]},"last":null,"others":null,"ends":null}"#, #"{"account":{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":[]},"zz_key_this_build_does_not_know":1}"#] {
+            try #expect(Set([decoded(API.Session.self, json)]) == [API.Session(account: API.Account(id: "", isOpen: false, notes: 0, bytes: 0, weight: 0, app: API.NoteApp(rawValue: ""), tags: [], name: ""), others: [])], "Session from \(json)")
+        }
+        for json in [#"{}"#, #"{"note":null,"shelf":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.PutNote.Input.self, json)]) == [API.PutNote.Input(note: API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: []), shelf: "")], "PutNote.Input from \(json)")
         }
-        for json in ["{}", #"{"shelf":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"shelf":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.PutNote.Output.self, json)]) == [API.PutNote.Output(shelf: API.Shelf(name: "", notes: [], weight: 0, heights: [], rows: [], slots: []))], "PutNote.Output from \(json)")
         }
-        for json in ["{}", #"{"note":null,"weight":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"note":null,"weight":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.PutDraft.Input.self, json)]) == [API.PutDraft.Input(note: API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: []), weight: 0)], "PutDraft.Input from \(json)")
         }
-        for json in ["{}", #"{"shelf":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"shelf":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.PutDraft.Output.self, json)]) == [API.PutDraft.Output(shelf: API.Shelf(name: "", notes: [], weight: 0, heights: [], rows: [], slots: []))], "PutDraft.Output from \(json)")
         }
-        for json in ["{}", #"{"shelves":null,"url_path":null,"marker":null,"last_marker":null,"markers":null}"#, Self.unknownKey] {
+        for json in [#"{"url_path":""}"#, #"{"shelves":null,"url_path":"","marker":null,"last_marker":null,"markers":null}"#, #"{"url_path":"","zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.ListShelves.Output.self, json)]) == [API.ListShelves.Output(shelves: [], urlPath: "", marker: API.Extra(), markers: [])], "ListShelves.Output from \(json)")
         }
-        for json in ["{}", #"{"default":null,"val":null,"class":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"default":null,"val":null,"class":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Is.Input.self, json)]) == [API.Is.Input(default: "", val: "", class: "")], "Is.Input from \(json)")
         }
-        for json in ["{}", #"{"id":null}"#, Self.unknownKey] {
+        for json in [#"{"id":""}"#, #"{"id":""}"#, #"{"id":"","zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.DropNote.Input.self, json)]) == [API.DropNote.Input(id: "")], "DropNote.Input from \(json)")
         }
-        for json in ["{}", #"{"name":null}"#, Self.unknownKey] {
+        for json in [#"{}"#, #"{"name":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.WhoAmI.Output.self, json)]) == [API.WhoAmI.Output(name: "")], "WhoAmI.Output from \(json)")
+        }
+    }
+
+    /// A key the schema writes @Always is refused when it is missing and when it is null.
+    @Test func aTypeIsNotReadWithoutAnAlwaysField() {
+        for json in [#"{}"#, #"{"code":null}"#] {
+            #expect(throws: DecodingError.self, "ErrorBody from \(json)") { try decoded(API.ErrorBody.self, json) }
+        }
+        for json in [#"{"isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":[]}"#, #"{"id":null,"isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":[]}"#, #"{"id":"","notes":0,"bytes":0,"weight":0,"app":"","tags":[]}"#, #"{"id":"","isOpen":null,"notes":0,"bytes":0,"weight":0,"app":"","tags":[]}"#, #"{"id":"","isOpen":false,"bytes":0,"weight":0,"app":"","tags":[]}"#, #"{"id":"","isOpen":false,"notes":null,"bytes":0,"weight":0,"app":"","tags":[]}"#, #"{"id":"","isOpen":false,"notes":0,"weight":0,"app":"","tags":[]}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":null,"weight":0,"app":"","tags":[]}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":0,"app":"","tags":[]}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":null,"app":"","tags":[]}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"tags":[]}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":null,"tags":[]}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":""}"#, #"{"id":"","isOpen":false,"notes":0,"bytes":0,"weight":0,"app":"","tags":null}"#] {
+            #expect(throws: DecodingError.self, "Account from \(json)") { try decoded(API.Account.self, json) }
+        }
+        for json in [#"{}"#, #"{"account":null}"#] {
+            #expect(throws: DecodingError.self, "Session from \(json)") { try decoded(API.Session.self, json) }
+        }
+        for json in [#"{}"#, #"{"url_path":null}"#] {
+            #expect(throws: DecodingError.self, "ListShelves.Output from \(json)") { try decoded(API.ListShelves.Output.self, json) }
+        }
+        for json in [#"{}"#, #"{"id":null}"#] {
+            #expect(throws: DecodingError.self, "DropNote.Input from \(json)") { try decoded(API.DropNote.Input.self, json) }
         }
     }
 

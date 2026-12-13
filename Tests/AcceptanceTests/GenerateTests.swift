@@ -382,7 +382,7 @@ struct GenerateTests {
       "A.swift": "struct Label { var code: String; var message: String }\nstruct Extra {}"
     ]
     let written = kotlin(held: ["Label", "Extra"], schema)
-    for timeCode in ["ApiTimeSerializer", "Instant", "JsonDecoder", "descriptors", "OptIn"] {
+    for timeCode in ["ApiTimeSerializer", "Instant", "JsonDecoder", "descriptors", "@file:OptIn"] {
       #expect(!written.contains(timeCode), "\(timeCode)")
     }
     #expect(
@@ -483,7 +483,7 @@ struct GenerateTests {
       kotlin(held: ["A"], ["A.swift": source + "struct B {}\nstruct C {}\nstruct D {}"]) == """
         OneRPC: \(fixtureFolder)A.swift:2: A.b has type B??, an optional of an optional, which JSON cannot tell from an optional; write B?
         OneRPC: \(fixtureFolder)A.swift:3: A.c is declared here and at \(fixtureFolder)A.swift:4; take one out
-        OneRPC: \(fixtureFolder)A.swift:3: A.c has the attribute @Clamped; a field is written var c: Type alone
+        OneRPC: \(fixtureFolder)A.swift:3: A.c has the attribute @Clamped; a field is written var c: Type, or @Always var c: Type
         """)
   }
 
@@ -863,7 +863,7 @@ struct GenerateTests {
     ),
     (
       "struct A { @Clamped var count: Int }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.count has the attribute @Clamped; a field is written var count: Type alone"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.count has the attribute @Clamped; a field is written var count: Type, or @Always var count: Type"
     ),
     (
       "struct A<T> { var item: String }",
@@ -1003,7 +1003,7 @@ struct GenerateTests {
     ),
     (
       "struct A {\n  var a: String\n  @Clamped var b: Int\n}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:3: A.b has the attribute @Clamped; a field is written var b: Type alone"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:3: A.b has the attribute @Clamped; a field is written var b: Type, or @Always var b: Type"
     ),
     (
       "struct A {\n  var a: String\n  var b\n}",
@@ -1902,6 +1902,92 @@ struct GenerateTests {
     #expect(
       refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
         == "OneRPC: \(fixtureFolder)A.swift:\(want)")
+  }
+
+  @Test func anAlwaysFieldHasNoZeroValueInEitherLanguage() throws {
+    let source = """
+      struct Session {
+        /// The caller's.
+        @Always var account: Account
+        var last: Account?
+        var all: [Account]
+      }
+      struct Account {
+        @Always var id: String
+        @Always var token: String
+        var name: String
+        enum CodingKeys: String, CodingKey { case id, token = "auth_token", name }
+      }
+      """
+    let written = try generate(
+      withKotlin(), schema: reaching(["Session"]).merging(["A.swift": source]) { $1 })
+    let (swift, kotlin) = (try #require(written[apiFile]), try #require(written[kotlinFile]))
+    for want in [
+      "            account: c.decode(API.Account.self, forKey: .account),\n",
+      "            last: c.decodeIfPresent(API.Account.self, forKey: .last),\n",
+      "            all: c.decodeIfPresent([API.Account].self, forKey: .all) ?? []\n",
+      "            id: c.decode(String.self, forKey: .id),\n            token: c.decode(String.self, forKey: .token),\n            name: c.decodeIfPresent(String.self, forKey: .name) ?? \"\"\n",
+      "        /// The caller's.\n        public var account: Account\n",
+    ] {
+      #expect(swift.contains(want), "the Swift file has no\n\(want)in\n\(swift)")
+    }
+    #expect(!swift.contains("API.Account("), "an Account is built with no id")
+    #expect(
+      fields(of: "Account", in: kotlin)
+        == "    @SerialName(\"id\") public val id: String,\n    @SerialName(\"auth_token\") public val token: String,\n    @SerialName(\"name\") public val name: String = \"\",\n"
+    )
+    #expect(
+      fields(of: "Session", in: kotlin)
+        == "    /** The caller's. */\n    @SerialName(\"account\") public val account: Account,\n    @SerialName(\"last\") public val last: Account? = null,\n    @SerialName(\"all\") public val all: List<Account> = emptyList(),\n"
+    )
+  }
+
+  @Test(arguments: [
+    (
+      "struct A { @Always var name: String? }",
+      "1: A.name is @Always and has type String?, which may be left out; take the ? off, or take @Always off"
+    ),
+    (
+      "struct A { @Always var at: Date? }",
+      "1: A.at is @Always and has type Date?, which may be left out; a time is none when its key is missing, so take @Always off"
+    ),
+    (
+      "struct A { @Always var b: B }\nstruct B {}",
+      "1: A.b is @Always and has type B, which has no field to be there; take @Always off"
+    ),
+    (
+      "struct A { @Always @Always var a: Int }",
+      "1: A.a has the attribute @Always; a field is written var a: Type, or @Always var a: Type"
+    ),
+    (
+      "struct A { @Always() var a: Int }",
+      "1: A.a has the attribute @Always(); a field is written var a: Type, or @Always var a: Type"
+    ),
+  ])
+  func anAlwaysFieldThatMayBeLeftOutIsRefused(source: String, want: String) {
+    #expect(kotlin(held: ["A"], ["A.swift": source]) == "OneRPC: \(fixtureFolder)A.swift:\(want)")
+  }
+
+  /// Its holder read from {} would have a B with no id.
+  @Test func aStructThatHoldsAnAlwaysFieldIsHeldAlwaysOrAsAnOptionalOrInAList() {
+    let source = """
+      enum Put: SignedIn {
+        struct Input { var a: A }
+        struct Output { var b: B? }
+      }
+      struct A {
+        var b: B
+        var last: B?
+        var all: [B]
+      }
+      struct B { @Always var id: String }
+      """
+    let place = "OneRPC: \(fixtureFolder)A.swift:"
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true) == """
+        \(place)2: Put.Input.a has type A, which holds the @Always field B.id, and a missing a would read as A without it; write @Always var a: A, or var a: A? where it may be left out
+        \(place)6: A.b has type B, which holds the @Always field B.id, and a missing b would read as B without it; write @Always var b: B, or var b: B? where it may be left out
+        """)
   }
 
   @Test func eachFileWritesJSONWithOneEncoder() throws {

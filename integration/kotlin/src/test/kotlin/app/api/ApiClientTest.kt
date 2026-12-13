@@ -54,14 +54,25 @@ class ApiClientTest {
         }
     }
 
+    /** A proxy's 401 does not sign the user out, nor is its 200 an answer. */
     @Test
-    fun anotherStatusWithAJsonObjectThatIsNotTheServersIsRefusedWithNoFieldSet() {
-        val thrown =
-            assertThrows(ApiRefused::class.java) {
-                result { transport(502, """{"error":"bad gateway"}""").listShelves() }
-            }
-        assertEquals(502, thrown.status)
-        assertEquals(ErrorBody(), thrown.error)
+    fun aJsonObjectWithoutAnAlwaysFieldIsThrownAsUnreadable() {
+        val answers =
+            listOf(
+                ApiResponse(401, "{}") to "code",
+                ApiResponse(502, """{"message":"bad gateway"}""") to "code",
+                ApiResponse(401, """{"code":null}""") to "code",
+                ApiResponse(200, "{}") to "url_path",
+                ApiResponse(200, """{"message":"sign in"}""") to "url_path",
+            )
+        for ((answer, place) in answers) {
+            val thrown =
+                assertThrows(answer.body, ApiUnreadableAnswer::class.java) {
+                    result { transport(answer.status, answer.body).listShelves() }
+                }
+            assertEquals(answer, thrown.response)
+            assertEquals(place, thrown.place)
+        }
     }
 
     @Test

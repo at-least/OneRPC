@@ -112,7 +112,7 @@ func kotlinText(
 
     /**
      * The one Json of the wire format: a key it does not know is skipped, and a missing or null key
-     * reads as the field's zero value.
+     * reads as the field's zero value, and is refused for a field the schema writes @Always.
      */
     \(visibility) val ApiJson: Json = Json {
       ignoreUnknownKeys = true
@@ -219,10 +219,14 @@ func kotlinText(
         }
 
     /** The decoder's own message quotes the body, so its path alone is taken, and it is no cause. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private fun place(e: IllegalArgumentException): String {
       val said = e.message.orEmpty().substringBefore("\\nJSON input:")
       val path = "at path: \\\\$(\\\\S*)".toRegex().findAll(said).lastOrNull() ?: return "a time"
-      return path.groupValues[1].removePrefix(".").ifEmpty { "the body" }
+      // the path of a missing key is its holder's
+      val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
+      val keys = listOfNotNull(path.groupValues[1].removePrefix(".").ifEmpty { null }, missing)
+      return keys.joinToString(".").ifEmpty { "the body" }
     }
 
     private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
@@ -286,11 +290,12 @@ private func declaration(
   for field in structure.fields {
     let serializer = field.type == .time ? "@Serializable(with = ApiTimeSerializer::class) " : ""
     let type = kotlinType(field.type)
-    let initial = kotlinDefault(field.type, emptyStructures: emptyStructures)
+    let initial =
+      field.isAlways ? "" : " = " + kotlinDefault(field.type, emptyStructures: emptyStructures)
     let name = kotlinName(field.name)
     out += kotlinComment(field.comment, indent: indent + "    ")
     out +=
-      "\(indent)    @SerialName(\"\(field.jsonName)\") \(serializer)public val \(name): \(type) = \(initial),\n"
+      "\(indent)    @SerialName(\"\(field.jsonName)\") \(serializer)public val \(name): \(type)\(initial),\n"
   }
   return out + "\(indent))\n"
 }

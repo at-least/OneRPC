@@ -60,7 +60,8 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     import Foundation
 
     /// The wire types of \(schemaFolder). An app type that needs another shape
-    /// converts from these. A missing or null key reads as the field's zero value.
+    /// converts from these. A missing or null key reads as the field's zero value,
+    /// and is refused for a field the schema writes @Always.
     public enum API {
 
     """
@@ -84,7 +85,11 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
   let emptyStructures = Set(structures.filter(\.fields.isEmpty).map(\.name))
   let heldBare = Set(
     structures.flatMap(\.fields).compactMap { field -> StructName? in
-      if case .value(.structure(let name)) = field.type { .shared(name) } else { nil }
+      if !field.isAlways, case .value(.structure(let name)) = field.type {
+        .shared(name)
+      } else {
+        nil
+      }
     })
   for structure in structures where !structure.fields.isEmpty {
     out += coding(
@@ -189,6 +194,10 @@ private func coding(of structure: Structure, hasZero: Bool, emptyStructures: Set
     case .time:
       out += "c.time(forKey: \(key))"
     case .value(let value):
+      if field.isAlways {
+        out += "c.decode(\(swiftType(value, structPrefix: "API.")).self, forKey: \(key))"
+        break
+      }
       let zero = swiftZero(field.type, emptyStructures: emptyStructures).map { " ?? " + $0 } ?? ""
       let read = if case .optional(let inner) = value { inner } else { value }
       out +=
@@ -405,8 +414,9 @@ let swiftWhyUnread = #"""
               return "the body is not JSON, or holds a number its field cannot"
           case .dataCorrupted(let context):
               return "\(path(context.codingPath)): a value the field cannot hold"
-          // keyNotFound too, which no generated type throws: a missing key reads as the field's zero value
-          default:
+          case .keyNotFound(let key, let context):
+              return "\(path(context.codingPath + [key])): missing"
+          @unknown default:
               return "\(error)"
           }
       }

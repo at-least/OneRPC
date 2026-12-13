@@ -87,11 +87,20 @@ struct APIClientTests {
     }
   }
 
-  @Test func anotherStatusWithAJSONObjectThatIsNotTheServersIsRefusedWithNoFieldSet() async {
-    let transport = Transport(status: 502, body: #"{"error":"bad gateway"}"#)
-    let noFieldSet = API.ErrorBody(code: "", message: "", retryAfter: 0)
+  /// A proxy's 401 does not sign the user out, nor is its 200 an answer.
+  @Test(arguments: [
+    (401, "{}", "code: missing"), (502, #"{"message":"bad gateway"}"#, "code: missing"),
+    (401, #"{"code":null}"#, "code: expected a string, found null"),
+    (200, "{}", "url_path: missing"), (200, #"{"message":"sign in"}"#, "url_path: missing"),
+  ])
+  func aJSONObjectWithoutAnAlwaysFieldIsThrownAsUnreadable(
+    status: Int, body: String, why: String
+  ) async {
+    let transport = Transport(status: status, body: body)
+    let answered = APIResponse(status: status, body: Data(body.utf8))
     await #expect(
-      throws: APICallError<Offline>.refused(method: "ListShelves", status: 502, error: noFieldSet)
+      throws: APICallError<Offline>.unreadableAnswer(
+        method: "ListShelves", response: answered, why: why)
     ) {
       try await transport.listShelves()
     }

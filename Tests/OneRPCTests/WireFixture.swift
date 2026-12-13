@@ -129,8 +129,42 @@ struct WireFixture {
       found, "no type of the fixture's schema has a field of \(wanted), which an app's test builds")
   }
 
-  private func nullObject(_ structure: Structure) -> String {
-    "{" + structure.fields.map { "\"\($0.jsonName)\":null" }.joined(separator: ",") + "}"
+  /// The least JSON the type is read from, its @Always keys with their zero values, then with the others null, then
+  /// with a key this build does not know.
+  private func jsonWithNoValue(_ structure: Structure) throws -> [String] {
+    let always = try structure.fields.filter(\.isAlways).map(zeroPair)
+    let all = try structure.fields.map { field in
+      field.isAlways ? try zeroPair(field) : "\"\(field.jsonName)\":null"
+    }
+    return [always, all, always + [Self.unknownPair]].map { "{\($0.joined(separator: ","))}" }
+  }
+
+  /// That JSON with each @Always key taken out, and null, in turn.
+  private func jsonLackingAnAlwaysField(_ structure: Structure) throws -> [String] {
+    let always = structure.fields.filter(\.isAlways)
+    return try always.flatMap { lacked in
+      let missing = try always.filter { $0 != lacked }.map(zeroPair)
+      let null = try always.map {
+        $0 == lacked ? "\"\($0.jsonName)\":null" : try zeroPair($0)
+      }
+      return [missing, null].map { "{\($0.joined(separator: ","))}" }
+    }
+  }
+
+  private static let unknownPair = #""zz_key_this_build_does_not_know":1"#
+
+  private func zeroPair(_ field: Field) throws -> String {
+    let zero: String =
+      switch field.type {
+      case .value(.string), .value(.known): "\"\""
+      case .value(.bool): "false"
+      case .value(.int), .value(.int64), .value(.double): "0"
+      case .value(.list): "[]"
+      case .value(.structure(let name)):
+        try jsonWithNoValue(structure(named: .shared(name)))[0]
+      case .value(.optional), .time: "null"
+      }
+    return "\"\(field.jsonName)\":\(zero)"
   }
 
   func swiftBuilt(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
@@ -206,8 +240,6 @@ struct WireFixture {
       /// encodes back to the same JSON: the names and types are the schema's. The import
       /// is plain, so every type, init and conformance used here is public.
       struct APIWireTests {
-          private static let unknownKey = #"{"zz_key_this_build_does_not_know":1}"#
-
           /// read each time, not a stored static: [String: Any] is not Sendable under Swift 6.
           private func samples() throws -> [String: Any] {
               let url = URL(fileURLWithPath: #filePath)
@@ -247,11 +279,24 @@ struct WireFixture {
       """
     for structure in structures {
       let name = structure.name
-      out +=
-        "        for json in [\"{}\", \(Self.swiftRawString(nullObject(structure))), Self.unknownKey] {\n"
+      let texts = try jsonWithNoValue(structure).map(Self.swiftRawString).joined(separator: ", ")
+      out += "        for json in [\(texts)] {\n"
       out +=
         "            try #expect(Set([decoded(API.\(name).self, json)]) == [\(try swiftBuilt(structure))], \"\(name) from \\(json)\")\n"
       out += "        }\n"
+    }
+    out += """
+          }
+
+          /// A key the schema writes @Always is refused when it is missing and when it is null.
+          @Test func aTypeIsNotReadWithoutAnAlwaysField() {
+
+      """
+    for structure in structures where structure.fields.contains(where: \.isAlways) {
+      let texts = try jsonLackingAnAlwaysField(structure).map(Self.swiftRawString)
+      out += "        for json in [\(texts.joined(separator: ", "))] {\n"
+      out +=
+        "            #expect(throws: DecodingError.self, \"\(structure.name) from \\(json)\") { try decoded(API.\(structure.name).self, json) }\n        }\n"
     }
     let (keyed, int) = try field(.value(.int))
     let (timed, time) = try field(.time)
@@ -377,8 +422,6 @@ struct WireFixture {
         private val samples: JsonObject =
             ApiJson.parseToJsonElement(File("../../\#(Self.fixtureFile)").readText()).jsonObject
 
-        private val unknownKey = """{"zz_key_this_build_does_not_know":1}"""
-
         /** The sample of the wire type called name in the fixture file. */
         private fun sample(name: String): JsonElement = samples.getValue(name)
 
@@ -389,9 +432,7 @@ struct WireFixture {
         private fun <T> decoded(serializer: KSerializer<T>, json: String): T =
             ApiJson.decodeFromString(serializer, json)
 
-        /** Calls read with each JSON that gives no field a value: no key, nulls, and a key unknown here. */
-        private fun withNoValue(nulls: String, read: (json: String) -> Unit) =
-            listOf("{}", nulls, unknownKey).forEach(read)
+        private fun each(vararg texts: String, read: (json: String) -> Unit) = texts.forEach(read)
 
         @Test
         fun everyTypeRoundTripsItsSample() {
@@ -413,10 +454,24 @@ struct WireFixture {
     for structure in structures {
       let name = structure.name
       let initial = try kotlinBuilt(structure)
-      out +=
-        "    withNoValue(\(Self.quoted(nullObject(structure)))) { json ->\n"
+      let texts = try jsonWithNoValue(structure).map(Self.quoted).joined(separator: ", ")
+      out += "    each(\(texts)) { json ->\n"
       out +=
         "      assertEquals(\"\(name) from $json\", \(initial), decoded(\(name).serializer(), json))\n    }\n"
+    }
+    out += """
+        }
+
+        /** A key the schema writes @Always is refused when it is missing and when it is null. */
+        @Test
+        fun aTypeIsNotReadWithoutAnAlwaysField() {
+
+      """
+    for structure in structures where structure.fields.contains(where: \.isAlways) {
+      let texts = try jsonLackingAnAlwaysField(structure).map(Self.quoted)
+      out += "    each(\(texts.joined(separator: ", "))) { json ->\n"
+      out +=
+        "      assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n    }\n"
     }
     let (keyed, int) = try field(.value(.int))
     out += #"""

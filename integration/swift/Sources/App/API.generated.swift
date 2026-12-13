@@ -6,7 +6,8 @@
 import Foundation
 
 /// The wire types of Tests/OneRPCTests/Fixtures/. An app type that needs another shape
-/// converts from these. A missing or null key reads as the field's zero value.
+/// converts from these. A missing or null key reads as the field's zero value,
+/// and is refused for a field the schema writes @Always.
 public enum API {
     public struct Reason: Codable, Hashable, Sendable {
         public var word: Word
@@ -268,6 +269,77 @@ public enum API {
             case title = "title"
             case cover = "cover"
             case albums = "albums"
+        }
+    }
+
+    public struct Account: Codable, Hashable, Sendable {
+        /// Never left out.
+        public var id: String
+        public var isOpen: Bool
+        public var notes: Int
+        public var bytes: Int64
+        public var weight: Double
+        public var app: NoteApp
+        public var tags: [String]
+        public var name: String
+
+        public init(
+            id: String,
+            isOpen: Bool,
+            notes: Int,
+            bytes: Int64,
+            weight: Double,
+            app: NoteApp,
+            tags: [String],
+            name: String
+        ) {
+            self.id = id
+            self.isOpen = isOpen
+            self.notes = notes
+            self.bytes = bytes
+            self.weight = weight
+            self.app = app
+            self.tags = tags
+            self.name = name
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+            case isOpen = "isOpen"
+            case notes = "notes"
+            case bytes = "bytes"
+            case weight = "weight"
+            case app = "app"
+            case tags = "tags"
+            case name = "name"
+        }
+    }
+
+    /// Who signed in.
+    public struct Session: Codable, Hashable, Sendable {
+        public var account: Account
+        /// The account signed in before it.
+        public var last: Account?
+        public var others: [Account]
+        public var ends: Foundation.Date?
+
+        public init(
+            account: Account,
+            last: Account? = nil,
+            others: [Account],
+            ends: Foundation.Date? = nil
+        ) {
+            self.account = account
+            self.last = last
+            self.others = others
+            self.ends = ends
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case account = "account"
+            case last = "last"
+            case others = "others"
+            case ends = "ends"
         }
     }
 
@@ -584,7 +656,7 @@ extension API.ErrorBody {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
-            code: c.decodeIfPresent(String.self, forKey: .code) ?? "",
+            code: c.decode(String.self, forKey: .code),
             message: c.decodeIfPresent(String.self, forKey: .message) ?? "",
             retryAfter: c.decodeIfPresent(Double.self, forKey: .retryAfter) ?? 0
         )
@@ -633,6 +705,42 @@ extension API.Catalog {
     }
 }
 
+extension API.Account {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            id: c.decode(String.self, forKey: .id),
+            isOpen: c.decode(Bool.self, forKey: .isOpen),
+            notes: c.decode(Int.self, forKey: .notes),
+            bytes: c.decode(Int64.self, forKey: .bytes),
+            weight: c.decode(Double.self, forKey: .weight),
+            app: c.decode(API.NoteApp.self, forKey: .app),
+            tags: c.decode([String].self, forKey: .tags),
+            name: c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        )
+    }
+}
+
+extension API.Session {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            account: c.decode(API.Account.self, forKey: .account),
+            last: c.decodeIfPresent(API.Account.self, forKey: .last),
+            others: c.decodeIfPresent([API.Account].self, forKey: .others) ?? [],
+            ends: c.time(forKey: .ends)
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(self.account, forKey: .account)
+        try c.encodeIfPresent(self.last, forKey: .last)
+        try c.encode(self.others, forKey: .others)
+        try c.encode(time: self.ends, forKey: .ends)
+    }
+}
+
 extension API.PutNote.Input {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -676,7 +784,7 @@ extension API.ListShelves.Output {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
             shelves: c.decodeIfPresent([API.Shelf].self, forKey: .shelves) ?? [],
-            urlPath: c.decodeIfPresent(String.self, forKey: .urlPath) ?? "",
+            urlPath: c.decode(String.self, forKey: .urlPath),
             marker: c.decodeIfPresent(API.Extra.self, forKey: .marker) ?? .init(),
             lastMarker: c.decodeIfPresent(API.Extra.self, forKey: .lastMarker),
             markers: c.decodeIfPresent([API.Extra].self, forKey: .markers) ?? []
@@ -699,7 +807,7 @@ extension API.DropNote.Input {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
-            id: c.decodeIfPresent(String.self, forKey: .id) ?? ""
+            id: c.decode(String.self, forKey: .id)
         )
     }
 }
@@ -714,6 +822,14 @@ extension API.WhoAmI.Output {
 }
 
 extension API.Catalog {
+    /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+    /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
+    public func json() throws -> Foundation.Data {
+        try Foundation.JSONEncoder.wire.encode(self)
+    }
+}
+
+extension API.Session {
     /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
     /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
     public func json() throws -> Foundation.Data {
@@ -927,8 +1043,9 @@ extension Error {
             return "the body is not JSON, or holds a number its field cannot"
         case .dataCorrupted(let context):
             return "\(path(context.codingPath)): a value the field cannot hold"
-        // keyNotFound too, which no generated type throws: a missing key reads as the field's zero value
-        default:
+        case .keyNotFound(let key, let context):
+            return "\(path(context.codingPath + [key])): missing"
+        @unknown default:
             return "\(error)"
         }
     }
