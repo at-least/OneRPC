@@ -435,12 +435,49 @@ struct IntegrationTests {
   }
 
   /// A Mac that is off fails the gate in seconds, and not after the steps before apps.
-  @Test func theGateChecksTheMacBeforeItsFirstStep() throws {
-    let script = try String(contentsOf: root.appending(path: "scripts/gate.sh"), encoding: .utf8)
-    let steps = script.components(separatedBy: "\n").filter {
-      $0 == "reached" || $0.hasPrefix("run ")
+  @Test func theGateRunsNoStepWhenTheMacIsNotReached() throws {
+    let gate = try StubbedGate.run(failing: ["ssh"])
+    #expect(gate.status == 1)
+    #expect(gate.calls == ["ssh"])
+  }
+
+  @Test(arguments: [
+    (
+      "swift-format.sh", "gate: failed at format: run scripts/swift-format.sh format",
+      ["ssh", "swift-format.sh"]
+    ),
+    ("swift build", "gate: failed at build", ["ssh", "swift-format.sh", "swift build"]),
+    (
+      "kotlin-lint.sh", "gate: failed at kotlin-lint",
+      ["ssh", "swift-format.sh", "swift build", "kotlin-lint.sh"]
+    ),
+  ])
+  func theGateEndsAtTheFirstCheckThatFails(failing: String, last: String, calls: [String]) throws {
+    let gate = try StubbedGate.run(failing: [failing])
+    #expect(gate.status == 1)
+    #expect(gate.lines.last == last)
+    #expect(gate.calls == calls)
+  }
+
+  @Test(arguments: [
+    (["swift test"], "gate: failed at test"),
+    (["integration.sh"], "gate: failed at apps' kotlin, apps' swift (Darwin)"),
+    (["swift test", "integration.sh"], "gate: failed at test, apps' kotlin, apps' swift (Darwin)"),
+    ([], "gate: ok"),
+  ])
+  func theGateRunsEachTestStepAndItsLastLineNamesEachThatFailed(failing: [String], last: String)
+    throws
+  {
+    let gate = try StubbedGate.run(failing: failing)
+    #expect(gate.status == (failing.isEmpty ? 0 : 1))
+    #expect(gate.lines.last == last)
+    #expect(
+      gate.calls == [
+        "ssh", "swift-format.sh", "swift build", "kotlin-lint.sh", "swift test", "integration.sh",
+      ])
+    for step in failing {
+      #expect(gate.lines.contains { $0.contains("\(step) says why") }, "\(step)'s output is lost")
     }
-    #expect(steps.first == "reached", "scripts/gate.sh runs \(steps.first ?? "nothing") first")
   }
 
   @Test func theReadmeNamesEachStepIntegrationShPrints() throws {
@@ -541,5 +578,72 @@ struct IntegrationTests {
     #expect(WireFixture.swiftRawString("plain") == ##"#"plain"#"##)
     #expect(WireFixture.swiftRawString(##"a"#b"##) == ###"##"a"#b"##"###)
     #expect(WireFixture.swiftRawString(###"a"##b"#c"###) == ####"###"a"##b"#c"###"####)
+  }
+}
+
+/// scripts/gate.sh in a folder of its own, each program it calls a stub that writes down its call.
+private struct StubbedGate {
+  let status: Int32
+  let lines: [String]
+  let calls: [String]
+
+  static func run(failing: [String]) throws -> StubbedGate {
+    let files = FileManager.default
+    let folder = files.temporaryDirectory.appending(path: "onerpc-gate-\(UUID().uuidString)")
+    defer { try? files.removeItem(at: folder) }
+    for path in ["scripts", "bin", "Tests/AcceptanceTests"] {
+      try files.createDirectory(
+        at: folder.appending(path: path), withIntermediateDirectories: true)
+    }
+    for script in ["scripts/gate.sh", "scripts/failing-lines.sh"] {
+      try files.copyItem(at: root.appending(path: script), to: folder.appending(path: script))
+    }
+    let calls = folder.appending(path: "calls")
+    func stub(_ path: String, call: String, passed: String = "", failed: String = "") throws {
+      let file = folder.appending(path: path)
+      let text = """
+        #!/usr/bin/env bash
+        call="\(call)"
+        echo "$call" >>'\(calls.path)'
+        case "$call" in
+          \((failing + ["no call"]).map { "\"\($0)\"" }.joined(separator: "|")))
+            echo "error: $call says why"
+            \(failed)
+            exit 1 ;;
+        esac
+        \(passed)
+        """
+      try text.write(to: file, atomically: true, encoding: .utf8)
+      try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+    }
+    try stub("bin/ssh", call: "ssh")
+    try stub("bin/swift", call: "swift $1", passed: "echo 'Test run with 1 test in 1 suite passed'")
+    try stub("scripts/swift-format.sh", call: "swift-format.sh")
+    try stub("scripts/kotlin-lint.sh", call: "kotlin-lint.sh")
+    try stub(
+      "integration.sh", call: "integration.sh", passed: "echo 'kotlin: ran and passed: all (1s)'",
+      failed:
+        "echo 'readme: ran and passed: all (1s)'; echo 'kotlin: FAILED: one test (1s)'; echo 'swift (Darwin): NOT RUN: no Mac'"
+    )
+
+    let gate = Process()
+    gate.executableURL = folder.appending(path: "scripts/gate.sh")
+    gate.arguments = ["mac"]
+    var environment = ProcessInfo.processInfo.environment
+    // the gate puts the Swift of HOME first on its PATH
+    environment["HOME"] = folder.path
+    environment["PATH"] =
+      folder.appending(path: "bin").path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+    gate.environment = environment
+    let output = Pipe()
+    gate.standardOutput = output
+    gate.standardError = output
+    try gate.run()
+    let written = output.fileHandleForReading.readDataToEndOfFile()
+    gate.waitUntilExit()
+    return StubbedGate(
+      status: gate.terminationStatus,
+      lines: String(decoding: written, as: UTF8.self).split(separator: "\n").map(String.init),
+      calls: try String(contentsOf: calls, encoding: .utf8).split(separator: "\n").map(String.init))
   }
 }

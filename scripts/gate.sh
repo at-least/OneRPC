@@ -14,11 +14,14 @@ run() {
     echo "$step: ok ($((SECONDS - began))s)"
   else
     printf '%s\n' "$output"
-    fail "$step"
+    echo "$step: FAILED ($((SECONDS - began))s)"
+    return 1
   fi
 }
 
-fail() {
+# what a writer mends in seconds, and what the test steps need, ends the gate
+check() {
+  run "$@" && return
   case $1 in
     format) echo "gate: failed at format: run scripts/swift-format.sh format" ;;
     *) echo "gate: failed at $1" ;;
@@ -54,12 +57,30 @@ acceptance() {
 }
 
 reached
-run format scripts/swift-format.sh lint
-run acceptance acceptance
-run build swift build --build-tests
-run test tests
+check format scripts/swift-format.sh lint
+check acceptance acceptance
+check build swift build --build-tests
+check kotlin-lint scripts/kotlin-lint.sh lint
+
+# each test step runs to its end, so one run shows every failure
+failed=()
+run test tests || failed+=(test)
 # its steps are printed as each ends
 began=$SECONDS
-./integration.sh "$mac" 2>&1 | sed -u 's/^/  /' || fail apps
-echo "apps: ok ($((SECONDS - began))s)"
+apps=$(mktemp)
+trap 'rm -f "$apps"' EXIT
+if ./integration.sh "$mac" 2>&1 | sed -u 's/^/  /' | tee "$apps"; then
+  echo "apps: ok ($((SECONDS - began))s)"
+else
+  echo "apps: FAILED ($((SECONDS - began))s)"
+  while IFS= read -r step; do
+    failed+=("apps' $step")
+  done < <(sed -nE 's/^  ([^:]+): (FAILED|NOT RUN): .*/\1/p' "$apps")
+  [[ ${failed[*]} == *"apps' "* ]] || failed+=(apps)
+fi
+if [ ${#failed[@]} -gt 0 ]; then
+  names=$(printf ', %s' "${failed[@]}")
+  echo "gate: failed at ${names:2}"
+  exit 1
+fi
 echo "gate: ok"

@@ -523,10 +523,8 @@ the others and are printed last, with the seconds the Mac measured:
   whose first line is `// <path>.swift`, `Package.swift` with its dependency pointed at this checkout, and the commands
   block, run as it is written. It passes when `swift run generate` wrote the files and the package's one test
   passed. The package stays in `.build/readme/` with its build products;
-- kotlin: `scripts/kotlin-lint.sh lint`, then `./gradlew test` in `integration/kotlin`, the same wire tests and
-  client tests, built with every warning an error, with `explicitApi()` and without. The lint is ktfmt's check of the layout of the
-  Kotlin written by hand (`scripts/kotlin-lint.sh format` rewrites it) and detekt with `integration/kotlin/detekt.yml`
-  on that and on the generated Kotlin; it fetches its jars once, into `~/.cache/onerpc-gate`.
+- kotlin: `./gradlew test` in `integration/kotlin`, the same wire tests and client tests, built with every warning an
+  error, with `explicitApi()` and without.
 
 It exits non-zero unless each ran and passed. The Mac's steps are NOT RUN for a Mac ssh does not reach and for one
 with no `swift`, each with that reason.
@@ -537,9 +535,16 @@ with no `swift`, each with that reason.
 scripts/gate.sh <mac-ssh-host>
 ```
 
-It first checks that the Mac answers ssh, and fails at once when it does not. Then its steps: `format`, swift-format's
-lint with `.swift-format` (`scripts/swift-format.sh format` rewrites the files it names); `acceptance`, no `@testable`
-in `Tests/AcceptanceTests`; `build`, with every warning an error; `test`, `swift test`, of which a failure prints the
-failing tests' lines alone; and `apps`, `./integration.sh` with its steps' lines. It prints each step with its
-seconds, then `gate: ok`. Both scripts run `swift test` with `ONERPC_UPDATE` unset: they check `integration/` and
+It first checks that the Mac answers ssh, and fails at once when it does not. Then its checks, the first that fails
+ending it: `format`, swift-format's lint with `.swift-format` (`scripts/swift-format.sh format` rewrites the files it
+names); `acceptance`, no `@testable` in `Tests/AcceptanceTests`; `build`, with every warning an error; and
+`kotlin-lint`, `scripts/kotlin-lint.sh lint`: ktfmt's check of the layout of the Kotlin written by hand
+(`scripts/kotlin-lint.sh format` rewrites it) and detekt with `integration/kotlin/detekt.yml` on that and on the
+generated Kotlin, its jars fetched once, into `~/.cache/onerpc-gate`.
+
+Then its test steps, both run whatever the first gives: `test`, `swift test`, of which a failure prints the failing
+tests' lines alone; and `apps`, `./integration.sh` with its steps' lines. It prints each step with its seconds, and
+last `gate: ok` or `gate: failed at` and every step that failed, those of `apps` by name.
+
+Both scripts run `swift test` with `ONERPC_UPDATE` unset: they check `integration/` and
 never rewrite it.
