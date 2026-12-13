@@ -4,7 +4,6 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
   var signedOut = ""
   var signedIn = ""
   var answers = ""
-  var wrongVerbs = ""
   for method in methods {
     let function = swiftName(lowercasingFirst(method.name))
     let name = method.name
@@ -29,13 +28,12 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
     switch method.call {
     case .get:
       signedOut += comment + "    func \(function)() async throws(Failure)\(returned)\n"
-      answers += "        case .get(name: \"\(name)\"):\n"
+      answers += "        case \"\(name)\":\n"
+      answers += "            try Failed.allow(.get, sent: verb, to: \"\(name)\")\n"
       answers += handled("SignedOut", "\(function)()")
-      wrongVerbs += "        case .post(name: \"\(name)\", _):\n"
-      wrongVerbs +=
-        "            throw .unanswered(.wrongVerb(method: \"\(name)\", allowed: .get))\n"
     case .signedOut(let input), .signedIn(let input):
-      answers += "        case .post(name: \"\(name)\", let body):\n"
+      answers += "        case \"\(name)\":\n"
+      answers += "            try Failed.allow(.post, sent: verb, to: \"\(name)\")\n"
       let read =
         "            let \(input.map { "input: API.\($0.name)" } ?? "_: APINothing") = try Failed.input(body, of: \"\(name)\")\n"
       let (parameter, argument) = input.map { ("_ input: API.\($0.name)", "input") } ?? ("", "")
@@ -64,9 +62,6 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
           comment + "    func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
         answers += read + handled("SignedOut", "\(function)(\(argument))")
       }
-      wrongVerbs += "        case .get(name: \"\(name)\"):\n"
-      wrongVerbs +=
-        "            throw .unanswered(.wrongVerb(method: \"\(name)\", allowed: .post))\n"
     }
   }
   var out = header(schemaFolder: schemaFolder)
@@ -126,9 +121,9 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
   out += """
     /// A request apiAnswer answers itself, with neither a handler's output nor what one threw, and why.
     public enum APIUnanswered: Hashable, Sendable {
-        /// The API has no method of this name.
-        case noSuchMethod(name: String)
-        /// The method is sent with the other verb, allowed.
+        /// The API has no method at this path.
+        case noSuchMethod(path: String)
+        /// The method is sent with another verb than allowed, the one it has.
         case wrongVerb(method: String, allowed: APIVerb)
         /// The body is not the method's input as JSON.
         case unreadableInput(method: String, why: String)
@@ -188,6 +183,11 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
             self.unwritableErrorBody = unwritableErrorBody
         }
 
+        /// What the response's Allow header holds, which a 405 has and no other response does.
+        public var allowedVerb: APIVerb? {
+            if case .unanswered(.wrongVerb(_, let allowed)) = outcome { allowed } else { nil }
+        }
+
         /// What a response was answered from.
         public enum Outcome: Sendable {
             /// The handler's output of this method, answered 200.
@@ -202,17 +202,20 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
     extension APIAnswer: Equatable where Failure: Equatable {}
     extension APIAnswer.Outcome: Equatable where Failure: Equatable {}
 
-    /// The answer to one request, whatever comes of it: 200 and the JSON of the method's output, its keys sorted,
-    /// from the handler the request names; the status and the JSON of the body of what was thrown; or, for a request
-    /// it answers itself, an APIUnanswered's status and the JSON of Failure.body(of:).\(signedIn.isEmpty ? "" : "\n///\n/// signedInCall stands around each call of a signed-in method, and is called for no other: it finds who calls, or\n/// throws, and returns what call, the rest of it from reading the input on, answers:\n/// { call throws(Failure) in await call(try await userID()) }.")
+    /// The answer to one HTTP request, whatever comes of it. verb is the request's method as it was sent, and path its
+    /// path below the server's base URL, with the slash before it and without the query: "/" + API.pathPrefix and a
+    /// method's name. The answer is 200 and the JSON of the method's output, its keys sorted, from the handler the
+    /// request names; the status and the JSON of the body of what was thrown; or, for a request it answers itself, an
+    /// APIUnanswered's status and the JSON of Failure.body(of:).\(signedIn.isEmpty ? "" : "\n///\n/// signedInCall stands around each call of a signed-in method, and is called for no other: it finds who calls, or\n/// throws, and returns what call, the rest of it from reading the input on, answers:\n/// { call throws(Failure) in await call(try await userID()) }.")
     public func apiAnswer<\(generics.joined(separator: ", "))>(
-        to request: APIRequest, \(handlers.joined(separator: ", "))
+        verb: String, path: String, body: Data, \(handlers.joined(separator: ", "))
     ) async -> APIAnswer<\(failure)>\(oneFailure) {
         typealias Failed = APIAnswerError<\(failure)>
         do throws(Failed) {
-            switch request {
-    \(answers)\(wrongVerbs)        case .get(let name), .post(let name, _):
-                throw .unanswered(.noSuchMethod(name: name))
+            let prefix = "/" + API.pathPrefix
+            switch path.hasPrefix(prefix) ? path.dropFirst(prefix.count) : "" {
+    \(answers)        default:
+                throw .unanswered(.noSuchMethod(path: path))
             }
         } catch {
             return error.answer
@@ -235,6 +238,12 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
                 outcome = .failed(method: method, failure)
             }
             return APIAnswer(response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody)
+        }
+
+        static func allow(_ allowed: APIVerb, sent verb: String, to method: String) throws(Self) {
+            if verb != allowed.rawValue {
+                throw .unanswered(.wrongVerb(method: method, allowed: allowed))
+            }
         }
 
     \(hasPost ? serverInput : "")    static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {

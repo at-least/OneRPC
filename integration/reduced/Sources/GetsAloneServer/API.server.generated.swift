@@ -16,9 +16,9 @@ public protocol APISignedOutHandler: Sendable {
 
 /// A request apiAnswer answers itself, with neither a handler's output nor what one threw, and why.
 public enum APIUnanswered: Hashable, Sendable {
-    /// The API has no method of this name.
-    case noSuchMethod(name: String)
-    /// The method is sent with the other verb, allowed.
+    /// The API has no method at this path.
+    case noSuchMethod(path: String)
+    /// The method is sent with another verb than allowed, the one it has.
     case wrongVerb(method: String, allowed: APIVerb)
     /// The body is not the method's input as JSON.
     case unreadableInput(method: String, why: String)
@@ -78,6 +78,11 @@ public struct APIAnswer<Failure: APIFailure>: Sendable {
         self.unwritableErrorBody = unwritableErrorBody
     }
 
+    /// What the response's Allow header holds, which a 405 has and no other response does.
+    public var allowedVerb: APIVerb? {
+        if case .unanswered(.wrongVerb(_, let allowed)) = outcome { allowed } else { nil }
+    }
+
     /// What a response was answered from.
     public enum Outcome: Sendable {
         /// The handler's output of this method, answered 200.
@@ -92,24 +97,26 @@ public struct APIAnswer<Failure: APIFailure>: Sendable {
 extension APIAnswer: Equatable where Failure: Equatable {}
 extension APIAnswer.Outcome: Equatable where Failure: Equatable {}
 
-/// The answer to one request, whatever comes of it: 200 and the JSON of the method's output, its keys sorted,
-/// from the handler the request names; the status and the JSON of the body of what was thrown; or, for a request
-/// it answers itself, an APIUnanswered's status and the JSON of Failure.body(of:).
+/// The answer to one HTTP request, whatever comes of it. verb is the request's method as it was sent, and path its
+/// path below the server's base URL, with the slash before it and without the query: "/" + API.pathPrefix and a
+/// method's name. The answer is 200 and the JSON of the method's output, its keys sorted, from the handler the
+/// request names; the status and the JSON of the body of what was thrown; or, for a request it answers itself, an
+/// APIUnanswered's status and the JSON of Failure.body(of:).
 public func apiAnswer<SignedOut: APISignedOutHandler>(
-    to request: APIRequest, signedOut: SignedOut
+    verb: String, path: String, body: Data, signedOut: SignedOut
 ) async -> APIAnswer<SignedOut.Failure> {
     typealias Failed = APIAnswerError<SignedOut.Failure>
     do throws(Failed) {
-        switch request {
-        case .get(name: "ListNotes"):
+        let prefix = "/" + API.pathPrefix
+        switch path.hasPrefix(prefix) ? path.dropFirst(prefix.count) : "" {
+        case "ListNotes":
+            try Failed.allow(.get, sent: verb, to: "ListNotes")
             let output: API.ListNotes.Output
             do throws(SignedOut.Failure) { output = try await signedOut.listNotes() } catch { throw .failed(method: "ListNotes", error) }
             let response = APIResponse(status: 200, body: try Failed.output(output, of: "ListNotes"))
             return APIAnswer(response: response, outcome: .output(method: "ListNotes"), unwritableErrorBody: nil)
-        case .post(name: "ListNotes", _):
-            throw .unanswered(.wrongVerb(method: "ListNotes", allowed: .get))
-        case .get(let name), .post(let name, _):
-            throw .unanswered(.noSuchMethod(name: name))
+        default:
+            throw .unanswered(.noSuchMethod(path: path))
         }
     } catch {
         return error.answer
@@ -132,6 +139,12 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
             outcome = .failed(method: method, failure)
         }
         return APIAnswer(response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody)
+    }
+
+    static func allow(_ allowed: APIVerb, sent verb: String, to method: String) throws(Self) {
+        if verb != allowed.rawValue {
+            throw .unanswered(.wrongVerb(method: method, allowed: allowed))
+        }
     }
 
     static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {

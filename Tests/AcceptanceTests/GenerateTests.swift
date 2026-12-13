@@ -338,7 +338,8 @@ struct GenerateTests {
       "signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>,",
       "    fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {\n",
       """
-              case .post(name: "Put", let body):
+              case "Put":
+                  try Failed.allow(.post, sent: verb, to: "Put")
                   do throws(SignedIn.Failure) {
                       return try await signedInCall { caller in
                           do throws(Failed) {

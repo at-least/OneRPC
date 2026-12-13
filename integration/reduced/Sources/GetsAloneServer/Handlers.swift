@@ -25,7 +25,10 @@ struct Loopback: APITransport {
   typealias Failure = Never
 
   func send(_ request: APIRequest) async -> APIResponse {
-    await apiAnswer(to: request, signedOut: SignedOut()).response
+    await apiAnswer(
+      verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+      signedOut: SignedOut()
+    ).response
   }
 }
 

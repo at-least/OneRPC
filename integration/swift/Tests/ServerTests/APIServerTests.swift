@@ -53,9 +53,9 @@ private enum Failure: APIFailure {
 
   static func body(of unanswered: APIUnanswered) -> API.ErrorBody {
     switch unanswered {
-    case .noSuchMethod(name: "HoldsNoNumber"):
+    case .noSuchMethod(path: "/v1/HoldsNoNumber"):
       API.ErrorBody(code: "", message: "", retryAfter: .infinity)
-    case .noSuchMethod(let name): errorBody("noSuchMethod", message: name)
+    case .noSuchMethod(let path): errorBody("noSuchMethod", message: path)
     case .wrongVerb(let method, let allowed):
       errorBody("wrongVerb", message: "\(method) is sent as a \(allowed.rawValue)")
     case .unreadableInput(let method, let why):
@@ -118,11 +118,21 @@ private struct SignedIn: APISignedInHandler {
 private func answered(
   to request: APIRequest, identity: String? = "ann", signedIn: SignedIn = SignedIn()
 ) async -> APIAnswer<Failure> {
-  await apiAnswer(to: request, signedOut: SignedOut(), signedIn: signedIn) {
+  await apiAnswer(
+    verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+    signedOut: SignedOut(), signedIn: signedIn
+  ) {
     call throws(Failure) in
     guard let identity else { throw .notSignedIn }
     return await call(identity)
   }
+}
+
+/// The answer to a request no client function sends, with nobody signed in.
+private func answered(verb: String, path: String, body: Data = Data()) async -> APIAnswer<Failure> {
+  await apiAnswer(
+    verb: verb, path: path, body: body, signedOut: SignedOut(), signedIn: SignedIn()
+  ) { call throws(Failure) in throw .notSignedIn }
 }
 
 /// What a server logs a request with: its answer, and who called, which the closure alone learns.
@@ -130,7 +140,10 @@ private func logged(_ request: APIRequest, identity: String? = "ann") async
   -> (answer: APIAnswer<Failure>, caller: String?)
 {
   var caller: String?
-  let answer = await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) {
+  let answer = await apiAnswer(
+    verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+    signedOut: SignedOut(), signedIn: SignedIn()
+  ) {
     call throws(Failure) in
     guard let identity else { throw .notSignedIn }
     caller = identity
@@ -168,7 +181,10 @@ private actor Router {
 
   /// The closure reads what the actor alone holds, and nothing here is Sendable.
   func answer(to request: APIRequest) async -> (answer: APIAnswer<Failure>, asked: Int) {
-    let answer = await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) {
+    let answer = await apiAnswer(
+      verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+      signedOut: SignedOut(), signedIn: SignedIn()
+    ) {
       call throws(Failure) in
       session.asked += 1
       return await call("ann")
@@ -398,17 +414,41 @@ struct APIServerTests {
     #expect(answer.outcome == .unanswered(.wrongVerb(method: "ListShelves", allowed: .get)))
   }
 
+  /// An HTTP server hands over any verb, and one in other letters is another verb.
+  @Test(arguments: ["HEAD", "OPTIONS", "PUT", "get", "post", ""])
+  func aVerbThatIsNeitherGETNorPOSTIsAnswered405(verb: String) async {
+    for (name, allowed) in [("ListShelves", APIVerb.get), ("PutNote", .post)] {
+      let answer = await answered(verb: verb, path: "/v1/" + name)
+      #expect(answer.response.status == 405)
+      #expect(answer.outcome == .unanswered(.wrongVerb(method: name, allowed: allowed)))
+      #expect(answer.allowedVerb == allowed)
+    }
+  }
+
+  @Test func onlyA405HasAnAllowedVerb() async {
+    #expect(await answered(to: .get(name: "ListShelves")).allowedVerb == nil)
+    #expect(await answered(to: .get(name: "NoMethod")).allowedVerb == nil)
+    #expect(await answerToPutNote(onShelf: "full").allowedVerb == nil)
+  }
+
+  @Test func aGETsBodyIsNotRead() async {
+    let answer = await answered(verb: "GET", path: "/v1/ListShelves", body: Data("no JSON".utf8))
+    #expect(answer.response.status == 200)
+  }
+
+  /// Each with a verb no method has too: a path that is no method's has no verb to allow.
   @Test(arguments: [
-    "putNote", "PUTNOTE", "PutNotes", "", "v1/PutNote", "/PutNote", "PutNote/", "Put%4Eote",
-    "PutNote\u{0}",
+    "/v1/putNote", "/v1/PUTNOTE", "/v1/PutNotes", "/v1/", "/v1", "/", "", "/v1/v1/PutNote",
+    "/v1//PutNote", "/v1/PutNote/", "/v1/Put%4Eote", "/v1/PutNote\u{0}", "/v1/PutNote?a=b",
+    "/PutNote", "PutNote", "v1/PutNote", "/v1PutNote", "/v2/PutNote", "/V1/PutNote", "//v1/PutNote",
   ])
-  func aNameThatIsNoMethodsIsAnswered404WhoeverCalls(name: String) async {
-    for request in [APIRequest.post(name: name, body: note), .get(name: name)] {
-      let answer = await answered(to: request, identity: nil)
+  func aPathThatIsNoMethodsIsAnswered404WhoeverCalls(path: String) async {
+    for verb in ["POST", "GET", "HEAD"] {
+      let answer = await answered(verb: verb, path: path, body: note)
       #expect(answer.response.status == 404)
-      let written = name.replacing("\u{0}", with: #"\u0000"#)
+      let written = path.replacing("\u{0}", with: #"\u0000"#)
       #expect(text(answer.response) == refused("noSuchMethod", message: written))
-      #expect(answer.outcome == .unanswered(.noSuchMethod(name: name)))
+      #expect(answer.outcome == .unanswered(.noSuchMethod(path: path)))
     }
   }
 
@@ -469,7 +509,8 @@ struct APIServerTests {
 
   @Test func anOutputJSONCannotHoldIsAnswered500() async {
     let answer = await apiAnswer(
-      to: .get(name: "ListShelves"), signedOut: NoNumber(), signedIn: SignedIn()
+      verb: "GET", path: "/v1/ListShelves", body: Data(), signedOut: NoNumber(),
+      signedIn: SignedIn()
     ) { call throws(Failure) in await call("ann") }
     #expect(answer.response.status == 500)
     #expect(text(answer.response) == refused("unwritableOutput", message: "ListShelves"))
@@ -485,7 +526,7 @@ struct APIServerTests {
   @Test func anUnansweredRequestsErrorBodyJSONCannotHoldIsAnswered500AndSaysWhichRequest() async {
     let answer = await answered(to: .get(name: "HoldsNoNumber"))
     #expect(answer.response == APIResponse(status: 500, body: Data("{}".utf8)))
-    #expect(answer.outcome == .unanswered(.noSuchMethod(name: "HoldsNoNumber")))
+    #expect(answer.outcome == .unanswered(.noSuchMethod(path: "/v1/HoldsNoNumber")))
     #expect(answer.unwritableErrorBody?.isEmpty == false)
   }
 }

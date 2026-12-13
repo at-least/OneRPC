@@ -430,13 +430,12 @@ with no method of one kind has no protocol of that kind. The file imports Founda
 enum Refused: APIFailure {
   case notSignedIn
   case noSuchNote(id: String)
-  case noSuchPath
   case bodyTooLarge
 
   var status: Int {
     switch self {
     case .notSignedIn: 401
-    case .noSuchNote, .noSuchPath: 404
+    case .noSuchNote: 404
     case .bodyTooLarge: 413
     }
   }
@@ -462,35 +461,19 @@ struct SignedIn: APISignedInHandler {
 }
 ```
 
-The server turns each HTTP request into an `APIRequest`: a GET into `.get(name:)` and a POST into
-`.post(name:body:)`, the name being the path after `API.pathPrefix` and the body the bytes the server read and
-bounded.
-
-```swift
-/// path is the request's path below the server's base URL, with no slash before it: "v1/PutNote".
-func apiRequest(verb: String, path: String, body: Data) -> APIRequest? {
-  guard path.hasPrefix(API.pathPrefix) else { return nil }
-  let name = String(path.dropFirst(API.pathPrefix.count))
-  switch verb {
-  case "GET": return .get(name: name)
-  case "POST": return .post(name: name, body: body)
-  default: return nil
-  }
-}
-```
-
-A request the server refuses before it calls `apiAnswer` (a path outside the prefix and a verb that is neither GET nor
-POST, which are no `APIRequest`, or a body over the server's bound) is answered with a failure's `response`:
-`Refused.bodyTooLarge.response` is the `APIResponse` `apiAnswer` gives for that failure thrown, its status and its body
-as JSON, 500 and `{}` for a body JSON cannot hold.
-
-`apiAnswer` answers one request: the server gives it the `APIRequest`, its handlers, and a trailing closure,
+`apiAnswer` answers one HTTP request. The server gives it the request's verb as it was sent, its path below the
+server's base URL with the slash before it and without the query (`/v1/PutNote`), and the body, the bytes the server
+read and bounded; `apiAnswer` finds the method from them. With them it takes the handlers and a trailing closure,
 `signedInCall`, that stands around each call of a signed-in method and is called for no other. The closure is given
-`call`, the rest of the call: it finds who calls, or throws when nobody is signed in, and returns what `call` answers for
-them. `call` reads the input, runs the handler and writes the output, so what the closure sets around it (a task-local
-the log reads) holds for all three. An `APIAnswer` is made by `apiAnswer` alone, so a closure has no other answer to
-return. `apiAnswer` starts no task of its own, and when the API has a signed-in method it runs on the caller's actor, so
-the closure may read what that actor holds, and set a variable of the function around it.
+`call`, the rest of the call: it finds who calls, or throws when nobody is signed in, and returns what `call` answers
+for them. `call` reads the input, runs the handler and writes the output, so what the closure sets around it (a
+task-local the log reads) holds for all three. An `APIAnswer` is made by `apiAnswer` alone, so a closure has no other
+answer to return. `apiAnswer` starts no task of its own, and when the API has a signed-in method it runs on the
+caller's actor, so the closure may read what that actor holds, and set a variable of the function around it.
+
+A request the server refuses before it calls `apiAnswer` (a body over the server's bound) is answered with a failure's
+`response`: `Refused.bodyTooLarge.response` is the `APIResponse` `apiAnswer` gives for that failure thrown, its status
+and its body as JSON, 500 and `{}` for a body JSON cannot hold.
 
 ```swift
 enum Log {
@@ -500,9 +483,10 @@ enum Log {
 
 ```swift
 // received: the HTTP request the server read
-guard let request = apiRequest(verb: received.verb, path: received.path, body: received.body) else { … }
 var caller: UserID?
-let answer = await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) { call throws(Refused) in
+let answer = await apiAnswer(
+  verb: received.verb, path: received.path, body: received.body, signedOut: SignedOut(), signedIn: SignedIn()
+) { call throws(Refused) in
   let id = try await userID(of: received)
   caller = id
   return await Log.$caller.withValue(id) { await call(id) }
@@ -516,21 +500,22 @@ nobody is signed in for and a request no method answers. A server that logs neit
 `{ call throws(Refused) in await call(try await userID(of: received)) }`. The closure names its error type,
 `call throws(Refused) in`, even one that throws nothing: the compiler refuses it without.
 
-`apiAnswer` throws nothing: every request gets an `APIAnswer<Refused>`. The server sends its `response`, the status and body of
-an `APIResponse`, as they are, and logs its `outcome`, what the response was answered from. `.output(method:)` is a
-handled request: a 200 with the output as JSON, its keys sorted and `/` as it is, the same bytes each time, `{}` for a
-method with no output. `.failed(method:_:)` holds what the handler or the closure threw, answered as its `status` with
-its `body` as JSON; a 200 is an output's alone, so a failure that gives 200 is answered 500. `.unanswered` holds the `APIUnanswered`
-of a request `apiAnswer` answers itself, with its own status and `Failure.body(of:)`: `.noSuchMethod`, a name that is
-not a method's letter for letter (404); `.wrongVerb`, a get that was posted or a post that was got (405);
-`.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400),
-its `why` naming the place by the input's JSON keys, an index in brackets, and quoting no value: `the body: expected
-an object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, `an array`, `an object`),
-`note.tags[1]: expected a string, found null`, and `the body is not JSON, or holds a number its field cannot`, two
-things Foundation's decoder tells apart by no place (a fraction for an `Int`, a number past `Int64`);
-`.unwritableOutput`, an output JSON cannot hold, a `Double` that is no number (500). An error body JSON cannot hold is
-answered 500 with `{}`, under the outcome it was the body of, and `unwritableErrorBody` says why; it is nil for every
-other answer.
+`apiAnswer` throws nothing: every request gets an `APIAnswer<Refused>`. The server sends its `response`, the status
+and body of an `APIResponse`, as they are, and logs its `outcome`, what the response was answered from.
+`.output(method:)` is a handled request: a 200 with the output as JSON, its keys sorted and `/` as it is, the same
+bytes each time, `{}` for a method with no output. `.failed(method:_:)` holds what the handler or the closure threw,
+answered as its `status` with its `body` as JSON; a 200 is an output's alone, so a failure that gives 200 is answered
+500. `.unanswered` holds the `APIUnanswered` of a request `apiAnswer` answers itself, with its own status and
+`Failure.body(of:)`: `.noSuchMethod`, a path that is not `/`, `API.pathPrefix` and a method's name letter for letter,
+whatever its verb (404); `.wrongVerb`, a method sent with any verb but its own, a `HEAD` and an `OPTIONS` too (405),
+for which the answer's `allowedVerb` is what the server sends as the `Allow` header, and nil for every other answer;
+`.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400), its
+`why` naming the place by the input's JSON keys, an index in brackets, and quoting no value: `the body: expected an
+object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, `an array`, `an object`), `note.tags[1]:
+expected a string, found null`, and `the body is not JSON, or holds a number its field cannot`, two things
+Foundation's decoder tells apart by no place (a fraction for an `Int`, a number past `Int64`); `.unwritableOutput`, an
+output JSON cannot hold, a `Double` that is no number (500). An error body JSON cannot hold is answered 500 with `{}`,
+under the outcome it was the body of, and `unwritableErrorBody` says why; it is nil for every other answer.
 
 A missing or null key of a field that is no `T?` is `.unreadableInput`, `id: missing` or `id: expected a string, found
 null`, so a handler gets no input with a value the caller did not send. What the value may be (a name that is not

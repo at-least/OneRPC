@@ -4,8 +4,10 @@ import SignedOutAndSignedInServer
 
 /// The newer version, whose file names its own types as they are.
 enum V2 {
-  static func answer(_ request: APIRequest, caller: String) async -> APIResponse {
-    await apiAnswer(to: request, signedOut: SignedOut(), signedIn: SignedIn()) {
+  static func answer(verb: String, path: String, body: Data, caller: String) async -> APIResponse {
+    await apiAnswer(
+      verb: verb, path: path, body: body, signedOut: SignedOut(), signedIn: SignedIn()
+    ) {
       call throws(Refused) in await call(caller)
     }.response
   }
