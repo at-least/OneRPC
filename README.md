@@ -93,8 +93,8 @@ generated files where an agent reads it. The schema's text is the whole comment 
 
 ## Fields
 
-A field is written `var name: Type`, where the name begins with a small letter and is not `self` or `hashValue` (a JSON
-name of another spelling is a case's raw value in `CodingKeys`), and the type is `String`, `Bool`, `Int`, `Int64`
+A field is written `var name: Type`, where the name begins with a small letter, is letters, digits and `_`, and is not
+`self` or `hashValue` (a JSON name of another spelling is a case's raw value in `CodingKeys`), and the type is `String`, `Bool`, `Int`, `Int64`
 (Kotlin `Long` for both; 64 bits on every server and phone these run on), `Double`, `Date?`, `T?` (never `T??`), `[T]`,
 a schema struct or an enum of known values, each found by its own name, which begins with a capital letter. A schema
 struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field.
@@ -217,7 +217,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.5.0"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.5.1"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),

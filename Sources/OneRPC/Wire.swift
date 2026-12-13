@@ -445,6 +445,10 @@ private struct Walk {
         refuse(
           "\(name).\(property.name) begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (case \(lowercasingFirst(property.name)) = \"\(property.name)\")",
           file: file, line: property.line)
+      } else if !isNameInBothLanguages(property.name) {
+        refuse(
+          "\(name).\(property.name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, and write its JSON name in CodingKeys (case name = \"\(property.name)\")",
+          file: file, line: property.line)
       }
       let swiftsOwn: String? =
         switch property.name {
@@ -532,6 +536,12 @@ private struct Walk {
     return own.map {
       "is a case; \($0), so give it another name and write its wire value beside it (case name = \"\(value)\")"
     }
+  }
+
+  /// Swift takes an emoji as a name, and any text between backticks.
+  private func isNameInBothLanguages(_ name: String) -> Bool {
+    name.first.map { $0.isLetter || $0 == "_" } == true && name.contains { $0 != "_" }
+      && name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
   }
 
   private func isConstantName(_ name: String) -> Bool {

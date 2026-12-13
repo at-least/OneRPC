@@ -316,6 +316,24 @@ struct StructuresTests {
     }
   }
 
+  @Test(arguments: [("`2fa`", "2fa"), ("`a b`", "a b"), ("😀", "😀"), ("a😀", "a😀")])
+  func aFieldWhoseNameKotlinDoesNotTakeIsRefused(written: String, name: String) {
+    #expect(
+      throws: Refusal([
+        Fault(
+          "P.Output.\(name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, and write its JSON name in CodingKeys (case name = \"\(name)\")",
+          file: file, line: 2)
+      ])
+    ) {
+      _ = try schema("\(errorBody)\nenum P: Get { struct Output { var \(written): String } }")
+    }
+  }
+
+  @Test(arguments: ["größe", "a1", "a_b", "_a"])
+  func aFieldWhoseNameBothLanguagesTakeIsRead(name: String) throws {
+    _ = try schema("\(errorBody)\nenum P: Get { struct Output { var \(name): String } }")
+  }
+
   @Test func aFieldThatBeginsWithACapitalLetterIsRefused() {
     #expect(
       throws: Refusal([
