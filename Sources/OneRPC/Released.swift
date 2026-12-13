@@ -28,6 +28,9 @@ private struct WireLine {
   var owner: String { String(name.prefix { $0 != "." }) }
 
   var isOwn: Bool { name == owner }
+
+  /// The type with no list or optional around it: `Note` of `[[Note?]]?`.
+  var typeName: String { type.filter { !"[]?".contains($0) } }
 }
 
 private let prefixName = "pathPrefix"
@@ -129,7 +132,8 @@ struct Released {
   }
 
   /// What the schema changed of what is released. A method, a document, a struct or an enum the record does not name is
-  /// new, and no installed app calls or holds it; an app keeps a known value added later as one it does not know.
+  /// new, and no installed app calls or holds it; an app keeps a known value added later as one it does not know, and
+  /// never meets a case added to an enum it only sends.
   func refuseChanges(
     of schema: Schema, pathPrefix: String, sources: [(file: String, text: String)]
   ) throws(Refusal) {
@@ -143,6 +147,8 @@ struct Released {
     let releasedKeys = Set(lines.map(\.key))
     let releasedOwners = Set(lines.map(\.owner))
     let presentOwners = Set(present.map(\.owner))
+    let sent = Set(lines.filter { $0.isOwn && $0.type == enumOfStructs }.map(\.name))
+      .subtracting(readByApps)
     var changes: [(line: WireLine, what: String)] = []
     for line in lines {
       if let type = types[line.key] {
@@ -155,7 +161,7 @@ struct Released {
     }
     for line in present
     where !releasedKeys.contains(line.key) && releasedOwners.contains(line.owner)
-      && line.type != knownValue
+      && line.type != knownValue && !sent.contains(line.owner)
     {
       changes.append((line, "is added and \(line.owner) is released; take it out"))
     }
@@ -170,6 +176,25 @@ struct Released {
           "\(line.name) \(what), as installed apps hold \(line.owner) as \(file) has it, and write the change \(another)in a new version, a schemaFolder beside this one with a pathPrefix of its own",
           at: line, places: places)
       })
+  }
+
+  /// The structs and enums an output, a document or the error body holds, by the record and not the schema: what a new
+  /// method answers is read only by apps built with every case the schema has by then.
+  private var readByApps: Set<String> {
+    let kinds = Dictionary(lines.filter(\.isOwn).map { ($0.name, $0.type) }) { first, _ in first }
+    let held = Dictionary(grouping: lines.filter { !$0.isOwn }, by: \.owner)
+    var found: Set<String> = []
+    var next = kinds.filter { $0.value == "Document" || $0.value == "Error" }.map(\.key)
+    for method in kinds where Marker(rawValue: method.value) != nil {
+      next += (held[method.key] ?? []).filter { $0.name.hasPrefix("\(method.key).Output.") }
+        .map(\.typeName)
+    }
+    while let name = next.popLast() {
+      if found.insert(name).inserted {
+        next += (held[name] ?? []).map(\.typeName)
+      }
+    }
+    return found
   }
 
   /// The released methods, structs and enums the schema declares no more. A schema refused for what a missing one

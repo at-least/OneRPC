@@ -252,8 +252,8 @@ when (credential) {
   `self`, `none` or `some`, which Swift reads as something else. One named by a word Swift reserves is written between
   backticks.
 - The enum inherits nothing: `: String` is the known values of a field, which hold nothing and may gain a value after
-  a release. An enum of structs gains none ([Versions](#versions)): an installed app has no type for what a new case
-  holds.
+  a release. An enum of structs gains a case only while released inputs alone hold it ([Versions](#versions)): an
+  installed app that reads one has no type for what a new case holds.
 - A struct that holds itself through an enum holds it in a list, as it would through a struct.
 
 ## Document
@@ -394,10 +394,15 @@ OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put i
   stays as it is and what is new joins it. With no such file nothing is released, and the schema changes freely.
 - Released: each method, its kind, each document, the error body, every struct they hold with each field's JSON name
   and type, each case of an enum of structs with its struct, each known value as it is on the wire, and `pathPrefix`.
-  No field is added, taken out, retyped or turned into `T?` or back, no case of an enum of structs is added, taken out
-  or given another struct, and no known value is taken out or respelled.
+  No field is added, taken out, retyped or turned into `T?` or back, no case of an enum of structs is taken out or
+  given another struct, none is added to an enum an installed app reads (a released output, a document or the error
+  body holds it, itself or in what it holds), and no known value is taken out or respelled.
 - Free: a new method, a new document and what is new with them; a known value more, as an app keeps one it does not
-  know; a comment, the order of the fields and of the cases, a field's Swift name under the same JSON name.
+  know; a case more of an enum of structs that released inputs alone hold, as an installed app sends the cases it has
+  and the server's `switch` does not compile without the new one (it is deployed before the app that sends it); a
+  comment, the order of the fields and of the cases, a field's Swift name under the same JSON name.
+- A field more of an input is refused, a `T?` too: the server would have to know for good what each older app leaves
+  out, and no compiler asks it to.
 - A change of one method is a method of another name; a change of the error body or of a struct many methods hold is a
   new version: a copy of the schema folder without its `API.released.txt`, beside the old one and never inside it,
   with a `Config` of its own whose `pathPrefix`, folders, `apiModule` and Kotlin package are its own. What nobody

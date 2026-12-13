@@ -344,7 +344,7 @@ struct ReleaseTests {
       "Login.apple is Google and is released as Apple; put it back"
     ),
   ])
-  func aCaseOfAReleasedEnumOfStructsIsNeitherAddedNorTakenOutNorRetyped(
+  func aCaseOfAnEnumOfStructsAnInstalledAppReadsIsNeitherAddedNorTakenOutNorRetyped(
     was: String, now: String, line: Int, what: String
   ) throws {
     let project = try Project(logins)
@@ -358,6 +358,64 @@ struct ReleaseTests {
     #expect(
       refusal.contains("OneRPC: Schema/v1/Notes.swift:\(line): \(what)"),
       "the refusal is\n\(refusal)")
+  }
+
+  /// An installed app sends the cases it has and reads none, and the server's switch has no default.
+  @Test func aCaseMoreOfAnEnumOnlyInputsHoldIsNoChangeUntilAReleasedMethodAnswersIt() throws {
+    let answers = "\nenum Me: Get { struct Output { var login: Login } }"
+    let sent = logins.replacing(answers, with: "")
+    let project = try Project(sent)
+    try release(config(), root: project.root)
+    let phone = { (schema: String) in
+      schema.replacing("apple(Apple)\n", with: "apple(Apple), phone(Phone)\n")
+        + "\nstruct Phone { var number: String }"
+    }
+    try project.write(phone(sent))
+    #expect(project.refusal() == "generate refused nothing")
+    // an app that calls Me is built with the case
+    try project.write(phone(logins))
+    try release(config(), root: project.root)
+    #expect(try project.text(of: record).contains("\nLogin.phone: Phone\n"))
+    try project.write(
+      phone(logins).replacing("phone(Phone)\n", with: "phone(Phone), mail(Phone)\n"))
+    #expect(project.refusal().contains("Login.mail is added and Login is released; take it out"))
+  }
+
+  @Test(arguments: [
+    ("case google(Google), apple(Apple)", "case google(Google)", "Login.apple is gone"),
+    ("apple(Apple)", "apple(Google)", "Login.apple is Google and is released as Apple"),
+    ("struct Google { ", "struct Google { var mail: String?; ", "Google.mail is added"),
+    ("var login: Login; ", "var login: Login; var at: Int?; ", "SignIn.Input.at is added"),
+  ])
+  func everyOtherChangeOfWhatAnInputHoldsIsRefused(was: String, now: String, what: String) throws {
+    let sent = logins.replacing("\nenum Me: Get { struct Output { var login: Login } }", with: "")
+    let project = try Project(sent)
+    try release(config(), root: project.root)
+    try project.write(sent.replacing(was, with: now))
+    #expect(project.refusal().contains(what), "\(project.refusal())")
+  }
+
+  @Test(arguments: [
+    "enum Me: Get { struct Output { var all: [Login?]? } }",
+    "enum Me: SignedIn { struct Input {}; struct Output { var page: Page } }\nstruct Page { var all: [Login] }",
+    "struct Page: Document { var login: Login }",
+    "struct Page: Document { var either: Either }\nenum Either { case a(Held) }\nstruct Held { var login: Login }",
+  ])
+  func aCaseMoreOfAnEnumAnInstalledAppReadsIsRefusedHoweverItIsHeld(reader: String) throws {
+    let held = logins.replacing("enum Me: Get { struct Output { var login: Login } }", with: reader)
+    let project = try Project(held)
+    try release(config(), root: project.root)
+    try project.write(held.replacing("apple(Apple)\n", with: "apple(Apple), phone(Apple)\n"))
+    #expect(project.refusal().contains("Login.phone is added and Login is released"))
+  }
+
+  @Test func aCaseMoreOfAnEnumTheErrorBodyHoldsIsRefused() throws {
+    let held = logins.replacing("\nenum Me: Get { struct Output { var login: Login } }", with: "")
+      .replacing("var code: String }\nenum", with: "var code: String; var login: Login? }\nenum")
+    let project = try Project(held)
+    try release(config(), root: project.root)
+    try project.write(held.replacing("apple(Apple)\n", with: "apple(Apple), phone(Apple)\n"))
+    #expect(project.refusal().contains("Login.phone is added and Login is released"))
   }
 
   @Test func anEnumOfKnownValuesTurnedIntoOneOfStructsIsRefused() throws {
@@ -385,7 +443,7 @@ struct ReleaseTests {
     try release(config(), root: project.root)
     try project.write(logins + "\nstruct Alone {}")
     let refusal = project.refusal()
-    #expect(refusal.hasPrefix("OneRPC: Schema/v1/Notes.swift:8: Alone is declared"), "\(refusal)")
+    #expect(refusal.hasPrefix("OneRPC: Schema/v1/Notes.swift:9: Alone is declared"), "\(refusal)")
   }
 }
 
@@ -397,4 +455,5 @@ private let logins = """
   struct Apple { var token: String; var code: String }
   struct Refused: Error { var code: String }
   enum SignIn: SignedOut { struct Input { var login: Login; var apple: Apple }; struct Output {} }
+  enum Me: Get { struct Output { var login: Login } }
   """
