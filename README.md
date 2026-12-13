@@ -1,6 +1,6 @@
 # OneRPC
 
-Agents write this project entirely, and it is fully optimized for agent vibe coding, debugging, and RSI.
+Agents write this project entirely, and it is fully optimized for agent vibe coding, debugging and debugging.
 
 Writes both sides' code of an API from one schema: the Swift file a Swift server and its Swift apps compile, and, when
 asked, the Kotlin file of an Android app and the Swift file of the server's handlers. The first two hold the API's
