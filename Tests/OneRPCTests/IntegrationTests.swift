@@ -581,7 +581,7 @@ struct IntegrationTests {
   }
 }
 
-/// scripts/gate.sh in a folder of its own, each program it calls a stub that writes down its call.
+/// scripts/gate.sh by a link in a folder of its own, each program it calls a stub that writes down its call.
 private struct StubbedGate {
   let status: Int32
   let lines: [String]
@@ -595,36 +595,17 @@ private struct StubbedGate {
       try files.createDirectory(
         at: folder.appending(path: path), withIntermediateDirectories: true)
     }
-    for script in ["scripts/gate.sh", "scripts/failing-lines.sh"] {
-      try files.copyItem(at: root.appending(path: script), to: folder.appending(path: script))
+    let step = "Tests/stubbed-gate-step.sh"
+    for (path, target) in [
+      ("scripts/gate.sh", "scripts/gate.sh"),
+      ("scripts/failing-lines.sh", "scripts/failing-lines.sh"),
+      ("bin/ssh", step), ("bin/swift", step), ("scripts/swift-format.sh", step),
+      ("scripts/kotlin-lint.sh", step), ("integration.sh", step),
+    ] {
+      try files.createSymbolicLink(
+        at: folder.appending(path: path), withDestinationURL: root.appending(path: target))
     }
     let calls = folder.appending(path: "calls")
-    func stub(_ path: String, call: String, passed: String = "", failed: String = "") throws {
-      let file = folder.appending(path: path)
-      let text = """
-        #!/usr/bin/env bash
-        call="\(call)"
-        echo "$call" >>'\(calls.path)'
-        case "$call" in
-          \((failing + ["no call"]).map { "\"\($0)\"" }.joined(separator: "|")))
-            echo "error: $call says why"
-            \(failed)
-            exit 1 ;;
-        esac
-        \(passed)
-        """
-      try text.write(to: file, atomically: true, encoding: .utf8)
-      try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
-    }
-    try stub("bin/ssh", call: "ssh")
-    try stub("bin/swift", call: "swift $1", passed: "echo 'Test run with 1 test in 1 suite passed'")
-    try stub("scripts/swift-format.sh", call: "swift-format.sh")
-    try stub("scripts/kotlin-lint.sh", call: "kotlin-lint.sh")
-    try stub(
-      "integration.sh", call: "integration.sh", passed: "echo 'kotlin: ran and passed: all (1s)'",
-      failed:
-        "echo 'readme: ran and passed: all (1s)'; echo 'kotlin: FAILED: one test (1s)'; echo 'swift (Darwin): NOT RUN: no Mac'"
-    )
 
     let gate = Process()
     gate.executableURL = folder.appending(path: "scripts/gate.sh")
@@ -634,6 +615,8 @@ private struct StubbedGate {
     environment["HOME"] = folder.path
     environment["PATH"] =
       folder.appending(path: "bin").path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+    environment["STUBBED_GATE_CALLS"] = calls.path
+    environment["STUBBED_GATE_FAILING"] = failing.joined(separator: "\n")
     gate.environment = environment
     let output = Pipe()
     gate.standardOutput = output
