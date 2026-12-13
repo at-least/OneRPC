@@ -229,6 +229,13 @@ struct Declarations {
     unread.append(Unread(name: name, could: could))
   }
 
+  /// What stands under #if is not read, and may hold a struct that nothing else does.
+  fileprivate mutating func readNothingUnderIf(of members: [DeclSyntax], in name: String) {
+    if members.contains(where: { $0.is(IfConfigDeclSyntax.self) }) {
+      unread.append(Unread(name: .one(name), could: [.holdFields]))
+    }
+  }
+
   mutating func append(_ other: Declarations) {
     structs += other.structs
     methods += other.methods
@@ -415,6 +422,7 @@ private struct Reader {
         "\(name) is written with generic parameters, \(name)\(generic); take \(generic) out and write each field's own type",
         line: declared.line)
     }
+    found.readNothingUnderIf(of: node.memberBlock.members.map(\.decl), in: "\(name)")
     var keysLine: Int?
     for member in node.memberBlock.members {
       read(member.decl, into: &declared, keysLine: &keysLine)
@@ -498,6 +506,7 @@ private struct Reader {
               "an enum of known values holds cases alone, each written case name or case name = \"wire_value\""
           ) { .knownValues($0) })
       } else if inherited.isEmpty, firstHolding(node) != nil {
+        found.readNothingUnderIf(of: members, in: name)
         found.structs.append(
           enumDeclared(
             node, what: "an enum of structs", written: choiceWritten(for: name),
@@ -508,10 +517,18 @@ private struct Reader {
           whole: name, could: firstHolding(node) == nil ? [] : [.holdFields],
           "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), a field's known values, \(knownValuesWritten(for: name)), : String alone, or an enum of structs, \(choiceWritten(for: name)), which inherits nothing",
           line: line)
+        found.readNothingUnderIf(of: members, in: name)
         for member in members {
           refuseNested(member, inside: .shared(name))
         }
       }
+      return
+    }
+    if structs.isEmpty, let holding = firstHolding(node) {
+      refuse(
+        whole: name, could: [.beMethod, .holdFields],
+        "\(name) is written \(written) and its case \(holding) holds a value; a method holds struct Input and struct Output, \(Marker.written(for: name)), and an enum of structs inherits nothing, \(choiceWritten(for: name))",
+        line: line)
       return
     }
     var declared = MethodDeclaration(

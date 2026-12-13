@@ -2473,6 +2473,10 @@ struct GenerateTests {
       "Either is an enum written : Error; the schema's error body is a struct, struct Either: Error { var code: String }"
     ),
     ("enum Either { case a, b }", "Either is written enum Either; \(wrongEnum("Either"))"),
+    (
+      "enum Either: SignedOut { case a(A) }",
+      "Either is written enum Either: SignedOut and its case a holds a value; a method holds struct Input and struct Output, enum Either: SignedIn (or : SignedOut, or : Get), and an enum of structs inherits nothing, enum Either { case a(Struct), b(Other) }"
+    ),
   ])
   func anEnumOfStructsIsWrittenWithItsCasesAlone(source: String, want: String) {
     // A is held by the enum alone: a refused one may hold it, and no second fault says to take it out
@@ -2481,6 +2485,19 @@ struct GenerateTests {
     #expect(
       refusal(of: withKotlin(), schema: ["A.swift": source + held + put], errorBody: true)
         == "OneRPC: \(fixtureFolder)A.swift:1: \(want)")
+  }
+
+  @Test(arguments: [
+    ("enum Either {\n#if DEBUG\ncase a(A)\n#endif\n}", 1),
+    ("enum Either { case b(B)\n#if DEBUG\ncase a(A)\n#endif\n}\nstruct B {}", 2),
+    ("struct Either { var b: String\n#if DEBUG\nvar a: A\n#endif\n}", 2),
+  ])
+  func aStructHeldUnderAnIfIsNotToldAsUnreachedToo(source: String, line: Int) {
+    let put =
+      "\nstruct A {}\nenum Put: SignedIn { struct Input { var either: Either }; struct Output {} }"
+    let refused = refusal(of: withKotlin(), schema: ["A.swift": source + put], errorBody: true)
+    #expect(refused.hasPrefix("OneRPC: \(fixtureFolder)A.swift:\(line): Either "), "\(refused)")
+    #expect(!refused.contains("\n"), "\(refused)")
   }
 
   @Test func anEnumOfStructsInsideADeclarationIsRefusedWithWhereItGoes() {
