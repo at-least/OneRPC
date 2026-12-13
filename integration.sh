@@ -10,7 +10,7 @@ mac=$1
 failed=0
 
 wire_tests=8
-client_tests=11
+client_tests=12
 kotlin_client_tests=12
 server_tests=23
 kotlin_reports=TEST-app.api

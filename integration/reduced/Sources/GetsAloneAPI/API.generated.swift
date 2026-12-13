@@ -128,6 +128,18 @@ public enum APICallError<Failure: Error>: Error {
 
 extension APICallError: Equatable where Failure: Equatable {}
 
+extension APICallError: CustomStringConvertible {
+    /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
+    public var description: String {
+        switch self {
+        case .unwritableInput(let method, let why): "\(method)'s input is not written as JSON: \(why)"
+        case .sendFailed(let method, let failure): "\(method) got no answer: \(failure)"
+        case .refused(let method, let status, _): "\(method) was answered \(status)"
+        case .unreadableAnswer(let method, let response, let why): "\(method)'s answer of status \(response.status) is not read: \(why)"
+        }
+    }
+}
+
 extension APITransport {
     public func listNotes() async throws(APICallError<Failure>) -> API.ListNotes.Output {
         try await answer(to: .get(name: "ListNotes"), of: "ListNotes")

@@ -46,11 +46,13 @@ class ApiClientTest {
         for (status in listOf(404, 204)) {
             val thrown =
                 assertThrows(ApiRefused::class.java) {
-                    result { transport(status, """{"code":"gone"}""").listShelves() }
+                    result { transport(status, """{"code":"912345678"}""").listShelves() }
                 }
             assertEquals("ListShelves", thrown.method)
             assertEquals(status, thrown.status)
-            assertEquals(ErrorBody(code = "gone"), thrown.error)
+            assertEquals(ErrorBody(code = "912345678"), thrown.error)
+            assertEquals("ListShelves was answered $status", thrown.message)
+            assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }
 

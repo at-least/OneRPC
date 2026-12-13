@@ -185,12 +185,15 @@ func kotlinText(
     \(visibility) class ApiUnwritableInput(public val method: String) :
         ApiCallException("$method's input is not written as JSON: a Double in it is no number")
 
-    /** The server answered with another status than 200 and the schema's error body. */
+    /**
+     * The server answered with another status than 200 and the schema's error body. The message quotes
+     * nothing of [error], which may hold a phone or an email.
+     */
     \(visibility) class ApiRefused(
         public val method: String,
         public val status: Int,
         public val error: \(schema.errorBody),
-    ) : ApiCallException("$method was answered $status: $error")
+    ) : ApiCallException("$method was answered $status")
 
     /**
      * The body is not JSON of what its status says it holds: a 200's the method's output, another's

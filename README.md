@@ -380,8 +380,8 @@ An answer can hold a token or a phone, so an error printed or logged, its cause 
 a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
 string`), and `ApiUnreadableAnswer`'s `place` is that place, `the body`, or `a time`, whose place
 kotlinx.serialization does not give. The body itself is the error's `response`, for the app to read; an `APIResponse`
-and Kotlin's `ApiRequest` and `ApiResponse` print its length alone. `.refused` prints the schema's error body, so a
-field of it holds nothing an app must not log.
+and Kotlin's `ApiRequest` and `ApiResponse` print its length alone. A refusal prints its method and status alone
+(`PutNote was answered 409`): an app that logs why writes the field it wants of the error's `error`, its `code`.
 
 ```swift
 do {

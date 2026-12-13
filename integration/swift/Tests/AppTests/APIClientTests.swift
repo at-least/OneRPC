@@ -87,6 +87,29 @@ struct APIClientTests {
     }
   }
 
+  @Test func anErrorPrintsItsMethodAndStatusAndNoFieldOfTheErrorBody() {
+    let body = API.ErrorBody(code: "912345678", message: "912345678", retryAfter: 0)
+    let answered = APIResponse(status: 200, body: Data("912345678".utf8))
+    let printed: [(APICallError<Offline>, String)] = [
+      (.refused(method: "Ping", status: 409, error: body), "Ping was answered 409"),
+      (
+        .unreadableAnswer(method: "Ping", response: answered, why: "code: missing"),
+        "Ping's answer of status 200 is not read: code: missing"
+      ),
+      (
+        .unwritableInput(method: "Ping", why: "at: no number"),
+        "Ping's input is not written as JSON: at: no number"
+      ),
+      (.sendFailed(method: "Ping", failure: Offline()), "Ping got no answer: Offline()"),
+    ]
+    for (error, want) in printed {
+      #expect("\(error)" == want)
+      #expect(String(reflecting: error) == want)
+      #expect(!"\(error as NSError)".contains("912345678"))
+      #expect(!error.localizedDescription.contains("912345678"))
+    }
+  }
+
   /// A proxy's 401 does not sign the user out, nor is its 200 an answer.
   @Test(arguments: [
     (401, "{}", "code: missing"), (502, #"{"message":"bad gateway"}"#, "code: missing"),
