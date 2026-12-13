@@ -293,9 +293,10 @@ struct APIServerTests {
     (#"{"note":{"tags":["a",null]}}"#, "note.tags[1]: expected a string, found null"),
     (#"{"note":{"origin":{"app":7}}}"#, "note.origin.app: expected a string"),
     (
-      #"{"note":{"origin":{"others":[null]}}}"#,
+      #"{"note":{"origin":{"app":"notes","others":[null]}}}"#,
       "note.origin.others[0]: expected a string, found null"
     ),
+    (#"{"note":{"origin":{}}}"#, "note.origin.app: missing"),
   ])
   func aBodyThatIsNotTheInputIsAnswered400WithItsPlaceAndReachesNoHandler(
     body: String, why expected: String

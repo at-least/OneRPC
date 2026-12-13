@@ -562,7 +562,7 @@ extension API.Origin {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
-            app: c.decodeIfPresent(API.NoteApp.self, forKey: .app) ?? .init(rawValue: ""),
+            app: c.decode(API.NoteApp.self, forKey: .app),
             others: c.decodeIfPresent([API.NoteApp].self, forKey: .others) ?? [],
             last: c.decodeIfPresent(API.NoteApp.self, forKey: .last),
             reason: c.decodeIfPresent(API.Reason.self, forKey: .reason) ?? .zero

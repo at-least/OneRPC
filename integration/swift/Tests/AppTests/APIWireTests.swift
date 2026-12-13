@@ -57,7 +57,7 @@ struct APIWireTests {
         for json in [#"{}"#, #"{"word":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Reason.self, json)]) == [API.Reason(word: API.Word(rawValue: ""))], "Reason from \(json)")
         }
-        for json in [#"{}"#, #"{"app":null,"others":null,"last":null,"reason":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
+        for json in [#"{"app":""}"#, #"{"app":"","others":null,"last":null,"reason":null}"#, #"{"app":"","zz_key_this_build_does_not_know":1}"#] {
             try #expect(Set([decoded(API.Origin.self, json)]) == [API.Origin(app: API.NoteApp(rawValue: ""), others: [], reason: API.Reason(word: API.Word(rawValue: "")))], "Origin from \(json)")
         }
         for json in [#"{}"#, #"{"id":null,"body":null,"pinned":null,"tags":null,"length":null,"revision":null,"limit":null,"edits":null,"title":null,"locked":null,"flags":null,"words":null,"views":null,"marks":null,"due":null,"origin":null}"#, #"{"zz_key_this_build_does_not_know":1}"#] {
@@ -112,6 +112,9 @@ struct APIWireTests {
 
     /// A key the schema writes @Always is refused when it is missing and when it is null.
     @Test func aTypeIsNotReadWithoutAnAlwaysField() {
+        for json in [#"{}"#, #"{"app":null}"#] {
+            #expect(throws: DecodingError.self, "Origin from \(json)") { try decoded(API.Origin.self, json) }
+        }
         for json in [#"{}"#, #"{"code":null}"#] {
             #expect(throws: DecodingError.self, "ErrorBody from \(json)") { try decoded(API.ErrorBody.self, json) }
         }
@@ -203,7 +206,7 @@ struct APIWireTests {
         #expect(words.map(\.rawValue) == names)
         #expect(API.Word.known == words)
         #expect(API.NoteApp.known == [.notes, .paper, .web, .desk])
-        for wrong in [#"{"app":1}"#, #"{"others":[null]}"#] {
+        for wrong in [#"{"app":1}"#, #"{"app":"notes","others":[null]}"#] {
             #expect(throws: DecodingError.self, "\(wrong)") { try decoded(API.Origin.self, wrong) }
         }
     }

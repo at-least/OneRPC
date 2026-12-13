@@ -63,7 +63,7 @@ class ApiWireTest {
     each("{}", "{\"word\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
       assertEquals("Reason from $json", Reason(word = Word("")), decoded(Reason.serializer(), json))
     }
-    each("{}", "{\"app\":null,\"others\":null,\"last\":null,\"reason\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
+    each("{\"app\":\"\"}", "{\"app\":\"\",\"others\":null,\"last\":null,\"reason\":null}", "{\"app\":\"\",\"zz_key_this_build_does_not_know\":1}") { json ->
       assertEquals("Origin from $json", Origin(app = NoteApp(""), others = emptyList(), last = null, reason = Reason(word = Word(""))), decoded(Origin.serializer(), json))
     }
     each("{}", "{\"id\":null,\"body\":null,\"pinned\":null,\"tags\":null,\"length\":null,\"revision\":null,\"limit\":null,\"edits\":null,\"title\":null,\"locked\":null,\"flags\":null,\"words\":null,\"views\":null,\"marks\":null,\"due\":null,\"origin\":null}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
@@ -119,6 +119,9 @@ class ApiWireTest {
   /** A key the schema writes @Always is refused when it is missing and when it is null. */
   @Test
   fun aTypeIsNotReadWithoutAnAlwaysField() {
+    each("{}", "{\"app\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Origin.serializer(), json) }
+    }
     each("{}", "{\"code\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(ErrorBody.serializer(), json) }
     }
@@ -214,7 +217,7 @@ class ApiWireTest {
     assertEquals(names, words.map { it.rawValue })
     assertEquals(words, Word.known)
     assertEquals(listOf(NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk), NoteApp.known)
-    for (wrong in listOf("""{"app":1}""", """{"others":[null]}""")) {
+    for (wrong in listOf("""{"app":1}""", """{"app":"notes","others":[null]}""")) {
       assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
     }
   }

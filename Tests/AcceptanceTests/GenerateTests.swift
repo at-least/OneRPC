@@ -382,7 +382,10 @@ struct GenerateTests {
       "A.swift": "struct Label { var code: String; var message: String }\nstruct Extra {}"
     ]
     let written = kotlin(held: ["Label", "Extra"], schema)
-    for timeCode in ["ApiTimeSerializer", "Instant", "JsonDecoder", "descriptors", "@file:OptIn"] {
+    for timeCode in [
+      "ApiTimeSerializer", "Instant", "JsonDecoder", "import kotlinx.serialization.descriptors",
+      "@file:OptIn", "API_NO_TIME",
+    ] {
       #expect(!written.contains(timeCode), "\(timeCode)")
     }
     #expect(
@@ -1949,7 +1952,15 @@ struct GenerateTests {
     ),
     (
       "struct A { @Always var at: Date? }",
-      "1: A.at is @Always and has type Date?, which may be left out; a time is none when its key is missing, so take @Always off"
+      "1: A.at is @Always and a time, which is none when its key is missing; write var at: Date? with no @Always"
+    ),
+    (
+      "struct A { @Always var at: Date }",
+      "1: A.at is @Always and a time, which is none when its key is missing; write var at: Date? with no @Always"
+    ),
+    (
+      "struct A { @Always var a: Int = 1 }",
+      "1: A.a has an initial value; take it out: a body without an @Always field is not read"
     ),
     (
       "struct A { @Always var b: B }\nstruct B {}",
@@ -1966,6 +1977,25 @@ struct GenerateTests {
   ])
   func anAlwaysFieldThatMayBeLeftOutIsRefused(source: String, want: String) {
     #expect(kotlin(held: ["A"], ["A.swift": source]) == "OneRPC: \(fixtureFolder)A.swift:\(want)")
+  }
+
+  @Test(arguments: [
+    ("@Always struct A { var id: String }", "A"),
+    ("struct A { var id: String; @Always enum CodingKeys: String { case id } }", "A's CodingKeys"),
+    ("struct A { var id: String; enum CodingKeys: String { @Always case id } }", "A's CodingKeys"),
+    ("struct A { var id: String }\n@Always enum M: SignedOut \(emptyTypes)", "M"),
+    (
+      "struct A { var id: String }\nenum M: SignedOut { struct Input {}; @Always struct Output { var id: String } }",
+      "M.Output"
+    ),
+  ])
+  func alwaysOnWhatIsNoFieldIsRefused(source: String, name: String) {
+    let line = source.contains("\n") ? 2 : 1
+    let place = "OneRPC: \(fixtureFolder)A.swift:\(line): \(name) is written with"
+    #expect(
+      kotlin(held: ["A"], ["A.swift": source])
+        == "\(place) @Always; write it on each field the server always sends, @Always var name: Type"
+    )
   }
 
   /// Its holder read from {} would have a B with no id.

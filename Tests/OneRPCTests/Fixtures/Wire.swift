@@ -30,7 +30,7 @@ struct Note {
 
 struct Origin {
   /// The app the note was written in.
-  var app: NoteApp
+  @Always var app: NoteApp
   var others: [NoteApp]
   var last: NoteApp?
   var reason: Reason

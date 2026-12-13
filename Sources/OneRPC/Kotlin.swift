@@ -145,7 +145,7 @@ func kotlinText(
   out += """
     /** What every method's path starts with, relative to the server's base URL. */
     private const val API_PATH_PREFIX = "\(pathPrefix)"
-
+    \(hasTime ? "\nprivate const val API_NO_TIME = \"a time is not the milliseconds since 1970\"\n" : "")
     \(visibility) enum class ApiVerb {
       GET,
       POST,
@@ -159,10 +159,16 @@ func kotlinText(
         public val verb: ApiVerb,
         public val path: String,
         public val body: String?,
-    )
+    ) {
+      /** Its body's length alone, as the body may hold a token. */
+      override fun toString(): String = "ApiRequest($verb $path, ${body?.length ?: 0} characters)"
+    }
 
     /** What the server answered, whatever its status. */
-    \(visibility) data class ApiResponse(public val status: Int, public val body: String)
+    \(visibility) data class ApiResponse(public val status: Int, public val body: String) {
+      /** Its body's length alone, as the body may hold a token. */
+      override fun toString(): String = "ApiResponse($status, ${body.length} characters)"
+    }
 
     /**
      * Sends one request to the server, its verb, path and body, and returns the answer, whatever the
@@ -215,18 +221,33 @@ func kotlinText(
         try {
           ApiJson.decodeFromString(serializer, response.body)
         } catch (e: IllegalArgumentException) {
-          throw ApiUnreadableAnswer(method, response, place(e))
+          throw ApiUnreadableAnswer(method, response, place(e, serializer))
         }
 
-    /** The decoder's own message quotes the body, so its path alone is taken, and it is no cause. */
+    /**
+     * The decoder's message quotes the body, so it is no cause, and of the path in it only the schema's
+     * own names and the indices are taken: a value can hold a text that looks like a path.
+     */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-    private fun place(e: IllegalArgumentException): String {
-      val said = e.message.orEmpty().substringBefore("\\nJSON input:")
-      val path = "at path: \\\\$(\\\\S*)".toRegex().findAll(said).lastOrNull() ?: return "a time"
+    private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): String {
+    \(hasTime ? "  if (e.message == API_NO_TIME) return \"a time\"\n" : "")  var rest = e.message.orEmpty().substringBefore("\\nJSON input:").substringAfterLast("at path: $", "")
+      var type = serializer.descriptor
+      var place = ""
+      while (rest.isNotEmpty()) {
+        val index = "^\\\\[[0-9]+]".toRegex().find(rest)?.value
+        val isList = type.kind == kotlinx.serialization.descriptors.StructureKind.LIST
+        val names = (0 until type.elementsCount).map { type.getElementName(it) }
+        val name = names.filter { rest.startsWith(".$it") }.maxByOrNull { it.length }
+        val key = if (isList) index else name?.let { ".$it" }
+        if (key == null) break
+        place += key
+        rest = rest.removePrefix(key)
+        type = type.getElementDescriptor(if (isList) 0 else names.indexOf(name))
+      }
       // the path of a missing key is its holder's
       val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
-      val keys = listOfNotNull(path.groupValues[1].removePrefix(".").ifEmpty { null }, missing)
-      return keys.joinToString(".").ifEmpty { "the body" }
+      if (missing != null) place += ".$missing"
+      return place.removePrefix(".").ifEmpty { "the body" }
     }
 
     private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
@@ -343,7 +364,7 @@ private func kotlinTimeSerializer(visibility: String) -> String {
     override fun deserialize(decoder: Decoder): kotlin.time.Instant {
       val number = (decoder as JsonDecoder).decodeJsonElement() as? JsonPrimitive
       val milliseconds = number?.takeUnless { it.isString }?.longOrNull
-      requireNotNull(milliseconds) { "a time is not the milliseconds since 1970" }
+      requireNotNull(milliseconds) { API_NO_TIME }
       return kotlin.time.Instant.fromEpochMilliseconds(milliseconds)
     }
   }

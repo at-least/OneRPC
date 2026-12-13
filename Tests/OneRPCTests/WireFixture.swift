@@ -386,7 +386,7 @@ struct WireFixture {
               #expect(words.map(\.rawValue) == names)
               #expect(API.Word.known == words)
               #expect(API.NoteApp.known == [.notes, .paper, .web, .desk])
-              for wrong in [#"{"app":1}"#, #"{"others":[null]}"#] {
+              for wrong in [#"{"app":1}"#, #"{"app":"notes","others":[null]}"#] {
                   #expect(throws: DecodingError.self, "\(wrong)") { try decoded(API.Origin.self, wrong) }
               }
           }
@@ -560,7 +560,7 @@ struct WireFixture {
           assertEquals(names, words.map { it.rawValue })
           assertEquals(words, Word.known)
           assertEquals(listOf(NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk), NoteApp.known)
-          for (wrong in listOf("""{"app":1}""", """{"others":[null]}""")) {
+          for (wrong in listOf("""{"app":1}""", """{"app":"notes","others":[null]}""")) {
             assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
           }
         }

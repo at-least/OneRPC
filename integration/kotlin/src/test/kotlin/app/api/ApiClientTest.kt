@@ -64,6 +64,8 @@ class ApiClientTest {
                 ApiResponse(401, """{"code":null}""") to "code",
                 ApiResponse(200, "{}") to "url_path",
                 ApiResponse(200, """{"message":"sign in"}""") to "url_path",
+                ApiResponse(200, """{"shelves":[{"notes":[{},{"origin":{}}]}]}""") to
+                    "shelves[0].notes[1].origin.app",
             )
         for ((answer, place) in answers) {
             val thrown =
@@ -98,15 +100,12 @@ class ApiClientTest {
                 }
             assertEquals(ApiResponse(200, answer), thrown.response)
             assertEquals("a time", thrown.place)
-            assertQuotesNothing(thrown)
+            assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }
 
     /** A token or a phone in a body is not in what an app or its crash reporter logs. */
-    private fun assertQuotesNothing(thrown: ApiCallException) {
-        val logged = thrown.stackTraceToString()
-        assertFalse(logged, logged.contains("912345678"))
-    }
+    private fun printed(thrown: ApiCallException) = thrown.stackTraceToString()
 
     @Test
     fun a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndQuotesNothingOfIt() {
@@ -115,6 +114,9 @@ class ApiClientTest {
                 "912345678, a proxy's page" to "the body",
                 """["912345678"]""" to "the body",
                 """{"url_path":"912345678",""" to "url_path",
+                """{"shelves":[{"weight":"at path: ${'$'}912345678\nJSON input:"}]}""" to
+                    "the body",
+                """{"shelves":[{"weight":"912345678\nJSON input:"}]}""" to "the body",
                 """{"url_path":{"912345678":1}}""" to "url_path",
                 """{"shelves":[{"weight":"NT 912345678"}]}""" to "shelves[0].weight",
                 """{"shelves":[{"notes":[{"words":"NT 912345678"}]}]}""" to
@@ -131,7 +133,7 @@ class ApiClientTest {
             assertEquals(ApiResponse(200, body), thrown.response)
             assertEquals(place, thrown.place)
             assertEquals("ListShelves's answer of status 200 is not read at $place", thrown.message)
-            assertQuotesNothing(thrown)
+            assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }
 
@@ -143,7 +145,7 @@ class ApiClientTest {
                 result { transport(200, "{}").putDraft(heavy) }
             }
         assertEquals("PutDraft", thrown.method)
-        assertQuotesNothing(thrown)
+        assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         assertEquals(emptyList<ApiRequest>(), sent)
     }
 
@@ -187,5 +189,12 @@ class ApiClientTest {
                 result { ApiTransport { throw offline }.listShelves() }
             }
         assertEquals(offline, thrown)
+    }
+
+    @Test
+    fun aRequestAndAResponsePrintTheirBodysLengthAlone() {
+        assertEquals("ApiResponse(200, 9 characters)", "${ApiResponse(200, "912345678")}")
+        val request = ApiRequest(ApiVerb.POST, "v1/PutNote", "912345678")
+        assertEquals("ApiRequest(POST v1/PutNote, 9 characters)", "$request")
     }
 }

@@ -78,7 +78,8 @@ let takenNames: Set<String> = [
   "CodingKey", "Decoder", "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type",
   "Protocol",
   "Boolean", "Long", "List", "Json", "KSerializer", "SerialName", "Serializable",
-  "SerialDescriptor", "PrimitiveSerialDescriptor", "PrimitiveKind", "JsonDecoder", "JsonPrimitive",
+  "SerialDescriptor", "PrimitiveSerialDescriptor", "PrimitiveKind", "API_NO_TIME", "JsonDecoder",
+  "JsonPrimitive",
   "ApiJson",
   "ApiTimeSerializer", "ApiNothing", "ApiTransport", "API_PATH_PREFIX", "APIRequest", "APIVerb",
   "APIResponse",
@@ -669,14 +670,18 @@ private struct Walk {
         ))
       return nil
     }
-    if property.isAlways, case .optional(let inner) = written {
-      let fix =
-        inner == .date
-        ? "a time is none when its key is missing, so take @Always off"
-        : "take the ? off, or take @Always off"
+    if property.isAlways, written == .date || written == .optional(.date) {
       faults.append(
         fault(
-          "\(field) is @Always and has type \(property.typeText), which may be left out; \(fix)"))
+          "\(field) is @Always and a time, which is none when its key is missing; write var \(property.name): Date? with no @Always"
+        ))
+      return nil
+    }
+    if property.isAlways, case .optional = written {
+      faults.append(
+        fault(
+          "\(field) is @Always and has type \(property.typeText), which may be left out; take the ? off, or take @Always off"
+        ))
       return nil
     }
     if written == .optional(.date) {

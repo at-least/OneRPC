@@ -92,6 +92,10 @@ struct APIClientTests {
     (401, "{}", "code: missing"), (502, #"{"message":"bad gateway"}"#, "code: missing"),
     (401, #"{"code":null}"#, "code: expected a string, found null"),
     (200, "{}", "url_path: missing"), (200, #"{"message":"sign in"}"#, "url_path: missing"),
+    (
+      200, #"{"shelves":[{"notes":[{},{"origin":{}}]}]}"#,
+      "shelves[0].notes[1].origin.app: missing"
+    ),
   ])
   func aJSONObjectWithoutAnAlwaysFieldIsThrownAsUnreadable(
     status: Int, body: String, why: String

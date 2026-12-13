@@ -128,13 +128,16 @@ enum RenewSession: SignedIn {
   `place` `account`), with the status on its `response`. `apiAnswer` answers an input without it as
   `.unreadableInput`. So write it on one field of each output an app trusts, and on the error body's `code`. A method
   with no output has no field to write it on: any JSON object is its answer.
+- The `{}` `apiAnswer` gives for an error body JSON cannot hold is `.unreadableAnswer` too, its status the 500.
 - It says the key is there, not that its value is a good one: `""` is read.
 - A struct that holds an `@Always` field has no zero value, so a field of its type is `@Always` too, or `T?` or in a
   list; `generate` refuses another. One element of a list without its `@Always` field makes the whole body unread.
 - Its type is no optional, so no time, and no struct with no field.
+- It is written on a field alone: on a struct, a method or a case it is refused.
 - In Kotlin its constructor argument has no default.
 - The server can never drop it again: an app installed with it reads no body that lacks it. Nor can it be added to a
-  document while older ones without the key are still stored. Take it for an id, a token or a code, not for each
+  document while older ones without the key are still stored, nor to an input while an installed app sends none: the
+  server answers that app 400. Take it for an id, a token or a code, not for each
   field that happens to be sent.
 
 ## Known values
@@ -260,7 +263,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.6.0"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.5.3"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -375,10 +378,10 @@ hold, before anything is sent. In Kotlin a function throws `ApiRefused`, `ApiUnr
 
 An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
 a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
-string`), and `ApiUnreadableAnswer`'s `place` is that place, `the body`, or `a time`, whose place kotlinx.serialization
-does not give. The body itself is the error's `response`, for the app to read; a Kotlin `ApiResponse` and `ApiRequest`
-print theirs, so log neither. `.refused` prints the schema's error body, so a field of it holds nothing an app must not
-log.
+string`), and `ApiUnreadableAnswer`'s `place` is that place, `the body`, or `a time`, whose place
+kotlinx.serialization does not give. The body itself is the error's `response`, for the app to read; an `APIResponse`
+and Kotlin's `ApiRequest` and `ApiResponse` print its length alone. `.refused` prints the schema's error body, so a
+field of it holds nothing an app must not log.
 
 ```swift
 do {
@@ -555,11 +558,11 @@ the others and are printed last, with the seconds the Mac measured:
 - swift (Linux), swift (Darwin): `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests:
   every type decodes its sample and encodes it back digit for digit, reads a missing, null or unknown key as its zero
   values, refuses a missing or null key of an `@Always` field, is built by its memberwise init (with each argument
-  that is not optional, the optional ones nil; in Kotlin with no argument) as a dictionary key apart from one of
-  another `Int`, and writes a time the app made as the nearest millisecond, refuses a text where a time goes and
-  writes no time as no key (in Kotlin, as null); a document is written as the exact bytes the test holds, the same on
-  Linux and the Mac, and read back, in Kotlin from those bytes too; a known value is its constant and in its type's
-  `known`, and one this build does not know is kept and written back.
+  that is not optional, the optional ones nil; in Kotlin a `Note` with no argument, as it has no `@Always` field) as a
+  dictionary key apart from one of another `Int`, and writes a time the app made as the nearest millisecond, refuses a
+  text where a time goes and writes no time as no key (in Kotlin, as null); a document is written as the exact bytes
+  the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes too; a known value is its
+  constant and in its type's `known`, and one this build does not know is kept and written back.
   The client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
   input and returns nothing for a method that has none, and throws each case of `APICallError`, which prints nothing
   of a body it did not read. The server tests: `apiAnswer` answers each kind of method from its handler, one with no
