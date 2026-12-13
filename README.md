@@ -296,11 +296,14 @@ with no method of one kind has no protocol of that kind. The file imports Founda
 enum Refused: APIFailure {
   case notSignedIn
   case noSuchNote(id: String)
+  case noSuchPath
+  case bodyTooLarge
 
   var status: Int {
     switch self {
     case .notSignedIn: 401
-    case .noSuchNote: 404
+    case .noSuchNote, .noSuchPath: 404
+    case .bodyTooLarge: 413
     }
   }
 
@@ -342,9 +345,10 @@ func apiRequest(verb: String, path: String, body: Data) -> APIRequest? {
 }
 ```
 
-A path outside the prefix, and a verb that is neither GET nor POST, are no `APIRequest`, so `apiAnswer` never sees
-them and has no `APIUnanswered` of their own for them: the server answers them itself, 404 with the JSON of
-`Refused.body(of: .noSuchMethod(name: path))`, the whole path as the name.
+A request the server refuses before it calls `apiAnswer` (a path outside the prefix and a verb that is neither GET nor
+POST, which are no `APIRequest`, or a body over the server's bound) is answered with a failure's `response`:
+`Refused.bodyTooLarge.response` is the `APIResponse` `apiAnswer` gives for that failure thrown, its status and its body
+as JSON, 500 and `{}` for a body JSON cannot hold.
 
 `apiAnswer` answers one request: the server gives it the `APIRequest`, its handlers, and a trailing closure,
 `signedInCall`, that stands around each call of a signed-in method and is called for no other. The closure is given
@@ -448,8 +452,8 @@ the others and are printed last, with the seconds the Mac measured:
   input and returns nothing for a method that has none, and throws each case of
   `APICallError`. The server tests: `apiAnswer` answers each kind of method from its handler, one with no input or no
   output too, writes the same bytes each time, `/` as it is, answers each failure and each unanswered request with its
-  status and error body and gives its outcome, an unreadable input's `why` naming its place, answers each client function
-  given it as the transport, reaches no handler when the closure throws, and runs the handler and refuses an input
+  status and error body and gives its outcome, a failure's own `response` the same, an unreadable input's `why` naming
+  its place, answers each client function given it as the transport, reaches no handler when the closure throws, and runs the handler and refuses an input
   under the task-local the closure sets, who calls known after the answer for a signed-in call alone;
 - swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;

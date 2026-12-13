@@ -387,6 +387,17 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody?.isEmpty == false)
   }
 
+  @Test func aFailuresResponseIsTheOneItIsAnsweredWithWhenThrown() {
+    let full = Failure.shelfIsFull.response
+    #expect(full.status == 409)
+    #expect(text(full) == refused("shelfIsFull", message: "take a note out first"))
+    let output = Failure.saysItIsAnOutput.response
+    #expect(output.status == 500)
+    #expect(text(output) == refused("saysItIsAnOutput"))
+    #expect(
+      Failure.holdsNoNumber.response == APIResponse(status: 500, body: Data("{}".utf8)))
+  }
+
   @Test func anActorCallsItWithAClosureThatReadsTheActorsOwnState() async throws {
     let (answer, asked) = await Router().answer(to: .post(name: "PutNote", body: note))
     #expect(

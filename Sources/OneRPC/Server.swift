@@ -155,6 +155,24 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         static func body(of unanswered: APIUnanswered) -> API.\(errorBody)
     }
 
+    extension APIFailure {
+        /// The response apiAnswer gives when this is thrown, for a request the server refuses before apiAnswer is called.
+        public var response: APIResponse { written.response }
+
+        fileprivate var written: (response: APIResponse, unwritableErrorBody: String?) {
+            writtenError(body, status: status == 200 ? 500 : status)
+        }
+    }
+
+    /// 500 and {} for a body JSON cannot hold, and why.
+    private func writtenError(_ body: API.\(errorBody), status: Int) -> (response: APIResponse, unwritableErrorBody: String?) {
+        do {
+            return (APIResponse(status: status, body: try JSONEncoder.wire.encode(body)), nil)
+        } catch {
+            return (APIResponse(status: 500, body: Data("{}".utf8)), "\\(error)")
+        }
+    }
+
     /// What apiAnswer gives for one request: the response to send, and what it was answered from.
     public struct APIAnswer<Failure: APIFailure>: Sendable {
         /// The status and body the server sends as they are.
@@ -206,26 +224,17 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         case failed(method: String, Failure)
 
         var answer: APIAnswer<Failure> {
-            let status: Int
-            let body: API.\(errorBody)
+            let written: (response: APIResponse, unwritableErrorBody: String?)
             let outcome: APIAnswer<Failure>.Outcome
             switch self {
             case .unanswered(let unanswered):
-                status = unanswered.status
-                body = Failure.body(of: unanswered)
+                written = writtenError(Failure.body(of: unanswered), status: unanswered.status)
                 outcome = .unanswered(unanswered)
             case .failed(let method, let failure):
-                status = failure.status == 200 ? 500 : failure.status
-                body = failure.body
+                written = failure.written
                 outcome = .failed(method: method, failure)
             }
-            do {
-                let response = APIResponse(status: status, body: try JSONEncoder.wire.encode(body))
-                return APIAnswer(response: response, outcome: outcome, unwritableErrorBody: nil)
-            } catch {
-                let response = APIResponse(status: 500, body: Data("{}".utf8))
-                return APIAnswer(response: response, outcome: outcome, unwritableErrorBody: "\\(error)")
-            }
+            return APIAnswer(response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody)
         }
 
     \(hasPost ? serverInput : "")    static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
