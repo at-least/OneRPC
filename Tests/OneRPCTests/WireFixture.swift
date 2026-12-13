@@ -168,6 +168,36 @@ struct WireFixture {
     }
   }
 
+  /// The type's JSON with one number, true or false of it in quotes, each field that holds one in turn.
+  private func jsonQuotingOne(_ structure: Structure) throws -> [String] {
+    try structure.fields.compactMap { field in
+      try quotedLiteral(field.type).map { try json(structure, setting: [field.jsonName: $0]) }
+    }
+  }
+
+  private func quotedLiteral(_ type: FieldType) -> String? {
+    switch type {
+    case .time: "\"1\""
+    case .value(let value): quotedLiteral(value)
+    }
+  }
+
+  private func quotedLiteral(_ type: Wire) -> String? {
+    switch type {
+    case .int, .int64, .double: "\"1\""
+    case .bool: "\"true\""
+    case .optional(let inner): quotedLiteral(inner)
+    case .list(let inner): quotedLiteral(inner).map { "[\($0)]" }
+    case .string, .structure, .known: nil
+    }
+  }
+
+  /// How JSON may spell 5 and what is no such value, the same list for each app: what one reads the other does.
+  private static let spellingsOfFive = ["5", "5.0", "5e0", "50e-1", "0.5E+1"]
+  private static let noWholes = ["5.5", "\"5\"", "true", "[5]", "{}", "1e19", "05", "+5"]
+  private static let noDoubles = ["\"5\"", "true", "[5]", "{}", "1e999", "5f", "NaN", ".5", "5."]
+  private static let noBools = ["\"true\"", "1", "0", "[true]", "TRUE", "yes"]
+
   func swiftBuilt(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
     var arguments: [String] = []
     for field in structure.fields {
@@ -301,6 +331,51 @@ struct WireFixture {
     }
     let (keyed, int) = try field(.value(.int))
     let (timed, time) = try field(.time)
+    let (weighed, double) = try field(.value(.double))
+    let (marked, bool) = try field(.value(.bool))
+    out += """
+          }
+
+          /// A number, true or false in quotes is a string, in a list and an optional too.
+          @Test func noTypeIsReadWithANumberOrABoolInQuotes() {
+
+      """
+    for structure in structures {
+      let texts = try jsonQuotingOne(structure).map(Self.swiftRawString)
+      guard !texts.isEmpty else { continue }
+      out += "        for json in [\(texts.joined(separator: ", "))] {\n"
+      out +=
+        "            #expect(throws: DecodingError.self, \"\(structure.name) from \\(json)\") { try decoded(API.\(structure.name).self, json) }\n        }\n"
+    }
+    out += """
+          }
+
+          /// One JSON number has many spellings, and each is read as it; Kotlin's test has the same lists.
+          @Test func aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() throws {
+
+      """
+    for (structure, field, read) in [
+      (keyed, int, "5"), (weighed, double, "5"),
+      (timed, time, "Date(timeIntervalSince1970: 0.005)"),
+    ] {
+      let texts = try Self.spellingsOfFive.map {
+        Self.swiftRawString(try json(structure, setting: [field.jsonName: $0]))
+      }
+      out += "        for json in [\(texts.joined(separator: ", "))] {\n"
+      out +=
+        "            #expect(try decoded(API.\(structure.name).self, json).\(field.name) == \(read), \"\\(json)\")\n        }\n"
+    }
+    for (structure, field, wrong) in [
+      (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noWholes),
+      (marked, bool, Self.noBools),
+    ] {
+      let texts = try wrong.map {
+        Self.swiftRawString(try json(structure, setting: [field.jsonName: $0]))
+      }
+      out += "        for json in [\(texts.joined(separator: ", "))] {\n"
+      out +=
+        "            #expect(throws: DecodingError.self, \"\\(json)\") { try decoded(API.\(structure.name).self, json) }\n        }\n"
+    }
     let (zero, one) = (try swiftBuilt(keyed), try swiftBuilt(keyed, setting: [int.name: "1"]))
     out += #"""
           }
@@ -475,6 +550,52 @@ struct WireFixture {
     }
     let (keyed, int) = try field(.value(.int))
     let (zero, one) = (try kotlinBuilt(keyed), try kotlinBuilt(keyed, setting: [int.name: "1L"]))
+    let (timed, time) = try field(.time)
+    let (weighed, double) = try field(.value(.double))
+    let (marked, bool) = try field(.value(.bool))
+    let refused = { (structure: Structure, texts: [String]) in
+      "    each(\(texts.map(Self.quoted).joined(separator: ", "))) { json ->\n"
+        + "      assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n    }\n"
+    }
+    out += """
+        }
+
+        /** A number, true or false in quotes is a string, in a list and an optional too. */
+        @Test
+        fun noTypeIsReadWithANumberOrABooleanInQuotes() {
+
+      """
+    for structure in structures {
+      let texts = try jsonQuotingOne(structure)
+      if !texts.isEmpty { out += refused(structure, texts) }
+    }
+    out += """
+        }
+
+        /** One JSON number has many spellings, and each is read as it; Swift's test has the same lists. */
+        @Test
+        fun aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() {
+
+      """
+    for (structure, field, read) in [
+      (keyed, int, "5L"), (weighed, double, "5.0"),
+      (timed, time, "Instant.fromEpochMilliseconds(5L)"),
+    ] {
+      let texts = try Self.spellingsOfFive.map {
+        Self.quoted(try json(structure, setting: [field.jsonName: $0]))
+      }
+      let want = try kotlinBuilt(structure, setting: [field.name: read])
+      out += "    each(\(texts.joined(separator: ", "))) { json ->\n"
+      out +=
+        "      assertEquals(json, \(want), decoded(\(structure.name).serializer(), json))\n    }\n"
+    }
+    for (structure, field, wrong) in [
+      (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noWholes),
+      (marked, bool, Self.noBools),
+    ] {
+      out += refused(
+        structure, try wrong.map { try json(structure, setting: [field.jsonName: $0]) })
+    }
     out += #"""
         }
 
@@ -487,7 +608,6 @@ struct WireFixture {
         }
 
       """#
-    let (timed, time) = try field(.time)
     let (type, name, key, made) = (timed.name, time.name, time.jsonName, Self.madeSecond)
     let at = { (nanoseconds: String) in
       try kotlinBuilt(

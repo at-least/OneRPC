@@ -158,6 +158,55 @@ class ApiWireTest {
     }
   }
 
+  /** A number, true or false in quotes is a string, in a list and an optional too. */
+  @Test
+  fun noTypeIsReadWithANumberOrABooleanInQuotes() {
+    each("{\"id\":\"\",\"body\":\"\",\"pinned\":\"true\",\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":\"1\",\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":\"1\",\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"limit\":\"1\",\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[\"1\"],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"locked\":\"true\",\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[\"true\"],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":\"1\",\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"views\":\"1\",\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[\"1\"]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":\"1\"}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Note.serializer(), json) }
+    }
+    each("{\"name\":\"\",\"notes\":[],\"weight\":\"1\",\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"rating\":\"1\",\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[\"1\"],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[],\"opened\":\"1\"}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Shelf.serializer(), json) }
+    }
+    each("{\"code\":\"\",\"message\":\"\",\"retryAfter\":\"1\"}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(ErrorBody.serializer(), json) }
+    }
+    each("{\"title\":\"\",\"rating\":\"1\",\"isReissue\":false}", "{\"title\":\"\",\"rating\":0,\"isReissue\":\"true\"}", "{\"title\":\"\",\"rating\":0,\"isReissue\":false,\"released\":\"1\"}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Album.serializer(), json) }
+    }
+    each("{\"updated\":\"1\",\"title\":\"\",\"albums\":[]}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Catalog.serializer(), json) }
+    }
+    each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":\"1\"}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(PutDraft.Input.serializer(), json) }
+    }
+  }
+
+  /** One JSON number has many spellings, and each is read as it; Swift's test has the same lists. */
+  @Test
+  fun aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() {
+    each("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":5,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":5.0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":5e0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":50e-1,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0.5E+1,\"marks\":[]}") { json ->
+      assertEquals(json, Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 5L, marks = emptyList()), decoded(Note.serializer(), json))
+    }
+    each("{\"name\":\"\",\"notes\":[],\"weight\":5,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":5.0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":5e0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":50e-1,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0.5E+1,\"heights\":[],\"rows\":[],\"slots\":[]}") { json ->
+      assertEquals(json, Shelf(name = "", notes = emptyList(), weight = 5.0, heights = emptyList(), rows = emptyList(), slots = emptyList()), decoded(Shelf.serializer(), json))
+    }
+    each("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":5}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":5.0}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":5e0}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":50e-1}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":0.5E+1}") { json ->
+      assertEquals(json, Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList(), due = Instant.fromEpochMilliseconds(5L)), decoded(Note.serializer(), json))
+    }
+    each("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":5.5,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":\"5\",\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":true,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":[5],\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":{},\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":1e19,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":05,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":+5,\"marks\":[]}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Note.serializer(), json) }
+    }
+    each("{\"name\":\"\",\"notes\":[],\"weight\":\"5\",\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":true,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":[5],\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":{},\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":1e999,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":5f,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":NaN,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":.5,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":5.,\"heights\":[],\"rows\":[],\"slots\":[]}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Shelf.serializer(), json) }
+    }
+    each("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":5.5}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":\"5\"}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":true}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":[5]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":{}}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":1e19}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":05}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":+5}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Note.serializer(), json) }
+    }
+    each("{\"id\":\"\",\"body\":\"\",\"pinned\":\"true\",\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":1,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":0,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":[true],\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":TRUE,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":yes,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Note.serializer(), json) }
+    }
+  }
+
   /** The constructor takes each field that is not optional, and what it builds is a map key. */
   @Test
   fun aTypeIsBuiltWithEachArgumentThatIsNotOptionalAndIsAKey() {

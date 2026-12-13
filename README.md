@@ -117,6 +117,8 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 - That a key is there says nothing of its value: `""` is read, and a server that takes no empty name checks it.
 - One element of a list that lacks a field makes the whole body unread.
 - A time is `Date?` alone ([Time](#time)), nil when its key is missing.
+- A number, `true` or `false` in quotes is a string, and a body with one where a number or a `Bool` goes is not read. A
+  number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`.
 
 ## Known values
 
@@ -399,10 +401,10 @@ hold, before anything is sent. In Kotlin a function throws `ApiRefused`, `ApiUnr
 
 An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
 a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
-string`), and `ApiUnreadableAnswer`'s `place` is that place, `the body`, or `a time`, whose place
-kotlinx.serialization does not give. The body itself is the error's `response`, for the app to read; an `APIResponse`
-and Kotlin's `ApiRequest` and `ApiResponse` print its length alone. A refusal prints its method and status alone
-(`PutNote was answered 409`): an app that logs why writes the field it wants of the error's `error`, its `code`.
+string`), and `ApiUnreadableAnswer`'s `place` is that place, or `the body`. The body itself is the error's `response`,
+for the app to read; an `APIResponse` and Kotlin's `ApiRequest` and `ApiResponse` print its length alone. A refusal
+prints its method and status alone (`PutNote was answered 409`): an app that logs why writes the field it wants of the
+error's `error`, its `code`.
 
 ```swift
 do {
@@ -560,7 +562,8 @@ the others and are printed last, with the seconds the Mac measured:
 - generated: the module's test that `integration/` holds what the module writes now;
 - swift (Linux), swift (Darwin): `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests:
   every type decodes its sample and encodes it back digit for digit, reads a missing or null key of a `T?` as nil,
-  refuses one of another field, each in turn, skips a key it does not know, is built by its memberwise init, each
+  refuses one of another field, each in turn, and a number, `true` or `false` in quotes, reads a number in each of its
+  JSON spellings, the same list in both apps, skips a key it does not know, is built by its memberwise init, each
   argument that is not optional given, as a dictionary key apart from one of another `Int`, and writes a time the app
   made as the nearest millisecond, refuses a text where a time goes and writes no time as no key; a document is
   written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes

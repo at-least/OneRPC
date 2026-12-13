@@ -12,9 +12,28 @@ private func kotlinType(_ type: Wire) -> String {
   case .bool: "Boolean"
   case .int, .int64: "Long"
   case .double: "Double"
-  case .list(let inner): "List<" + kotlinType(inner) + ">"
+  case .list(let inner): "List<" + kotlinReader(inner) + kotlinType(inner) + ">"
   case .optional(let inner): kotlinType(inner) + "?"
   case .structure(let name), .known(let name): name
+  }
+}
+
+/// The annotation of a type read by a serializer of this file: the library's own takes a number and a boolean in
+/// quotes, which Swift refuses, and has no setting against it.
+private func kotlinReader(_ type: Wire) -> String {
+  switch type {
+  case .int, .int64: "@Serializable(with = ApiLongSerializer::class) "
+  case .double: "@Serializable(with = ApiDoubleSerializer::class) "
+  case .bool: "@Serializable(with = ApiBooleanSerializer::class) "
+  case .optional(let inner): kotlinReader(inner)
+  case .string, .list, .structure, .known: ""
+  }
+}
+
+private func kotlinReader(_ type: FieldType) -> String {
+  switch type {
+  case .time: "@Serializable(with = ApiTimeSerializer::class) "
+  case .value(let value): kotlinReader(value)
   }
 }
 
@@ -52,8 +71,8 @@ func kotlinComment(_ lines: [String], indent: String) -> String {
 /// type reaches no further than the type.
 ///
 /// The error body's serializer is a property outside answer, where a type parameter's name would hide a struct of
-/// the same name. read catches IllegalArgumentException: a SerializationException is one, and the time serializer
-/// refuses a text with one.
+/// the same name. read catches IllegalArgumentException: a SerializationException is one, and literal throws
+/// one.
 func kotlinText(
   _ schema: Schema, package: String, visibility: Kotlin.Visibility, pathPrefix: String,
   schemaFolder: String
@@ -62,6 +81,8 @@ func kotlinText(
   let structures = schema.structures
   let methods = schema.methods
   let hasTime = structures.contains(where: \.hasTime)
+  let readers = Set(structures.flatMap(\.fields).flatMap { readers(in: $0.type) })
+  let readsLiterals = hasTime || !readers.isEmpty
   var out = header(schemaFolder: schemaFolder)
   // a library's explicitApi() wants the public that an app module, or an internal type's member, has no need of
   out += "\n@file:Suppress(\"REDUNDANT_VISIBILITY_MODIFIER\")\n"
@@ -75,7 +96,7 @@ func kotlinText(
     import kotlinx.serialization.Serializable
 
     """
-  if hasTime {
+  if readsLiterals {
     out += """
       import kotlinx.serialization.descriptors.PrimitiveKind
       import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -86,11 +107,10 @@ func kotlinText(
       """
   }
   out += "import kotlinx.serialization.json.Json\n"
-  if hasTime {
+  if readsLiterals {
     out += """
       import kotlinx.serialization.json.JsonDecoder
       import kotlinx.serialization.json.JsonPrimitive
-      import kotlinx.serialization.json.longOrNull
 
       """
   }
@@ -106,6 +126,22 @@ func kotlinText(
     """
   if hasTime {
     out += kotlinTimeSerializer(visibility: visibility)
+  }
+  if readers.contains(kotlinReader(.int)) {
+    out += kotlinSerializer(of: "Long", reading: "whole(it)")
+  }
+  if readers.contains(kotlinReader(.double)) {
+    out += kotlinSerializer(
+      of: "Double",
+      reading: "it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf(Double::isFinite)")
+  }
+  if readers.contains(kotlinReader(.bool)) {
+    out += kotlinSerializer(of: "Boolean", reading: "it.toBooleanStrictOrNull()")
+  }
+  if readsLiterals {
+    out += kotlinLiteral(
+      hasWhole: hasTime || readers.contains(kotlinReader(.int)),
+      hasNumber: hasTime || readers != [kotlinReader(.bool)])
   }
   for structure in schema.shared {
     out += declaration(
@@ -127,7 +163,7 @@ func kotlinText(
   out += """
     /** What every method's path starts with, relative to the server's base URL. */
     private const val API_PATH_PREFIX = "\(pathPrefix)"
-    \(hasTime ? "\nprivate const val API_NO_TIME = \"a time is not the milliseconds since 1970\"\n" : "")
+
     \(visibility) enum class ApiVerb {
       GET,
       POST,
@@ -179,8 +215,8 @@ func kotlinText(
 
     /**
      * The body is not JSON of what its status says it holds: a 200's the method's output, another's
-     * the error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], the body
-     * itself, or a time. The message quotes nothing of the body, which may hold a token.
+     * the error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], or the body
+     * itself. The message quotes nothing of the body, which may hold a token.
      */
     \(visibility) class ApiUnreadableAnswer(
         public val method: String,
@@ -215,7 +251,7 @@ func kotlinText(
      */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): String {
-    \(hasTime ? "  if (e.message == API_NO_TIME) return \"a time\"\n" : "")  var rest = e.message.orEmpty().substringBefore("\\nJSON input:").substringAfterLast("at path: $", "")
+      var rest = e.message.orEmpty().substringBefore("\\nJSON input:").substringAfterLast("at path: $", "")
       var type = serializer.descriptor
       var place = ""
       while (rest.isNotEmpty()) {
@@ -294,7 +330,7 @@ private func declaration(
   }
   var out = comment + "\(indent)@Serializable\n\(indent)\(visibility) data class \(own)(\n"
   for field in structure.fields {
-    let serializer = field.type == .time ? "@Serializable(with = ApiTimeSerializer::class) " : ""
+    let serializer = kotlinReader(field.type)
     let type = kotlinType(field.type)
     let initial = field.type.isOptional ? " = null" : ""
     let name = kotlinName(field.name)
@@ -331,7 +367,79 @@ private func declaration(of known: KnownValues, visibility: String) -> String {
   return out + "  }\n}\n"
 }
 
-/// It reads the JSON element, not decodeLong, which takes a text of digits too.
+private func readers(in type: FieldType) -> [String] {
+  guard case .value(let value) = type else { return [] }
+  return readers(in: value)
+}
+
+private func readers(in type: Wire) -> [String] {
+  switch type {
+  case .list(let inner), .optional(let inner): readers(in: inner)
+  case .int, .int64, .double, .bool: [kotlinReader(type)]
+  case .string, .structure, .known: []
+  }
+}
+
+private func kotlinSerializer(of type: String, reading: String) -> String {
+  """
+  private object Api\(type)Serializer : KSerializer<\(type)> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("Api\(type)", PrimitiveKind.\(type.uppercased()))
+
+    override fun serialize(encoder: Encoder, value: \(type)) {
+      encoder.encode\(type)(value)
+    }
+
+    override fun deserialize(decoder: Decoder): \(type) = decoder.literal { \(reading) }
+  }
+
+
+  """
+}
+
+/// The element is read whole, and what follows a wrong one is then read as a number, which it is not: that refusal is
+/// the decoder's own, and its message alone tells the path.
+private func kotlinLiteral(hasWhole: Bool, hasNumber: Bool) -> String {
+  var out = """
+    /**
+     * What [value] makes of a JSON number, true or false. One in quotes is a string and refused, as Swift
+     * refuses it, though kotlinx.serialization's own decodeLong, decodeDouble and decodeBoolean take it.
+     */
+    private fun <T : Any> Decoder.literal(value: (text: String) -> T?): T {
+      val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
+      val read = element?.takeUnless { it.isString }?.content?.let(value)
+      if (read != null) return read
+      // refuses what follows the value, in a message with the value's path, which a message from here has not
+      decodeLong()
+      throw IllegalArgumentException("not the number, true or false that goes here")
+    }
+
+
+    """
+  if hasNumber {
+    out += """
+      /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
+      private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
+
+
+      """
+  }
+  if hasWhole {
+    out += """
+      /** 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. */
+      private fun whole(text: String): Long? =
+          try {
+            text.takeIf(API_NUMBER::matches)?.toBigDecimalOrNull()?.longValueExact()
+          } catch (expected: ArithmeticException) {
+            null
+          }
+
+
+      """
+  }
+  return out
+}
+
 private func kotlinTimeSerializer(visibility: String) -> String {
   """
   /** A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest. */
@@ -346,10 +454,7 @@ private func kotlinTimeSerializer(visibility: String) -> String {
     }
 
     override fun deserialize(decoder: Decoder): kotlin.time.Instant {
-      val number = (decoder as JsonDecoder).decodeJsonElement() as? JsonPrimitive
-      val milliseconds = number?.takeUnless { it.isString }?.longOrNull
-      requireNotNull(milliseconds) { API_NO_TIME }
-      return kotlin.time.Instant.fromEpochMilliseconds(milliseconds)
+      return kotlin.time.Instant.fromEpochMilliseconds(decoder.literal { whole(it) })
     }
   }
 

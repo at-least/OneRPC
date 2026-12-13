@@ -168,7 +168,8 @@ struct GenerateTests {
       "val s: String,\n", "val b: Boolean,\n", "val i: Long,\n",
       "val l: Long,\n",
       "val d: Double,\n", "val t: kotlin.time.Instant? = null,\n", "val o: String? = null,\n",
-      "val list: List<Long>,\n", "val e: E,\n", "val n: N,\n",
+      "val list: List<@Serializable(with = ApiLongSerializer::class) Long>,\n", "val e: E,\n",
+      "val n: N,\n",
       "\n@file:OptIn(kotlin.time.ExperimentalTime::class)\n\npackage ",
     ] {
       #expect(kotlin.contains(line), "the Kotlin file has no \(line)")
@@ -384,7 +385,7 @@ struct GenerateTests {
     let written = kotlin(held: ["Label", "Extra"], schema)
     for timeCode in [
       "ApiTimeSerializer", "Instant", "JsonDecoder", "import kotlinx.serialization.descriptors",
-      "@file:OptIn", "API_NO_TIME",
+      "@file:OptIn", "API_NUMBER", "literal",
     ] {
       #expect(!written.contains(timeCode), "\(timeCode)")
     }
@@ -439,7 +440,7 @@ struct GenerateTests {
     let want = """
           @SerialName("createdAt") public val createdAt: String,
           @SerialName("urlPath") public val urlPath: String,
-          @SerialName("page_size") public val page_size: Long,
+          @SerialName("page_size") @Serializable(with = ApiLongSerializer::class) public val page_size: Long,
 
       """
     #expect(fields(of: "A", in: try #require(written[kotlinFile])) == want)

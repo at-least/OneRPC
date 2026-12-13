@@ -9,7 +9,7 @@ root=$(cd "$(dirname "$0")" && pwd)
 mac=$1
 failed=0
 
-wire_tests=8
+wire_tests=10
 client_tests=12
 kotlin_client_tests=12
 server_tests=26

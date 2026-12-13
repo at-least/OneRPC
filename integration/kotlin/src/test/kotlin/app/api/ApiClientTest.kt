@@ -138,7 +138,7 @@ class ApiClientTest {
     }
 
     @Test
-    fun a200WithNoTimeWhereATimeGoesIsThrownAsUnreadableAtATimeAndQuotesNothingOfIt() {
+    fun a200WithNoTimeWhereATimeGoesIsThrownAsUnreadableWithItsPlaceAndQuotesNothingOfIt() {
         for (time in
             listOf("\"912345678\"", "912345678.5", "{\"a\":912345678}", "[912345678]", "true")) {
             val answer = """{"shelves":[{"opened":$time}]}"""
@@ -147,7 +147,7 @@ class ApiClientTest {
                     result { transport(200, answer).listShelves() }
                 }
             assertEquals(ApiResponse(200, answer), thrown.response)
-            assertEquals("a time", thrown.place)
+            assertEquals("shelves[0].opened", thrown.place)
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }
@@ -163,8 +163,10 @@ class ApiClientTest {
                 """["912345678"]""" to "the body",
                 """{"url_path":"912345678",""" to "url_path",
                 """{"shelves":[{"weight":"at path: ${'$'}912345678\nJSON input:"}]}""" to
-                    "the body",
-                """{"shelves":[{"weight":"912345678\nJSON input:"}]}""" to "the body",
+                    "shelves[0].weight",
+                """{"shelves":[{"weight":"912345678\nJSON input:"}]}""" to "shelves[0].weight",
+                """{"shelves":[{"weight":"912345678" 912345678}]}""" to "the body",
+                """{"shelves":[{"heights":[1,"912345678"]}]}""" to "shelves[0].heights[1]",
                 """{"url_path":{"912345678":1}}""" to "url_path",
                 """{"shelves":[{"weight":"NT 912345678"}]}""" to "shelves[0].weight",
                 """{"shelves":[{"notes":[{"words":"NT 912345678"}]}]}""" to

@@ -19,7 +19,6 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.longOrNull
 
 /**
  * The one Json of the wire format: a key it does not know is skipped, a missing or null key is
@@ -39,12 +38,66 @@ internal object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
   }
 
   override fun deserialize(decoder: Decoder): kotlin.time.Instant {
-    val number = (decoder as JsonDecoder).decodeJsonElement() as? JsonPrimitive
-    val milliseconds = number?.takeUnless { it.isString }?.longOrNull
-    requireNotNull(milliseconds) { API_NO_TIME }
-    return kotlin.time.Instant.fromEpochMilliseconds(milliseconds)
+    return kotlin.time.Instant.fromEpochMilliseconds(decoder.literal { whole(it) })
   }
 }
+
+private object ApiLongSerializer : KSerializer<Long> {
+  override val descriptor: SerialDescriptor =
+      PrimitiveSerialDescriptor("ApiLong", PrimitiveKind.LONG)
+
+  override fun serialize(encoder: Encoder, value: Long) {
+    encoder.encodeLong(value)
+  }
+
+  override fun deserialize(decoder: Decoder): Long = decoder.literal { whole(it) }
+}
+
+private object ApiDoubleSerializer : KSerializer<Double> {
+  override val descriptor: SerialDescriptor =
+      PrimitiveSerialDescriptor("ApiDouble", PrimitiveKind.DOUBLE)
+
+  override fun serialize(encoder: Encoder, value: Double) {
+    encoder.encodeDouble(value)
+  }
+
+  override fun deserialize(decoder: Decoder): Double = decoder.literal { it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf(Double::isFinite) }
+}
+
+private object ApiBooleanSerializer : KSerializer<Boolean> {
+  override val descriptor: SerialDescriptor =
+      PrimitiveSerialDescriptor("ApiBoolean", PrimitiveKind.BOOLEAN)
+
+  override fun serialize(encoder: Encoder, value: Boolean) {
+    encoder.encodeBoolean(value)
+  }
+
+  override fun deserialize(decoder: Decoder): Boolean = decoder.literal { it.toBooleanStrictOrNull() }
+}
+
+/**
+ * What [value] makes of a JSON number, true or false. One in quotes is a string and refused, as Swift
+ * refuses it, though kotlinx.serialization's own decodeLong, decodeDouble and decodeBoolean take it.
+ */
+private fun <T : Any> Decoder.literal(value: (text: String) -> T?): T {
+  val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
+  val read = element?.takeUnless { it.isString }?.content?.let(value)
+  if (read != null) return read
+  // refuses what follows the value, in a message with the value's path, which a message from here has not
+  decodeLong()
+  throw IllegalArgumentException("not the number, true or false that goes here")
+}
+
+/** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
+private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
+
+/** 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. */
+private fun whole(text: String): Long? =
+    try {
+      text.takeIf(API_NUMBER::matches)?.toBigDecimalOrNull()?.longValueExact()
+    } catch (expected: ArithmeticException) {
+      null
+    }
 
 @Serializable
 internal data class Reason(
@@ -76,18 +129,18 @@ internal data class Note(
      * Markdown, *\/ in it too.
      */
     @SerialName("body") public val body: String,
-    @SerialName("pinned") public val pinned: Boolean,
+    @SerialName("pinned") @Serializable(with = ApiBooleanSerializer::class) public val pinned: Boolean,
     @SerialName("tags") public val tags: List<String>,
-    @SerialName("length") public val length: Long,
-    @SerialName("revision") public val revision: Long,
-    @SerialName("limit") public val limit: Long? = null,
-    @SerialName("edits") public val edits: List<Long>,
+    @SerialName("length") @Serializable(with = ApiLongSerializer::class) public val length: Long,
+    @SerialName("revision") @Serializable(with = ApiLongSerializer::class) public val revision: Long,
+    @SerialName("limit") @Serializable(with = ApiLongSerializer::class) public val limit: Long? = null,
+    @SerialName("edits") public val edits: List<@Serializable(with = ApiLongSerializer::class) Long>,
     @SerialName("title") public val title: String? = null,
-    @SerialName("locked") public val locked: Boolean? = null,
-    @SerialName("flags") public val flags: List<Boolean>,
-    @SerialName("words") public val words: Long,
-    @SerialName("views") public val views: Long? = null,
-    @SerialName("marks") public val marks: List<Long>,
+    @SerialName("locked") @Serializable(with = ApiBooleanSerializer::class) public val locked: Boolean? = null,
+    @SerialName("flags") public val flags: List<@Serializable(with = ApiBooleanSerializer::class) Boolean>,
+    @SerialName("words") @Serializable(with = ApiLongSerializer::class) public val words: Long,
+    @SerialName("views") @Serializable(with = ApiLongSerializer::class) public val views: Long? = null,
+    @SerialName("marks") public val marks: List<@Serializable(with = ApiLongSerializer::class) Long>,
     @SerialName("due") @Serializable(with = ApiTimeSerializer::class) public val due: kotlin.time.Instant? = null,
     @SerialName("origin") public val origin: Origin? = null,
 )
@@ -97,9 +150,9 @@ internal data class Shelf(
     @SerialName("name") public val name: String,
     @SerialName("notes") public val notes: List<Note>,
     @SerialName("top") public val top: Note? = null,
-    @SerialName("weight") public val weight: Double,
-    @SerialName("rating") public val rating: Double? = null,
-    @SerialName("heights") public val heights: List<Double>,
+    @SerialName("weight") @Serializable(with = ApiDoubleSerializer::class) public val weight: Double,
+    @SerialName("rating") @Serializable(with = ApiDoubleSerializer::class) public val rating: Double? = null,
+    @SerialName("heights") public val heights: List<@Serializable(with = ApiDoubleSerializer::class) Double>,
     @SerialName("rows") public val rows: List<List<Note>>,
     @SerialName("slots") public val slots: List<Note?>,
     @SerialName("labels") public val labels: List<String>? = null,
@@ -116,15 +169,15 @@ internal data class ErrorBody(
     @SerialName("code") public val code: String,
     @SerialName("message") public val message: String,
     /** Seconds; 0 when trying again does not help. */
-    @SerialName("retryAfter") public val retryAfter: Double,
+    @SerialName("retryAfter") @Serializable(with = ApiDoubleSerializer::class) public val retryAfter: Double,
 )
 
 @Serializable
 internal data class Album(
     @SerialName("title") public val title: String,
-    @SerialName("rating") public val rating: Double,
+    @SerialName("rating") @Serializable(with = ApiDoubleSerializer::class) public val rating: Double,
     @SerialName("isrc") public val isrc: String? = null,
-    @SerialName("isReissue") public val isReissue: Boolean,
+    @SerialName("isReissue") @Serializable(with = ApiBooleanSerializer::class) public val isReissue: Boolean,
     @SerialName("released") @Serializable(with = ApiTimeSerializer::class) public val released: kotlin.time.Instant? = null,
 )
 
@@ -194,7 +247,7 @@ internal object PutDraft {
   @Serializable
   public data class Input(
       @SerialName("note") public val note: Note,
-      @SerialName("weight") public val weight: Double,
+      @SerialName("weight") @Serializable(with = ApiDoubleSerializer::class) public val weight: Double,
   )
 
   @Serializable
@@ -239,8 +292,6 @@ internal object WhoAmI {
 
 /** What every method's path starts with, relative to the server's base URL. */
 private const val API_PATH_PREFIX = "v1/"
-
-private const val API_NO_TIME = "a time is not the milliseconds since 1970"
 
 internal enum class ApiVerb {
   GET,
@@ -293,8 +344,8 @@ internal class ApiRefused(
 
 /**
  * The body is not JSON of what its status says it holds: a 200's the method's output, another's
- * the error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], the body
- * itself, or a time. The message quotes nothing of the body, which may hold a token.
+ * the error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], or the body
+ * itself. The message quotes nothing of the body, which may hold a token.
  */
 internal class ApiUnreadableAnswer(
     public val method: String,
@@ -329,7 +380,6 @@ private fun <T> read(response: ApiResponse, method: String, serializer: KSeriali
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): String {
-  if (e.message == API_NO_TIME) return "a time"
   var rest = e.message.orEmpty().substringBefore("\nJSON input:").substringAfterLast("at path: $", "")
   var type = serializer.descriptor
   var place = ""

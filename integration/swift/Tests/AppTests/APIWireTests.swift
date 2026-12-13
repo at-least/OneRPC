@@ -151,6 +151,53 @@ struct APIWireTests {
         }
     }
 
+    /// A number, true or false in quotes is a string, in a list and an optional too.
+    @Test func noTypeIsReadWithANumberOrABoolInQuotes() {
+        for json in [#"{"id":"","body":"","pinned":"true","tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":"1","revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":"1","edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"limit":"1","edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":["1"],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"locked":"true","flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":["true"],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":"1","marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"views":"1","marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":["1"]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":"1"}"#] {
+            #expect(throws: DecodingError.self, "Note from \(json)") { try decoded(API.Note.self, json) }
+        }
+        for json in [#"{"name":"","notes":[],"weight":"1","heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":0,"rating":"1","heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":0,"heights":["1"],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":0,"heights":[],"rows":[],"slots":[],"opened":"1"}"#] {
+            #expect(throws: DecodingError.self, "Shelf from \(json)") { try decoded(API.Shelf.self, json) }
+        }
+        for json in [#"{"code":"","message":"","retryAfter":"1"}"#] {
+            #expect(throws: DecodingError.self, "ErrorBody from \(json)") { try decoded(API.ErrorBody.self, json) }
+        }
+        for json in [#"{"title":"","rating":"1","isReissue":false}"#, #"{"title":"","rating":0,"isReissue":"true"}"#, #"{"title":"","rating":0,"isReissue":false,"released":"1"}"#] {
+            #expect(throws: DecodingError.self, "Album from \(json)") { try decoded(API.Album.self, json) }
+        }
+        for json in [#"{"updated":"1","title":"","albums":[]}"#] {
+            #expect(throws: DecodingError.self, "Catalog from \(json)") { try decoded(API.Catalog.self, json) }
+        }
+        for json in [#"{"note":{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]},"weight":"1"}"#] {
+            #expect(throws: DecodingError.self, "PutDraft.Input from \(json)") { try decoded(API.PutDraft.Input.self, json) }
+        }
+    }
+
+    /// One JSON number has many spellings, and each is read as it; Kotlin's test has the same lists.
+    @Test func aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() throws {
+        for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":5,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":5.0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":5e0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":50e-1,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0.5E+1,"marks":[]}"#] {
+            #expect(try decoded(API.Note.self, json).words == 5, "\(json)")
+        }
+        for json in [#"{"name":"","notes":[],"weight":5,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":5.0,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":5e0,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":50e-1,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":0.5E+1,"heights":[],"rows":[],"slots":[]}"#] {
+            #expect(try decoded(API.Shelf.self, json).weight == 5, "\(json)")
+        }
+        for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5.0}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5e0}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":50e-1}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":0.5E+1}"#] {
+            #expect(try decoded(API.Note.self, json).due == Date(timeIntervalSince1970: 0.005), "\(json)")
+        }
+        for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":5.5,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":"5","marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":true,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":[5],"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":{},"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":1e19,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":05,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":+5,"marks":[]}"#] {
+            #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Note.self, json) }
+        }
+        for json in [#"{"name":"","notes":[],"weight":"5","heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":true,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":[5],"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":{},"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":1e999,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":5f,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":NaN,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":.5,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":5.,"heights":[],"rows":[],"slots":[]}"#] {
+            #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Shelf.self, json) }
+        }
+        for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5.5}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":"5"}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":true}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":[5]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":{}}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":1e19}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":05}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":+5}"#] {
+            #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Note.self, json) }
+        }
+        for json in [#"{"id":"","body":"","pinned":"true","tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":1,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":0,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":[true],"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":TRUE,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":yes,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#] {
+            #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Note.self, json) }
+        }
+    }
+
     /// The memberwise init takes each field that is not optional, an optional
     /// one is nil when it is not given, and what the init builds is a dictionary
     /// key: Hashable, with an Int from the schema's.
