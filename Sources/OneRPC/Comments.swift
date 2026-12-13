@@ -78,7 +78,7 @@ private func runs(in trivia: Trivia, at start: AbsolutePosition)
 private func beginsCommentedDeclaration(_ token: TokenSyntax) -> Bool {
   sequence(first: Syntax(token), next: \.parent).prefix { $0.position == token.position }
     .contains {
-      $0.isProtocol(DeclSyntaxProtocol.self) && !$0.is(ImportDeclSyntax.self)
+      $0.isProtocol((any DeclSyntaxProtocol).self) && !$0.is(ImportDeclSyntax.self)
         && !isCodingKeys($0)
     }
 }

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import SwiftParser
 import SwiftSyntax
 
@@ -322,7 +322,7 @@ private func schemaSources(root: URL, schemaFolder name: String) throws
 {
   let folder = root.appending(path: name)
   var isFolder: ObjCBool = false
-  guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder),
+  guard unsafe FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder),
     isFolder.boolValue
   else {
     throw Refusal(

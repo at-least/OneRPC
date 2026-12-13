@@ -3,8 +3,8 @@
 // missing and null keys, number precision, times) is tested in github.com/newlix/OneRPC on every shape it writes:
 // add no test of it here.
 
-import Foundation
-import SignedOutAndSignedInAPI
+public import Foundation
+public import SignedOutAndSignedInAPI
 
 /// The methods a caller has before it signs in.
 public protocol APISignedOutHandler: Sendable {

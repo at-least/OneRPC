@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 private let releasedFileName = "API.released.txt"
 

@@ -3,8 +3,8 @@
 // missing and null keys, number precision, times) is tested in github.com/newlix/OneRPC on every shape it writes:
 // add no test of it here.
 
-import App
-import Foundation
+public import App
+public import Foundation
 
 /// The methods a caller has before it signs in.
 public protocol APISignedOutHandler: Sendable {
@@ -220,7 +220,7 @@ public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandl
 private struct APINothing: Decodable {
     private enum Key: CodingKey {}
 
-    init(from decoder: Decoder) throws {
+    init(from decoder: any Decoder) throws {
         _ = try decoder.container(keyedBy: Key.self)
     }
 }

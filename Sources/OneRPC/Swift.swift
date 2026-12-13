@@ -39,7 +39,7 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
   var out = header(schemaFolder: schemaFolder)
   out += """
 
-    import Foundation
+    public import Foundation
 
     /// The wire types of \(schemaFolder). An app type that needs another shape
     /// converts from these. A missing or null key is nil for an optional field and is
@@ -103,7 +103,7 @@ private func declaration(of structure: Structure, indent: String) -> String {
 
       \(indent)    private enum CodingKeys: CodingKey {}
 
-      \(indent)    public init(from decoder: Decoder) throws {
+      \(indent)    public init(from decoder: any Decoder) throws {
       \(indent)        _ = try decoder.container(keyedBy: CodingKeys.self)
       \(indent)    }
       \(indent)}
@@ -189,7 +189,7 @@ private func choiceCoding(of choice: Choice) -> String {
         private enum CodingKeys: String, CodingKey {
     \(keys)    }
 
-        public init(from decoder: Decoder) throws {
+        public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             guard let key = c.allKeys.first, c.allKeys.count == 1 else {
                 throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of \(choice.name)"))
@@ -198,7 +198,7 @@ private func choiceCoding(of choice: Choice) -> String {
     \(read)        }
         }
 
-        public func encode(to encoder: Encoder) throws {
+        public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             switch self {
     \(written)        }
@@ -233,11 +233,11 @@ private func timeCoding(of structure: Structure) -> String {
   }
   return """
     extension API.\(structure.name) {
-        public init(from decoder: Decoder) throws {
+        public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
     \(read)    }
 
-        public func encode(to encoder: Encoder) throws {
+        public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
     \(written)    }
     }
@@ -465,7 +465,7 @@ func nothingType(readAs what: String) -> String {
   private struct APINothing: Decodable {
       private enum Key: CodingKey {}
 
-      init(from decoder: Decoder) throws {
+      init(from decoder: any Decoder) throws {
           _ = try decoder.container(keyedBy: Key.self)
       }
   }

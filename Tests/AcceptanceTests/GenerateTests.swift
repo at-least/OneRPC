@@ -1258,7 +1258,7 @@ struct GenerateTests {
     let files = try generate(config, schema: schema)
     #expect(files.keys.sorted() == [serverFile, kotlinFile, apiFile])
     let server = try #require(files[serverFile])
-    #expect(server.contains("\nimport NotesAPI\n"), "the server's file is\n\(server)")
+    #expect(server.contains("\npublic import NotesAPI\n"), "the server's file is\n\(server)")
     for function in ["putNote", "listShelves"] {
       #expect(
         server.contains("    func \(function)(_ input: API."), "the server's file is\n\(server)")

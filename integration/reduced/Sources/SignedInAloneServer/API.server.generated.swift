@@ -3,8 +3,8 @@
 // missing and null keys, number precision, times) is tested in github.com/newlix/OneRPC on every shape it writes:
 // add no test of it here.
 
-import Foundation
-import SignedInAloneAPI
+public import Foundation
+public import SignedInAloneAPI
 
 /// The methods of a signed-in caller, each given who calls.
 public protocol APISignedInHandler: Sendable {

@@ -3,7 +3,7 @@
 // missing and null keys, number precision, times) is tested in github.com/newlix/OneRPC on every shape it writes:
 // add no test of it here.
 
-import Foundation
+public import Foundation
 
 /// The wire types of Tests/OneRPCTests/Fixtures/. An app type that needs another shape
 /// converts from these. A missing or null key is nil for an optional field and is
@@ -185,7 +185,7 @@ public enum API {
 
         private enum CodingKeys: CodingKey {}
 
-        public init(from decoder: Decoder) throws {
+        public init(from decoder: any Decoder) throws {
             _ = try decoder.container(keyedBy: CodingKeys.self)
         }
     }
@@ -582,7 +582,7 @@ public enum API {
 }
 
 extension API.Note {
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(String.self, forKey: .id)
         self.body = try c.decode(String.self, forKey: .body)
@@ -602,7 +602,7 @@ extension API.Note {
         self.origin = try c.decodeIfPresent(API.Origin.self, forKey: .origin)
     }
 
-    public func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(self.id, forKey: .id)
         try c.encode(self.body, forKey: .body)
@@ -624,13 +624,13 @@ extension API.Note {
 }
 
 extension API.Photo {
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.width = try c.decode(Int.self, forKey: .width)
         self.taken = try c.time(forKey: .taken)
     }
 
-    public func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(self.width, forKey: .width)
         try c.encode(time: self.taken, forKey: .taken)
@@ -638,7 +638,7 @@ extension API.Photo {
 }
 
 extension API.Shelf {
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.name = try c.decode(String.self, forKey: .name)
         self.notes = try c.decode([API.Note].self, forKey: .notes)
@@ -654,7 +654,7 @@ extension API.Shelf {
         self.attachment = try c.decodeIfPresent(API.Attachment.self, forKey: .attachment)
     }
 
-    public func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(self.name, forKey: .name)
         try c.encode(self.notes, forKey: .notes)
@@ -672,7 +672,7 @@ extension API.Shelf {
 }
 
 extension API.Album {
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.title = try c.decode(String.self, forKey: .title)
         self.rating = try c.decode(Double.self, forKey: .rating)
@@ -681,7 +681,7 @@ extension API.Album {
         self.released = try c.time(forKey: .released)
     }
 
-    public func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(self.title, forKey: .title)
         try c.encode(self.rating, forKey: .rating)
@@ -692,7 +692,7 @@ extension API.Album {
 }
 
 extension API.Catalog {
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.updated = try c.time(forKey: .updated)
         self.title = try c.decode(String.self, forKey: .title)
@@ -700,7 +700,7 @@ extension API.Catalog {
         self.albums = try c.decode([API.Album].self, forKey: .albums)
     }
 
-    public func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(time: self.updated, forKey: .updated)
         try c.encode(self.title, forKey: .title)
@@ -725,7 +725,7 @@ extension API.Attachment {
         case encode = "encode"
     }
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let key = c.allKeys.first, c.allKeys.count == 1 else {
             throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of Attachment"))
@@ -745,7 +745,7 @@ extension API.Attachment {
         }
     }
 
-    public func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         switch self {
         case .link(let value): try c.encode(value, forKey: .link)
@@ -884,7 +884,7 @@ extension APICallError: CustomStringConvertible {
 private struct APINothing: Decodable {
     private enum Key: CodingKey {}
 
-    init(from decoder: Decoder) throws {
+    init(from decoder: any Decoder) throws {
         _ = try decoder.container(keyedBy: Key.self)
     }
 }
