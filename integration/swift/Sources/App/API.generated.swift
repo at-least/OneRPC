@@ -286,6 +286,9 @@ public enum API {
         public static let web = NoteApp(rawValue: "web")
         /// Not ours.
         public static let desk = NoteApp(rawValue: "desk")
+
+        /// Every constant above, in the schema's order.
+        public static let known: [NoteApp] = [.notes, .paper, .web, .desk]
     }
 
     public struct Word: RawRepresentable, Codable, Hashable, Sendable {
@@ -303,6 +306,10 @@ public enum API {
         public static let hashCode = Word(rawValue: "hashCode")
         public static let hashValue = Word(rawValue: "hashValue")
         public static let serializer = Word(rawValue: "serializer")
+        public static let listOf = Word(rawValue: "listOf")
+
+        /// Every constant above, in the schema's order.
+        public static let known: [Word] = [.`default`, .`in`, .`is`, .`init`, .val, .hashCode, .hashValue, .serializer, .listOf]
     }
 
     public enum PutNote {

@@ -173,9 +173,11 @@ struct APIWireTests {
         }
         #expect(app == "slate")
         #expect(try roundTripped(API.Origin.self, later) == later)
-        let words: [API.Word] = [.default, .in, .is, .`init`, .val, .hashCode, .hashValue, .serializer]
-        let names = ["default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer"]
+        let words: [API.Word] = [.default, .in, .is, .`init`, .val, .hashCode, .hashValue, .serializer, .listOf]
+        let names = ["default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf"]
         #expect(words.map(\.rawValue) == names)
+        #expect(API.Word.known == words)
+        #expect(API.NoteApp.known == [.notes, .paper, .web, .desk])
         for wrong in [#"{"app":1}"#, #"{"others":[null]}"#] {
             #expect(throws: DecodingError.self, "\(wrong)") { try decoded(API.Origin.self, wrong) }
         }

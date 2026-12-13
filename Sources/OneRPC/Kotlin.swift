@@ -303,6 +303,14 @@ private func declaration(of known: KnownValues, visibility: String) -> String {
     out +=
       "    public val \(kotlinName(value.name)): \(known.name) = \(known.name)(\"\(value.wireValue)\")\n"
   }
+  // last: a companion's properties are set in the order they are written
+  let constants = known.values.map { kotlinName($0.name) }
+  out += """
+
+        /** Every constant above, in the schema's order. */
+        public val known: List<\(known.name)> = listOf(\(constants.joined(separator: ", ")))
+
+    """
   return out + "  }\n}\n"
 }
 

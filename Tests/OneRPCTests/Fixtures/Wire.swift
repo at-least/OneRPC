@@ -49,9 +49,10 @@ enum NoteApp: String {
   case web, desk
 }
 
-// Its cases are words Swift or Kotlin reserves and names of members the generated types have.
+// Its cases are words Swift or Kotlin reserves, names of members the generated types have, and the function that
+// writes Kotlin's list of them.
 enum Word: String {
-  case `default`, `in`, `is`, `init`, val, hashCode, hashValue, serializer
+  case `default`, `in`, `is`, `init`, val, hashCode, hashValue, serializer, listOf
 }
 
 struct Shelf {

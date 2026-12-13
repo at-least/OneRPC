@@ -1701,6 +1701,9 @@ struct GenerateTests {
               public static let line = Provider(rawValue: "LINE Login")
               public static let `default` = Provider(rawValue: "none yet")
               public static let `in` = Provider(rawValue: "in")
+
+              /// Every constant above, in the schema's order.
+              public static let known: [Provider] = [.google, .apple, .line, .`default`, .`in`]
           }
 
       """,
@@ -1726,6 +1729,9 @@ struct GenerateTests {
           public val line: Provider = Provider("LINE Login")
           public val default: Provider = Provider("none yet")
           public val `in`: Provider = Provider("in")
+
+          /** Every constant above, in the schema's order. */
+          public val known: List<Provider> = listOf(google, apple, line, default, `in`)
         }
       }
 
@@ -1835,6 +1841,10 @@ struct GenerateTests {
     (
       "enum Kind: String { case rawValue }",
       "Kind.rawValue is a case; the generated type has a rawValue of its own, so give it another name and write its wire value beside it (case name = \"rawValue\")"
+    ),
+    (
+      "enum Kind: String { case known }",
+      "Kind.known is a case; the generated type has a list known of its own, so give it another name and write its wire value beside it (case name = \"known\")"
     ),
     (
       "enum Kind: String { case `self` }",

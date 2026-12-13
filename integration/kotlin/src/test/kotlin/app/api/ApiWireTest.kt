@@ -185,9 +185,11 @@ class ApiWireTest {
         }
     assertEquals("slate", app)
     assertEquals(later, ApiJson.encodeToString(Origin.serializer(), read))
-    val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer)
-    val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer")
+    val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer, Word.listOf)
+    val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf")
     assertEquals(names, words.map { it.rawValue })
+    assertEquals(words, Word.known)
+    assertEquals(listOf(NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk), NoteApp.known)
     for (wrong in listOf("""{"app":1}""", """{"others":[null]}""")) {
       assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
     }

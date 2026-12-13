@@ -148,12 +148,19 @@ when (provider) {
 - A `switch` needs a `default` and a `when` an `else`, which a value this build does not know takes.
 - `apiAnswer` gives a handler an input's value the server does not know as it came, so the handler's `default` throws
   its own `Failure`.
+- An enum of the app's or the server's own is turned into the generated type by a `switch` over its cases with no
+  `default` (in Kotlin, by a constant each entry holds): a case missed, or a constant the schema dropped, does not
+  compile. `Provider(rawValue:)` compiles with any string; it is for a string from outside the code, a database's.
+- `Provider.known` is the list of the constants, in the schema's order. Code that turns the generated type into an enum
+  of its own compiles when the schema gains a value, which falls to its `default`: a test that gives it each of
+  `known` fails then.
 - A missing or null key reads as `Provider(rawValue: "")`, no case's value: a case of `""` is refused, and a field that
   may have no value is `Provider?`.
 - The enum holds cases alone, at least one, no two of one value. A case's name begins with a small letter and is ASCII
   letters, digits and `_`; a raw value of any other spelling is written beside it, one string literal with no backslash,
-  quote or dollar sign. No case is named `rawValue`, `self`, `none` or `some`, which Swift reads as something else. One
-  named by a word Swift reserves is written between backticks in the schema, as Swift wants it.
+  quote or dollar sign. No case is named `rawValue` or `known`, which the generated type has, or `self`, `none` or
+  `some`, which Swift reads as something else. One named by a word Swift reserves is written between backticks in the
+  schema, as Swift wants it.
 
 ## Document
 
@@ -507,7 +514,8 @@ the others and are printed last, with the seconds the Mac measured:
   with no argument) as a dictionary key apart from one of another `Int`, and writes a time the app made as the nearest
   millisecond, refuses a text where a time goes and writes no time as no key (in Kotlin, as null); a document is
   written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes
-  too; a known value is its constant, and one this build does not know is kept and written back.
+  too; a known value is its constant and in its type's `known`, and one this build does not know is kept and written
+  back.
   The client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
   input and returns nothing for a method that has none, and throws each case of
   `APICallError`. The server tests: `apiAnswer` answers each kind of method from its handler, one with no input or no

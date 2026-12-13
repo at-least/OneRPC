@@ -157,6 +157,13 @@ private func declaration(of known: KnownValues) -> String {
     out +=
       "        public static let \(escaped(value.name, isEscaped: value.isEscaped)) = \(known.name)(rawValue: \"\(value.wireValue)\")\n"
   }
+  let constants = known.values.map { "." + escaped($0.name, isEscaped: $0.isEscaped) }
+  out += """
+
+            /// Every constant above, in the schema's order.
+            public static let known: [\(known.name)] = [\(constants.joined(separator: ", "))]
+
+    """
   return out + "    }\n"
 }
 

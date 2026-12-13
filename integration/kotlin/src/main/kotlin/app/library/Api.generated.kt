@@ -152,6 +152,9 @@ internal value class NoteApp(public val rawValue: String) {
     public val web: NoteApp = NoteApp("web")
     /** Not ours. */
     public val desk: NoteApp = NoteApp("desk")
+
+    /** Every constant above, in the schema's order. */
+    public val known: List<NoteApp> = listOf(notes, paper, web, desk)
   }
 }
 
@@ -167,6 +170,10 @@ internal value class Word(public val rawValue: String) {
     public val hashCode: Word = Word("hashCode")
     public val hashValue: Word = Word("hashValue")
     public val serializer: Word = Word("serializer")
+    public val listOf: Word = Word("listOf")
+
+    /** Every constant above, in the schema's order. */
+    public val known: List<Word> = listOf(default, `in`, `is`, init, `val`, hashCode, hashValue, serializer, listOf)
   }
 }
 

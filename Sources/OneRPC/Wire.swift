@@ -529,6 +529,7 @@ private struct Walk {
     let own: String? =
       switch written.name {
       case "rawValue": "the generated type has a rawValue of its own"
+      case "known": "the generated type has a list known of its own"
       case "self": "Swift reads a type's .self as the type"
       case "none", "some": "Swift reads .\(written.name) of an optional field as the optional's own"
       default: nil
