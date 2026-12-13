@@ -24,11 +24,7 @@ struct CheckedConfig {
   }
 }
 
-private func generated(_ config: CheckedConfig, sources: [String: String], notUTF8: [String])
-  throws(Refusal) -> [String: String]
-{
-  let files = sources.sorted { $0.key < $1.key }.map { (file: $0.key, text: $0.value) }
-  let found = try schema(sources: files, notUTF8: notUTF8, schemaFolder: config.schemaFolder)
+private func generated(_ config: CheckedConfig, from found: Schema) -> [String: String] {
   var written = [
     config.apiPath: swiftText(
       found, pathPrefix: config.pathPrefix, schemaFolder: config.schemaFolder)
@@ -283,8 +279,20 @@ private func isIdentifier(_ name: String) -> Bool {
 
 public func generate(_ config: Config, root: URL) throws -> [String: String] {
   let checked = try checked(config)
-  let (sources, notUTF8) = try schemaSources(root: root, schemaFolder: checked.schemaFolder)
-  return try generated(checked, sources: sources, notUTF8: notUTF8)
+  return generated(checked, from: try readSchema(checked, root: root))
+}
+
+/// The schema, which changes nothing of what is released.
+func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
+  let folder = config.schemaFolder
+  let (sources, notUTF8) = try schemaSources(root: root, schemaFolder: folder)
+  let files = sources.sorted { $0.key < $1.key }.map { (file: $0.key, text: $0.value) }
+  let found = try schema(sources: files, notUTF8: notUTF8, schemaFolder: folder)
+  if let record = try releasedRecord(in: root.appending(path: folder)) {
+    try refuseChanges(
+      of: found, pathPrefix: config.pathPrefix, since: record, sources: files, schemaFolder: folder)
+  }
+  return found
 }
 
 /// The files are written in their paths' order, so a write that fails leaves the same files replaced each time.

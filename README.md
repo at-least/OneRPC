@@ -265,7 +265,11 @@ func root() -> URL {
 }
 
 do {
-  try write(config(), root: root())
+  if CommandLine.arguments.contains("release") {
+    try release(config(), root: root())
+  } else {
+    try write(config(), root: root())
+  }
 } catch {
   print(error)
   exit(1)
@@ -296,6 +300,46 @@ import Testing
   #expect(stale == [], "not what Schema/ generates: swift run generate, and commit the result")
 }
 ```
+
+## Versions
+
+An app stays installed for years, so what a released one calls never changes: a change is a new version beside the
+old, not one endpoint that takes what every version sends. `swift run generate release` writes the schema's wire to
+`Schema/API.released.txt`, which is committed; from then on `generate` refuses a schema that changes a line of it:
+
+```
+OneRPC: Schema/Notes.swift:5: Note.id is Int and is released as String (Schema/API.released.txt); an installed app holds it as it was, so put it back, and write the change as a method or a document of another name or as a new version, a schema folder and a pathPrefix of its own
+```
+
+- The step that ships an app runs it before the build, every time, and commits the file: what is released already
+  stays as it is and what is new joins it. With no such file nothing is released, and the schema changes freely.
+- Released: each method, its kind, each document, the error body, every struct they hold with each field's JSON name
+  and type, and `pathPrefix`. None of their fields is added, taken out, retyped or turned into `T?` or back.
+- Free: a new method, a new document and the structs new with them; an enum's cases, as an app keeps a value it does
+  not know; a comment, the order of the fields, a field's Swift name under the same JSON name.
+- A change of one method is a method of another name; a change of a struct many methods hold is a new version: a copy
+  of the schema folder without its `API.released.txt`, with a `Config` of its own whose `pathPrefix`, folders,
+  `apiModule` and Kotlin package are its own. There a field that was `T?` only for older data is written `T`, and what
+  nobody calls is left out.
+- An old version is served until no installed app calls it; then its folders are deleted whole.
+- A file an app keeps on the device in a generated type is read by the app's next version too: its name holds the
+  version of the API, or the app drops one it does not read.
+
+```swift
+// Schema/v1 and Schema/v2, each a Config
+for version in ["v1", "v2"] {
+  try write(
+    Config(
+      pathPrefix: version + "/", schemaFolder: "Schema/" + version + "/", swiftFolder: "Sources/API" + version + "/",
+      kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api." + version),
+      server: Server(folder: "Sources/Server" + version + "/", apiModule: "API" + version)),
+    root: root())
+}
+```
+
+The server gives a path to the version whose prefix it has. Each version's handlers are in a file that imports that
+version's two modules alone, and names `API.Note` and `apiAnswer` as they are; a file of both, which turns one
+version's type into the other's, names each with its module, `APIv1.API.Note`. An app links the one version it calls.
 
 ## Config
 
@@ -495,11 +539,11 @@ null`, so a handler gets no input with a value the caller did not send. What the
 A time is a field of type `Date?`, the one form for it: `Date`, `[Date]`, `Date??` and `Foundation.Date?` are refused.
 
 On the wire it is the whole number of milliseconds since 1970 in UTC, `1796976000123`, which JavaScript's
-`Date.getTime()` gives and `new Date(ms)` takes; no time is no key, and `null` is read as no time too. The apps hold a Swift `Date?` and a Kotlin `kotlin.time.Instant?`, `nil` and `null` for no time or a
-missing key. A Kotlin file that holds a time starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the
-app needs no opt-in of its own. The generated types read and write the number themselves, so the client's and the
-server's coders need no date strategy, and a coder of the app's own (a cache on disk) reads and writes the same
-whatever its date strategy.
+`Date.getTime()` gives and `new Date(ms)` takes; no time is no key, and `null` is read as no time too. The apps hold a
+Swift `Date?` and a Kotlin `kotlin.time.Instant?`, `nil` and `null` for no time or a missing key. A Kotlin file that
+holds a time starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
+The generated types read and write the number themselves, so the client's and the server's coders need no date
+strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
 A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
 under some whole milliseconds, so dropping what is finer would write the millisecond before.
 
@@ -517,7 +561,8 @@ and `apiAnswer` takes `signedInCall` and runs on the caller's actor only when a 
 schema has every kind, so `integration/reduced` holds the files of five APIs that have fewer, each from a schema
 under `Tests/OneRPCTests/ReducedFixtures/` (gets alone, signed-in posts alone, signed-out posts alone, a get with
 signed-in posts, signed-out with signed-in posts), and beside each server file a `Handlers.swift` written by hand:
-the handlers, a call of `apiAnswer` and a client call.
+the handlers, a call of `apiAnswer` and a client call. Its `TwoVersions` is one module with the handlers
+of two APIs, as a server of two versions has.
 
 `swift test` fails while a generated file under `integration/` is stale, and `ONERPC_UPDATE=1 swift test` rewrites
 them.

@@ -70,10 +70,10 @@ swift_result() {
 reduced_result() {
   local step=$1 build_output=$2 build_status=$3
   if [ "$build_status" = 0 ] && grep -q '^Build complete!' "$build_output"; then
-    result "$step" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a client call" "${4:-}"
+    result "$step" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a client call, and one module with two versions' handlers" "${4:-}"
   else
     swift_why "$build_output"
-    result "$step" failed "integration/reduced did not build: an API with fewer kinds of method has a server file its handlers or its call of apiAnswer do not fit" "${4:-}"
+    result "$step" failed "integration/reduced did not build: an API with fewer kinds of method has a server file its handlers or its call of apiAnswer do not fit, or one module does not hold two versions" "${4:-}"
   fi
 }
 

@@ -18,5 +18,12 @@ let apis = [
 let package = Package(
   name: "Reduced",
   platforms: [.macOS(.v14)],
-  targets: apis.flatMap(targets)
+  targets: apis.flatMap(targets) + [
+    .target(
+      name: "TwoVersions",
+      dependencies: ["GetAndSignedIn", "SignedOutAndSignedIn"].flatMap { api in
+        [.target(name: api + "API"), .target(name: api + "Server")]
+      },
+      swiftSettings: strict)
+  ]
 )
