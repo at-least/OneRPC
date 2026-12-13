@@ -14,10 +14,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.encoding.decodeStructure
+import kotlinx.serialization.encoding.encodeStructure
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -146,6 +151,26 @@ internal data class Note(
 )
 
 @Serializable
+internal data class Link(
+    @SerialName("url") public val url: String,
+)
+
+@Serializable
+internal data class Photo(
+    @SerialName("width") @Serializable(with = ApiLongSerializer::class) public val width: Long,
+    @SerialName("taken") @Serializable(with = ApiTimeSerializer::class) public val taken: kotlin.time.Instant? = null,
+)
+
+/** Other shelves: an enum may hold what holds it, through a list. */
+@Serializable
+internal data class Clipping(
+    @SerialName("shelves") public val shelves: List<Shelf>,
+)
+
+/** Holds no field. */
+@Serializable internal data object Extra
+
+@Serializable
 internal data class Shelf(
     @SerialName("name") public val name: String,
     @SerialName("notes") public val notes: List<Note>,
@@ -158,10 +183,8 @@ internal data class Shelf(
     @SerialName("labels") public val labels: List<String>? = null,
     @SerialName("opened") @Serializable(with = ApiTimeSerializer::class) public val opened: kotlin.time.Instant? = null,
     @SerialName("aliases") public val aliases: List<String?>? = null,
+    @SerialName("attachment") public val attachment: Attachment? = null,
 )
-
-/** Holds no field. */
-@Serializable internal data object Extra
 
 /** What every refused call is answered with. */
 @Serializable
@@ -188,6 +211,15 @@ internal data class Catalog(
     @SerialName("title") public val title: String,
     @SerialName("cover") public val cover: Album? = null,
     @SerialName("albums") public val albums: List<Album>,
+)
+
+/** Holds an enum of structs in each way a field can. */
+@Serializable
+internal data class Board(
+    @SerialName("first") public val first: Attachment,
+    @SerialName("all") public val all: List<Attachment>,
+    @SerialName("last") public val last: Attachment? = null,
+    @SerialName("slots") public val slots: List<Attachment?>,
 )
 
 /** An app notes come from. */
@@ -227,6 +259,103 @@ internal value class Word(public val rawValue: String) {
   }
 }
 
+/** What is clipped to a shelf. */
+@Serializable(with = Attachment.ApiCases::class)
+internal sealed interface Attachment {
+  /** A page on the web. Its address may hold *\/ and /\*. */
+  public data class link(public val value: Link) : Attachment
+
+  public data class photo(public val value: Photo) : Attachment
+
+  public data class shelves(public val value: Clipping) : Attachment
+
+  /** Nothing can be said of it. */
+  public data class `in`(public val value: Extra) : Attachment
+
+  public data class init(public val value: Extra) : Attachment
+
+  public data class `val`(public val value: Extra) : Attachment
+
+  public data class hashValue(public val value: Extra) : Attachment
+
+  public data class serializer(public val value: Extra) : Attachment
+
+  public data class descriptor(public val value: Extra) : Attachment
+
+  public data class value(public val value: Extra) : Attachment
+
+  public data class encode(public val value: Extra) : Attachment
+
+  /** Reads and writes an object of one key, its case's name; one with none of them or two is refused. */
+  public object ApiCases : KSerializer<Attachment> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("Attachment") {
+          element("link", Link.serializer().descriptor)
+          element("photo", Photo.serializer().descriptor)
+          element("shelves", Clipping.serializer().descriptor)
+          element("in", Extra.serializer().descriptor)
+          element("init", Extra.serializer().descriptor)
+          element("val", Extra.serializer().descriptor)
+          element("hashValue", Extra.serializer().descriptor)
+          element("serializer", Extra.serializer().descriptor)
+          element("descriptor", Extra.serializer().descriptor)
+          element("value", Extra.serializer().descriptor)
+          element("encode", Extra.serializer().descriptor)
+        }
+
+    override fun serialize(encoder: Encoder, value: Attachment) {
+      encoder.encodeStructure(descriptor) {
+        when (value) {
+          is Attachment.link -> encodeSerializableElement(descriptor, 0, Link.serializer(), value.value)
+          is Attachment.photo -> encodeSerializableElement(descriptor, 1, Photo.serializer(), value.value)
+          is Attachment.shelves -> encodeSerializableElement(descriptor, 2, Clipping.serializer(), value.value)
+          is Attachment.`in` -> encodeSerializableElement(descriptor, 3, Extra.serializer(), value.value)
+          is Attachment.init -> encodeSerializableElement(descriptor, 4, Extra.serializer(), value.value)
+          is Attachment.`val` -> encodeSerializableElement(descriptor, 5, Extra.serializer(), value.value)
+          is Attachment.hashValue -> encodeSerializableElement(descriptor, 6, Extra.serializer(), value.value)
+          is Attachment.serializer -> encodeSerializableElement(descriptor, 7, Extra.serializer(), value.value)
+          is Attachment.descriptor -> encodeSerializableElement(descriptor, 8, Extra.serializer(), value.value)
+          is Attachment.value -> encodeSerializableElement(descriptor, 9, Extra.serializer(), value.value)
+          is Attachment.encode -> encodeSerializableElement(descriptor, 10, Extra.serializer(), value.value)
+        }
+      }
+    }
+
+    override fun deserialize(decoder: Decoder): Attachment =
+        decoder.decodeStructure(descriptor) {
+          var read: Attachment? = null
+          var first = CompositeDecoder.DECODE_DONE
+          var hasAnother = false
+          while (true) {
+            val index = decodeElementIndex(descriptor)
+            if (index == CompositeDecoder.DECODE_DONE) break
+            if (read == null) {
+              first = index
+              read =
+                  when (index) {
+                    0 -> Attachment.link(decodeSerializableElement(descriptor, 0, Link.serializer()))
+                    1 -> Attachment.photo(decodeSerializableElement(descriptor, 1, Photo.serializer()))
+                    2 -> Attachment.shelves(decodeSerializableElement(descriptor, 2, Clipping.serializer()))
+                    3 -> Attachment.`in`(decodeSerializableElement(descriptor, 3, Extra.serializer()))
+                    4 -> Attachment.init(decodeSerializableElement(descriptor, 4, Extra.serializer()))
+                    5 -> Attachment.`val`(decodeSerializableElement(descriptor, 5, Extra.serializer()))
+                    6 -> Attachment.hashValue(decodeSerializableElement(descriptor, 6, Extra.serializer()))
+                    7 -> Attachment.serializer(decodeSerializableElement(descriptor, 7, Extra.serializer()))
+                    8 -> Attachment.descriptor(decodeSerializableElement(descriptor, 8, Extra.serializer()))
+                    9 -> Attachment.value(decodeSerializableElement(descriptor, 9, Extra.serializer()))
+                    else -> Attachment.encode(decodeSerializableElement(descriptor, 10, Extra.serializer()))
+                  }
+            } else {
+              // a key written twice is read at its first, as Swift reads it
+              decodeSerializableElement(descriptor, index, JsonElement.serializer())
+              hasAnother = hasAnother || index != first
+            }
+          }
+          read?.takeUnless { hasAnother } ?: decoder.literal { null }
+        }
+  }
+}
+
 internal object PutNote {
   /** What the app holds of the note. */
   @Serializable
@@ -248,6 +377,7 @@ internal object PutDraft {
   public data class Input(
       @SerialName("note") public val note: Note,
       @SerialName("weight") @Serializable(with = ApiDoubleSerializer::class) public val weight: Double,
+      @SerialName("attachment") public val attachment: Attachment? = null,
   )
 
   @Serializable

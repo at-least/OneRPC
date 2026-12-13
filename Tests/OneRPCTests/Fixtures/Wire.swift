@@ -28,6 +28,38 @@ struct Note {
   var origin: Origin?
 }
 
+/// What is clipped to a shelf.
+enum Attachment {
+  /// A page on the web. Its address may hold */ and /*.
+  case link(Link)
+  case photo(Photo)
+  case shelves(Clipping)
+  /// Nothing can be said of it.
+  case `in`(Extra)
+  // named by a word one of the languages reserves, or by a member of the generated types
+  case `init`(Extra)
+  case val(Extra)
+  case hashValue(Extra)
+  case serializer(Extra)
+  case descriptor(Extra)
+  case value(Extra)
+  case encode(Extra)
+}
+
+struct Link {
+  var url: String
+}
+
+struct Photo {
+  var width: Int
+  var taken: Date?
+}
+
+/// Other shelves: an enum may hold what holds it, through a list.
+struct Clipping {
+  var shelves: [Shelf]
+}
+
 struct Origin {
   /// The app the note was written in.
   var app: NoteApp
@@ -67,6 +99,7 @@ struct Shelf {
   var labels: [String]?
   var opened: Date?
   var aliases: [String?]?
+  var attachment: Attachment?
 }
 
 /// Puts the note on the caller's shelf, over the one of the same id.
@@ -91,6 +124,7 @@ enum PutDraft: SignedOut {
   struct Input {
     var note: Note
     var weight: Double
+    var attachment: Attachment?
   }
 
   struct Output {
@@ -171,6 +205,14 @@ struct Catalog: Document {
   var title: String
   var cover: Album?
   var albums: [Album]
+}
+
+/// Holds an enum of structs in each way a field can.
+struct Board: Document {
+  var first: Attachment
+  var all: [Attachment]
+  var last: Attachment?
+  var slots: [Attachment?]
 }
 
 struct Album {

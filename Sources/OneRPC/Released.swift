@@ -33,6 +33,7 @@ private struct WireLine {
 private let prefixName = "pathPrefix"
 private let knownValue = "known value"
 private let plainStruct = "struct"
+private let enumOfStructs = "enum"
 
 private func wireLines(of schema: Schema, pathPrefix: String) -> [WireLine] {
   var lines = [WireLine(prefixName, "\"\(pathPrefix)\"")]
@@ -50,6 +51,10 @@ private func wireLines(of schema: Schema, pathPrefix: String) -> [WireLine] {
   for known in schema.knownValues {
     lines.append(WireLine(known.name, "String"))
     lines += known.values.map { WireLine("\(known.name).\($0.wireValue)", knownValue) }
+  }
+  for choice in schema.choices {
+    lines.append(WireLine(choice.name, enumOfStructs))
+    lines += choice.cases.map { WireLine("\(choice.name).\($0.name)", $0.structure) }
   }
   for method in schema.methods {
     let marker: Marker =
@@ -82,7 +87,7 @@ private func wireText(_ type: Wire) -> String {
   case .int: "Int"
   case .int64: "Int64"
   case .double: "Double"
-  case .structure(let name), .known(let name): name
+  case .structure(let name), .known(let name), .choice(let name): name
   case .list(let inner): "[\(wireText(inner))]"
   case .optional(let inner): "\(wireText(inner))?"
   }
@@ -155,7 +160,7 @@ struct Released {
       changes.append((line, "is added and \(line.owner) is released; take it out"))
     }
     guard !changes.isEmpty else { return }
-    let places = places(in: sources)
+    let places = places(in: read(sources))
     let errorBodies = Set(lines.filter { $0.isOwn && $0.type == "Error" }.map(\.name))
     throw Refusal(
       changes.map { line, what in
@@ -168,10 +173,14 @@ struct Released {
   }
 
   /// The released methods, structs and enums the schema declares no more. A schema refused for what a missing one
-  /// leaves behind (a struct no method reaches) is told these too.
+  /// leaves behind (a struct no method reaches) is told these too. A refused declaration has its own fault and is not
+  /// gone.
   func gone(from sources: [(file: String, text: String)]) -> [Fault] {
-    let places = places(in: sources)
-    return lines.filter { $0.isOwn && places[$0.name] == nil }.map {
+    let read = read(sources)
+    let places = places(in: read)
+    return lines.filter {
+      $0.isOwn && places[$0.name] == nil && read.lacks(.structure($0.name))
+    }.map {
       Fault("\($0.name) is gone and is released as \($0.type) (\(file)); put it back")
     }
   }
@@ -186,20 +195,29 @@ struct Released {
   }
 }
 
-private typealias Places = [String: (file: String, line: Int)]
-
-/// Where each line's thing is written. A Schema holds no places, and only a refusal asks for them.
-private func places(in sources: [(file: String, text: String)]) -> Places {
+private func read(_ sources: [(file: String, text: String)]) -> Declarations {
   var read = Declarations()
   for source in sources {
     read.append(declarations(in: source.text, file: source.file))
   }
+  return read
+}
+
+private typealias Places = [String: (file: String, line: Int)]
+
+/// Where each line's thing is written. A Schema holds no places, and only a refusal asks for them.
+private func places(in read: Declarations) -> Places {
   var found: Places = [:]
   for method in read.methods {
     found[method.name] = (method.file, method.line)
   }
   for held in read.structs + read.methods.flatMap({ [$0.input, $0.output].compactMap(\.self) }) {
     found["\(held.name)"] = (held.file, held.line)
+    if case .choice(let cases) = held.kind {
+      for written in cases {
+        found["\(held.name).\(written.name)"] = (held.file, written.line)
+      }
+    }
     for property in held.properties {
       let key = held.codingKeys?.first { $0.name == property.name }?.value ?? property.name
       found["\(held.name).\(key)"] = (held.file, property.line)

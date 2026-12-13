@@ -25,7 +25,7 @@ private func swiftType(_ type: Wire, structPrefix: String = "") -> String {
   case .double: "Double"
   case .list(let inner): "[" + swiftType(inner, structPrefix: structPrefix) + "]"
   case .optional(let inner): swiftType(inner, structPrefix: structPrefix) + "?"
-  case .structure(let name), .known(let name): structPrefix + name
+  case .structure(let name), .known(let name), .choice(let name): structPrefix + name
   }
 }
 
@@ -53,6 +53,9 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
   for known in schema.knownValues {
     out += declaration(of: known) + "\n"
   }
+  for choice in schema.choices {
+    out += declaration(of: choice) + "\n"
+  }
   for method in schema.methods where !method.structures.isEmpty {
     let declarations = method.structures.map { declaration(of: $0, indent: "        ") }
     out += "    public enum \(method.name) {\n" + declarations.joined(separator: "\n") + "    }\n\n"
@@ -66,6 +69,9 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     """
   for structure in structures where structure.hasTime {
     out += timeCoding(of: structure)
+  }
+  for choice in schema.choices {
+    out += choiceCoding(of: choice)
   }
   for document in schema.documents {
     out += """
@@ -153,6 +159,54 @@ private func declaration(of known: KnownValues) -> String {
 
     """
   return out + "    }\n"
+}
+
+private func declaration(of choice: Choice) -> String {
+  var out = swiftComment(choice.comment, indent: "    ")
+  out += "    public enum \(choice.name): Codable, Hashable, Sendable {\n"
+  for held in choice.cases {
+    out += swiftComment(held.comment, indent: "        ")
+    out += "        case \(escaped(held.name, isEscaped: held.isEscaped))(\(held.structure))\n"
+  }
+  return out + "    }\n"
+}
+
+/// Swift's own coding would put the struct one key deeper, under "_0".
+private func choiceCoding(of choice: Choice) -> String {
+  var keys = ""
+  var read = ""
+  var written = ""
+  for held in choice.cases {
+    let name = escaped(held.name, isEscaped: held.isEscaped)
+    keys += "        case \(name) = \"\(held.name)\"\n"
+    read +=
+      "        case .\(name): self = .\(name)(try c.decode(API.\(held.structure).self, forKey: .\(name)))\n"
+    written += "        case .\(name)(let value): try c.encode(value, forKey: .\(name))\n"
+  }
+  return """
+    /// An object of one key, its case's name; one with none of them or two is refused.
+    extension API.\(choice.name) {
+        private enum CodingKeys: String, CodingKey {
+    \(keys)    }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            guard let key = c.allKeys.first, c.allKeys.count == 1 else {
+                throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of \(choice.name)"))
+            }
+            switch key {
+    \(read)        }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            switch self {
+    \(written)        }
+        }
+    }
+
+
+    """
 }
 
 /// A time is the whole number of milliseconds, whatever the coder's own date strategy; a type with none is coded by

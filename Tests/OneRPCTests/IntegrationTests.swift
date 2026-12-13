@@ -66,7 +66,8 @@ private func probedField(_ probe: String) throws -> Field? {
 }
 
 private func fixture() throws -> WireFixture {
-  WireFixture(structures: try integrationSchema().structures)
+  let schema = try integrationSchema()
+  return WireFixture(structures: schema.structures, choices: schema.choices)
 }
 
 private func faults(of value: JSON, path: String, seen: inout [String: String]) -> [String] {
@@ -121,6 +122,7 @@ private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws 
     case .double: "double"
     case .structure(let name): emptyStructures.contains(.shared(name)) ? "empty struct" : "struct"
     case .known: "known value"
+    case .choice: "enum of structs"
     case .list, .optional: nil
     }
   return outside + (try #require(leafShape, "a wrapper is no leaf"))
@@ -140,7 +142,7 @@ extension Wire {
     switch self {
     case .structure(let name): name
     case .list(let inner), .optional(let inner): inner.structure
-    case .string, .bool, .int, .int64, .double, .known: nil
+    case .string, .bool, .int, .int64, .double, .known, .choice: nil
     }
   }
 }
@@ -200,7 +202,7 @@ struct IntegrationTests {
 
   @Test func everyTypesSampleSetsEachFieldToAValueOfItsOwn() throws {
     let wire = try fixture()
-    #expect(wire.structures.count == 16)
+    #expect(wire.structures.count == 20)
     for structure in wire.structures {
       let sample = try wire.sample(of: structure)
       guard case .object(let fields) = sample else {
@@ -226,7 +228,7 @@ struct IntegrationTests {
   }
 
   @Test func aNumbersSampleIsOneALossyReaderWouldChange() throws {
-    let wire = WireFixture(structures: [])
+    let wire = WireFixture(structures: [], choices: [])
     for after in 0..<50 {
       var count = after
       let int64 = try wire.sample(.value(.int64), path: "x", count: &count)
@@ -261,7 +263,8 @@ struct IntegrationTests {
     let held = Set(
       try wire.structures.flatMap(\.fields).map { try shape(of: $0.type, emptyStructures: empty) })
     let leaves = [
-      "String", "Bool", "Int", "Int64", "Double", "Date", "Note", "Extra", "NoteApp", "Int8",
+      "String", "Bool", "Int", "Int64", "Double", "Date", "Note", "Extra", "NoteApp",
+      "Attachment", "Int8",
       "Int16", "Int32",
       "UInt", "UInt64",
       "Float", "Any", "[String: String]", "(Int, Int)", "Data", "URL", "Character", "Substring",
@@ -296,6 +299,8 @@ struct IntegrationTests {
         "Extra", "Extra?", "[Extra]", "[Extra]?", "[Extra?]", "[[Extra]]", "[Extra?]?",
         "NoteApp", "NoteApp?", "[NoteApp]", "[NoteApp]?", "[NoteApp?]", "[[NoteApp]]",
         "[NoteApp?]?",
+        "Attachment", "Attachment?", "[Attachment]", "[Attachment]?", "[Attachment?]",
+        "[[Attachment]]", "[Attachment?]?",
       ])
     let required = Set(
       try wire.structures.flatMap(\.fields).filter { !$0.type.isOptional }.map {
@@ -348,8 +353,8 @@ struct IntegrationTests {
       try integrationSchema().errorBody == "ErrorBody",
       "the integration schema's error body is not the struct named ErrorBody")
     #expect(
-      try integrationSchema().documents == [.shared("Catalog")],
-      "the integration schema's document is not the struct named Catalog")
+      try integrationSchema().documents == [.shared("Catalog"), .shared("Board")],
+      "the integration schema's documents are not the structs named Catalog and Board")
   }
 
   @Test func theAppsTestsHoldTheirJudgments() throws {
@@ -381,7 +386,7 @@ struct IntegrationTests {
       note.replacing(")", with: ", due: Date(timeIntervalSince1970: \(seconds)))")
     }
     for line in [
-      "try #expect(samples().count == 16)",
+      "try #expect(samples().count == 20)",
       #"== [API.PutNote.Input(note: \#(note), shelf: "")], "PutNote.Input from \(json)")"#,
       #"== [API.Extra()], "Extra from \(json)")"#,
       "#expect(\(note).due == nil)",
@@ -408,7 +413,7 @@ struct IntegrationTests {
     }
     #expect(!swift.contains("@testable"))
     for line in [
-      "assertEquals(16, samples.size)",
+      "assertEquals(20, samples.size)",
       #"File("../../integration/wire.json")"#,
       #"assertEquals("Extra from $json", Extra, decoded(Extra.serializer(), json))"#,
       #"assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(ErrorBody.serializer(), json))"#,

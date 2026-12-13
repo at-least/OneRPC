@@ -67,8 +67,14 @@ struct StructDeclaration {
   var inheritance = Inheritance.nothing
   var properties: [Property] = []
   var codingKeys: [EnumCase]?
-  /// What an enum of known values holds in place of fields; nil for a struct.
-  var knownValues: [EnumCase]?
+  var kind = Kind.structure
+
+  enum Kind {
+    case structure
+    case knownValues([EnumCase])
+    /// Each case holds a schema struct.
+    case choice([EnumCase])
+  }
 }
 
 enum Marker: String, CaseIterable {
@@ -84,6 +90,10 @@ enum Marker: String, CaseIterable {
 
 private func knownValuesWritten(for name: String) -> String {
   "enum \(name): String { case a, b }"
+}
+
+func choiceWritten(for name: String) -> String {
+  "enum \(name) { case a(Struct), b(Other) }"
 }
 
 struct MethodDeclaration {
@@ -106,14 +116,22 @@ struct Property {
   let attributes: [String]
 }
 
-/// A case of an enum of String raw values; value is nil for a raw value that is no plain string.
+/// value is nil for a raw value that is no plain string.
 struct EnumCase {
   let name: String
   let isEscaped: Bool
   let comment: [String]
   let value: String?
   let rawText: String
+  let held: [Held]
   let line: Int
+
+  /// What stands between a case's parentheses; isPlain for a type alone, with no label and no default.
+  struct Held {
+    let type: WrittenType
+    let text: String
+    let isPlain: Bool
+  }
 }
 
 indirect enum WrittenType: Equatable {
@@ -300,7 +318,7 @@ private struct Reader {
   }
 
   private let topRule =
-    "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, \(knownValuesWritten(for: "Name")), and methods, \(Marker.written(for: "Name"))"
+    "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, \(knownValuesWritten(for: "Name")), enums of structs, \(choiceWritten(for: "Name")), and methods, \(Marker.written(for: "Name"))"
 
   mutating func read(topLevel item: CodeBlockItemSyntax.Item) {
     guard case .decl(let declaration) = item else {
@@ -419,8 +437,10 @@ private struct Reader {
     } else {
       return false
     }
-    let isOfKnownValues = member.is(EnumDeclSyntax.self) && !hasMarker(inherited)
-    var could: Set<Unread.Could> = isOfKnownValues ? [] : [.holdFields]
+    let node = member.as(EnumDeclSyntax.self)
+    let isChoice = node.map { firstHolding($0) != nil } == true
+    let isEnum = node != nil && !hasMarker(inherited)
+    var could: Set<Unread.Could> = isEnum && !isChoice ? [] : [.holdFields]
     if hasMarker(inherited) {
       could.insert(.beMethod)
     }
@@ -430,9 +450,16 @@ private struct Reader {
     refuse(
       whole: name, could: could,
       "\(name) is declared inside \(owner); declare it at the top level"
-        + (isOfKnownValues ? ", \(knownValuesWritten(for: name))" : ""),
+        + (isEnum
+          ? ", \(isChoice ? choiceWritten(for: name) : knownValuesWritten(for: name))" : ""),
       line: line(of: keyword))
     return true
+  }
+
+  /// The name of the enum's first case written with parentheses.
+  private func firstHolding(_ node: EnumDeclSyntax) -> String? {
+    node.memberBlock.members.lazy.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) }
+      .flatMap(\.elements).first { $0.parameterClause != nil }?.name.text
   }
 
   private mutating func read(topLevel node: EnumDeclSyntax) {
@@ -448,7 +475,7 @@ private struct Reader {
     guard hasMarker(inherited) else {
       if Inheritance(inherited) == .errorBody {
         refuse(
-          whole: name, could: [.beErrorBody],
+          whole: name, could: [.beErrorBody, .holdFields],
           "\(name) is an enum written : Error; the schema's error body is a struct, struct \(name): Error { var code: String }",
           line: line)
       } else if Inheritance(inherited) == .document {
@@ -458,12 +485,28 @@ private struct Reader {
           line: line)
       } else if structs.contains(where: { Part(rawValue: $0.name.text) != nil }) {
         refuse(whole: name, could: [.beMethod, .holdFields], whoCalls, line: line)
+      } else if inherited == ["String"], let holding = firstHolding(node) {
+        refuse(
+          whole: name, could: [.holdFields],
+          "\(name) is written \(written) and its case \(holding) holds a value; known values hold none, \(knownValuesWritten(for: name)), and an enum of structs is written with no : String, \(choiceWritten(for: name))",
+          line: line)
       } else if inherited == ["String"] {
-        found.structs.append(knownValuesDeclared(node))
+        found.structs.append(
+          enumDeclared(
+            node, what: "an enum of known values", written: knownValuesWritten(for: name),
+            rule:
+              "an enum of known values holds cases alone, each written case name or case name = \"wire_value\""
+          ) { .knownValues($0) })
+      } else if inherited.isEmpty, firstHolding(node) != nil {
+        found.structs.append(
+          enumDeclared(
+            node, what: "an enum of structs", written: choiceWritten(for: name),
+            rule: "an enum of structs holds cases alone, each written case name(Struct)"
+          ) { .choice($0) })
       } else {
         refuse(
-          whole: name, could: [],
-          "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), or a field's known values, \(knownValuesWritten(for: name)), : String alone",
+          whole: name, could: firstHolding(node) == nil ? [] : [.holdFields],
+          "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), a field's known values, \(knownValuesWritten(for: name)), : String alone, or an enum of structs, \(choiceWritten(for: name)), which inherits nothing",
           line: line)
         for member in members {
           refuseNested(member, inside: .shared(name))
@@ -515,7 +558,10 @@ private struct Reader {
     found.methods.append(declared)
   }
 
-  private mutating func knownValuesDeclared(_ node: EnumDeclSyntax) -> StructDeclaration {
+  private mutating func enumDeclared(
+    _ node: EnumDeclSyntax, what: String, written: String, rule: String,
+    kind: ([EnumCase]) -> StructDeclaration.Kind
+  ) -> StructDeclaration {
     let name = node.name.text
     var declared = StructDeclaration(
       name: .shared(name), file: file, line: line(of: node.enumKeyword), comment: comment(on: node))
@@ -524,14 +570,12 @@ private struct Reader {
       + [node.genericParameterClause?.trimmedDescription].compactMap(\.self)
     for extra in beside {
       fault(
-        "\(name) is written with \(extra); an enum of known values is written \(knownValuesWritten(for: name)) alone, and the generated type is public",
+        "\(name) is written with \(extra); \(what) is written \(written) alone, and the generated type is public",
         line: declared.line)
     }
     let members = node.memberBlock.members.map(\.decl).filter {
       !refuseNested($0, inside: .shared(name))
     }
-    let rule =
-      "an enum of known values holds cases alone, each written case name or case name = \"wire_value\""
     for written in members.compactMap({ $0.as(EnumCaseDeclSyntax.self) }) {
       for extra in written.attributes.map(\.trimmedDescription)
         + written.modifiers.map(\.trimmedDescription)
@@ -539,7 +583,7 @@ private struct Reader {
         fault("\(name) has a case written with \(extra); \(rule)", at: written.caseKeyword)
       }
     }
-    declared.knownValues = cases(in: members, of: name, rule: rule)
+    declared.kind = kind(cases(in: members, of: name, rule: rule))
     return declared
   }
 
@@ -566,11 +610,16 @@ private struct Reader {
           at: member)
         return
       }
-      declared.codingKeys = cases(
-        in: keys.memberBlock.members.map(\.decl), of: "\(name)'s CodingKeys",
-        rule:
-          "a CodingKeys enum holds cases alone, each written case name or case name = \"json_name\""
-      )
+      let rule =
+        "a CodingKeys enum holds cases alone, each written case name or case name = \"json_name\""
+      let cases = cases(
+        in: keys.memberBlock.members.map(\.decl), of: "\(name)'s CodingKeys", rule: rule)
+      for holding in cases where !holding.held.isEmpty {
+        fault(
+          "\(name)'s CodingKeys has the case \(holding.name) with an associated value; \(rule)",
+          line: holding.line)
+      }
+      declared.codingKeys = cases
     } else if let alias = member.as(TypeAliasDeclSyntax.self), alias.name.text == "CodingKeys" {
       fault(
         "\(name) names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct",
@@ -673,9 +722,6 @@ private struct Reader {
       for element in declaration.elements {
         let name = element.name.text.filter { $0 != "`" }
         let line = line(of: element)
-        if element.parameterClause != nil {
-          fault("\(enumName) has the case \(name) with an associated value; \(rule)", line: line)
-        }
         if let first = cases.first(where: { $0.name == name }) {
           fault(
             "\(enumName) declares case \(name) here and at \(file):\(line); take one out",
@@ -686,7 +732,12 @@ private struct Reader {
             EnumCase(
               name: name, isEscaped: element.name.text.hasPrefix("`"),
               comment: comment(on: declaration), value: raw.map(plainString) ?? name,
-              rawText: raw?.trimmedDescription ?? "", line: line))
+              rawText: raw?.trimmedDescription ?? "",
+              held: element.parameterClause?.parameters.map {
+                EnumCase.Held(
+                  type: WrittenType($0.type), text: $0.type.trimmedDescription,
+                  isPlain: $0.firstName == nil && $0.defaultValue == nil && $0.modifiers.isEmpty)
+              } ?? [], line: line))
         }
       }
     }

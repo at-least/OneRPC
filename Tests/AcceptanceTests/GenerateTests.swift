@@ -539,11 +539,11 @@ struct GenerateTests {
   }
 
   private static func wrongEnum(_ name: String) -> String {
-    "an enum is a method, enum \(name): SignedIn (or : SignedOut, or : Get), or a field's known values, enum \(name): String { case a, b }, : String alone"
+    "an enum is a method, enum \(name): SignedIn (or : SignedOut, or : Get), a field's known values, enum \(name): String { case a, b }, : String alone, or an enum of structs, enum \(name) { case a(Struct), b(Other) }, which inherits nothing"
   }
 
   private static let topRule =
-    "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, enum Name: String { case a, b }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
+    "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, enum Name: String { case a, b }, enums of structs, enum Name { case a(Struct), b(Other) }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
 
   @Test(arguments: [
     ("final class Put: Get {}", "a class", "Get"),
@@ -758,7 +758,7 @@ struct GenerateTests {
     "a CodingKeys enum holds cases alone, each written case name or case name = \"json_name\""
 
   private static let typeRule =
-    "a field's type is String, Bool, Int, Int64, Double, Date?, T?, [T], a schema struct or an enum of known values, enum Name: String { case a, b }"
+    "a field's type is String, Bool, Int, Int64, Double, Date?, T?, [T], a schema struct, an enum of known values, enum Name: String { case a, b }, or an enum of structs, enum Name { case a(Struct), b(Other) }"
 
   @Test(arguments: [
     (
@@ -1789,7 +1789,7 @@ struct GenerateTests {
     ),
     (
       "enum Kind: String { case a(Int) }",
-      "Kind has the case a with an associated value; \(casesAlone)"
+      "Kind is written enum Kind: String and its case a holds a value; known values hold none, enum Kind: String { case a, b }, and an enum of structs is written with no : String, enum Kind { case a(Struct), b(Other) }"
     ),
     (
       "enum Kind: String { case a, a }",
@@ -2192,7 +2192,7 @@ struct GenerateTests {
     }
     #expect(
       refusal(of: withKotlin(), schema: schema, errorBody: true)
-        == "OneRPC: \(fixtureFolder)A.swift:\(line): the comment `/// x` is on no struct, field or method, and no enum of known values or case of one, so no generated file holds it; write it on the lines right above one, with no blank line between, or with // for a note the schema alone holds"
+        == "OneRPC: \(fixtureFolder)A.swift:\(line): the comment `/// x` is on no struct, field or method, and no enum or case of one, so no generated file holds it; write it on the lines right above one, with no blank line between, or with // for a note the schema alone holds"
     )
   }
 
@@ -2303,5 +2303,244 @@ struct GenerateTests {
 
   private func fixture() throws -> String {
     try String(contentsOf: root.appending(path: fixtureFolder + "Wire.swift"), encoding: .utf8)
+  }
+
+  /// A login is Google's or Apple's: each struct under its case's name, and no third thing.
+  @Test func anEnumOfStructsIsGeneratedAsAnEnumAndASealedInterface() throws {
+    let schema = [
+      "A.swift": """
+      /// Who proves it.
+      enum Credential {
+        /// Google's.
+        case google(GoogleLogin)
+        case `in`(AppleLogin)
+      }
+      struct GoogleLogin { var idToken: String }
+      struct AppleLogin { var idToken: String; var code: String }
+      enum SignIn: SignedOut { struct Input { var credential: Credential }; struct Output {} }
+      """
+    ]
+    var config = withKotlin()
+    let written = try generate(config, schema: schema)
+    let swift = try #require(written[apiFile])
+    for want in [
+      """
+          /// Who proves it.
+          public enum Credential: Codable, Hashable, Sendable {
+              /// Google's.
+              case google(GoogleLogin)
+              case `in`(AppleLogin)
+          }
+
+      """, "        public var credential: Credential\n",
+    ] {
+      #expect(swift.contains(want), "the Swift file has no\n\(want)in\n\(swift)")
+    }
+    let kotlin = try #require(written[kotlinFile])
+    let type = """
+      /** Who proves it. */
+      @Serializable(with = Credential.ApiCases::class)
+      public sealed interface Credential {
+        /** Google's. */
+        public data class google(public val value: GoogleLogin) : Credential
+
+        public data class `in`(public val value: AppleLogin) : Credential
+
+      """
+    #expect(kotlin.contains(type), "the Kotlin file has no\n\(type)in\n\(kotlin)")
+    #expect(kotlin.contains("public val credential: Credential,\n"))
+    config.kotlin?.visibility = .internal
+    let closed = try #require(try generate(config, schema: schema)[kotlinFile])
+    #expect(closed.contains("internal sealed interface Credential {"))
+  }
+
+  @Test(arguments: [
+    "enum Put: SignedIn { struct Input { var either: Either }; struct Output {} }",
+    "enum Put: SignedIn { struct Input {}; struct Output { var all: [Either] } }",
+    "struct Page: Document { var either: Either }\nenum Put: SignedIn \(emptyTypes)",
+    "struct E: Error { var either: Either }\nenum Put: SignedIn \(emptyTypes)",
+  ])
+  func anEnumOfStructsReachesItsStructsFromAMethodADocumentAndTheErrorBody(source: String) throws {
+    let written = try generate(
+      withKotlin(), schema: ["A.swift": "enum Either { case a(A) }\nstruct A {}\n" + source],
+      errorBody: !source.contains(": Error"))
+    let swift = try #require(written[apiFile])
+    #expect(swift.contains("    public enum Either: Codable, "))
+    #expect(swift.contains("    public struct A: Codable, "))
+  }
+
+  private static let structsAlone =
+    "an enum of structs holds cases alone, each written case name(Struct)"
+
+  private static func structsWritten(_ extra: String) -> String {
+    "Either is written with \(extra); an enum of structs is written enum Either { case a(Struct), b(Other) } alone, and the generated type is public"
+  }
+
+  @Test(arguments: [
+    (
+      "case a(A), b",
+      "Either.b holds nothing; each case holds one schema struct, case b(Struct), one with no fields where there is nothing to say"
+    ),
+    (
+      "case a(A, A)",
+      "Either.a holds 2 values; hold them in the fields of one schema struct, case a(Struct)"
+    ),
+    (
+      "case a(of: A)",
+      "Either.a is written with more than its struct's type; write case a(A) alone"
+    ),
+    (
+      "case a([A])",
+      "Either.a holds [A], which is no schema struct; hold it in a field of one, case a(Struct)"
+    ),
+    (
+      "case a(A?)",
+      "Either.a holds A?, which is no schema struct; hold it in a field of one, case a(Struct)"
+    ),
+    (
+      "case a(A), b(String)",
+      "Either.b holds String, which is no schema struct; hold it in a field of one, case b(Struct)"
+    ),
+    (
+      "case a(A), b(Kind)",
+      "Either.b holds Kind, which is an enum; hold it in a field of a schema struct, case b(Struct)"
+    ),
+    (
+      "case a(A), b(Put)",
+      "Either.b holds Put, a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level"
+    ),
+    (
+      "case a(A), b(B)",
+      "Either.b holds B, and no schema struct B is declared; declare struct B { var field: Type }"
+    ),
+    (
+      "case a(A), b(Input)",
+      "Either.b holds Input, a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level"
+    ),
+    (
+      "case a(A), b(Put.Input)",
+      "Either.b holds Put.Input, a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level"
+    ),
+    (
+      "case `in`(A = A())",
+      "Either.in is written with more than its struct's type; write case `in`(A) alone"
+    ),
+    (
+      "case a(isolated A)",
+      "Either.a is written with more than its struct's type; write case a(A) alone"
+    ),
+    (
+      "case a(A) = \"x\"",
+      "Either.a has the raw value \"x\"; its JSON key is its name, so take the raw value out"
+    ),
+    (
+      "case a(A), B(A)",
+      "Either.B is no name of a case in both languages; begin it with a small letter a to z, then ASCII letters, digits and _"
+    ),
+    (
+      "case a(A), none(A)",
+      "Either.none is a case; Swift reads .none of an optional field as the optional's own, so give it another name"
+    ),
+    (
+      "case a(A), a(A)",
+      "Either declares case a here and at \(fixtureFolder)A.swift:1; take one out"
+    ),
+    ("indirect case a(A)", "Either has a case written with indirect; \(structsAlone)"),
+    ("case a(A); var b: Int", "Either has the member `var b: Int`; \(structsAlone)"),
+  ])
+  func anEnumOfStructsHoldsCasesOfOneStructEach(cases: String, want: String) {
+    let source = """
+      enum Either { \(cases) }
+      struct A {}
+      enum Kind: String { case k }
+      enum Put: SignedIn { struct Input { var either: Either; var kind: Kind; var a: A }; struct Output {} }
+      """
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:1: \(want)")
+  }
+
+  @Test(arguments: [
+    ("indirect enum Either { case a(A) }", structsWritten("indirect")),
+    ("public enum Either { case a(A) }", structsWritten("public")),
+    ("enum Either<T> { case a(A) }", structsWritten("<T>")),
+    (
+      "enum Either: Codable { case a(A) }",
+      "Either is written enum Either: Codable; \(wrongEnum("Either"))"
+    ),
+    (
+      "enum Either: Error { case a(A) }",
+      "Either is an enum written : Error; the schema's error body is a struct, struct Either: Error { var code: String }"
+    ),
+    ("enum Either { case a, b }", "Either is written enum Either; \(wrongEnum("Either"))"),
+  ])
+  func anEnumOfStructsIsWrittenWithItsCasesAlone(source: String, want: String) {
+    // A is held by the enum alone: a refused one may hold it, and no second fault says to take it out
+    let held = source.contains("(A)") ? "\nstruct A {}" : ""
+    let put = "\nenum Put: SignedIn { struct Input { var either: Either }; struct Output {} }"
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source + held + put], errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:1: \(want)")
+  }
+
+  @Test func anEnumOfStructsInsideADeclarationIsRefusedWithWhereItGoes() {
+    let source =
+      "struct Note { var either: Either; enum Either { case a(A) } }\nstruct A {}\nenum Put: SignedIn { struct Input { var note: Note }; struct Output {} }"
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:1: Either is declared inside Note; declare it at the top level, enum Either { case a(Struct), b(Other) }"
+    )
+  }
+
+  @Test func anEnumOfStructsNothingReachesIsRefused() {
+    #expect(
+      refusal(
+        of: withKotlin(),
+        schema: [
+          "A.swift": "enum Either { case a(A) }\nstruct A {}\nenum Put: SignedIn \(emptyTypes)"
+        ],
+        errorBody: true
+      ).contains(
+        "A.swift:1: Either is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, or take it out"
+      ))
+  }
+
+  /// A Swift enum holds its struct in place, as a struct does: without a list between, neither has an end.
+  @Test func aStructThatHoldsItselfThroughAnEnumIsRefusedAndThroughAListIsNot() throws {
+    let source = { (field: String) in
+      "struct A { var either: \(field) }\nenum Either { case a(A) }\nenum Put: SignedIn { struct Input { var a: A }; struct Output {} }"
+    }
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source("Either?")], errorBody: true)
+        .contains("with no list between, and a Swift struct cannot hold itself; hold it in a list"))
+    _ = try generate(withKotlin(), schema: ["A.swift": source("[Either]")])
+  }
+
+  /// Of an API with no number, no true or false and no time, nothing but the enum asks for the code that reads it.
+  @Test func anAPIWhoseOnlyReaderIsAnEnumOfStructsHasWhatItNeedsAndNoMore() throws {
+    let source =
+      "enum Either { case a(A) }\nstruct A { var id: String }\nenum Put: SignedIn { struct Input { var either: Either }; struct Output {} }"
+    let kotlin = try #require(try generate(withKotlin(), schema: ["A.swift": source])[kotlinFile])
+    for want in [
+      "descriptors.SerialDescriptor", "descriptors.buildClassSerialDescriptor",
+      "encoding.CompositeDecoder", "encoding.Decoder", "encoding.Encoder",
+      "encoding.decodeStructure", "encoding.encodeStructure", "json.JsonDecoder",
+      "json.JsonElement", "json.JsonPrimitive",
+    ] {
+      #expect(kotlin.contains("\nimport kotlinx.serialization.\(want)\n"), "\(want)")
+    }
+    #expect(kotlin.contains("Decoder.literal("))
+    for unused in ["PrimitiveKind", "API_NUMBER", "whole("] {
+      #expect(!kotlin.contains(unused), "\(unused)")
+    }
+  }
+
+  /// The enum beside it may hold B, whatever the fault of the file that would declare it.
+  @Test func aCaseOfAStructThatARefusedDeclarationMayBeIsNotRefusedToo() {
+    let source =
+      "enum Either { case a(B) }\nclass B {}\nenum Put: SignedIn { struct Input { var either: Either }; struct Output {} }"
+    let refused = refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
+    #expect(refused.contains("A.swift:2: B is a class"))
+    #expect(!refused.contains("Either"), "\(refused)")
   }
 }

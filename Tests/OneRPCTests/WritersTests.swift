@@ -21,6 +21,7 @@ private func swiftFile(fieldNamed name: String) -> String {
   return swiftText(
     Schema(
       shared: [Structure(name: .shared("A"), comment: [], fields: [field])], knownValues: [],
+      choices: [],
       methods: [],
       errorBody: "Refused",
       documents: []),
@@ -48,7 +49,8 @@ struct WritersTests {
   @Test func aKotlinFileWhoseEveryMethodAnswersHoldsNoTypeToReadNothingAs() {
     let kotlin = kotlinText(
       Schema(
-        shared: [], knownValues: [], methods: [method("ListShelves", call: .get, answers: true)],
+        shared: [], knownValues: [], choices: [],
+        methods: [method("ListShelves", call: .get, answers: true)],
         errorBody: "Refused", documents: []), package: "app.api", visibility: .public,
       pathPrefix: "",
       schemaFolder: "Schema/")
@@ -58,7 +60,7 @@ struct WritersTests {
   @Test func aServerWhoseOnePostTakingNothingIsSignedOutReadsItsBodyAsNothing() {
     let server = serverText(
       Schema(
-        shared: [], knownValues: [],
+        shared: [], knownValues: [], choices: [],
         methods: [method("Next", call: .signedOut(input: nil), answers: true)],
         errorBody: "Refused", documents: []), apiModule: "API", schemaFolder: "Schema/")
     #expect(

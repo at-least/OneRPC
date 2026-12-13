@@ -49,6 +49,7 @@ indirect enum JSON {
 
 struct WireFixture {
   let structures: [Structure]
+  let choices: [Choice]
 
   static let fixtureFile = "integration/wire.json"
   static let swiftTestFile = "integration/swift/Tests/AppTests/APIWireTests.swift"
@@ -85,11 +86,28 @@ struct WireFixture {
     case .bool: return .bool(true)
     case .int, .int64: return .integer(1 << 53 + 1 + 2 * Int64(count))
     case .double: return .double(Double(count) + 1.0 / 3)
+    // a list of an enum of structs holds each of its cases
+    case .list(.choice(let name)):
+      return .list(
+        try choice(named: name).cases.map { try sample($0, path: path, count: &count) })
     case .list(let inner): return .list([try sample(inner, path: path + "[0]", count: &count)])
     case .optional(let inner): return try sample(inner, path: path, count: &count)
+    case .choice(let name):
+      return try sample(try #require(choice(named: name).cases.first), path: path, count: &count)
     case .structure(let name):
       return try fields(of: structure(named: .shared(name)), path: path, count: &count)
     }
+  }
+
+  private func sample(_ held: ChoiceCase, path: String, count: inout Int) throws -> JSON {
+    let structure = try structure(named: .shared(held.structure))
+    return .object([
+      held.name: try fields(of: structure, path: path + "." + held.name, count: &count)
+    ])
+  }
+
+  func choice(named name: String) throws -> Choice {
+    try #require(choices.first { $0.name == name }, "the fixture's schema reaches no enum \(name)")
   }
 
   private func fields(of structure: Structure, path: String, count: inout Int) throws -> JSON {
@@ -144,6 +162,10 @@ struct WireFixture {
     case .value(.int), .value(.int64), .value(.double): "0"
     case .value(.list): "[]"
     case .value(.structure(let name)): try json(structure(named: .shared(name)))
+    case .value(.choice(let name)):
+      try choice(named: name).cases.first.map {
+        "{\"\($0.name)\":\(try json(structure(named: .shared($0.structure))))}"
+      }
     case .value(.optional), .time: nil
     }
   }
@@ -188,7 +210,7 @@ struct WireFixture {
     case .bool: "\"true\""
     case .optional(let inner): quotedLiteral(inner)
     case .list(let inner): quotedLiteral(inner).map { "[\($0)]" }
-    case .string, .structure, .known: nil
+    case .string, .structure, .known, .choice: nil
     }
   }
 
@@ -197,6 +219,22 @@ struct WireFixture {
   private static let noWholes = ["5.5", "\"5\"", "true", "[5]", "{}", "1e19", "05", "+5"]
   private static let noDoubles = ["\"5\"", "true", "[5]", "{}", "1e999", "5f", "NaN", ".5", "5."]
   private static let noBools = ["\"true\"", "1", "0", "[true]", "TRUE", "yes"]
+
+  /// A Board around an attachment, and what each app reads of it: the same two lists for both.
+  private static func board(_ attachment: String) -> String {
+    #"{"all":[],"first":\#(attachment),"slots":[]}"#
+  }
+  private static let linked = [
+    #"{"link":{"url":"u"}}"#, #"{"link":{"url":"u"},"slate":{"url":"v"}}"#,
+    #"{"slate":null,"link":{"url":"u","title":"t"}}"#,
+    #"{"link":{"url":"u"},"link":{"url":"v"}}"#, #"{"link":{"url":"u"},"link":null}"#,
+  ].map(board)
+  private static let noAttachments = [
+    "{}", "null", "[]", "5", "\"link\"", #"{"slate":{"url":"u"}}"#, #"{"link":null}"#,
+    #"{"link":"u"}"#, #"{"link":{}}"#, #"{"Link":{"url":"u"}}"#,
+    #"{"link":{"url":"u"},"photo":{"width":1}}"#, #"{"link":{"url":"u"},"photo":null}"#,
+    #"{"link":{"url":"u"},"photo":5}"#, #"{"photo":{"url":"u"}}"#,
+  ].map(board)
 
   func swiftBuilt(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
     var arguments: [String] = []
@@ -210,6 +248,10 @@ struct WireFixture {
         case .value(.optional), .time: nil
         case .value(.structure(let name)): try swiftBuilt(try self.structure(named: .shared(name)))
         case .value(.known(let name)): "API.\(name)(rawValue: \"\")"
+        case .value(.choice(let name)):
+          try choice(named: name).cases.first.map {
+            "API.\(name).\($0.name)(\(try swiftBuilt(self.structure(named: .shared($0.structure)))))"
+          }
         }
       if let value = setting[field.name] ?? zero {
         arguments.append("\(field.name): \(value)")
@@ -234,6 +276,10 @@ struct WireFixture {
         case .value(.optional), .time: nil
         case .value(.structure(let name)): try kotlinBuilt(try self.structure(named: .shared(name)))
         case .value(.known(let name)): "\(name)(\"\")"
+        case .value(.choice(let name)):
+          try choice(named: name).cases.first.map {
+            "\(name).\($0.name)(\(try kotlinBuilt(self.structure(named: .shared($0.structure)))))"
+          }
         }
       let name = kotlinKeywords.contains(field.name) ? "`\(field.name)`" : field.name
       if let value = setting[field.name] ?? zero {
@@ -440,6 +486,25 @@ struct WireFixture {
               #expect(try decoded(API.Catalog.self, json) == catalog)
               catalog.albums[0].rating = .nan
               #expect(throws: EncodingError.self) { try catalog.json() }
+          }
+
+          /// An enum of structs is an object of one key, its case's name, with the struct
+          /// under it; a key that is no case's is skipped as in a struct, and is no case.
+          @Test func anEnumOfStructsIsReadAndWrittenByItsCasesName() throws {
+              let board = API.Board(first: .link(API.Link(url: "u")), all: [], slots: [])
+              for json in [\#(Self.linked.map(Self.swiftRawString).joined(separator: ", "))] {
+                  #expect(try decoded(API.Board.self, json) == board, "\(json)")
+              }
+              #expect(try String(decoding: board.json(), as: UTF8.self) == \#(Self.swiftRawString(Self.linked[0])))
+              for json in [\#(Self.noAttachments.map(Self.swiftRawString).joined(separator: ", "))] {
+                  #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Board.self, json) }
+              }
+              let photo = try decoded(API.Board.self, \#(Self.swiftRawString(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first
+              let taken = switch photo {
+              case .link, .shelves, .in, .`init`, .val, .hashValue, .serializer, .descriptor, .value, .encode: Date?.none
+              case .photo(let photo): photo.taken
+              }
+              #expect(taken == Date(timeIntervalSince1970: 2))
           }
 
           /// A string of an enum of known values is the constant of a value this build
@@ -659,6 +724,31 @@ struct WireFixture {
                       ),
               )
           assertEquals(catalog, decoded(Catalog.serializer(), \#(Self.quoted(Self.documentJSON))))
+        }
+
+        /**
+         * An enum of structs is an object of one key, its case's name, with the struct under it; a key that is
+         * no case's is skipped as in a class, and is no case.
+         */
+        @Test
+        fun anEnumOfStructsIsReadAndWrittenByItsCasesName() {
+          val board = Board(first = Attachment.link(Link(url = "u")), all = emptyList(), slots = emptyList())
+          each(\#(Self.linked.map(Self.quoted).joined(separator: ", "))) { json ->
+            assertEquals(json, board, decoded(Board.serializer(), json))
+          }
+          assertEquals(ApiJson.parseToJsonElement(\#(Self.quoted(Self.linked[0]))), ApiJson.parseToJsonElement(ApiJson.encodeToString(Board.serializer(), board)))
+          each(\#(Self.noAttachments.map(Self.quoted).joined(separator: ", "))) { json ->
+            assertThrows(json, IllegalArgumentException::class.java) { decoded(Board.serializer(), json) }
+          }
+          val photo = decoded(Board.serializer(), \#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first
+          val taken =
+              when (photo) {
+                is Attachment.photo -> photo.value.taken
+                is Attachment.link, is Attachment.shelves, is Attachment.`in`, is Attachment.init, is Attachment.`val`,
+                is Attachment.hashValue, is Attachment.serializer, is Attachment.descriptor, is Attachment.value,
+                is Attachment.encode -> null
+              }
+          assertEquals(Instant.fromEpochSeconds(2L), taken)
         }
 
         /**

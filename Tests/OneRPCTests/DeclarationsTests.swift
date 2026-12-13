@@ -3,7 +3,7 @@ import Testing
 @testable import OneRPC
 
 private let topRule =
-  "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, enum Name: String { case a, b }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
+  "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, enum Name: String { case a, b }, enums of structs, enum Name { case a(Struct), b(Other) }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
 
 struct DeclarationsTests {
   @Test func aStructDeclaredInsideAStructIsRefusedAndAFieldMayNameIt() {
@@ -108,7 +108,10 @@ struct DeclarationsTests {
     let declared = try #require(found.structs.first)
     #expect(declared.name == .shared("K"))
     #expect(declared.comment == [" Of K."])
-    let cases = try #require(declared.knownValues)
+    guard case .knownValues(let cases) = declared.kind else {
+      Issue.record("K is read as \(declared.kind)")
+      return
+    }
     #expect(cases.map(\.name) == ["a", "in", "b"])
     #expect(cases.map(\.isEscaped) == [false, true, false])
     #expect(cases.map(\.value) == ["a", "x y", nil])
@@ -118,12 +121,24 @@ struct DeclarationsTests {
 
   @Test func anEnumOfKnownValuesThatIsRefusedIsDeclaredAllTheSame() {
     for source in [
-      "enum K: String { case a(Int) }", "enum K: Int { case a }", "struct A { enum K {} }",
+      "enum K: String { var a: Int }", "enum K: Int { case a }", "struct A { enum K {} }",
     ] {
       let found = declarations(in: source, file: "A.swift")
       #expect(found.faults.count == 1, "\(source)")
       #expect(found.lacks(.structure("K")) == false, "\(source)")
       #expect(found.lacks(.holder), "\(source)")
+    }
+  }
+
+  @Test func anEnumWithAStructInACaseThatIsRefusedMayHoldItAllTheSame() {
+    for source in [
+      "enum K: String { case a(A) }", "enum K: Int { case a(A) }",
+      "struct B { enum K { case a(A) } }",
+    ] {
+      let found = declarations(in: source, file: "A.swift")
+      #expect(found.faults.count == 1, "\(source)")
+      #expect(found.lacks(.structure("K")) == false, "\(source)")
+      #expect(found.lacks(.holder) == false, "\(source)")
     }
   }
 

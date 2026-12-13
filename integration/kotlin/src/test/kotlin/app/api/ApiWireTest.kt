@@ -39,11 +39,15 @@ class ApiWireTest {
     assertEquals("Reason", sample("Reason"), roundTripped(Reason.serializer(), sample("Reason")))
     assertEquals("Origin", sample("Origin"), roundTripped(Origin.serializer(), sample("Origin")))
     assertEquals("Note", sample("Note"), roundTripped(Note.serializer(), sample("Note")))
-    assertEquals("Shelf", sample("Shelf"), roundTripped(Shelf.serializer(), sample("Shelf")))
+    assertEquals("Link", sample("Link"), roundTripped(Link.serializer(), sample("Link")))
+    assertEquals("Photo", sample("Photo"), roundTripped(Photo.serializer(), sample("Photo")))
+    assertEquals("Clipping", sample("Clipping"), roundTripped(Clipping.serializer(), sample("Clipping")))
     assertEquals("Extra", sample("Extra"), roundTripped(Extra.serializer(), sample("Extra")))
+    assertEquals("Shelf", sample("Shelf"), roundTripped(Shelf.serializer(), sample("Shelf")))
     assertEquals("ErrorBody", sample("ErrorBody"), roundTripped(ErrorBody.serializer(), sample("ErrorBody")))
     assertEquals("Album", sample("Album"), roundTripped(Album.serializer(), sample("Album")))
     assertEquals("Catalog", sample("Catalog"), roundTripped(Catalog.serializer(), sample("Catalog")))
+    assertEquals("Board", sample("Board"), roundTripped(Board.serializer(), sample("Board")))
     assertEquals("PutNote.Input", sample("PutNote.Input"), roundTripped(PutNote.Input.serializer(), sample("PutNote.Input")))
     assertEquals("PutNote.Output", sample("PutNote.Output"), roundTripped(PutNote.Output.serializer(), sample("PutNote.Output")))
     assertEquals("PutDraft.Input", sample("PutDraft.Input"), roundTripped(PutDraft.Input.serializer(), sample("PutDraft.Input")))
@@ -52,7 +56,7 @@ class ApiWireTest {
     assertEquals("Is.Input", sample("Is.Input"), roundTripped(Is.Input.serializer(), sample("Is.Input")))
     assertEquals("DropNote.Input", sample("DropNote.Input"), roundTripped(DropNote.Input.serializer(), sample("DropNote.Input")))
     assertEquals("WhoAmI.Output", sample("WhoAmI.Output"), roundTripped(WhoAmI.Output.serializer(), sample("WhoAmI.Output")))
-    assertEquals(16, samples.size)
+    assertEquals(20, samples.size)
   }
 
   /** An optional key that is missing or null is null, and a key this build does not know is skipped. */
@@ -67,11 +71,20 @@ class ApiWireTest {
     each("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"limit\":null,\"edits\":[],\"title\":null,\"locked\":null,\"flags\":[],\"words\":0,\"views\":null,\"marks\":[],\"due\":null,\"origin\":null}", "{\"zz_key_this_build_does_not_know\":1,\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}") { json ->
       assertEquals("Note from $json", Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList()), decoded(Note.serializer(), json))
     }
-    each("{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"top\":null,\"weight\":0,\"rating\":null,\"heights\":[],\"rows\":[],\"slots\":[],\"labels\":null,\"opened\":null,\"aliases\":null}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}") { json ->
-      assertEquals("Shelf from $json", Shelf(name = "", notes = emptyList(), weight = 0.0, heights = emptyList(), rows = emptyList(), slots = emptyList()), decoded(Shelf.serializer(), json))
+    each("{\"url\":\"\"}", "{\"url\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"url\":\"\"}") { json ->
+      assertEquals("Link from $json", Link(url = ""), decoded(Link.serializer(), json))
+    }
+    each("{\"width\":0}", "{\"width\":0,\"taken\":null}", "{\"zz_key_this_build_does_not_know\":1,\"width\":0}") { json ->
+      assertEquals("Photo from $json", Photo(width = 0L), decoded(Photo.serializer(), json))
+    }
+    each("{\"shelves\":[]}", "{\"shelves\":[]}", "{\"zz_key_this_build_does_not_know\":1,\"shelves\":[]}") { json ->
+      assertEquals("Clipping from $json", Clipping(shelves = emptyList()), decoded(Clipping.serializer(), json))
     }
     each("{}", "{}", "{\"zz_key_this_build_does_not_know\":1}") { json ->
       assertEquals("Extra from $json", Extra, decoded(Extra.serializer(), json))
+    }
+    each("{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"top\":null,\"weight\":0,\"rating\":null,\"heights\":[],\"rows\":[],\"slots\":[],\"labels\":null,\"opened\":null,\"aliases\":null,\"attachment\":null}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}") { json ->
+      assertEquals("Shelf from $json", Shelf(name = "", notes = emptyList(), weight = 0.0, heights = emptyList(), rows = emptyList(), slots = emptyList()), decoded(Shelf.serializer(), json))
     }
     each("{\"code\":\"\",\"message\":\"\",\"retryAfter\":0}", "{\"code\":\"\",\"message\":\"\",\"retryAfter\":0}", "{\"zz_key_this_build_does_not_know\":1,\"code\":\"\",\"message\":\"\",\"retryAfter\":0}") { json ->
       assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(ErrorBody.serializer(), json))
@@ -82,13 +95,16 @@ class ApiWireTest {
     each("{\"title\":\"\",\"albums\":[]}", "{\"updated\":null,\"title\":\"\",\"cover\":null,\"albums\":[]}", "{\"zz_key_this_build_does_not_know\":1,\"title\":\"\",\"albums\":[]}") { json ->
       assertEquals("Catalog from $json", Catalog(title = "", albums = emptyList()), decoded(Catalog.serializer(), json))
     }
+    each("{\"first\":{\"link\":{\"url\":\"\"}},\"all\":[],\"slots\":[]}", "{\"first\":{\"link\":{\"url\":\"\"}},\"all\":[],\"last\":null,\"slots\":[]}", "{\"zz_key_this_build_does_not_know\":1,\"first\":{\"link\":{\"url\":\"\"}},\"all\":[],\"slots\":[]}") { json ->
+      assertEquals("Board from $json", Board(first = Attachment.link(Link(url = "")), all = emptyList(), slots = emptyList()), decoded(Board.serializer(), json))
+    }
     each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}") { json ->
       assertEquals("PutNote.Input from $json", PutNote.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList()), shelf = ""), decoded(PutNote.Input.serializer(), json))
     }
     each("{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"zz_key_this_build_does_not_know\":1,\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}") { json ->
       assertEquals("PutNote.Output from $json", PutNote.Output(shelf = Shelf(name = "", notes = emptyList(), weight = 0.0, heights = emptyList(), rows = emptyList(), slots = emptyList())), decoded(PutNote.Output.serializer(), json))
     }
-    each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}", "{\"zz_key_this_build_does_not_know\":1,\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}") { json ->
+    each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0,\"attachment\":null}", "{\"zz_key_this_build_does_not_know\":1,\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}") { json ->
       assertEquals("PutDraft.Input from $json", PutDraft.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList()), weight = 0.0), decoded(PutDraft.Input.serializer(), json))
     }
     each("{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"zz_key_this_build_does_not_know\":1,\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}") { json ->
@@ -120,6 +136,15 @@ class ApiWireTest {
     each("{\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":null,\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":null,\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":null,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":null,\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":null,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":null,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":null,\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":null,\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":null,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(Note.serializer(), json) }
     }
+    each("{}", "{\"url\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Link.serializer(), json) }
+    }
+    each("{}", "{\"width\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Photo.serializer(), json) }
+    }
+    each("{}", "{\"shelves\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Clipping.serializer(), json) }
+    }
     each("{\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":null,\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":null,\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":null,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":null,\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":null,\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(Shelf.serializer(), json) }
     }
@@ -131,6 +156,9 @@ class ApiWireTest {
     }
     each("{\"albums\":[]}", "{\"title\":null,\"albums\":[]}", "{\"title\":\"\"}", "{\"title\":\"\",\"albums\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(Catalog.serializer(), json) }
+    }
+    each("{\"all\":[],\"slots\":[]}", "{\"first\":null,\"all\":[],\"slots\":[]}", "{\"first\":{\"link\":{\"url\":\"\"}},\"slots\":[]}", "{\"first\":{\"link\":{\"url\":\"\"}},\"all\":null,\"slots\":[]}", "{\"first\":{\"link\":{\"url\":\"\"}},\"all\":[]}", "{\"first\":{\"link\":{\"url\":\"\"}},\"all\":[],\"slots\":null}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Board.serializer(), json) }
     }
     each("{\"shelf\":\"\"}", "{\"note\":null,\"shelf\":\"\"}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":null}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(PutNote.Input.serializer(), json) }
@@ -163,6 +191,9 @@ class ApiWireTest {
   fun noTypeIsReadWithANumberOrABooleanInQuotes() {
     each("{\"id\":\"\",\"body\":\"\",\"pinned\":\"true\",\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":\"1\",\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":\"1\",\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"limit\":\"1\",\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[\"1\"],\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"locked\":\"true\",\"flags\":[],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[\"true\"],\"words\":0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":\"1\",\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"views\":\"1\",\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[\"1\"]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":\"1\"}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(Note.serializer(), json) }
+    }
+    each("{\"width\":\"1\"}", "{\"width\":0,\"taken\":\"1\"}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Photo.serializer(), json) }
     }
     each("{\"name\":\"\",\"notes\":[],\"weight\":\"1\",\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"rating\":\"1\",\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[\"1\"],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[],\"opened\":\"1\"}") { json ->
       assertThrows(json, IllegalArgumentException::class.java) { decoded(Shelf.serializer(), json) }
@@ -259,6 +290,31 @@ class ApiWireTest {
                 ),
         )
     assertEquals(catalog, decoded(Catalog.serializer(), "{\"albums\":[{\"isReissue\":true,\"isrc\":\"TWA471200001\",\"rating\":4.1,\"released\":1796976000123,\"title\":\"AC/DC\"},{\"isReissue\":false,\"rating\":0.1,\"title\":\"\"}],\"title\":\"rock/live\",\"updated\":1796976001456}"))
+  }
+
+  /**
+   * An enum of structs is an object of one key, its case's name, with the struct under it; a key that is
+   * no case's is skipped as in a class, and is no case.
+   */
+  @Test
+  fun anEnumOfStructsIsReadAndWrittenByItsCasesName() {
+    val board = Board(first = Attachment.link(Link(url = "u")), all = emptyList(), slots = emptyList())
+    each("{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"slate\":{\"url\":\"v\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"slate\":null,\"link\":{\"url\":\"u\",\"title\":\"t\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"link\":{\"url\":\"v\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"link\":null},\"slots\":[]}") { json ->
+      assertEquals(json, board, decoded(Board.serializer(), json))
+    }
+    assertEquals(ApiJson.parseToJsonElement("{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"}},\"slots\":[]}"), ApiJson.parseToJsonElement(ApiJson.encodeToString(Board.serializer(), board)))
+    each("{\"all\":[],\"first\":{},\"slots\":[]}", "{\"all\":[],\"first\":null,\"slots\":[]}", "{\"all\":[],\"first\":[],\"slots\":[]}", "{\"all\":[],\"first\":5,\"slots\":[]}", "{\"all\":[],\"first\":\"link\",\"slots\":[]}", "{\"all\":[],\"first\":{\"slate\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":null},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":\"u\"},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{}},\"slots\":[]}", "{\"all\":[],\"first\":{\"Link\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":{\"width\":1}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":null},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":5},\"slots\":[]}", "{\"all\":[],\"first\":{\"photo\":{\"url\":\"u\"}},\"slots\":[]}") { json ->
+      assertThrows(json, IllegalArgumentException::class.java) { decoded(Board.serializer(), json) }
+    }
+    val photo = decoded(Board.serializer(), "{\"all\":[],\"first\":{\"photo\":{\"width\":1,\"taken\":2000}},\"slots\":[]}").first
+    val taken =
+        when (photo) {
+          is Attachment.photo -> photo.value.taken
+          is Attachment.link, is Attachment.shelves, is Attachment.`in`, is Attachment.init, is Attachment.`val`,
+          is Attachment.hashValue, is Attachment.serializer, is Attachment.descriptor, is Attachment.value,
+          is Attachment.encode -> null
+        }
+    assertEquals(Instant.fromEpochSeconds(2L), taken)
   }
 
   /**

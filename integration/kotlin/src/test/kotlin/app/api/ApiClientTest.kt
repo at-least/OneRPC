@@ -168,6 +168,14 @@ class ApiClientTest {
                 """{"shelves":[{"weight":"912345678" 912345678}]}""" to "the body",
                 """{"shelves":[{"heights":[1,"912345678"]}]}""" to "shelves[0].heights[1]",
                 """{"url_path":{"912345678":1}}""" to "url_path",
+                """{"shelves":[{"attachment":{"912345678":{"url":"912345678"}}}]}""" to
+                    "shelves[0].attachment",
+                """{"shelves":[{"attachment":{}}]}""" to "shelves[0].attachment",
+                """{"shelves":[{"attachment":{"link":{"url":912345678}}}]}""" to
+                    "shelves[0].attachment.link.url",
+                """{"shelves":[{"attachment":{"link":{}}}]}""" to "shelves[0].attachment.link.url",
+                """{"shelves":[{"attachment":{"link":{"url":"912345678"},"photo":912345678}}]}""" to
+                    "shelves[0].attachment",
                 """{"shelves":[{"weight":"NT 912345678"}]}""" to "shelves[0].weight",
                 """{"shelves":[{"notes":[{"words":"NT 912345678"}]}]}""" to
                     "shelves[0].notes[0].words",

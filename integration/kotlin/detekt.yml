@@ -32,6 +32,14 @@ complexity:
     active: false # a threshold
   LongParameterList:
     active: false # a threshold
+  CyclomaticComplexMethod:
+    active: true
+    # an enum of structs is read by a branch for each of the schema's cases
+    excludes: ['**/*.generated.kt']
+  LongMethod:
+    active: true
+    # a generated test holds a few lines for each of the schema's types
+    excludes: ['**/ApiWireTest.kt']
 style:
   BracesOnIfStatements:
     active: true

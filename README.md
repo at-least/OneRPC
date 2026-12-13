@@ -14,7 +14,8 @@ library module built with `explicitApi()` takes it, and an app module with extra
 
 The schema is plain Swift in a folder no target compiles, which `OneRPC` reads as syntax. A method is an enum that
 says who calls it and holds what it takes and what it answers; a struct two methods share is declared beside them, and
-so is the enum of a field's known values ([Known values](#known-values)).
+so is an enum, of a field's known values ([Known values](#known-values)) or of structs
+([Enums of structs](#enums-of-structs)).
 Each struct's `var` properties are its fields, and a field's JSON name is its property's own name (or its raw value
 in a `CodingKeys` enum the struct declares).
 
@@ -65,8 +66,11 @@ struct ErrorBody: Error {
   least one field that is no `T?`, and a field may hold it as it holds any schema struct.
 - `enum Name: String` is the known values of a field ([Known values](#known-values)). One that no method, document or
   error body reaches is refused, as a struct is.
-- A file's top level holds `import` lines, schema structs, enums of known values and methods, nothing else: a struct
-  or an enum inside another declaration is refused, and so is an enum that is neither a method nor `: String` alone.
+- `enum Name { case a(Struct), b(Other) }` is one of several structs ([Enums of structs](#enums-of-structs)). It and
+  its structs are reached as any other.
+- A file's top level holds `import` lines, schema structs, the two kinds of enum and methods, nothing else: a struct
+  or an enum inside another declaration is refused, and so is an enum that inherits anything but `String` or a
+  method's kind.
 - A method's name begins with a capital letter and is ASCII letters, digits and `_`, as its path is; it is no struct's
   or enum's name and no name the generated files use. Its `Input` and `Output` are its own: no field holds them.
 
@@ -79,6 +83,8 @@ generated files where an agent reads it. The schema's text is the whole comment 
   in both. A `var` of several fields gives its comment to each.
 - An enum of known values' is on its type in both, and a case's on its constant. A `case` of several gives its comment
   to each.
+- An enum of structs' is on its Swift enum and its Kotlin interface, and a case's on its Swift case and its Kotlin
+  class.
 - A method's is on its client function in Swift and in Kotlin and on the function the server's handler protocol
   requires. It is not on the `enum` or `object` that holds the method's types.
 - The comment is the `///` lines right above the declaration, with no blank line between. Its lines are written in
@@ -97,8 +103,8 @@ generated files where an agent reads it. The schema's text is the whole comment 
 A field is written `var name: Type`, where the name begins with a small letter, is letters, digits and `_`, and is not
 `self` or `hashValue` (a JSON name of another spelling is a case's raw value in `CodingKeys`), and the type is `String`, `Bool`, `Int`, `Int64`
 (Kotlin `Long` for both; 64 bits on every server and phone these run on), `Double`, `Date?`, `T?` (never `T??`), `[T]`,
-a schema struct or an enum of known values, each found by its own name, which begins with a capital letter. A schema
-struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field.
+a schema struct, an enum of known values or an enum of structs, each found by its own name, which begins with a capital
+letter. A schema struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field.
 A field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
 is written plain, and the generated Kotlin file puts it between backticks.
 
@@ -179,6 +185,71 @@ when (provider) {
   quote or dollar sign. No case is named `rawValue` or `known`, which the generated type has, or `self`, `none` or
   `some`, which Swift reads as something else. One named by a word Swift reserves is written between backticks in the
   schema, as Swift wants it.
+
+## Enums of structs
+
+What is one of several things, each with fields of its own, is an enum whose cases hold a schema struct each. Written
+as one struct with the fields of them all, it would need a comment to say which fields go together, and a value with
+the wrong ones would compile.
+
+```swift
+// Schema/v1/SignIn.swift
+enum Credential {
+  case google(GoogleLogin)
+  case apple(AppleLogin)
+}
+
+struct GoogleLogin {
+  var idToken: String
+}
+
+struct AppleLogin {
+  var idToken: String
+  var authorizationCode: String
+}
+
+enum SignIn: SignedOut {
+  struct Input {
+    var credential: Credential
+  }
+
+  struct Output {}
+}
+```
+
+On the wire it is an object of one key, the case's name, with the struct under it:
+`{"credential":{"apple":{"idToken":"…","authorizationCode":"…"}}}`. It is a Swift enum, and a Kotlin sealed interface
+with a class for each case, by the case's name, its struct in `value`:
+
+```swift
+switch input.credential {
+case .google(let login): try await google(login.idToken)
+case .apple(let login): try await apple(login.idToken, login.authorizationCode)
+}
+```
+
+```kotlin
+val credential: Credential = Credential.apple(AppleLogin(idToken, authorizationCode))
+when (credential) {
+  is Credential.google -> showGoogle(credential.value)
+  is Credential.apple -> showApple(credential.value)
+}
+```
+
+- The `switch` and the `when` have no `default` and no `else`, so a case added in a new version of the API does not
+  compile until each has an answer for it.
+- A body with no key of a case, only a key that is none, or the keys of two is not read: the place is the field's
+  (`credential: a value the field cannot hold`). A key that is no case's beside the one that is is skipped, as in a
+  struct.
+- Each case holds one schema struct, with no label. One with nothing to say holds a struct with no fields, `struct
+  Skipped {}`, and is `{"skipped":{}}`. Two values, a `String`, a list or another enum go in a field of a struct.
+- A case's name is its JSON key. It begins with a small letter and is ASCII letters, digits and `_`, and is not
+  `self`, `none` or `some`, which Swift reads as something else. One named by a word Swift reserves is written between
+  backticks.
+- The enum inherits nothing: `: String` is the known values of a field, which hold nothing and may gain a value after
+  a release. An enum of structs gains none ([Versions](#versions)): an installed app has no type for what a new case
+  holds.
+- A struct that holds itself through an enum holds it in a list, as it would through a struct.
 
 ## Document
 
@@ -317,10 +388,11 @@ OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put i
 - The step that ships an app runs it before the build, every time, and commits the file: what is released already
   stays as it is and what is new joins it. With no such file nothing is released, and the schema changes freely.
 - Released: each method, its kind, each document, the error body, every struct they hold with each field's JSON name
-  and type, each known value as it is on the wire, and `pathPrefix`. No field is added, taken out, retyped or turned
-  into `T?` or back, and no known value is taken out or respelled.
+  and type, each case of an enum of structs with its struct, each known value as it is on the wire, and `pathPrefix`.
+  No field is added, taken out, retyped or turned into `T?` or back, no case of an enum of structs is added, taken out
+  or given another struct, and no known value is taken out or respelled.
 - Free: a new method, a new document and what is new with them; a known value more, as an app keeps one it does not
-  know; a comment, the order of the fields, a field's Swift name under the same JSON name.
+  know; a comment, the order of the fields and of the cases, a field's Swift name under the same JSON name.
 - A change of one method is a method of another name; a change of the error body or of a struct many methods hold is a
   new version: a copy of the schema folder without its `API.released.txt`, beside the old one and never inside it,
   with a `Config` of its own whose `pathPrefix`, folders, `apiModule` and Kotlin package are its own. What nobody
@@ -568,7 +640,7 @@ the others and are printed last, with the seconds the Mac measured:
   made as the nearest millisecond, refuses a text where a time goes and writes no time as no key; a document is
   written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes
   too; a known value is its constant and in its type's `known`, and one this build does not know is kept and written
-  back.
+  back; an enum of structs is the one case its key names, the same list of bodies read and refused in both apps.
   The client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
   input and returns nothing for a method that has none, and throws each case of `APICallError`, which prints nothing
   of a body it did not read. The server tests: `apiAnswer` answers each kind of method from its handler, one with no

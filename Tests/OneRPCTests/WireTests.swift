@@ -90,7 +90,8 @@ struct WireTests {
     #expect(hasTime, "no struct of the integration schema has a time")
     #expect(hasEmptyStruct, "no struct of the integration schema has no fields")
     let schemaNames = Set(
-      found.shared.map(\.name.own) + found.knownValues.map(\.name) + found.methods.map(\.name))
+      found.shared.map(\.name.own) + found.knownValues.map(\.name) + found.choices.map(\.name)
+        + found.methods.map(\.name))
     let (swiftNames, unread) = swiftNames(in: swift)
     #expect(
       unread == [],
@@ -102,8 +103,8 @@ struct WireTests {
       "the generated files use these names, and a schema struct may take them: add each to takenNames in Wire.swift"
     )
     #expect(
-      takenNames.subtracting(used).sorted() == ["Date", "Protocol", "Type"],
-      "takenNames holds names no template uses; beside Date, a field's type, and Protocol and Type, Swift's own syntax, take each out of takenNames"
+      takenNames.subtracting(used).sorted() == ["Companion", "Date", "Protocol", "Type"],
+      "takenNames holds names no template uses; beside Companion, which a Kotlin type has of its own, Date, a field's type, and Protocol and Type, Swift's own syntax, take each out of takenNames"
     )
   }
 }

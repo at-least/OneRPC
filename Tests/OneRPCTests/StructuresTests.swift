@@ -19,7 +19,7 @@ private func schema(_ source: String) throws(Refusal) -> Schema {
 private let errorBody = "struct E: Error { var code: String }"
 
 private let topRule =
-  "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, enum Name: String { case a, b }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
+  "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, enum Name: String { case a, b }, enums of structs, enum Name { case a(Struct), b(Other) }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
 
 struct StructuresTests {
   @Test func aStructIsFoundOnceAndBeforeItsHolderHoweverItIsHeld() throws {

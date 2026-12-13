@@ -326,4 +326,75 @@ struct ReleaseTests {
     _ = try generate(config(pathPrefix: "v2/", schemaFolder: "Schema/v2/"), root: project.root)
     #expect(project.refusal() == "generate refused nothing")
   }
+
+  /// An installed app that meets a case it has not reads nothing of the body, so one more is a change, as a known
+  /// value more is not.
+  @Test(arguments: [
+    (
+      "case google(Google), apple(Apple)", "case google(Google)", 1,
+      "Login.apple is gone and is released as Apple; put it back"
+    ),
+    (
+      "case google(Google), apple(Apple)",
+      "case google(Google), apple(Apple)\n  case phone(Google)",
+      3, "Login.phone is added and Login is released; take it out"
+    ),
+    (
+      "apple(Apple)", "apple(Google)", 2,
+      "Login.apple is Google and is released as Apple; put it back"
+    ),
+  ])
+  func aCaseOfAReleasedEnumOfStructsIsNeitherAddedNorTakenOutNorRetyped(
+    was: String, now: String, line: Int, what: String
+  ) throws {
+    let project = try Project(logins)
+    try release(config(), root: project.root)
+    let written = try project.text(of: record)
+    #expect(
+      written.contains("Login: enum\nLogin.apple: Apple\nLogin.google: Google\n"), "\(written)")
+    #expect(project.refusal() == "generate refused nothing")
+    try project.write(logins.replacing(was, with: now))
+    let refusal = project.refusal()
+    #expect(
+      refusal.contains("OneRPC: Schema/v1/Notes.swift:\(line): \(what)"),
+      "the refusal is\n\(refusal)")
+  }
+
+  @Test func anEnumOfKnownValuesTurnedIntoOneOfStructsIsRefused() throws {
+    let structs = "enum Login {\n  case google(Google), apple(Apple)\n}"
+    // Google and Apple stay reached
+    let known =
+      "enum Login: String { case google, apple }\nstruct Both: Document { var google: Google; var apple: Apple }"
+    let project = try Project(logins.replacing(structs, with: known))
+    try release(config(), root: project.root)
+    try project.write(logins)
+    #expect(project.refusal().contains("Login is enum and is released as String; put it back"))
+  }
+
+  @Test func aReleasedDeclarationThatIsRefusedIsNotToldAsGone() throws {
+    let project = try Project(logins)
+    try release(config(), root: project.root)
+    try project.write(logins.replacing("enum Login {", with: "enum Login: Codable {"))
+    let refusal = project.refusal()
+    #expect(refusal.contains("Login is written enum Login: Codable"), "\(refusal)")
+    #expect(!refusal.contains("is gone"), "\(refusal)")
+  }
+
+  @Test func aReleasedEnumOfStructsIsNoLackOfItselfBesideAnotherFault() throws {
+    let project = try Project(logins)
+    try release(config(), root: project.root)
+    try project.write(logins + "\nstruct Alone {}")
+    let refusal = project.refusal()
+    #expect(refusal.hasPrefix("OneRPC: Schema/v1/Notes.swift:8: Alone is declared"), "\(refusal)")
+  }
 }
+
+private let logins = """
+  enum Login {
+    case google(Google), apple(Apple)
+  }
+  struct Google { var token: String }
+  struct Apple { var token: String; var code: String }
+  struct Refused: Error { var code: String }
+  enum SignIn: SignedOut { struct Input { var login: Login; var apple: Apple }; struct Output {} }
+  """

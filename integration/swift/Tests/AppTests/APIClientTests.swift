@@ -196,6 +196,14 @@ struct APIClientTests {
       output(shelves: "[\(shelfJSON(["opened": #""912345678""#]))]"),
       "shelves[0].opened: expected a number"
     ),
+    (
+      output(shelves: "[\(shelfJSON(["attachment": #"{"912345678":{"url":"912345678"}}"#]))]"),
+      "shelves[0].attachment: a value the field cannot hold"
+    ),
+    (
+      output(shelves: "[\(shelfJSON(["attachment": #"{"link":{"url":912345678}}"#]))]"),
+      "shelves[0].attachment.link.url: expected a string"
+    ),
   ])
   func a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndTheErrorPrintsNothingOfIt(
     body: String, why expected: String

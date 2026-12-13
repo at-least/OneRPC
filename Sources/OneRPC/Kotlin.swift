@@ -14,7 +14,7 @@ private func kotlinType(_ type: Wire) -> String {
   case .double: "Double"
   case .list(let inner): "List<" + kotlinReader(inner) + kotlinType(inner) + ">"
   case .optional(let inner): kotlinType(inner) + "?"
-  case .structure(let name), .known(let name): name
+  case .structure(let name), .known(let name), .choice(let name): name
   }
 }
 
@@ -26,7 +26,7 @@ private func kotlinReader(_ type: Wire) -> String {
   case .double: "@Serializable(with = ApiDoubleSerializer::class) "
   case .bool: "@Serializable(with = ApiBooleanSerializer::class) "
   case .optional(let inner): kotlinReader(inner)
-  case .string, .list, .structure, .known: ""
+  case .string, .list, .structure, .known, .choice: ""
   }
 }
 
@@ -82,7 +82,8 @@ func kotlinText(
   let methods = schema.methods
   let hasTime = structures.contains(where: \.hasTime)
   let readers = Set(structures.flatMap(\.fields).flatMap { readers(in: $0.type) })
-  let readsLiterals = hasTime || !readers.isEmpty
+  let hasChoice = !schema.choices.isEmpty
+  let readsLiterals = hasTime || hasChoice || !readers.isEmpty
   var out = header(schemaFolder: schemaFolder)
   // a library's explicitApi() wants the public that an app module, or an internal type's member, has no need of
   out += "\n@file:Suppress(\"REDUNDANT_VISIBILITY_MODIFIER\")\n"
@@ -96,13 +97,34 @@ func kotlinText(
     import kotlinx.serialization.Serializable
 
     """
-  if readsLiterals {
+  if hasTime || !readers.isEmpty {
     out += """
       import kotlinx.serialization.descriptors.PrimitiveKind
       import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
-      import kotlinx.serialization.descriptors.SerialDescriptor
+
+      """
+  }
+  if readsLiterals {
+    out += "import kotlinx.serialization.descriptors.SerialDescriptor\n"
+  }
+  if hasChoice {
+    out += """
+      import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+      import kotlinx.serialization.encoding.CompositeDecoder
+
+      """
+  }
+  if readsLiterals {
+    out += """
       import kotlinx.serialization.encoding.Decoder
       import kotlinx.serialization.encoding.Encoder
+
+      """
+  }
+  if hasChoice {
+    out += """
+      import kotlinx.serialization.encoding.decodeStructure
+      import kotlinx.serialization.encoding.encodeStructure
 
       """
   }
@@ -110,9 +132,14 @@ func kotlinText(
   if readsLiterals {
     out += """
       import kotlinx.serialization.json.JsonDecoder
-      import kotlinx.serialization.json.JsonPrimitive
 
       """
+  }
+  if hasChoice {
+    out += "import kotlinx.serialization.json.JsonElement\n"
+  }
+  if readsLiterals {
+    out += "import kotlinx.serialization.json.JsonPrimitive\n"
   }
   out += """
 
@@ -141,7 +168,7 @@ func kotlinText(
   if readsLiterals {
     out += kotlinLiteral(
       hasWhole: hasTime || readers.contains(kotlinReader(.int)),
-      hasNumber: hasTime || readers != [kotlinReader(.bool)])
+      hasNumber: hasTime || !readers.subtracting([kotlinReader(.bool)]).isEmpty)
   }
   for structure in schema.shared {
     out += declaration(
@@ -150,6 +177,9 @@ func kotlinText(
   }
   for known in schema.knownValues {
     out += declaration(of: known, visibility: visibility) + "\n"
+  }
+  for choice in schema.choices {
+    out += declaration(of: choice, visibility: visibility) + "\n"
   }
   for method in methods where !method.structures.isEmpty {
     let declarations = method.structures.map {
@@ -367,6 +397,70 @@ private func declaration(of known: KnownValues, visibility: String) -> String {
   return out + "  }\n}\n"
 }
 
+/// A case's class has the case's own name, not a capital one, which inside the interface would hide the struct it holds
+/// where both have one name. The descriptor is a class's, each case an element, so the decoder's path through it is a
+/// field's, and it skips a key that is no case's as it does in a class.
+private func declaration(of choice: Choice, visibility: String) -> String {
+  let name = choice.name
+  var out = kotlinComment(choice.comment, indent: "")
+  out += "@Serializable(with = \(name).ApiCases::class)\n\(visibility) sealed interface \(name) {\n"
+  var elements = ""
+  var written = ""
+  var read = ""
+  for (index, held) in choice.cases.enumerated() {
+    let own = "\(name).\(kotlinName(held.name))"
+    let serializer = "\(held.structure).serializer()"
+    out += kotlinComment(held.comment, indent: "  ")
+    out +=
+      "  public data class \(kotlinName(held.name))(public val value: \(held.structure)) : \(name)\n\n"
+    elements += "          element(\"\(held.name)\", \(serializer).descriptor)\n"
+    written +=
+      "          is \(own) -> encodeSerializableElement(descriptor, \(index), \(serializer), value.value)\n"
+    let key = index == choice.cases.count - 1 ? "else" : "\(index)"
+    read +=
+      "                    \(key) -> \(own)(decodeSerializableElement(descriptor, \(index), \(serializer)))\n"
+  }
+  return out + """
+      /** Reads and writes an object of one key, its case's name; one with none of them or two is refused. */
+      public object ApiCases : KSerializer<\(name)> {
+        override val descriptor: SerialDescriptor =
+            buildClassSerialDescriptor("\(name)") {
+    \(elements)        }
+
+        override fun serialize(encoder: Encoder, value: \(name)) {
+          encoder.encodeStructure(descriptor) {
+            when (value) {
+    \(written)        }
+          }
+        }
+
+        override fun deserialize(decoder: Decoder): \(name) =
+            decoder.decodeStructure(descriptor) {
+              var read: \(name)? = null
+              var first = CompositeDecoder.DECODE_DONE
+              var hasAnother = false
+              while (true) {
+                val index = decodeElementIndex(descriptor)
+                if (index == CompositeDecoder.DECODE_DONE) break
+                if (read == null) {
+                  first = index
+                  read =
+                      when (index) {
+    \(read)                  }
+                } else {
+                  // a key written twice is read at its first, as Swift reads it
+                  decodeSerializableElement(descriptor, index, JsonElement.serializer())
+                  hasAnother = hasAnother || index != first
+                }
+              }
+              read?.takeUnless { hasAnother } ?: decoder.literal { null }
+            }
+      }
+    }
+
+    """
+}
+
 private func readers(in type: FieldType) -> [String] {
   guard case .value(let value) = type else { return [] }
   return readers(in: value)
@@ -376,7 +470,7 @@ private func readers(in type: Wire) -> [String] {
   switch type {
   case .list(let inner), .optional(let inner): readers(in: inner)
   case .int, .int64, .double, .bool: [kotlinReader(type)]
-  case .string, .structure, .known: []
+  case .string, .structure, .known, .choice: []
   }
 }
 

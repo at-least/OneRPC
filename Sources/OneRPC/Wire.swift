@@ -3,10 +3,10 @@ enum FieldType: Equatable {
   case time
   case value(Wire)
 
-  fileprivate var structureOutsideLists: String? {
+  fileprivate var heldOutsideLists: String? {
     switch self {
     case .time: nil
-    case .value(let value): value.structureOutsideLists
+    case .value(let value): value.heldOutsideLists
     }
   }
 
@@ -14,7 +14,7 @@ enum FieldType: Equatable {
     switch self {
     case .time, .value(.optional): true
     case .value(.string), .value(.bool), .value(.int), .value(.int64), .value(.double),
-      .value(.structure), .value(.known), .value(.list):
+      .value(.structure), .value(.known), .value(.choice), .value(.list):
       false
     }
   }
@@ -29,13 +29,15 @@ indirect enum Wire: Equatable {
   case structure(String)
   /// A string of the schema's enum of known values.
   case known(String)
+  /// One struct of the schema's enum of structs, under its case's name.
+  case choice(String)
   case list(Wire)
   case optional(Wire)
 
-  fileprivate var structureOutsideLists: String? {
+  fileprivate var heldOutsideLists: String? {
     switch self {
-    case .structure(let name): name
-    case .optional(let inner): inner.structureOutsideLists
+    case .structure(let name), .choice(let name): name
+    case .optional(let inner): inner.heldOutsideLists
     case .string, .bool, .int, .int64, .double, .known, .list: nil
     }
   }
@@ -71,6 +73,19 @@ struct KnownValue {
   let wireValue: String
 }
 
+struct Choice {
+  let name: String
+  let comment: [String]
+  let cases: [ChoiceCase]
+}
+
+struct ChoiceCase {
+  let name: String
+  let comment: [String]
+  let isEscaped: Bool
+  let structure: String
+}
+
 let takenNames: Set<String> = [
   "String", "Bool", "Int", "Int64", "Double", "Date", "API", "APITransport", "CodingKeys",
   "CodingKey", "Decoder", "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type",
@@ -85,13 +100,16 @@ let takenNames: Set<String> = [
   "APIResponse",
   "APICallError", "APINothing", "ApiRequest", "ApiResponse", "ApiCallException", "ApiRefused",
   "ApiUnreadableAnswer", "ApiUnwritableInput", "ApiVerb", "IllegalArgumentException", "Exception",
-  "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET", "POST", "Input",
+  "ApiCases", "Companion", "CompositeDecoder", "JsonElement", "DecodingError", "OptIn", "Suppress",
+  "RawRepresentable",
+  "JvmInline", "GET", "POST", "Input",
   "Output",
 ]
 
 struct Schema {
   let shared: [Structure]
   let knownValues: [KnownValues]
+  let choices: [Choice]
   let methods: [Method]
   let errorBody: String
   let documents: [StructName]
@@ -201,11 +219,11 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
       walk.visit(declaration)
     } else {
       walk.refuse(
-        "\(declaration.name) is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, \(declaration.knownValues == nil ? "write it struct \(declaration.name): Document if it is a JSON document of its own, " : "")or take it out",
+        "\(declaration.name) is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, \(declaration.named == .structure ? "write it struct \(declaration.name): Document if it is a JSON document of its own, " : "")or take it out",
         file: declaration.file, line: declaration.line)
     }
   }
-  for cycle in cycles(in: walk.found) {
+  for cycle in cycles(in: walk.found, choices: walk.choices) {
     if let first = walk.declared[cycle[0]] {
       walk.refuse(
         "\(cycle.map(\.description).joined(separator: " holds ")) with no list between, and a Swift struct cannot hold itself; hold it in a list",
@@ -216,8 +234,8 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
     throw Refusal(read.faults + walk.faults)
   }
   return Schema(
-    shared: walk.found, knownValues: walk.knownValues, methods: methods, errorBody: error.name.own,
-    documents: documents.map(\.name))
+    shared: walk.found, knownValues: walk.knownValues, choices: walk.choices, methods: methods,
+    errorBody: error.name.own, documents: documents.map(\.name))
 }
 
 private func places(_ declared: some Sequence<StructDeclaration>) -> String {
@@ -280,20 +298,20 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
 private enum Named {
   case method
   case structure
-  case knownValues
+  case anEnum
 
   var noun: String {
     switch self {
     case .method: "method"
     case .structure: "schema struct"
-    case .knownValues: "enum"
+    case .anEnum: "enum"
     }
   }
 
   var words: String {
     switch self {
     case .method, .structure: "a \(noun)"
-    case .knownValues: "an \(noun)"
+    case .anEnum: "an \(noun)"
     }
   }
 }
@@ -305,15 +323,23 @@ extension Property {
 }
 
 extension StructDeclaration {
-  fileprivate var named: Named { knownValues == nil ? .structure : .knownValues }
+  fileprivate var named: Named {
+    switch kind {
+    case .structure: .structure
+    case .knownValues, .choice: .anEnum
+    }
+  }
 }
 
-private func cycles(in structures: [Structure]) -> [[StructName]] {
+private func cycles(in structures: [Structure], choices: [Choice]) -> [[StructName]] {
   var held: [StructName: [StructName]] = [:]
   for structure in structures {
     held[structure.name] = structure.fields.compactMap {
-      $0.type.structureOutsideLists.map(StructName.shared)
+      $0.type.heldOutsideLists.map(StructName.shared)
     }
+  }
+  for choice in choices {
+    held[.shared(choice.name)] = choice.cases.map { .shared($0.structure) }
   }
   var done: Set<StructName> = []
   func search(_ name: StructName, path: [StructName]) -> [StructName]? {
@@ -348,6 +374,7 @@ private struct Walk {
   var seen: Set<StructName> = []
   var found: [Structure] = []
   var knownValues: [KnownValues] = []
+  var choices: [Choice] = []
   var faults: [Fault] = []
 
   init(_ read: Declarations) {
@@ -390,11 +417,20 @@ private struct Walk {
     }
     refuseName(
       declaration.name.own, of: declaration.named, file: declaration.file, line: declaration.line)
-    if let cases = declaration.knownValues {
+    switch declaration.kind {
+    case .structure: break
+    case .knownValues(let cases):
       knownValues.append(
         KnownValues(
           name: declaration.name.own, comment: declaration.comment,
           values: values(of: cases, in: declaration)))
+      return
+    case .choice(let cases):
+      reach(cases.flatMap(\.held).map(\.type))
+      choices.append(
+        Choice(
+          name: declaration.name.own, comment: declaration.comment,
+          cases: choiceCases(of: cases, in: declaration)))
       return
     }
     if case .other = declaration.inheritance {
@@ -405,11 +441,13 @@ private struct Walk {
   }
 
   mutating func reach(from declaration: StructDeclaration) {
-    for property in declaration.properties {
-      for held in property.type?.names ?? [] {
-        if let held = declared[.shared(held)] {
-          visit(held)
-        }
+    reach(declaration.properties.compactMap(\.type))
+  }
+
+  private mutating func reach(_ types: [WrittenType]) {
+    for held in types.flatMap(\.names) {
+      if let held = declared[.shared(held)] {
+        visit(held)
       }
     }
   }
@@ -529,6 +567,78 @@ private struct Walk {
     return values
   }
 
+  /// The cases with no fault.
+  private mutating func choiceCases(of cases: [EnumCase], in declaration: StructDeclaration)
+    -> [ChoiceCase]
+  {
+    cases.compactMap { written in
+      let place = "\(declaration.name).\(written.name)"
+      if let fault = choiceNameFault(of: written) ?? heldFault(of: written) {
+        refuse("\(place) \(fault)", file: declaration.file, line: written.line)
+        return nil
+      }
+      guard case .named(let name)? = written.held.first?.type, declared[.shared(name)] != nil else {
+        return nil
+      }
+      return ChoiceCase(
+        name: written.name, comment: written.comment, isEscaped: written.isEscaped, structure: name)
+    }
+  }
+
+  private func choiceNameFault(of written: EnumCase) -> String? {
+    if !isConstantName(written.name) {
+      return
+        "is no name of a case in both languages; begin it with a small letter a to z, then ASCII letters, digits and _"
+    }
+    return swiftsOwnName(written.name).map { "is a case; \($0), so give it another name" }
+  }
+
+  /// nil too for a type that a declaration with a fault of its own may declare.
+  private func heldFault(of written: EnumCase) -> String? {
+    let name = written.name
+    let own = written.isEscaped ? "`\(name)`" : name
+    let example = "case \(own)(Struct)"
+    if !written.rawText.isEmpty {
+      return
+        "has the raw value \(written.rawText); its JSON key is its name, so take the raw value out"
+    }
+    guard let held = written.held.first else {
+      return
+        "holds nothing; each case holds one schema struct, \(example), one with no fields where there is nothing to say"
+    }
+    if written.held.count > 1 {
+      return
+        "holds \(written.held.count) values; hold them in the fields of one schema struct, \(example)"
+    }
+    guard held.isPlain else {
+      return "is written with more than its struct's type; write case \(own)(\(held.text)) alone"
+    }
+    if held.type == .methodPart {
+      return "holds \(held.text)\(methodsOwn)"
+    }
+    guard case .named(let type) = held.type else {
+      return "holds \(held.text), which is no schema struct; hold it in a field of one, \(example)"
+    }
+    if let found = declared[.shared(type)] {
+      return found.named == .structure
+        ? nil : "holds \(type), which is an enum; hold it in a field of a schema struct, \(example)"
+    }
+    if Part(rawValue: type) != nil || methodNames.contains(type) {
+      return "holds \(type)\(methodsOwn)"
+    }
+    return read.lacks(.structure(type))
+      ? "holds \(type), and no schema struct \(type) is declared; declare struct \(type) { var field: Type }"
+      : nil
+  }
+
+  private func swiftsOwnName(_ name: String) -> String? {
+    switch name {
+    case "self": "Swift reads a type's .self as the type"
+    case "none", "some": "Swift reads .\(name) of an optional field as the optional's own"
+    default: nil
+    }
+  }
+
   private func nameFault(of written: EnumCase) -> String? {
     let value = written.value ?? written.name
     let small = lowercasingFirst(written.name)
@@ -540,9 +650,7 @@ private struct Walk {
       switch written.name {
       case "rawValue": "the generated type has a rawValue of its own"
       case "known": "the generated type has a list known of its own"
-      case "self": "Swift reads a type's .self as the type"
-      case "none", "some": "Swift reads .\(written.name) of an optional field as the optional's own"
-      default: nil
+      default: swiftsOwnName(written.name)
       }
     return own.map {
       "is a case; \($0), so give it another name and write its wire value beside it (case name = \"\(value)\")"
@@ -676,7 +784,11 @@ private struct Walk {
     case .optional(let inner): return wire(inner, at: inside).map { .optional($0) }
     case .named(let name):
       if let held = declared[.shared(name)] {
-        return held.knownValues == nil ? .structure(name) : .known(name)
+        switch held.kind {
+        case .structure: return .structure(name)
+        case .knownValues: return .known(name)
+        case .choice: return .choice(name)
+        }
       }
       if Part(rawValue: name) != nil || methodNames.contains(name) {
         faults.append(fault(methodsOwn))
@@ -705,5 +817,5 @@ private struct Walk {
     ", a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level"
 
   private let typeRule =
-    "a field's type is String, Bool, Int, Int64, Double, Date?, T?, [T], a schema struct or an enum of known values, enum Name: String { case a, b }"
+    "a field's type is String, Bool, Int, Int64, Double, Date?, T?, [T], a schema struct, an enum of known values, enum Name: String { case a, b }, or an enum of structs, \(choiceWritten(for: "Name"))"
 }

@@ -6,6 +6,236 @@
     "released": 1797032482008,
     "title": "Album.title"
   },
+  "Board": {
+    "all": [
+      {
+        "link": {
+          "url": "Board.all.link.url"
+        }
+      },
+      {
+        "photo": {
+          "taken": 1797032482008,
+          "width": 9007199254741005
+        }
+      },
+      {
+        "shelves": {
+          "shelves": [
+            {
+              "aliases": [
+                "Board.all.shelves.shelves[0].aliases[0]"
+              ],
+              "attachment": {
+                "link": {
+                  "url": "Board.all.shelves.shelves[0].attachment.link.url"
+                }
+              },
+              "heights": [
+                83.33333333333333
+              ],
+              "labels": [
+                "Board.all.shelves.shelves[0].labels[0]"
+              ],
+              "name": "Board.all.shelves.shelves[0].name",
+              "notes": [
+                {
+                  "body": "Board.all.shelves.shelves[0].notes[0].body",
+                  "due": 1797254214036,
+                  "edits": [
+                    9007199254741039
+                  ],
+                  "flags": [
+                    true
+                  ],
+                  "id": "Board.all.shelves.shelves[0].notes[0].id",
+                  "length": 9007199254741029,
+                  "limit": 9007199254741035,
+                  "locked": true,
+                  "marks": [
+                    9007199254741061
+                  ],
+                  "origin": {
+                    "app": "Board.all.shelves.shelves[0].notes[0].origin.app",
+                    "last": "Board.all.shelves.shelves[0].notes[0].origin.last",
+                    "others": [
+                      "Board.all.shelves.shelves[0].notes[0].origin.others[0]"
+                    ],
+                    "reason": {
+                      "word": "Board.all.shelves.shelves[0].notes[0].origin.reason.word"
+                    }
+                  },
+                  "pinned": true,
+                  "revision": 9007199254741031,
+                  "tags": [
+                    "Board.all.shelves.shelves[0].notes[0].tags[0]"
+                  ],
+                  "title": "Board.all.shelves.shelves[0].notes[0].title",
+                  "views": 9007199254741057,
+                  "words": 9007199254741053
+                }
+              ],
+              "opened": 1798220332158,
+              "rating": 81.33333333333333,
+              "rows": [
+                [
+                  {
+                    "body": "Board.all.shelves.shelves[0].rows[0][0].body",
+                    "due": 1797840220110,
+                    "edits": [
+                      9007199254741187
+                    ],
+                    "flags": [
+                      true
+                    ],
+                    "id": "Board.all.shelves.shelves[0].rows[0][0].id",
+                    "length": 9007199254741177,
+                    "limit": 9007199254741183,
+                    "locked": true,
+                    "marks": [
+                      9007199254741209
+                    ],
+                    "origin": {
+                      "app": "Board.all.shelves.shelves[0].rows[0][0].origin.app",
+                      "last": "Board.all.shelves.shelves[0].rows[0][0].origin.last",
+                      "others": [
+                        "Board.all.shelves.shelves[0].rows[0][0].origin.others[0]"
+                      ],
+                      "reason": {
+                        "word": "Board.all.shelves.shelves[0].rows[0][0].origin.reason.word"
+                      }
+                    },
+                    "pinned": true,
+                    "revision": 9007199254741179,
+                    "tags": [
+                      "Board.all.shelves.shelves[0].rows[0][0].tags[0]"
+                    ],
+                    "title": "Board.all.shelves.shelves[0].rows[0][0].title",
+                    "views": 9007199254741205,
+                    "words": 9007199254741201
+                  }
+                ]
+              ],
+              "slots": [
+                {
+                  "body": "Board.all.shelves.shelves[0].slots[0].body",
+                  "due": 1798117385145,
+                  "edits": [
+                    9007199254741257
+                  ],
+                  "flags": [
+                    true
+                  ],
+                  "id": "Board.all.shelves.shelves[0].slots[0].id",
+                  "length": 9007199254741247,
+                  "limit": 9007199254741253,
+                  "locked": true,
+                  "marks": [
+                    9007199254741279
+                  ],
+                  "origin": {
+                    "app": "Board.all.shelves.shelves[0].slots[0].origin.app",
+                    "last": "Board.all.shelves.shelves[0].slots[0].origin.last",
+                    "others": [
+                      "Board.all.shelves.shelves[0].slots[0].origin.others[0]"
+                    ],
+                    "reason": {
+                      "word": "Board.all.shelves.shelves[0].slots[0].origin.reason.word"
+                    }
+                  },
+                  "pinned": true,
+                  "revision": 9007199254741249,
+                  "tags": [
+                    "Board.all.shelves.shelves[0].slots[0].tags[0]"
+                  ],
+                  "title": "Board.all.shelves.shelves[0].slots[0].title",
+                  "views": 9007199254741275,
+                  "words": 9007199254741271
+                }
+              ],
+              "top": {
+                "body": "Board.all.shelves.shelves[0].top.body",
+                "due": 1797523460070,
+                "edits": [
+                  9007199254741107
+                ],
+                "flags": [
+                  true
+                ],
+                "id": "Board.all.shelves.shelves[0].top.id",
+                "length": 9007199254741097,
+                "limit": 9007199254741103,
+                "locked": true,
+                "marks": [
+                  9007199254741129
+                ],
+                "origin": {
+                  "app": "Board.all.shelves.shelves[0].top.origin.app",
+                  "last": "Board.all.shelves.shelves[0].top.origin.last",
+                  "others": [
+                    "Board.all.shelves.shelves[0].top.origin.others[0]"
+                  ],
+                  "reason": {
+                    "word": "Board.all.shelves.shelves[0].top.origin.reason.word"
+                  }
+                },
+                "pinned": true,
+                "revision": 9007199254741099,
+                "tags": [
+                  "Board.all.shelves.shelves[0].top.tags[0]"
+                ],
+                "title": "Board.all.shelves.shelves[0].top.title",
+                "views": 9007199254741125,
+                "words": 9007199254741121
+              },
+              "weight": 79.33333333333333
+            }
+          ]
+        }
+      },
+      {
+        "in": {}
+      },
+      {
+        "init": {}
+      },
+      {
+        "val": {}
+      },
+      {
+        "hashValue": {}
+      },
+      {
+        "serializer": {}
+      },
+      {
+        "descriptor": {}
+      },
+      {
+        "value": {}
+      },
+      {
+        "encode": {}
+      }
+    ],
+    "first": {
+      "link": {
+        "url": "Board.first.link.url"
+      }
+    },
+    "last": {
+      "link": {
+        "url": "Board.last.link.url"
+      }
+    },
+    "slots": [
+      {
+        "link": {
+          "url": "Board.slots[0].link.url"
+        }
+      }
+    ]
+  },
   "Catalog": {
     "albums": [
       {
@@ -26,6 +256,178 @@
     "title": "Catalog.title",
     "updated": 1796992887003
   },
+  "Clipping": {
+    "shelves": [
+      {
+        "aliases": [
+          "Clipping.shelves[0].aliases[0]"
+        ],
+        "attachment": {
+          "link": {
+            "url": "Clipping.shelves[0].attachment.link.url"
+          }
+        },
+        "heights": [
+          77.33333333333333
+        ],
+        "labels": [
+          "Clipping.shelves[0].labels[0]"
+        ],
+        "name": "Clipping.shelves[0].name",
+        "notes": [
+          {
+            "body": "Clipping.shelves[0].notes[0].body",
+            "due": 1797206700030,
+            "edits": [
+              9007199254741027
+            ],
+            "flags": [
+              true
+            ],
+            "id": "Clipping.shelves[0].notes[0].id",
+            "length": 9007199254741017,
+            "limit": 9007199254741023,
+            "locked": true,
+            "marks": [
+              9007199254741049
+            ],
+            "origin": {
+              "app": "Clipping.shelves[0].notes[0].origin.app",
+              "last": "Clipping.shelves[0].notes[0].origin.last",
+              "others": [
+                "Clipping.shelves[0].notes[0].origin.others[0]"
+              ],
+              "reason": {
+                "word": "Clipping.shelves[0].notes[0].origin.reason.word"
+              }
+            },
+            "pinned": true,
+            "revision": 9007199254741019,
+            "tags": [
+              "Clipping.shelves[0].notes[0].tags[0]"
+            ],
+            "title": "Clipping.shelves[0].notes[0].title",
+            "views": 9007199254741045,
+            "words": 9007199254741041
+          }
+        ],
+        "opened": 1798172818152,
+        "rating": 75.33333333333333,
+        "rows": [
+          [
+            {
+              "body": "Clipping.shelves[0].rows[0][0].body",
+              "due": 1797792706104,
+              "edits": [
+                9007199254741175
+              ],
+              "flags": [
+                true
+              ],
+              "id": "Clipping.shelves[0].rows[0][0].id",
+              "length": 9007199254741165,
+              "limit": 9007199254741171,
+              "locked": true,
+              "marks": [
+                9007199254741197
+              ],
+              "origin": {
+                "app": "Clipping.shelves[0].rows[0][0].origin.app",
+                "last": "Clipping.shelves[0].rows[0][0].origin.last",
+                "others": [
+                  "Clipping.shelves[0].rows[0][0].origin.others[0]"
+                ],
+                "reason": {
+                  "word": "Clipping.shelves[0].rows[0][0].origin.reason.word"
+                }
+              },
+              "pinned": true,
+              "revision": 9007199254741167,
+              "tags": [
+                "Clipping.shelves[0].rows[0][0].tags[0]"
+              ],
+              "title": "Clipping.shelves[0].rows[0][0].title",
+              "views": 9007199254741193,
+              "words": 9007199254741189
+            }
+          ]
+        ],
+        "slots": [
+          {
+            "body": "Clipping.shelves[0].slots[0].body",
+            "due": 1798069871139,
+            "edits": [
+              9007199254741245
+            ],
+            "flags": [
+              true
+            ],
+            "id": "Clipping.shelves[0].slots[0].id",
+            "length": 9007199254741235,
+            "limit": 9007199254741241,
+            "locked": true,
+            "marks": [
+              9007199254741267
+            ],
+            "origin": {
+              "app": "Clipping.shelves[0].slots[0].origin.app",
+              "last": "Clipping.shelves[0].slots[0].origin.last",
+              "others": [
+                "Clipping.shelves[0].slots[0].origin.others[0]"
+              ],
+              "reason": {
+                "word": "Clipping.shelves[0].slots[0].origin.reason.word"
+              }
+            },
+            "pinned": true,
+            "revision": 9007199254741237,
+            "tags": [
+              "Clipping.shelves[0].slots[0].tags[0]"
+            ],
+            "title": "Clipping.shelves[0].slots[0].title",
+            "views": 9007199254741263,
+            "words": 9007199254741259
+          }
+        ],
+        "top": {
+          "body": "Clipping.shelves[0].top.body",
+          "due": 1797475946064,
+          "edits": [
+            9007199254741095
+          ],
+          "flags": [
+            true
+          ],
+          "id": "Clipping.shelves[0].top.id",
+          "length": 9007199254741085,
+          "limit": 9007199254741091,
+          "locked": true,
+          "marks": [
+            9007199254741117
+          ],
+          "origin": {
+            "app": "Clipping.shelves[0].top.origin.app",
+            "last": "Clipping.shelves[0].top.origin.last",
+            "others": [
+              "Clipping.shelves[0].top.origin.others[0]"
+            ],
+            "reason": {
+              "word": "Clipping.shelves[0].top.origin.reason.word"
+            }
+          },
+          "pinned": true,
+          "revision": 9007199254741087,
+          "tags": [
+            "Clipping.shelves[0].top.tags[0]"
+          ],
+          "title": "Clipping.shelves[0].top.title",
+          "views": 9007199254741113,
+          "words": 9007199254741109
+        },
+        "weight": 73.33333333333333
+      }
+    ]
+  },
   "DropNote.Input": {
     "id": "DropNote.Input.id"
   },
@@ -40,6 +442,9 @@
     "default": "Is.Input.default",
     "val": "Is.Input.val"
   },
+  "Link": {
+    "url": "Link.url"
+  },
   "ListShelves.Output": {
     "last_marker": {},
     "marker": {},
@@ -51,6 +456,11 @@
         "aliases": [
           "ListShelves.Output.shelves[0].aliases[0]"
         ],
+        "attachment": {
+          "link": {
+            "url": "ListShelves.Output.shelves[0].attachment.link.url"
+          }
+        },
         "heights": [
           77.33333333333333
         ],
@@ -258,7 +668,16 @@
       "word": "Origin.reason.word"
     }
   },
+  "Photo": {
+    "taken": 1797000806004,
+    "width": 9007199254740997
+  },
   "PutDraft.Input": {
+    "attachment": {
+      "link": {
+        "url": "PutDraft.Input.attachment.link.url"
+      }
+    },
     "note": {
       "body": "PutDraft.Input.note.body",
       "due": 1797175024026,
@@ -301,6 +720,11 @@
       "aliases": [
         "PutDraft.Output.shelf.aliases[0]"
       ],
+      "attachment": {
+        "link": {
+          "url": "PutDraft.Output.shelf.attachment.link.url"
+        }
+      },
       "heights": [
         76.33333333333333
       ],
@@ -504,6 +928,11 @@
       "aliases": [
         "PutNote.Output.shelf.aliases[0]"
       ],
+      "attachment": {
+        "link": {
+          "url": "PutNote.Output.shelf.attachment.link.url"
+        }
+      },
       "heights": [
         76.33333333333333
       ],
@@ -671,6 +1100,11 @@
     "aliases": [
       "Shelf.aliases[0]"
     ],
+    "attachment": {
+      "link": {
+        "url": "Shelf.attachment.link.url"
+      }
+    },
     "heights": [
       75.33333333333333
     ],

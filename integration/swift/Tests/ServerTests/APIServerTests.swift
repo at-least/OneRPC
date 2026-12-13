@@ -356,6 +356,22 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
+  @Test(arguments: [
+    ("{}", "attachment: a value the field cannot hold"),
+    (#"{"slate":{"url":"u"}}"#, "attachment: a value the field cannot hold"),
+    (
+      #"{"link":{"url":"u"},"photo":{"width":1}}"#, "attachment: a value the field cannot hold"
+    ),
+    (#"{"link":{}}"#, "attachment.link.url: missing"),
+  ])
+  func anEnumOfStructsWithNotOneCaseIsAnswered400WithItsPlace(attachment: String, why: String) async
+  {
+    let body = #"{"note":\#(noteJSON([:])),"weight":0,"attachment":\#(attachment)}"#
+    let answer = await answered(to: .post(name: "PutDraft", body: Data(body.utf8)))
+    #expect(answer.response.status == 400)
+    #expect(answer.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
+  }
+
   @Test(arguments: [("{}", "id: missing"), (#"{"id":null}"#, "id: expected a string, found null")])
   func anInputWithoutAFieldThatIsNotOptionalIsAnswered400(body: String, why: String) async {
     let answer = await answered(to: .post(name: "DropNote", body: Data(body.utf8)))
