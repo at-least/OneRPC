@@ -49,6 +49,20 @@ public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
   }
 }
 
+@Serializable
+public data class Reason(
+    @SerialName("word") public val word: Word = Word(""),
+)
+
+@Serializable
+public data class Origin(
+    /** The app the note was written in. */
+    @SerialName("app") public val app: NoteApp = NoteApp(""),
+    @SerialName("others") public val others: List<NoteApp> = emptyList(),
+    @SerialName("last") public val last: NoteApp? = null,
+    @SerialName("reason") public val reason: Reason = Reason(),
+)
+
 /**
  * A note, 一則筆記. Its body may hold *\/ and /\*, /\**\/ and a/\*\/b, a $price and a ${total}, C:\notes and [brackets].
  *
@@ -78,6 +92,7 @@ public data class Note(
     @SerialName("views") public val views: Long? = null,
     @SerialName("marks") public val marks: List<Long> = emptyList(),
     @SerialName("due") @Serializable(with = ApiTimeSerializer::class) public val due: kotlin.time.Instant? = null,
+    @SerialName("origin") public val origin: Origin? = null,
 )
 
 @Serializable
@@ -124,6 +139,36 @@ public data class Catalog(
     @SerialName("cover") public val cover: Album? = null,
     @SerialName("albums") public val albums: List<Album> = emptyList(),
 )
+
+/** An app notes come from. */
+@JvmInline
+@Serializable
+public value class NoteApp(public val rawValue: String) {
+  public companion object {
+    /** This one. It writes *\/ and /\* in its notes. */
+    public val notes: NoteApp = NoteApp("notes")
+    public val paper: NoteApp = NoteApp("Paper 筆記")
+    /** Not ours. */
+    public val web: NoteApp = NoteApp("web")
+    /** Not ours. */
+    public val desk: NoteApp = NoteApp("desk")
+  }
+}
+
+@JvmInline
+@Serializable
+public value class Word(public val rawValue: String) {
+  public companion object {
+    public val default: Word = Word("default")
+    public val `in`: Word = Word("in")
+    public val `is`: Word = Word("is")
+    public val init: Word = Word("init")
+    public val `val`: Word = Word("val")
+    public val hashCode: Word = Word("hashCode")
+    public val hashValue: Word = Word("hashValue")
+    public val serializer: Word = Word("serializer")
+  }
+}
 
 public object PutNote {
   /** What the app holds of the note. */

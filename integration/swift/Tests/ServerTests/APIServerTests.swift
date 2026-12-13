@@ -74,7 +74,9 @@ private struct SignedOut: APISignedOutHandler {
   }
 
   func putDraft(_ input: API.PutDraft.Input) async throws(Failure) -> API.PutDraft.Output {
-    API.PutDraft.Output(shelf: shelf(name: "draft of " + input.note.id))
+    var drafts = shelf(name: "draft of " + input.note.id)
+    if input.note.origin != nil { drafts.top = input.note }
+    return API.PutDraft.Output(shelf: drafts)
   }
 
   func ping() async throws(Failure) {}
@@ -275,12 +277,24 @@ struct APIServerTests {
     #expect(get.outcome == .output(method: "ListShelves"))
   }
 
+  @Test func aValueTheServerDoesNotKnowReachesTheHandlerAndIsWrittenAsItCame() async throws {
+    let body = #"{"note":{"origin":{"app":"slate"}}}"#
+    let answer = await answered(to: .post(name: "PutDraft", body: Data(body.utf8)), identity: nil)
+    #expect(answer.outcome == .output(method: "PutDraft"))
+    #expect(text(answer.response).contains(#""app":"slate""#))
+  }
+
   @Test(arguments: [
     ("no JSON", "the body is not JSON"),
     ("[]", "the body: expected an object"),
     (#"{"shelf":"full","note":7}"#, "note: expected an object"),
     (#"{"note":{"marks":[1,"two"]}}"#, "note.marks[1]: expected a number"),
     (#"{"note":{"tags":["a",null]}}"#, "note.tags[1]: expected a string, found null"),
+    (#"{"note":{"origin":{"app":7}}}"#, "note.origin.app: expected a string"),
+    (
+      #"{"note":{"origin":{"others":[null]}}}"#,
+      "note.origin.others[0]: expected a string, found null"
+    ),
   ])
   func aBodyThatIsNotTheInputIsAnswered400WithItsPlaceAndReachesNoHandler(
     body: String, why expected: String

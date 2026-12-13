@@ -8,6 +8,47 @@ import Foundation
 /// The wire types of Tests/OneRPCTests/Fixtures/. An app type that needs another shape
 /// converts from these. A missing or null key reads as the field's zero value.
 public enum API {
+    public struct Reason: Codable, Hashable, Sendable {
+        public var word: Word
+
+        public init(
+            word: Word
+        ) {
+            self.word = word
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case word = "word"
+        }
+    }
+
+    public struct Origin: Codable, Hashable, Sendable {
+        /// The app the note was written in.
+        public var app: NoteApp
+        public var others: [NoteApp]
+        public var last: NoteApp?
+        public var reason: Reason
+
+        public init(
+            app: NoteApp,
+            others: [NoteApp],
+            last: NoteApp? = nil,
+            reason: Reason
+        ) {
+            self.app = app
+            self.others = others
+            self.last = last
+            self.reason = reason
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case app = "app"
+            case others = "others"
+            case last = "last"
+            case reason = "reason"
+        }
+    }
+
     /// A note, 一則筆記. Its body may hold */ and /*, /**/ and a/*/b, a $price and a ${total}, C:\notes and [brackets].
     ///
     /// @param id looks like a tag of KDoc
@@ -32,6 +73,7 @@ public enum API {
         public var views: Int?
         public var marks: [Int]
         public var due: Foundation.Date?
+        public var origin: Origin?
 
         public init(
             id: String,
@@ -48,7 +90,8 @@ public enum API {
             words: Int,
             views: Int? = nil,
             marks: [Int],
-            due: Foundation.Date? = nil
+            due: Foundation.Date? = nil,
+            origin: Origin? = nil
         ) {
             self.id = id
             self.body = body
@@ -65,6 +108,7 @@ public enum API {
             self.views = views
             self.marks = marks
             self.due = due
+            self.origin = origin
         }
 
         enum CodingKeys: String, CodingKey {
@@ -83,6 +127,7 @@ public enum API {
             case views = "views"
             case marks = "marks"
             case due = "due"
+            case origin = "origin"
         }
     }
 
@@ -224,6 +269,40 @@ public enum API {
             case cover = "cover"
             case albums = "albums"
         }
+    }
+
+    /// An app notes come from.
+    public struct NoteApp: RawRepresentable, Codable, Hashable, Sendable {
+        public let rawValue: String
+
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        /// This one. It writes */ and /* in its notes.
+        public static let notes = NoteApp(rawValue: "notes")
+        public static let paper = NoteApp(rawValue: "Paper 筆記")
+        /// Not ours.
+        public static let web = NoteApp(rawValue: "web")
+        /// Not ours.
+        public static let desk = NoteApp(rawValue: "desk")
+    }
+
+    public struct Word: RawRepresentable, Codable, Hashable, Sendable {
+        public let rawValue: String
+
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        public static let `default` = Word(rawValue: "default")
+        public static let `in` = Word(rawValue: "in")
+        public static let `is` = Word(rawValue: "is")
+        public static let `init` = Word(rawValue: "init")
+        public static let val = Word(rawValue: "val")
+        public static let hashCode = Word(rawValue: "hashCode")
+        public static let hashValue = Word(rawValue: "hashValue")
+        public static let serializer = Word(rawValue: "serializer")
     }
 
     public enum PutNote {
@@ -389,6 +468,29 @@ public enum API {
     public static let pathPrefix = "v1/"
 }
 
+extension API.Reason {
+    fileprivate static let zero = API.Reason(word: .init(rawValue: ""))
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            word: c.decodeIfPresent(API.Word.self, forKey: .word) ?? .init(rawValue: "")
+        )
+    }
+}
+
+extension API.Origin {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            app: c.decodeIfPresent(API.NoteApp.self, forKey: .app) ?? .init(rawValue: ""),
+            others: c.decodeIfPresent([API.NoteApp].self, forKey: .others) ?? [],
+            last: c.decodeIfPresent(API.NoteApp.self, forKey: .last),
+            reason: c.decodeIfPresent(API.Reason.self, forKey: .reason) ?? .zero
+        )
+    }
+}
+
 extension API.Note {
     fileprivate static let zero = API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [])
 
@@ -409,7 +511,8 @@ extension API.Note {
             words: c.decodeIfPresent(Int.self, forKey: .words) ?? 0,
             views: c.decodeIfPresent(Int.self, forKey: .views),
             marks: c.decodeIfPresent([Int].self, forKey: .marks) ?? [],
-            due: c.time(forKey: .due)
+            due: c.time(forKey: .due),
+            origin: c.decodeIfPresent(API.Origin.self, forKey: .origin)
         )
     }
 
@@ -430,6 +533,7 @@ extension API.Note {
         try c.encodeIfPresent(self.views, forKey: .views)
         try c.encode(self.marks, forKey: .marks)
         try c.encode(time: self.due, forKey: .due)
+        try c.encodeIfPresent(self.origin, forKey: .origin)
     }
 }
 

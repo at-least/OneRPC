@@ -14,7 +14,7 @@ enum FieldType: Equatable {
     switch self {
     case .time, .value(.optional): true
     case .value(.string), .value(.bool), .value(.int), .value(.int64), .value(.double),
-      .value(.structure), .value(.list):
+      .value(.structure), .value(.known), .value(.list):
       false
     }
   }
@@ -27,6 +27,8 @@ indirect enum Wire: Equatable {
   case int64
   case double
   case structure(String)
+  /// A string of the schema's enum of known values.
+  case known(String)
   case list(Wire)
   case optional(Wire)
 
@@ -34,7 +36,7 @@ indirect enum Wire: Equatable {
     switch self {
     case .structure(let name): name
     case .optional(let inner): inner.structureOutsideLists
-    case .string, .bool, .int, .int64, .double, .list: nil
+    case .string, .bool, .int, .int64, .double, .known, .list: nil
     }
   }
 }
@@ -55,6 +57,20 @@ struct Structure: Equatable {
   var hasTime: Bool { fields.contains { $0.type == .time } }
 }
 
+/// The type of a field that is one of these strings today and may be another tomorrow.
+struct KnownValues {
+  let name: String
+  let comment: [String]
+  let values: [KnownValue]
+}
+
+struct KnownValue {
+  let name: String
+  let comment: [String]
+  let isEscaped: Bool
+  let wireValue: String
+}
+
 let takenNames: Set<String> = [
   "String", "Bool", "Int", "Int64", "Double", "Date", "API", "APITransport", "CodingKeys",
   "CodingKey", "Decoder", "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type",
@@ -65,11 +81,13 @@ let takenNames: Set<String> = [
   "APIResponse",
   "APICallError", "APINothing", "ApiRequest", "ApiResponse", "ApiCallException", "ApiRefused",
   "ApiUnreadableAnswer", "ApiUnwritableInput", "ApiVerb", "IllegalArgumentException", "Exception",
-  "Throwable", "OptIn", "Suppress", "GET", "POST", "Input", "Output",
+  "Throwable", "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET", "POST", "Input",
+  "Output",
 ]
 
 struct Schema {
   let shared: [Structure]
+  let knownValues: [KnownValues]
   let methods: [Method]
   let errorBody: String
   let documents: [StructName]
@@ -115,7 +133,7 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
     let all = read.structs.filter { $0.name == first.name }
     if all.count > 1 {
       walk.refuse(
-        "the schema struct \(first.name) is declared here and at \(places(all.dropFirst())); take one out",
+        "the \(first.named.noun) \(first.name) is declared here and at \(places(all.dropFirst())); take one out",
         file: first.file, line: first.line)
     }
   }
@@ -179,7 +197,7 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
       walk.visit(declaration)
     } else {
       walk.refuse(
-        "\(declaration.name) is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, write it struct \(declaration.name): Document if it is a JSON document of its own, or take it out",
+        "\(declaration.name) is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, \(declaration.knownValues == nil ? "write it struct \(declaration.name): Document if it is a JSON document of its own, " : "")or take it out",
         file: declaration.file, line: declaration.line)
     }
   }
@@ -194,7 +212,7 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
     throw Refusal(read.faults + walk.faults)
   }
   return Schema(
-    shared: walk.found, methods: methods, errorBody: error.name.own,
+    shared: walk.found, knownValues: walk.knownValues, methods: methods, errorBody: error.name.own,
     documents: documents.map(\.name))
 }
 
@@ -211,7 +229,7 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   walk.refuseName(name, of: .method, file: declared.file, line: declared.line)
   if let twin = walk.declared[.shared(name)] {
     walk.refuse(
-      "\(name) is a method here and a schema struct at \(twin.file):\(twin.line); the generated files hold both under one name, so give one another name",
+      "\(name) is a method here and \(twin.named.words) at \(twin.file):\(twin.line); the generated files hold both under one name, so give one another name",
       file: declared.file, line: declared.line)
   }
   let input = declared.input.map { walk.visit(methodPart: $0) }
@@ -258,13 +276,26 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
 private enum Named {
   case method
   case structure
+  case knownValues
+
+  var noun: String {
+    switch self {
+    case .method: "method"
+    case .structure: "schema struct"
+    case .knownValues: "enum"
+    }
+  }
 
   var words: String {
     switch self {
-    case .method: "a method"
-    case .structure: "a schema struct"
+    case .method, .structure: "a \(noun)"
+    case .knownValues: "an \(noun)"
     }
   }
+}
+
+extension StructDeclaration {
+  fileprivate var named: Named { knownValues == nil ? .structure : .knownValues }
 }
 
 private func cycles(in structures: [Structure]) -> [[StructName]] {
@@ -306,6 +337,7 @@ private struct Walk {
   let methodNames: Set<String>
   var seen: Set<StructName> = []
   var found: [Structure] = []
+  var knownValues: [KnownValues] = []
   var faults: [Fault] = []
 
   init(_ read: Declarations) {
@@ -346,7 +378,15 @@ private struct Walk {
     guard seen.insert(declaration.name).inserted else {
       return
     }
-    refuseName(declaration.name.own, of: .structure, file: declaration.file, line: declaration.line)
+    refuseName(
+      declaration.name.own, of: declaration.named, file: declaration.file, line: declaration.line)
+    if let cases = declaration.knownValues {
+      knownValues.append(
+        KnownValues(
+          name: declaration.name.own, comment: declaration.comment,
+          values: values(of: cases, in: declaration)))
+      return
+    }
     if case .other = declaration.inheritance {
       refuseInheritance(of: declaration)
     }
@@ -445,6 +485,79 @@ private struct Walk {
     return Structure(name: name, comment: declaration.comment, fields: fields)
   }
 
+  /// The cases with no fault.
+  private mutating func values(of cases: [EnumCase], in declaration: StructDeclaration)
+    -> [KnownValue]
+  {
+    let name = declaration.name.own
+    if cases.isEmpty {
+      refuse(
+        "\(name) has no case; give it one for each value known today, case name or case name = \"wire_value\", or write its fields as String and take it out",
+        file: declaration.file, line: declaration.line)
+    }
+    var values: [KnownValue] = []
+    for written in cases {
+      let place = "\(name).\(written.name)"
+      if let fault = nameFault(of: written) ?? valueFault(of: written, in: name) {
+        refuse("\(place) \(fault)", file: declaration.file, line: written.line)
+      } else if let value = written.value {
+        if let other = values.first(where: { $0.wireValue == value }) {
+          refuse(
+            "\(name).\(other.name) and \(place) have one wire value, \"\(value)\"; take one out",
+            file: declaration.file, line: written.line)
+        }
+        values.append(
+          KnownValue(
+            name: written.name, comment: written.comment, isEscaped: written.isEscaped,
+            wireValue: value))
+      }
+    }
+    return values
+  }
+
+  private func nameFault(of written: EnumCase) -> String? {
+    let value = written.value ?? written.name
+    let small = lowercasingFirst(written.name)
+    if !isConstantName(written.name) {
+      return
+        "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _, and write its wire value beside it (case \(isConstantName(small) ? small : "name") = \"\(value)\")"
+    }
+    let own: String? =
+      switch written.name {
+      case "rawValue": "the generated type has a rawValue of its own"
+      case "self": "Swift reads a type's .self as the type"
+      case "none", "some": "Swift reads .\(written.name) of an optional field as the optional's own"
+      default: nil
+      }
+    return own.map {
+      "is a case; \($0), so give it another name and write its wire value beside it (case name = \"\(value)\")"
+    }
+  }
+
+  private func isConstantName(_ name: String) -> Bool {
+    name.first?.isLowercase == true
+      && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
+  }
+
+  private func valueFault(of written: EnumCase, in name: String) -> String? {
+    guard let value = written.value else {
+      return
+        "has the raw value \(written.rawText); write one string literal with no backslash and no interpolation"
+    }
+    if value.isEmpty {
+      return
+        "has the wire value \"\", which a missing key reads as too; take the case out, and write a field that may have no value as \(name)?"
+    }
+    return endsALiteral(value)
+      ? "has the wire value \"\(value)\", which holds a quote or a dollar sign; take the case out: a value with no case is read and kept all the same"
+      : nil
+  }
+
+  /// Whether a text between plain quotes is another text, in Swift or in Kotlin.
+  private func endsALiteral(_ text: String) -> Bool {
+    text.contains { "\"$".contains($0) }
+  }
+
   private func keyLine(of property: Property, in declaration: StructDeclaration) -> Int {
     declaration.codingKeys?.first { $0.name == property.name }?.line ?? property.line
   }
@@ -461,13 +574,13 @@ private struct Walk {
         file: declaration.file, line: line)
       return nil
     }
-    guard let jsonName = key.jsonName else {
+    guard let jsonName = key.value else {
       refuse(
         "\(field)'s case in CodingKeys has the raw value \(key.rawText); write one string literal with no backslash and no interpolation",
         file: declaration.file, line: line)
       return nil
     }
-    if jsonName.isEmpty || jsonName.contains(where: { "\"$".contains($0) }) {
+    if jsonName.isEmpty || endsALiteral(jsonName) {
       refuse(
         "\(field)'s JSON name \"\(jsonName)\" is empty or holds a quote or a dollar sign; write a name that is not empty and holds neither",
         file: declaration.file, line: line)
@@ -541,13 +654,13 @@ private struct Walk {
     case .list(let inner): return wire(inner, at: inside).map { .list($0) }
     case .optional(let inner): return wire(inner, at: inside).map { .optional($0) }
     case .named(let name):
-      if declared[.shared(name)] != nil {
-        return .structure(name)
+      if let held = declared[.shared(name)] {
+        return held.knownValues == nil ? .structure(name) : .known(name)
       }
       if Part(rawValue: name) != nil || methodNames.contains(name) {
         faults.append(fault(methodsOwn))
       } else if read.lacks(.structure(name)) {
-        faults.append(fault(", and no schema struct \(name) is declared; \(typeRule)"))
+        faults.append(fault(", and no schema struct or enum \(name) is declared; \(typeRule)"))
       }
       return nil
     case .methodPart:
@@ -571,5 +684,5 @@ private struct Walk {
     ", a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level"
 
   private let typeRule =
-    "a field's type is String, Bool, Int, Int64, Double, Date?, T?, [T] or a schema struct"
+    "a field's type is String, Bool, Int, Int64, Double, Date?, T?, [T], a schema struct or an enum of known values, enum Name: String { case a, b }"
 }

@@ -40,6 +40,8 @@ class ApiWireTest {
 
   @Test
   fun everyTypeRoundTripsItsSample() {
+    assertEquals("Reason", sample("Reason"), roundTripped(Reason.serializer(), sample("Reason")))
+    assertEquals("Origin", sample("Origin"), roundTripped(Origin.serializer(), sample("Origin")))
     assertEquals("Note", sample("Note"), roundTripped(Note.serializer(), sample("Note")))
     assertEquals("Shelf", sample("Shelf"), roundTripped(Shelf.serializer(), sample("Shelf")))
     assertEquals("Extra", sample("Extra"), roundTripped(Extra.serializer(), sample("Extra")))
@@ -54,14 +56,20 @@ class ApiWireTest {
     assertEquals("Is.Input", sample("Is.Input"), roundTripped(Is.Input.serializer(), sample("Is.Input")))
     assertEquals("DropNote.Input", sample("DropNote.Input"), roundTripped(DropNote.Input.serializer(), sample("DropNote.Input")))
     assertEquals("WhoAmI.Output", sample("WhoAmI.Output"), roundTripped(WhoAmI.Output.serializer(), sample("WhoAmI.Output")))
-    assertEquals(14, samples.size)
+    assertEquals(16, samples.size)
   }
 
   /** A key the server dropped or never sent, a null, and a key this build does not know. */
   @Test
   fun everyTypeReadsAMissingNullOrUnknownKeyAsItsDefaults() {
-    withNoValue("{\"id\":null,\"body\":null,\"pinned\":null,\"tags\":null,\"length\":null,\"revision\":null,\"limit\":null,\"edits\":null,\"title\":null,\"locked\":null,\"flags\":null,\"words\":null,\"views\":null,\"marks\":null,\"due\":null}") { json ->
-      assertEquals("Note from $json", Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null), decoded(Note.serializer(), json))
+    withNoValue("{\"word\":null}") { json ->
+      assertEquals("Reason from $json", Reason(word = Word("")), decoded(Reason.serializer(), json))
+    }
+    withNoValue("{\"app\":null,\"others\":null,\"last\":null,\"reason\":null}") { json ->
+      assertEquals("Origin from $json", Origin(app = NoteApp(""), others = emptyList(), last = null, reason = Reason(word = Word(""))), decoded(Origin.serializer(), json))
+    }
+    withNoValue("{\"id\":null,\"body\":null,\"pinned\":null,\"tags\":null,\"length\":null,\"revision\":null,\"limit\":null,\"edits\":null,\"title\":null,\"locked\":null,\"flags\":null,\"words\":null,\"views\":null,\"marks\":null,\"due\":null,\"origin\":null}") { json ->
+      assertEquals("Note from $json", Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null), decoded(Note.serializer(), json))
     }
     withNoValue("{\"name\":null,\"notes\":null,\"top\":null,\"weight\":null,\"rating\":null,\"heights\":null,\"rows\":null,\"slots\":null,\"labels\":null,\"opened\":null,\"aliases\":null}") { json ->
       assertEquals("Shelf from $json", Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null), decoded(Shelf.serializer(), json))
@@ -79,13 +87,13 @@ class ApiWireTest {
       assertEquals("Catalog from $json", Catalog(updated = null, title = "", cover = null, albums = emptyList()), decoded(Catalog.serializer(), json))
     }
     withNoValue("{\"note\":null,\"shelf\":null}") { json ->
-      assertEquals("PutNote.Input from $json", PutNote.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null), shelf = ""), decoded(PutNote.Input.serializer(), json))
+      assertEquals("PutNote.Input from $json", PutNote.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null), shelf = ""), decoded(PutNote.Input.serializer(), json))
     }
     withNoValue("{\"shelf\":null}") { json ->
       assertEquals("PutNote.Output from $json", PutNote.Output(shelf = Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null)), decoded(PutNote.Output.serializer(), json))
     }
     withNoValue("{\"note\":null,\"weight\":null}") { json ->
-      assertEquals("PutDraft.Input from $json", PutDraft.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null), weight = 0.0), decoded(PutDraft.Input.serializer(), json))
+      assertEquals("PutDraft.Input from $json", PutDraft.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null), weight = 0.0), decoded(PutDraft.Input.serializer(), json))
     }
     withNoValue("{\"shelf\":null}") { json ->
       assertEquals("PutDraft.Output from $json", PutDraft.Output(shelf = Shelf(name = "", notes = emptyList(), top = null, weight = 0.0, rating = null, heights = emptyList(), rows = emptyList(), slots = emptyList(), labels = null, opened = null, aliases = null)), decoded(PutDraft.Output.serializer(), json))
@@ -137,7 +145,7 @@ class ApiWireTest {
   /** No time is null, as Kotlin writes it; Swift writes no key, and both read either. */
   @Test
   fun noTimeIsWrittenAsNull() {
-    val written = ApiJson.encodeToJsonElement(Note.serializer(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null)).jsonObject
+    val written = ApiJson.encodeToJsonElement(Note.serializer(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null)).jsonObject
     assertEquals(JsonNull, written["due"])
   }
 
@@ -156,5 +164,32 @@ class ApiWireTest {
                 ),
         )
     assertEquals(catalog, decoded(Catalog.serializer(), "{\"albums\":[{\"isReissue\":true,\"isrc\":\"TWA471200001\",\"rating\":4.1,\"released\":1796976000123,\"title\":\"AC/DC\"},{\"isReissue\":false,\"rating\":0.1,\"title\":\"\"}],\"title\":\"rock/live\",\"updated\":1796976001456}"))
+  }
+
+  /**
+   * A string of an enum of known values is the constant of a value this build knows; one it does not know
+   * is kept and written back as it came.
+   */
+  @Test
+  fun aKnownValueIsItsConstantAndAnUnknownOneIsKept() {
+    val json = """{"app":"Paper 筆記","others":["notes","web"],"last":"desk","reason":{"word":"default"}}"""
+    val known = Origin(app = NoteApp.paper, others = listOf(NoteApp.notes, NoteApp.web), last = NoteApp.desk, reason = Reason(word = Word.default))
+    assertEquals(known, decoded(Origin.serializer(), json))
+    assertEquals(json, ApiJson.encodeToString(Origin.serializer(), known))
+    val later = """{"app":"slate","others":["notes","slate"],"last":"slate","reason":{"word":"slate"}}"""
+    val read = decoded(Origin.serializer(), later)
+    val app =
+        when (read.app) {
+          NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk -> "known"
+          else -> read.app.rawValue
+        }
+    assertEquals("slate", app)
+    assertEquals(later, ApiJson.encodeToString(Origin.serializer(), read))
+    val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer)
+    val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer")
+    assertEquals(names, words.map { it.rawValue })
+    for (wrong in listOf("""{"app":1}""", """{"others":[null]}""")) {
+      assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
+    }
   }
 }

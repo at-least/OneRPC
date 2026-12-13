@@ -113,6 +113,7 @@ private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws 
     case .int64: "int64"
     case .double: "double"
     case .structure(let name): emptyStructures.contains(.shared(name)) ? "empty struct" : "struct"
+    case .known: "known value"
     case .list, .optional: nil
     }
   return outside + (try #require(leafShape, "a wrapper is no leaf"))
@@ -132,7 +133,7 @@ extension Wire {
     switch self {
     case .structure(let name): name
     case .list(let inner), .optional(let inner): inner.structure
-    case .string, .bool, .int, .int64, .double: nil
+    case .string, .bool, .int, .int64, .double, .known: nil
     }
   }
 }
@@ -192,7 +193,7 @@ struct IntegrationTests {
 
   @Test func everyTypesSampleSetsEachFieldToAValueOfItsOwn() throws {
     let wire = try fixture()
-    #expect(wire.structures.count == 14)
+    #expect(wire.structures.count == 16)
     for structure in wire.structures {
       let sample = try wire.sample(of: structure)
       guard case .object(let fields) = sample else {
@@ -253,7 +254,8 @@ struct IntegrationTests {
     let held = Set(
       try wire.structures.flatMap(\.fields).map { try shape(of: $0.type, emptyStructures: empty) })
     let leaves = [
-      "String", "Bool", "Int", "Int64", "Double", "Date", "Note", "Extra", "Int8", "Int16", "Int32",
+      "String", "Bool", "Int", "Int64", "Double", "Date", "Note", "Extra", "NoteApp", "Int8",
+      "Int16", "Int32",
       "UInt", "UInt64",
       "Float", "Any", "[String: String]", "(Int, Int)", "Data", "URL", "Character", "Substring",
       "Decimal",
@@ -285,6 +287,8 @@ struct IntegrationTests {
         "Date?",
         "Note", "Note?", "[Note]", "[Note]?", "[Note?]", "[[Note]]", "[Note?]?",
         "Extra", "Extra?", "[Extra]", "[Extra]?", "[Extra?]", "[[Extra]]", "[Extra?]?",
+        "NoteApp", "NoteApp?", "[NoteApp]", "[NoteApp]?", "[NoteApp?]", "[[NoteApp]]",
+        "[NoteApp?]?",
       ])
     let isNestedTwoDeep = try wire.structures.contains { outer in
       try outer.fields.contains { field in
@@ -355,12 +359,12 @@ struct IntegrationTests {
       #"API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [])"#
     let one = note.replacing("words: 0", with: "words: 1")
     let kotlinNote =
-      #"Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null)"#
+      #"Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, limit = null, edits = emptyList(), title = null, locked = null, flags = emptyList(), words = 0L, views = null, marks = emptyList(), due = null, origin = null)"#
     let due = { (seconds: String) in
       note.replacing(")", with: ", due: Date(timeIntervalSince1970: \(seconds)))")
     }
     for line in [
-      "try #expect(samples().count == 14)",
+      "try #expect(samples().count == 16)",
       #"== [API.PutNote.Input(note: \#(note), shelf: "")], "PutNote.Input from \(json)")"#,
       #"== [API.Extra()], "Extra from \(json)")"#,
       "#expect(\(note).due == nil)",
@@ -381,12 +385,13 @@ struct IntegrationTests {
       "#expect(try String(decoding: catalog.json(), as: UTF8.self) == json)",
       "#expect(try decoded(API.Catalog.self, json) == catalog)",
       "#expect(throws: EncodingError.self) { try catalog.json() }",
+      "#expect(try roundTripped(API.Origin.self, later) == later)",
     ] {
       #expect(swift.contains(line), "APIWireTests.swift has no \(line)")
     }
     #expect(!swift.contains("@testable"))
     for line in [
-      "assertEquals(14, samples.size)",
+      "assertEquals(16, samples.size)",
       #"File("../../integration/wire.json")"#,
       #"assertEquals("Extra from $json", Extra, decoded(Extra.serializer(), json))"#,
       #"assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(ErrorBody.serializer(), json))"#,
@@ -398,6 +403,7 @@ struct IntegrationTests {
       #"assertEquals(JsonPrimitive(1796976000123L), written["due"])"#,
       "assertEquals(Instant.fromEpochMilliseconds(1796976000123L), ApiJson.decodeFromJsonElement(Note.serializer(), written).due)",
       #"for (text in listOf("\"tomorrow\"", "\"1796976000123\"", "1796976000123.5")) {"#,
+      "assertEquals(later, ApiJson.encodeToString(Origin.serializer(), read))",
       "assertEquals(catalog, decoded(Catalog.serializer(), \(JSON.string(WireFixture.documentJSON).compact)))",
     ] {
       #expect(kotlin.contains(line), "ApiWireTest.kt has no \(line)")

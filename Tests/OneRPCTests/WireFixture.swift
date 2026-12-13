@@ -80,7 +80,8 @@ struct WireFixture {
   private func sample(_ type: Wire, path: String, count: inout Int) throws -> JSON {
     count += 1
     switch type {
-    case .string: return .string(path)
+    // the path is no value the schema knows, so an app that drops an unknown one fails
+    case .string, .known: return .string(path)
     case .bool: return .bool(true)
     case .int, .int64: return .integer(1 << 53 + 1 + 2 * Int64(count))
     case .double: return .double(Double(count) + 1.0 / 3)
@@ -143,6 +144,7 @@ struct WireFixture {
         case .value(.list): "[]"
         case .value(.optional), .time: nil
         case .value(.structure(let name)): try swiftBuilt(try self.structure(named: .shared(name)))
+        case .value(.known(let name)): "API.\(name)(rawValue: \"\")"
         }
       if let value = setting[field.name] ?? zero {
         arguments.append("\(field.name): \(value)")
@@ -168,6 +170,7 @@ struct WireFixture {
         case .value(.list): "emptyList()"
         case .value(.optional), .time: "null"
         case .value(.structure(let name)): try kotlinBuilt(try self.structure(named: .shared(name)))
+        case .value(.known(let name)): "\(name)(\"\")"
         }
       let name = kotlinKeywords.contains(field.name) ? "`\(field.name)`" : field.name
       arguments.append("\(name) = \(zero)")
@@ -318,6 +321,28 @@ struct WireFixture {
               catalog.albums[0].rating = .nan
               #expect(throws: EncodingError.self) { try catalog.json() }
           }
+
+          /// A string of an enum of known values is the constant of a value this build
+          /// knows; one it does not know is kept and written back as it came.
+          @Test func aKnownValueIsItsConstantAndAnUnknownOneIsKept() throws {
+              let json = #"{"app":"Paper 筆記","last":"desk","others":["notes","web"],"reason":{"word":"default"}}"#
+              #expect(try decoded(API.Origin.self, json) == API.Origin(app: .paper, others: [.notes, .web], last: .desk, reason: API.Reason(word: .default)))
+              #expect(try roundTripped(API.Origin.self, json) == json)
+              let later = #"{"app":"slate","last":"slate","others":["notes","slate"],"reason":{"word":"slate"}}"#
+              let read = try decoded(API.Origin.self, later)
+              let app = switch read.app {
+              case .notes, .paper, .web, .desk: "known"
+              default: read.app.rawValue
+              }
+              #expect(app == "slate")
+              #expect(try roundTripped(API.Origin.self, later) == later)
+              let words: [API.Word] = [.default, .in, .is, .`init`, .val, .hashCode, .hashValue, .serializer]
+              let names = ["default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer"]
+              #expect(words.map(\.rawValue) == names)
+              for wrong in [#"{"app":1}"#, #"{"others":[null]}"#] {
+                  #expect(throws: DecodingError.self, "\(wrong)") { try decoded(API.Origin.self, wrong) }
+              }
+          }
       }
 
       """#
@@ -452,6 +477,33 @@ struct WireFixture {
                       ),
               )
           assertEquals(catalog, decoded(Catalog.serializer(), \#(Self.quoted(Self.documentJSON))))
+        }
+
+        /**
+         * A string of an enum of known values is the constant of a value this build knows; one it does not know
+         * is kept and written back as it came.
+         */
+        @Test
+        fun aKnownValueIsItsConstantAndAnUnknownOneIsKept() {
+          val json = """{"app":"Paper 筆記","others":["notes","web"],"last":"desk","reason":{"word":"default"}}"""
+          val known = Origin(app = NoteApp.paper, others = listOf(NoteApp.notes, NoteApp.web), last = NoteApp.desk, reason = Reason(word = Word.default))
+          assertEquals(known, decoded(Origin.serializer(), json))
+          assertEquals(json, ApiJson.encodeToString(Origin.serializer(), known))
+          val later = """{"app":"slate","others":["notes","slate"],"last":"slate","reason":{"word":"slate"}}"""
+          val read = decoded(Origin.serializer(), later)
+          val app =
+              when (read.app) {
+                NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk -> "known"
+                else -> read.app.rawValue
+              }
+          assertEquals("slate", app)
+          assertEquals(later, ApiJson.encodeToString(Origin.serializer(), read))
+          val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer)
+          val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer")
+          assertEquals(names, words.map { it.rawValue })
+          for (wrong in listOf("""{"app":1}""", """{"others":[null]}""")) {
+            assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
+          }
         }
       }
 

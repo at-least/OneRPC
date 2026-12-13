@@ -18,7 +18,8 @@ private func swiftFile(fieldNamed name: String) -> String {
   let field = Field(name: name, comment: [], isEscaped: true, jsonName: name, type: .value(.int))
   return swiftText(
     Schema(
-      shared: [Structure(name: .shared("A"), comment: [], fields: [field])], methods: [],
+      shared: [Structure(name: .shared("A"), comment: [], fields: [field])], knownValues: [],
+      methods: [],
       errorBody: "Refused",
       documents: []),
     pathPrefix: "", schemaFolder: "Schema/")
@@ -52,7 +53,7 @@ struct WritersTests {
   @Test func aKotlinFileWhoseEveryMethodAnswersHoldsNoTypeToReadNothingAs() {
     let kotlin = kotlinText(
       Schema(
-        shared: [], methods: [method("ListShelves", call: .get, answers: true)],
+        shared: [], knownValues: [], methods: [method("ListShelves", call: .get, answers: true)],
         errorBody: "Refused", documents: []), package: "app.api", visibility: .public,
       pathPrefix: "",
       schemaFolder: "Schema/")
@@ -62,7 +63,8 @@ struct WritersTests {
   @Test func aServerWhoseOnePostTakingNothingIsSignedOutReadsItsBodyAsNothing() {
     let server = serverText(
       Schema(
-        shared: [], methods: [method("Next", call: .signedOut(input: nil), answers: true)],
+        shared: [], knownValues: [],
+        methods: [method("Next", call: .signedOut(input: nil), answers: true)],
         errorBody: "Refused", documents: []), apiModule: "API", schemaFolder: "Schema/")
     #expect(
       server.contains("private struct APINothing: Decodable {\n"),

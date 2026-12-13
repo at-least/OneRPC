@@ -13,7 +13,8 @@ declaration of the Kotlin file writes its visibility, `public` or, for a library
 library module built with `explicitApi()` takes it, and an app module with extra warnings as errors does too.
 
 The schema is plain Swift in a folder no target compiles, which `OneRPC` reads as syntax. A method is an enum that
-says who calls it and holds what it takes and what it answers; a struct two methods share is declared beside them.
+says who calls it and holds what it takes and what it answers; a struct two methods share is declared beside them, and
+so is the enum of a field's known values ([Known values](#known-values)).
 Each struct's `var` properties are its fields, and a field's JSON name is its property's own name (or its raw value
 in a `CodingKeys` enum the struct declares).
 
@@ -61,10 +62,12 @@ struct ErrorBody: Error {
   status than 200, which a client function throws and a server's failure gives. It has at least one field.
 - `struct Name: Document` is a JSON document that is no method's input or output ([Document](#document)). It has at
   least one field, and a field may hold it as it holds any schema struct.
-- A file's top level holds `import` lines, schema structs and methods, nothing else: a struct inside another
-  declaration is refused, and so is an enum with no marker (a field holds no enum: write it as `String`).
-- A method's name begins with a capital letter and is ASCII letters, digits and `_`, as its path is; it is no
-  struct's name and no name the generated files use. Its `Input` and `Output` are its own: no field holds them.
+- `enum Name: String` is the known values of a field ([Known values](#known-values)). One that no method, document or
+  error body reaches is refused, as a struct is.
+- A file's top level holds `import` lines, schema structs, enums of known values and methods, nothing else: a struct
+  or an enum inside another declaration is refused, and so is an enum that is neither a method nor `: String` alone.
+- A method's name begins with a capital letter and is ASCII letters, digits and `_`, as its path is; it is no struct's
+  or enum's name and no name the generated files use. Its `Input` and `Output` are its own: no field holds them.
 
 ## Comments
 
@@ -73,6 +76,8 @@ generated files where an agent reads it. The schema's text is the whole comment 
 
 - A struct's, an `Input`'s and an `Output`'s is on its Swift struct and its Kotlin class, and a field's on its property
   in both. A `var` of several fields gives its comment to each.
+- An enum of known values' is on its type in both, and a case's on its constant. A `case` of several gives its comment
+  to each.
 - A method's is on its client function in Swift and in Kotlin and on the function the server's handler protocol
   requires. It is not on the `enum` or `object` that holds the method's types.
 - The comment is the `///` lines right above the declaration, with no blank line between. Its lines are written in
@@ -82,18 +87,73 @@ generated files where an agent reads it. The schema's text is the whole comment 
   space before a text written right after its `///`. `[name]` and an `@word` that begins a line are written as they
   are, and KDoc reads them as a link and a tag.
 - A `///` that no generated file would hold is refused, with where to write it: one a blank line cuts off, one after
-  code on its line, one on an `import`, on `CodingKeys` or a case of it, on the second name of a `var`, at the end of a
-  struct or a file, and one on an `Input` or `Output` with no field, which has no type. So is `/** */`: write `///`.
+  code on its line, one on an `import`, on `CodingKeys` or a case of it, on the second name of a `var` or a `case`, at
+  the end of a struct, an enum or a file, and one on an `Input` or `Output` with no field, which has no type. So is
+  `/** */`: write `///`.
 
 ## Fields
 
-A field is written `var name: Type`, where the name begins with a small letter and is not `self` or `hashValue` (a
-JSON name of another spelling is a case's raw value in `CodingKeys`), and the type is `String`, `Bool`, `Int`, `Int64`
-(Kotlin `Long` for both; 64 bits on every server and phone these run on), `Double`, `Date?`, `T?` (never `T??`), `[T]`
-or a schema struct, found by its own name, which begins with a capital letter. A schema struct holds fields and a
-`CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field. A field named by a word
-Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves is written plain, and
-the generated Kotlin file puts it between backticks.
+A field is written `var name: Type`, where the name begins with a small letter and is not `self` or `hashValue` (a JSON
+name of another spelling is a case's raw value in `CodingKeys`), and the type is `String`, `Bool`, `Int`, `Int64`
+(Kotlin `Long` for both; 64 bits on every server and phone these run on), `Double`, `Date?`, `T?` (never `T??`), `[T]`,
+a schema struct or an enum of known values, each found by its own name, which begins with a capital letter. A schema
+struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field.
+A field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
+is written plain, and the generated Kotlin file puts it between backticks.
+
+## Known values
+
+A field that is one of a few strings has an enum of them as its type, not `String` with the strings in a comment:
+
+```swift
+// Schema/Link.swift
+/// Who signs the caller in.
+enum Provider: String {
+  case google, apple
+  case line = "LINE Login"
+}
+
+enum Link: SignedIn {
+  struct Input {
+    var provider: Provider
+  }
+
+  struct Output {
+    var linked: [Provider]
+    var last: Provider?
+  }
+}
+```
+
+On the wire it is the plain string, the case's raw value or its name. The generated type is no enum: an app already
+installed must read a value a later server adds, and keep it and write it back unchanged. It is a Swift struct and a
+Kotlin value class of one `rawValue`, with a constant for each case, by the case's name in both:
+
+```swift
+switch provider {
+case .google: showGoogle()
+case .apple: showApple()
+default: showOther(provider.rawValue)
+}
+```
+
+```kotlin
+when (provider) {
+  Provider.google -> showGoogle()
+  Provider.apple -> showApple()
+  else -> showOther(provider.rawValue)
+}
+```
+
+- A `switch` needs a `default` and a `when` an `else`, which a value this build does not know takes.
+- `apiAnswer` gives a handler an input's value the server does not know as it came, so the handler's `default` throws
+  its own `Failure`.
+- A missing or null key reads as `Provider(rawValue: "")`, no case's value: a case of `""` is refused, and a field that
+  may have no value is `Provider?`.
+- The enum holds cases alone, at least one, no two of one value. A case's name begins with a small letter and is ASCII
+  letters, digits and `_`; a raw value of any other spelling is written beside it, one string literal with no backslash,
+  quote or dollar sign. No case is named `rawValue`, `self`, `none` or `some`, which Swift reads as something else. One
+  named by a word Swift reserves is written between backticks in the schema, as Swift wants it.
 
 ## Document
 
@@ -447,7 +507,7 @@ the others and are printed last, with the seconds the Mac measured:
   with no argument) as a dictionary key apart from one of another `Int`, and writes a time the app made as the nearest
   millisecond, refuses a text where a time goes and writes no time as no key (in Kotlin, as null); a document is
   written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes
-  too.
+  too; a known value is its constant, and one this build does not know is kept and written back.
   The client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
   input and returns nothing for a method that has none, and throws each case of
   `APICallError`. The server tests: `apiAnswer` answers each kind of method from its handler, one with no input or no

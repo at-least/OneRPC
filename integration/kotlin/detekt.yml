@@ -25,6 +25,8 @@ naming:
     active: true
     # the default lets a camelCase const pass
     constantPattern: '[A-Z][_A-Z0-9]*'
+    # the constant of a schema's case named by a word Kotlin reserves is between backticks
+    propertyPattern: '[A-Za-z][_A-Za-z0-9]*|`[a-z]+`'
 complexity:
   TooManyFunctions:
     active: false # a threshold

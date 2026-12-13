@@ -2,8 +2,11 @@ import SwiftParser
 import SwiftSyntax
 
 private func escapedName(_ field: Field) -> String {
-  field.isEscaped || Parser.parse(source: "_ = \(field.name)").hasError
-    ? "`\(field.name)`" : field.name
+  escaped(field.name, isEscaped: field.isEscaped)
+}
+
+private func escaped(_ name: String, isEscaped: Bool) -> String {
+  isEscaped || Parser.parse(source: "_ = \(name)").hasError ? "`\(name)`" : name
 }
 
 /// A label takes any word bare but the one that would open a parameter (inout); backticks around another are a
@@ -28,7 +31,7 @@ private func swiftType(_ type: Wire, structPrefix: String = "") -> String {
   case .double: "Double"
   case .list(let inner): "[" + swiftType(inner, structPrefix: structPrefix) + "]"
   case .optional(let inner): swiftType(inner, structPrefix: structPrefix) + "?"
-  case .structure(let name): structPrefix + name
+  case .structure(let name), .known(let name): structPrefix + name
   }
 }
 
@@ -40,6 +43,7 @@ private func swiftZero(_ type: FieldType, emptyStructures: Set<StructName>) -> S
   case .value(.list): "[]"
   case .value(.optional), .time: nil
   case .value(.structure(let name)): emptyStructures.contains(.shared(name)) ? ".init()" : ".zero"
+  case .value(.known): ".init(rawValue: \"\")"
   }
 }
 
@@ -62,6 +66,9 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     """
   for structure in schema.shared {
     out += declaration(of: structure, indent: "    ") + "\n"
+  }
+  for known in schema.knownValues {
+    out += declaration(of: known) + "\n"
   }
   for method in schema.methods where !method.structures.isEmpty {
     let declarations = method.structures.map { declaration(of: $0, indent: "        ") }
@@ -132,6 +139,27 @@ private func declaration(of structure: Structure, indent: String) -> String {
   return out + "\(indent)    }\n\(indent)}\n"
 }
 
+/// A struct, not an enum: a value the schema does not know yet is kept, and a switch over it needs a default.
+private func declaration(of known: KnownValues) -> String {
+  var out = swiftComment(known.comment, indent: "    ")
+  out += """
+        public struct \(known.name): RawRepresentable, Codable, Hashable, Sendable {
+            public let rawValue: String
+
+            public init(rawValue: String) {
+                self.rawValue = rawValue
+            }
+
+
+    """
+  for value in known.values {
+    out += swiftComment(value.comment, indent: "        ")
+    out +=
+      "        public static let \(escaped(value.name, isEscaped: value.isEscaped)) = \(known.name)(rawValue: \"\(value.wireValue)\")\n"
+  }
+  return out + "    }\n"
+}
+
 /// zero is fileprivate, so the app builds the type with each argument.
 private func coding(of structure: Structure, hasZero: Bool, emptyStructures: Set<StructName>)
   -> String
@@ -173,7 +201,7 @@ private func coding(of structure: Structure, hasZero: Bool, emptyStructures: Set
       case .value(.optional):
         out += "        try c.encodeIfPresent(self.\(escapedName(field)), forKey: \(key))\n"
       case .value(.string), .value(.bool), .value(.int), .value(.int64), .value(.double),
-        .value(.structure), .value(.list):
+        .value(.structure), .value(.known), .value(.list):
         out += "        try c.encode(self.\(escapedName(field)), forKey: \(key))\n"
       }
     }

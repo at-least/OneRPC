@@ -23,7 +23,7 @@ func commentFaults(in tree: SourceFileSyntax, file: String, lines: SourceLocatio
     }
     for run in stray {
       refuse(
-        "the comment `///\(run.lines[0])` is on no struct, field or method, so no generated file holds it; write it on the lines right above one, with no blank line between, or with // for a note the schema alone holds",
+        "the comment `///\(run.lines[0])` is on no struct, field or method, and no enum of known values or case of one, so no generated file holds it; write it on the lines right above one, with no blank line between, or with // for a note the schema alone holds",
         at: run.position)
     }
     for block in before.blocks + after.blocks {
@@ -79,7 +79,15 @@ private func beginsCommentedDeclaration(_ token: TokenSyntax) -> Bool {
   sequence(first: Syntax(token), next: \.parent).prefix { $0.position == token.position }
     .contains {
       $0.isProtocol(DeclSyntaxProtocol.self) && !$0.is(ImportDeclSyntax.self)
-        && !$0.is(EnumCaseDeclSyntax.self)
-        && $0.as(EnumDeclSyntax.self)?.name.text != "CodingKeys"
+        && !isCodingKeys($0)
     }
+}
+
+/// A CodingKeys enum or a case of one.
+private func isCodingKeys(_ declaration: Syntax) -> Bool {
+  guard declaration.is(EnumDeclSyntax.self) || declaration.is(EnumCaseDeclSyntax.self) else {
+    return false
+  }
+  return sequence(first: declaration, next: \.parent).lazy.compactMap { $0.as(EnumDeclSyntax.self) }
+    .first?.name.text == "CodingKeys"
 }

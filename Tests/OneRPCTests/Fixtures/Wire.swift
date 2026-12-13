@@ -25,6 +25,33 @@ struct Note {
   var views: Int?
   var marks: [Int]
   var due: Date?
+  var origin: Origin?
+}
+
+struct Origin {
+  /// The app the note was written in.
+  var app: NoteApp
+  var others: [NoteApp]
+  var last: NoteApp?
+  var reason: Reason
+}
+
+struct Reason {
+  var word: Word
+}
+
+/// An app notes come from.
+enum NoteApp: String {
+  /// This one. It writes */ and /* in its notes.
+  case notes
+  case paper = "Paper 筆記"
+  /// Not ours.
+  case web, desk
+}
+
+// Its cases are words Swift or Kotlin reserves and names of members the generated types have.
+enum Word: String {
+  case `default`, `in`, `is`, `init`, val, hashCode, hashValue, serializer
 }
 
 struct Shelf {

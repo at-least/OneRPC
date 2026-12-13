@@ -3,7 +3,7 @@ import Testing
 @testable import OneRPC
 
 private let topRule =
-  "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
+  "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, enum Name: String { case a, b }, and methods, enum Name: SignedIn (or : SignedOut, or : Get)"
 
 struct DeclarationsTests {
   @Test func aStructDeclaredInsideAStructIsRefusedAndAFieldMayNameIt() {
@@ -57,7 +57,7 @@ struct DeclarationsTests {
     let declared = try #require(declarations(in: source, file: "A.swift").structs.first)
     #expect(declared.properties.map(\.name) == ["default"])
     #expect(declared.codingKeys?.map(\.name) == ["default"])
-    #expect(declared.codingKeys?.map(\.jsonName) == ["d"])
+    #expect(declared.codingKeys?.map(\.value) == ["d"])
   }
 
   @Test func aClassWrittenErrorIsRefusedAndCouldBeTheErrorBody() {
@@ -100,6 +100,33 @@ struct DeclarationsTests {
       ])
   }
 
+  @Test func anEnumOfStringsAloneIsReadWithItsCasesAsTheyAreWritten() throws {
+    let source =
+      "/// Of K.\nenum K: String {\n  /// Of both.\n  case a, `in` = \"x y\"\n  case b = \"\\(1)\"\n}"
+    let found = declarations(in: source, file: "A.swift")
+    #expect(found.faults == [])
+    let declared = try #require(found.structs.first)
+    #expect(declared.name == .shared("K"))
+    #expect(declared.comment == [" Of K."])
+    let cases = try #require(declared.knownValues)
+    #expect(cases.map(\.name) == ["a", "in", "b"])
+    #expect(cases.map(\.isEscaped) == [false, true, false])
+    #expect(cases.map(\.value) == ["a", "x y", nil])
+    #expect(cases.map(\.comment) == [[" Of both."], [" Of both."], []])
+    #expect(cases.map(\.line) == [4, 4, 5])
+  }
+
+  @Test func anEnumOfKnownValuesThatIsRefusedIsDeclaredAllTheSame() {
+    for source in [
+      "enum K: String { case a(Int) }", "enum K: Int { case a }", "struct A { enum K {} }",
+    ] {
+      let found = declarations(in: source, file: "A.swift")
+      #expect(found.faults.count == 1, "\(source)")
+      #expect(found.lacks(.structure("K")) == false, "\(source)")
+      #expect(found.lacks(.holder), "\(source)")
+    }
+  }
+
   @Test func aCodingKeysEnumOfNoStringRawValuesIsRefusedAndItsCasesAreNotRead() throws {
     let source = "struct A {\n  var a: Int\n  enum CodingKeys: CodingKey { case a }\n}"
     let found = declarations(in: source, file: "A.swift")
@@ -118,7 +145,7 @@ struct DeclarationsTests {
     let source =
       "struct A {\n  var a: Int\n  enum CodingKeys: String, CodingKey { case a = \(raw) }\n}"
     let declared = try #require(declarations(in: source, file: "A.swift").structs.first)
-    #expect(declared.codingKeys?.map(\.jsonName) == [nil])
+    #expect(declared.codingKeys?.map(\.value) == [nil])
     #expect(declared.codingKeys?.map(\.rawText) == [raw])
   }
 

@@ -66,7 +66,9 @@ struct StructDeclaration {
   let comment: [String]
   var inheritance = Inheritance.nothing
   var properties: [Property] = []
-  var codingKeys: [KeyCase]?
+  var codingKeys: [EnumCase]?
+  /// What an enum of known values holds in place of fields; nil for a struct.
+  var knownValues: [EnumCase]?
 }
 
 enum Marker: String, CaseIterable {
@@ -78,6 +80,10 @@ enum Marker: String, CaseIterable {
     let others = allCases.dropFirst().map { "or : \($0.rawValue)" }.joined(separator: ", ")
     return "enum \(name): \(allCases[0].rawValue) (\(others))"
   }
+}
+
+private func knownValuesWritten(for name: String) -> String {
+  "enum \(name): String { case a, b }"
 }
 
 struct MethodDeclaration {
@@ -100,9 +106,12 @@ struct Property {
   let attributes: [String]
 }
 
-struct KeyCase {
+/// A case of an enum of String raw values; value is nil for a raw value that is no plain string.
+struct EnumCase {
   let name: String
-  let jsonName: String?
+  let isEscaped: Bool
+  let comment: [String]
+  let value: String?
   let rawText: String
   let line: Int
 }
@@ -291,7 +300,7 @@ private struct Reader {
   }
 
   private let topRule =
-    "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, and methods, \(Marker.written(for: "Name"))"
+    "the schema's top level holds import lines, schema structs, struct Name { var field: Type }, enums of known values, \(knownValuesWritten(for: "Name")), and methods, \(Marker.written(for: "Name"))"
 
   mutating func read(topLevel item: CodeBlockItemSyntax.Item) {
     guard case .decl(let declaration) = item else {
@@ -395,10 +404,23 @@ private struct Reader {
     return declared
   }
 
-  private mutating func refuseNested(
-    _ name: String, _ inherited: [String], inside owner: StructName, at node: some SyntaxProtocol
-  ) {
-    var could: Set<Unread.Could> = [.holdFields]
+  /// Refuses a struct or an enum declared inside another declaration; false for a member that is neither.
+  @discardableResult
+  private mutating func refuseNested(_ member: DeclSyntax, inside owner: StructName) -> Bool {
+    let name: String
+    let inherited: [String]
+    let keyword: TokenSyntax
+    if let node = member.as(StructDeclSyntax.self) {
+      (name, inherited) = (node.name.text, self.inherited(node.inheritanceClause))
+      keyword = node.structKeyword
+    } else if let node = member.as(EnumDeclSyntax.self), node.name.text != "CodingKeys" {
+      (name, inherited) = (node.name.text, self.inherited(node.inheritanceClause))
+      keyword = node.enumKeyword
+    } else {
+      return false
+    }
+    let isOfKnownValues = member.is(EnumDeclSyntax.self) && !hasMarker(inherited)
+    var could: Set<Unread.Could> = isOfKnownValues ? [] : [.holdFields]
     if hasMarker(inherited) {
       could.insert(.beMethod)
     }
@@ -406,13 +428,11 @@ private struct Reader {
       could.insert(.beErrorBody)
     }
     refuse(
-      whole: name, could: could, "\(name) is declared inside \(owner); declare it at the top level",
-      line: line(of: node))
-  }
-
-  private mutating func refuseNested(_ node: StructDeclSyntax, inside owner: StructName) {
-    refuseNested(
-      node.name.text, inherited(node.inheritanceClause), inside: owner, at: node.structKeyword)
+      whole: name, could: could,
+      "\(name) is declared inside \(owner); declare it at the top level"
+        + (isOfKnownValues ? ", \(knownValuesWritten(for: name))" : ""),
+      line: line(of: keyword))
+    return true
   }
 
   private mutating func read(topLevel node: EnumDeclSyntax) {
@@ -438,19 +458,15 @@ private struct Reader {
           line: line)
       } else if structs.contains(where: { Part(rawValue: $0.name.text) != nil }) {
         refuse(whole: name, could: [.beMethod, .holdFields], whoCalls, line: line)
+      } else if inherited == ["String"] {
+        found.structs.append(knownValuesDeclared(node))
       } else {
         refuse(
           whole: name, could: [],
-          "\(name) is written \(written); the schema's only enums are methods, \(Marker.written(for: name)), and a field holds no enum: write a field of \(name) as String and take the enum out",
+          "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), or a field's known values, \(knownValuesWritten(for: name)), : String alone",
           line: line)
-        for held in structs {
-          refuseNested(held, inside: .shared(name))
-        }
-        for held in members.compactMap({ $0.as(EnumDeclSyntax.self) }) {
-          let markers = self.inherited(held.inheritanceClause)
-          if hasMarker(markers) {
-            refuseNested(held.name.text, markers, inside: .shared(name), at: held.enumKeyword)
-          }
+        for member in members {
+          refuseNested(member, inside: .shared(name))
         }
       }
       return
@@ -470,13 +486,16 @@ private struct Reader {
     var firstLines: [Part: Int] = [:]
     for member in members {
       guard let held = member.as(StructDeclSyntax.self) else {
+        if refuseNested(member, inside: .shared(name)) {
+          continue
+        }
         fault(
           "\(name) has \(description(of: member)); a method is written \(Marker.written(for: "Name")), and holds struct Input and struct Output, nothing else; \(removal(of: member))",
           at: member)
         continue
       }
       guard let part = Part(rawValue: held.name.text) else {
-        refuseNested(held, inside: .shared(name))
+        refuseNested(member, inside: .shared(name))
         continue
       }
       let partLine = self.line(of: held.structKeyword)
@@ -494,6 +513,34 @@ private struct Reader {
       }
     }
     found.methods.append(declared)
+  }
+
+  private mutating func knownValuesDeclared(_ node: EnumDeclSyntax) -> StructDeclaration {
+    let name = node.name.text
+    var declared = StructDeclaration(
+      name: .shared(name), file: file, line: line(of: node.enumKeyword), comment: comment(on: node))
+    let beside =
+      node.attributes.map(\.trimmedDescription) + node.modifiers.map(\.trimmedDescription)
+      + [node.genericParameterClause?.trimmedDescription].compactMap(\.self)
+    for extra in beside {
+      fault(
+        "\(name) is written with \(extra); an enum of known values is written \(knownValuesWritten(for: name)) alone, and the generated type is public",
+        line: declared.line)
+    }
+    let members = node.memberBlock.members.map(\.decl).filter {
+      !refuseNested($0, inside: .shared(name))
+    }
+    let rule =
+      "an enum of known values holds cases alone, each written case name or case name = \"wire_value\""
+    for written in members.compactMap({ $0.as(EnumCaseDeclSyntax.self) }) {
+      for extra in written.attributes.map(\.trimmedDescription)
+        + written.modifiers.map(\.trimmedDescription)
+      {
+        fault("\(name) has a case written with \(extra); \(rule)", at: written.caseKeyword)
+      }
+    }
+    declared.knownValues = cases(in: members, of: name, rule: rule)
+    return declared
   }
 
   private mutating func read(
@@ -519,20 +566,16 @@ private struct Reader {
           at: member)
         return
       }
-      declared.codingKeys = cases(of: keys, in: name)
+      declared.codingKeys = cases(
+        in: keys.memberBlock.members.map(\.decl), of: "\(name)'s CodingKeys",
+        rule:
+          "a CodingKeys enum holds cases alone, each written case name or case name = \"json_name\""
+      )
     } else if let alias = member.as(TypeAliasDeclSyntax.self), alias.name.text == "CodingKeys" {
       fault(
         "\(name) names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct",
         at: member)
-    } else if let held = member.as(StructDeclSyntax.self) {
-      refuseNested(held, inside: name)
-    } else if let held = member.as(EnumDeclSyntax.self) {
-      let held = held.name.text
-      refuse(
-        whole: held, could: [],
-        "\(name) has the enum \(held); \(memberRule), and a field holds no enum: take \(held) out and write a field of it as String",
-        line: line(of: member))
-    } else {
+    } else if !refuseNested(member, inside: name) {
       fault(
         "\(name) has \(description(of: member)); \(memberRule); \(removal(of: member))", at: member)
     }
@@ -618,39 +661,37 @@ private struct Reader {
     }
   }
 
-  private mutating func cases(of keys: EnumDeclSyntax, in owner: StructName) -> [KeyCase] {
-    let enumName = "\(owner)'s CodingKeys"
-    var cases: [KeyCase] = []
-    for member in keys.memberBlock.members {
-      guard let declaration = member.decl.as(EnumCaseDeclSyntax.self) else {
-        fault("\(enumName) has \(description(of: member.decl)); \(keysRule)", at: member)
+  private mutating func cases(in members: [DeclSyntax], of enumName: String, rule: String)
+    -> [EnumCase]
+  {
+    var cases: [EnumCase] = []
+    for member in members {
+      guard let declaration = member.as(EnumCaseDeclSyntax.self) else {
+        fault("\(enumName) has \(description(of: member)); \(rule)", at: member)
         continue
       }
       for element in declaration.elements {
         let name = element.name.text.filter { $0 != "`" }
         let line = line(of: element)
         if element.parameterClause != nil {
-          fault(
-            "\(enumName) has the case \(name) with an associated value; \(keysRule)", line: line)
+          fault("\(enumName) has the case \(name) with an associated value; \(rule)", line: line)
         }
         if let first = cases.first(where: { $0.name == name }) {
           fault(
             "\(enumName) declares case \(name) here and at \(file):\(line); take one out",
             line: first.line)
-        } else if let raw = element.rawValue?.value {
-          cases.append(
-            KeyCase(
-              name: name, jsonName: plainString(raw), rawText: raw.trimmedDescription, line: line))
         } else {
-          cases.append(KeyCase(name: name, jsonName: name, rawText: "", line: line))
+          let raw = element.rawValue?.value
+          cases.append(
+            EnumCase(
+              name: name, isEscaped: element.name.text.hasPrefix("`"),
+              comment: comment(on: declaration), value: raw.map(plainString) ?? name,
+              rawText: raw?.trimmedDescription ?? "", line: line))
         }
       }
     }
     return cases
   }
-
-  private let keysRule =
-    "a CodingKeys enum holds cases alone, each written case name or case name = \"json_name\""
 
   private func plainString(_ expression: ExprSyntax) -> String? {
     guard let literal = expression.as(StringLiteralExprSyntax.self), literal.segments.count == 1,

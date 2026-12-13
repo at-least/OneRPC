@@ -14,7 +14,7 @@ private func kotlinType(_ type: Wire) -> String {
   case .double: "Double"
   case .list(let inner): "List<" + kotlinType(inner) + ">"
   case .optional(let inner): kotlinType(inner) + "?"
-  case .structure(let name): name
+  case .structure(let name), .known(let name): name
   }
 }
 
@@ -27,6 +27,7 @@ private func kotlinDefault(_ type: FieldType, emptyStructures: Set<StructName>) 
   case .value(.list): "emptyList()"
   case .value(.optional), .time: "null"
   case .value(.structure(let name)): emptyStructures.contains(.shared(name)) ? name : name + "()"
+  case .value(.known(let name)): name + "(\"\")"
   }
 }
 
@@ -128,6 +129,9 @@ func kotlinText(
     out += declaration(
       of: structure, visibility: visibility, indent: "", emptyStructures: emptyStructures)
     out += "\n"
+  }
+  for known in schema.knownValues {
+    out += declaration(of: known, visibility: visibility) + "\n"
   }
   for method in methods where !method.structures.isEmpty {
     let declarations = method.structures.map {
@@ -282,6 +286,24 @@ private func declaration(
       "\(indent)    @SerialName(\"\(field.jsonName)\") \(serializer)public val \(name): \(type) = \(initial),\n"
   }
   return out + "\(indent))\n"
+}
+
+/// A class, not an enum: a value the schema does not know yet is kept, and a when over it needs an else.
+private func declaration(of known: KnownValues, visibility: String) -> String {
+  var out = kotlinComment(known.comment, indent: "")
+  out += """
+    @JvmInline
+    @Serializable
+    \(visibility) value class \(known.name)(public val rawValue: String) {
+      public companion object {
+
+    """
+  for value in known.values {
+    out += kotlinComment(value.comment, indent: "    ")
+    out +=
+      "    public val \(kotlinName(value.name)): \(known.name) = \(known.name)(\"\(value.wireValue)\")\n"
+  }
+  return out + "  }\n}\n"
 }
 
 /// It reads the JSON element, not decodeLong, which takes a text of digits too.
