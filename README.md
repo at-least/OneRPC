@@ -118,7 +118,12 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   an output nor a refusal. A client function throws `.unreadableAnswer`, its `why` `account: missing` (in Kotlin
   `ApiUnreadableAnswer`, its `place` `account`), with the status on its `response`; `apiAnswer` answers such an input
   as `.unreadableInput`.
-- A method with no output has no field to miss: any JSON object is its answer, a proxy's `{}` too.
+- A method with no output has no field to miss: any JSON object is its answer, a proxy's `{}` too. Where the app acts
+  on the answer (deletes what it sent), the method has an output with a field the server always sends, as the sent
+  batch's `batchID`.
+- An unreadable answer of status 200 is no success: a proxy whose routes match nothing may answer an empty 200, and
+  the method never ran. The app takes it as it takes `.sendFailed`, not known to be done, and does not read the status
+  to call it done.
 - The error body and each document have a field that is no `T?`, which `generate` sees to, so `{}` is neither.
 - That a key is there says nothing of its value: `""` is read, and a server that takes no empty name checks it.
 - One element of a list that lacks a field makes the whole body unread.
