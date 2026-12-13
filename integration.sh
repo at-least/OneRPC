@@ -11,7 +11,7 @@ failed=0
 
 wire_tests=11
 client_tests=12
-kotlin_client_tests=12
+kotlin_client_tests=13
 server_tests=27
 two_versions_tests=2
 kotlin_reports=TEST-app.api

@@ -6,6 +6,7 @@ import kotlin.coroutines.startCoroutine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApiClientTest {
@@ -55,6 +56,38 @@ class ApiClientTest {
                 ListShelves.Output(listOf(shelf), "shelves", Extra, markers = emptyList()),
             )
             .replace(""""notes":[]""", """"notes":$notes""")
+
+    /**
+     * An app that sends from a thread of its own, with no coroutine library, has the answer in
+     * place.
+     */
+    @Test
+    fun aCallWhoseSendDoesNotSuspendHasRunWholeOnItsCallersThreadWhenItsStartReturns() {
+        val threads = mutableListOf<Thread>()
+        val answers =
+            listOf(
+                200 to "{}",
+                200 to "",
+                409 to """{"code":"c","message":"m"}""",
+                502 to "no JSON",
+            )
+        for ((status, body) in answers) {
+            val transport = ApiTransport {
+                threads += Thread.currentThread()
+                ApiResponse(status, body)
+            }
+            var ended = false
+            val call: suspend () -> Unit = { transport.ping() }
+            call.startCoroutine(
+                Continuation(EmptyCoroutineContext) {
+                    threads += Thread.currentThread()
+                    ended = true
+                },
+            )
+            assertTrue("$status $body has not ended", ended)
+        }
+        assertEquals(List(2 * answers.size) { Thread.currentThread() }, threads)
+    }
 
     @Test
     fun aPostIsSentAsItsInputsJsonToItsMethodsPathAndItsOutputIsRead() {

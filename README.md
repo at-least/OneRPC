@@ -455,6 +455,11 @@ token is `send`'s business. A method whose `Input` has no field has a function t
 posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any JSON object as its
 answer. No type is generated for either.
 
+A Kotlin client function suspends in `send` alone, starts no thread and needs no coroutine library. With a `send` that
+blocks and never suspends, a call made by the standard library's `startCoroutine` with an `EmptyCoroutineContext` has
+run whole on the caller's thread when `startCoroutine` returns, so an app that sends from a thread of its own needs no
+second client.
+
 ```swift
 struct HTTP: APITransport {
   let server: URL
