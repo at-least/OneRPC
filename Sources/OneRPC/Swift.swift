@@ -309,6 +309,7 @@ private func clientTypes(errorBody: String) -> String {
       /// The server answered with another status than 200 and the schema's error body.
       case refused(method: String, status: Int, error: API.\#(errorBody))
       /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
+      /// why names the place and quotes nothing of the body, which may hold a token.
       case unreadableAnswer(method: String, response: APIResponse, why: String)
   }
 
@@ -334,7 +335,7 @@ private func clientAnswer(errorBody: String) -> String {
           do {
               return try JSONDecoder().decode(Body.self, from: response.body)
           } catch {
-              throw .unreadableAnswer(method: method, response: response, why: "\(error)")
+              throw .unreadableAnswer(method: method, response: response, why: error.whyUnread)
           }
       }
 
@@ -365,6 +366,53 @@ let swiftEncoder = """
   }
 
   """
+
+/// The decoder's own description can quote a value of the body, and what a client throws is logged.
+let swiftWhyUnread = #"""
+  extension Error {
+      /// Why a body is not read, the place named by its JSON keys: note.tags[1]: expected a string. It quotes no value
+      /// of the body, which may be a secret.
+      fileprivate var whyUnread: String {
+          guard let error = self as? DecodingError else { return "\(self)" }
+          func path(_ keys: [any CodingKey]) -> String {
+              guard !keys.isEmpty else { return "the body" }
+              var path = ""
+              for key in keys {
+                  if let index = key.intValue {
+                      path += "[\(index)]"
+                  } else {
+                      path += (path.isEmpty ? "" : ".") + key.stringValue
+                  }
+              }
+              return path
+          }
+          func kind(_ type: Any.Type) -> String {
+              switch type {
+              case is String.Type: "a string"
+              case is Bool.Type: "true or false"
+              case is any Numeric.Type: "a number"
+              case is [Any].Type: "an array"
+              default: "an object"
+              }
+          }
+          switch error {
+          case .valueNotFound(let type, let context):
+              return "\(path(context.codingPath)): expected \(kind(type)), found null"
+          case .typeMismatch(let type, let context):
+              return "\(path(context.codingPath)): expected \(kind(type))"
+          // a decoder may give a number of the wrong size or a fraction this error, with no path
+          case .dataCorrupted(let context) where context.codingPath.isEmpty:
+              return "the body is not JSON, or holds a number its field cannot"
+          case .dataCorrupted(let context):
+              return "\(path(context.codingPath)): a value the field cannot hold"
+          // keyNotFound too, which no generated type throws: a missing key reads as the field's zero value
+          default:
+              return "\(error)"
+          }
+      }
+  }
+
+  """#
 
 /// What a method's body that holds no field is read as, the server's input or the client's answer: any JSON
 /// object. The init(from:) Swift writes for an empty struct asks for no container, so it reads any JSON.
@@ -414,5 +462,5 @@ private func client(methods: [Method], errorBody: String) -> String {
     out += "        \(read)try await answer(to: \(request), of: \"\(name)\")\n    }\n"
   }
   return out + "}\n\nextension APITransport {\n" + clientAnswer(errorBody: errorBody)
-    + clientBody + "}\n\n" + swiftEncoder
+    + clientBody + "}\n\n" + swiftEncoder + "\n" + swiftWhyUnread
 }

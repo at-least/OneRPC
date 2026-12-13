@@ -332,10 +332,17 @@ let output = try await HTTP(server: server).putNote(API.PutNote.Input(note: note
 server gives `apiAnswer`. A function throws `APICallError<Failure>`, `Failure` being what `send` throws, each case
 with the method's name: `.sendFailed` with what `send` threw, a timeout after the request reached the server too, so
 the server may have run the method; `.refused` for an answer of another status than 200, with the status and the
-schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what its status says it holds;
-and `.unwritableInput` for an input JSON cannot hold, before anything is sent. In Kotlin a function throws
-`ApiRefused`, `ApiUnreadableAnswer` or `ApiUnwritableInput`, each an `ApiCallException`, and what `send` threw as it
-is.
+schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what its status says it holds,
+its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput` for an input JSON cannot
+hold, before anything is sent. In Kotlin a function throws `ApiRefused`, `ApiUnreadableAnswer` or
+`ApiUnwritableInput`, each an `ApiCallException`, and what `send` threw as it is.
+
+An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
+a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
+string`), and `ApiUnreadableAnswer`'s `place` is that place, `the body`, or `a time`, whose place kotlinx.serialization
+does not give. The body itself is the error's `response`, for the app to read; a Kotlin `ApiResponse` and `ApiRequest`
+print theirs, so log neither. `.refused` prints the schema's error body, so a field of it holds nothing an app must not
+log.
 
 ```swift
 do {
@@ -457,10 +464,10 @@ its `body` as JSON; a 200 is an output's alone, so a failure that gives 200 is a
 of a request `apiAnswer` answers itself, with its own status and `Failure.body(of:)`: `.noSuchMethod`, a name that is
 not a method's letter for letter (404); `.wrongVerb`, a get that was posted or a post that was got (405);
 `.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400),
-its `why` naming the place by the input's JSON keys, an index in brackets: `the body is not JSON`, `the body: expected
+its `why` naming the place by the input's JSON keys, an index in brackets, and quoting no value: `the body: expected
 an object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, `an array`, `an object`),
-`note.tags[1]: expected a string, found null`, and for a value of the right kind that does not fit (a number past
-`Int64`) the place and the decoder's own reason;
+`note.tags[1]: expected a string, found null`, and `the body is not JSON, or holds a number its field cannot`, two
+things Foundation's decoder tells apart by no place (a fraction for an `Int`, a number past `Int64`);
 `.unwritableOutput`, an output JSON cannot hold, a `Double` that is no number (500). An error body JSON cannot hold is
 answered 500 with `{}`, under the outcome it was the body of, and `unwritableErrorBody` says why; it is nil for every
 other answer.
@@ -517,11 +524,12 @@ the others and are printed last, with the seconds the Mac measured:
   too; a known value is its constant and in its type's `known`, and one this build does not know is kept and written
   back.
   The client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
-  input and returns nothing for a method that has none, and throws each case of
-  `APICallError`. The server tests: `apiAnswer` answers each kind of method from its handler, one with no input or no
-  output too, writes the same bytes each time, `/` as it is, answers each failure and each unanswered request with its
-  status and error body and gives its outcome, a failure's own `response` the same, an unreadable input's `why` naming
-  its place, answers each client function given it as the transport, reaches no handler when the closure throws, and runs the handler and refuses an input
+  input and returns nothing for a method that has none, and throws each case of `APICallError`, which prints nothing
+  of a body it did not read. The server tests: `apiAnswer` answers each kind of method from its handler, one with no
+  input or no output too, writes the same bytes each time, `/` as it is, answers each failure and each unanswered
+  request with its status and error body and gives its outcome, a failure's own `response` the same, an unreadable
+  input's `why` naming its place, answers each client function given it as the transport, reaches no handler when the
+  closure throws, and runs the handler and refuses an input
   under the task-local the closure sets, who calls known after the answer for a signed-in call alone;
 - swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;

@@ -4,6 +4,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -76,33 +77,62 @@ class ApiClientTest {
     }
 
     @Test
-    fun a200WithATextWhereATimeGoesIsThrownAsUnreadableWithTheAnswer() {
-        val answer = """{"shelf":{"top":{"due":"tomorrow"}}}"""
-        val thrown =
-            assertThrows(ApiUnreadableAnswer::class.java) {
-                result { transport(200, answer).putNote(PutNote.Input()) }
-            }
-        assertEquals(ApiResponse(200, answer), thrown.response)
+    fun a200WithNoTimeWhereATimeGoesIsThrownAsUnreadableAtATimeAndQuotesNothingOfIt() {
+        for (time in
+            listOf("\"912345678\"", "912345678.5", "{\"a\":912345678}", "[912345678]", "true")) {
+            val answer = """{"shelves":[{"opened":$time}]}"""
+            val thrown =
+                assertThrows(answer, ApiUnreadableAnswer::class.java) {
+                    result { transport(200, answer).listShelves() }
+                }
+            assertEquals(ApiResponse(200, answer), thrown.response)
+            assertEquals("a time", thrown.place)
+            assertQuotesNothing(thrown)
+        }
+    }
+
+    /** A token or a phone in a body is not in what an app or its crash reporter logs. */
+    private fun assertQuotesNothing(thrown: ApiCallException) {
+        val logged = thrown.stackTraceToString()
+        assertFalse(logged, logged.contains("912345678"))
     }
 
     @Test
-    fun a200WhoseBodyIsNotTheOutputIsThrownAsUnreadableWithTheAnswer() {
-        val thrown =
-            assertThrows(ApiUnreadableAnswer::class.java) {
-                result { transport(200, "a proxy's page").listShelves() }
-            }
-        assertEquals("ListShelves", thrown.method)
-        assertEquals(ApiResponse(200, "a proxy's page"), thrown.response)
+    fun a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndQuotesNothingOfIt() {
+        val bodies =
+            listOf(
+                "912345678, a proxy's page" to "the body",
+                """["912345678"]""" to "the body",
+                """{"url_path":"912345678",""" to "url_path",
+                """{"url_path":{"912345678":1}}""" to "url_path",
+                """{"shelves":[{"weight":"NT 912345678"}]}""" to "shelves[0].weight",
+                """{"shelves":[{"notes":[{"words":"NT 912345678"}]}]}""" to
+                    "shelves[0].notes[0].words",
+                """{"shelves":[{"notes":[{"pinned":"912345678"}]}]}""" to
+                    "shelves[0].notes[0].pinned",
+            )
+        for ((body, place) in bodies) {
+            val thrown =
+                assertThrows(body, ApiUnreadableAnswer::class.java) {
+                    result { transport(200, body).listShelves() }
+                }
+            assertEquals("ListShelves", thrown.method)
+            assertEquals(ApiResponse(200, body), thrown.response)
+            assertEquals(place, thrown.place)
+            assertEquals("ListShelves's answer of status 200 is not read at $place", thrown.message)
+            assertQuotesNothing(thrown)
+        }
     }
 
     @Test
     fun anInputJsonCannotHoldIsThrownAndNothingIsSent() {
-        val heavy = PutDraft.Input(weight = Double.NaN)
+        val heavy = PutDraft.Input(note = Note(id = "912345678"), weight = Double.NaN)
         val thrown =
             assertThrows(ApiUnwritableInput::class.java) {
                 result { transport(200, "{}").putDraft(heavy) }
             }
         assertEquals("PutDraft", thrown.method)
+        assertQuotesNothing(thrown)
         assertEquals(emptyList<ApiRequest>(), sent)
     }
 

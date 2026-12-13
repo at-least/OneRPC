@@ -285,7 +285,8 @@ struct APIServerTests {
   }
 
   @Test(arguments: [
-    ("no JSON", "the body is not JSON"),
+    ("no JSON", "the body is not JSON, or holds a number its field cannot"),
+    (#"{"note":{"words":1.5}}"#, "the body is not JSON, or holds a number its field cannot"),
     ("[]", "the body: expected an object"),
     (#"{"shelf":"full","note":7}"#, "note: expected an object"),
     (#"{"note":{"marks":[1,"two"]}}"#, "note.marks[1]: expected a number"),

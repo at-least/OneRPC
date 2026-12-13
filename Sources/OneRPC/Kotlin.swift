@@ -103,8 +103,8 @@ func kotlinText(
   if hasTime {
     out += """
       import kotlinx.serialization.json.JsonDecoder
-      import kotlinx.serialization.json.jsonPrimitive
-      import kotlinx.serialization.json.long
+      import kotlinx.serialization.json.JsonPrimitive
+      import kotlinx.serialization.json.longOrNull
 
       """
   }
@@ -173,30 +173,29 @@ func kotlinText(
     }
 
     /** What a method's client function throws, besides what send threw. */
-    \(visibility) sealed class ApiCallException(message: String, cause: Throwable?) : Exception(message, cause)
+    \(visibility) sealed class ApiCallException(message: String) : Exception(message)
 
     /** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
-    \(visibility) class ApiUnwritableInput(
-        public val method: String,
-        cause: IllegalArgumentException,
-    ) : ApiCallException("$method's input is not written as JSON", cause)
+    \(visibility) class ApiUnwritableInput(public val method: String) :
+        ApiCallException("$method's input is not written as JSON: a Double in it is no number")
 
     /** The server answered with another status than 200 and the schema's error body. */
     \(visibility) class ApiRefused(
         public val method: String,
         public val status: Int,
         public val error: \(schema.errorBody),
-    ) : ApiCallException("$method was answered $status: $error", null)
+    ) : ApiCallException("$method was answered $status: $error")
 
     /**
      * The body is not JSON of what its status says it holds: a 200's the method's output, another's
-     * the error body.
+     * the error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], the body
+     * itself, or a time. The message quotes nothing of the body, which may hold a token.
      */
     \(visibility) class ApiUnreadableAnswer(
         public val method: String,
         public val response: ApiResponse,
-        cause: IllegalArgumentException,
-    ) : ApiCallException("$method's answer is not read from ${response.body}", cause)
+        public val place: String,
+    ) : ApiCallException("$method's answer of status ${response.status} is not read at $place")
 
     private val apiErrorBodySerializer = \(schema.errorBody).serializer()
 
@@ -216,14 +215,22 @@ func kotlinText(
         try {
           ApiJson.decodeFromString(serializer, response.body)
         } catch (e: IllegalArgumentException) {
-          throw ApiUnreadableAnswer(method, response, e)
+          throw ApiUnreadableAnswer(method, response, place(e))
         }
+
+    /** The decoder's own message quotes the body, so its path alone is taken, and it is no cause. */
+    private fun place(e: IllegalArgumentException): String {
+      val said = e.message.orEmpty().substringBefore("\\nJSON input:")
+      val path = "at path: \\\\$(\\\\S*)".toRegex().findAll(said).lastOrNull() ?: return "a time"
+      return path.groupValues[1].removePrefix(".").ifEmpty { "the body" }
+    }
 
     private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
         try {
           ApiJson.encodeToString(serializer, input)
-        } catch (e: IllegalArgumentException) {
-          throw ApiUnwritableInput(method, e)
+        } catch (expected: IllegalArgumentException) {
+          // no cause: an older kotlinx.serialization quotes the input in its message
+          throw ApiUnwritableInput(method)
         }
 
     """
@@ -329,9 +336,10 @@ private func kotlinTimeSerializer(visibility: String) -> String {
     }
 
     override fun deserialize(decoder: Decoder): kotlin.time.Instant {
-      val number = (decoder as JsonDecoder).decodeJsonElement().jsonPrimitive
-      require(!number.isString) { "$number is a text, not the milliseconds since 1970" }
-      return kotlin.time.Instant.fromEpochMilliseconds(number.long)
+      val number = (decoder as JsonDecoder).decodeJsonElement() as? JsonPrimitive
+      val milliseconds = number?.takeUnless { it.isString }?.longOrNull
+      requireNotNull(milliseconds) { "a time is not the milliseconds since 1970" }
+      return kotlin.time.Instant.fromEpochMilliseconds(milliseconds)
     }
   }
 

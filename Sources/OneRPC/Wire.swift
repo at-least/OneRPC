@@ -76,12 +76,13 @@ let takenNames: Set<String> = [
   "CodingKey", "Decoder", "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type",
   "Protocol",
   "Boolean", "Long", "List", "Json", "KSerializer", "SerialName", "Serializable",
-  "SerialDescriptor", "PrimitiveSerialDescriptor", "PrimitiveKind", "JsonDecoder", "ApiJson",
+  "SerialDescriptor", "PrimitiveSerialDescriptor", "PrimitiveKind", "JsonDecoder", "JsonPrimitive",
+  "ApiJson",
   "ApiTimeSerializer", "ApiNothing", "ApiTransport", "API_PATH_PREFIX", "APIRequest", "APIVerb",
   "APIResponse",
   "APICallError", "APINothing", "ApiRequest", "ApiResponse", "ApiCallException", "ApiRefused",
   "ApiUnreadableAnswer", "ApiUnwritableInput", "ApiVerb", "IllegalArgumentException", "Exception",
-  "Throwable", "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET", "POST", "Input",
+  "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET", "POST", "Input",
   "Output",
 ]
 

@@ -113,16 +113,36 @@ struct APIClientTests {
     }
   }
 
-  @Test func a200WhoseBodyIsNotTheOutputIsThrownAsUnreadableWithTheAnswer() async {
-    let transport = Transport(status: 200, body: "a proxy's page")
-    let answered = APIResponse(status: 200, body: Data("a proxy's page".utf8))
+  /// A token or a phone in an answer is not in the error an app logs.
+  @Test(arguments: [
+    ("912345678, a proxy's page", "the body is not JSON, or holds a number its field cannot"),
+    (#"{"url_path":"912345678""#, "the body is not JSON, or holds a number its field cannot"),
+    (
+      #"{"shelves":[{"notes":[{"words":912345678.5}]}]}"#,
+      "the body is not JSON, or holds a number its field cannot"
+    ),
+    (#"["912345678"]"#, "the body: expected an object"),
+    (#"{"url_path":{"912345678":1}}"#, "url_path: expected a string"),
+    (
+      #"{"shelves":[{"notes":[{"words":"912345678"}]}]}"#,
+      "shelves[0].notes[0].words: expected a number"
+    ),
+    (#"{"shelves":[{"opened":"912345678"}]}"#, "shelves[0].opened: expected a number"),
+  ])
+  func a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndTheErrorPrintsNothingOfIt(
+    body: String, why expected: String
+  ) async {
+    let transport = Transport(status: 200, body: body)
     do {
       let output = try await transport.listShelves()
-      Issue.record("listShelves read \(output) from a body that is no JSON")
+      Issue.record("listShelves read \(output) from \(body)")
     } catch .unreadableAnswer(let method, let response, let why) {
       #expect(method == "ListShelves")
-      #expect(response == answered)
-      #expect(!why.isEmpty)
+      #expect(response == APIResponse(status: 200, body: Data(body.utf8)))
+      #expect(why == expected)
+      let thrown = APICallError<Offline>.unreadableAnswer(
+        method: method, response: response, why: why)
+      #expect(!"\(thrown)\(String(reflecting: thrown))".contains("912345678"))
     } catch {
       Issue.record("listShelves threw \(error), not unreadableAnswer")
     }
