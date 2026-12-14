@@ -3,6 +3,7 @@ package app.api
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
+import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -53,12 +54,12 @@ class ApiClientTest {
             slots = emptyList(),
         )
 
-    private val noteJson = ApiJson.encodeToString(Note.serializer(), note("n1"))
+    private val noteJson = ApiJson.encodeToString(serializer<Note>(), note("n1"))
 
     /** The answer of a listShelves whose one shelf holds these notes. */
     private fun answerHolding(notes: String): String =
         ApiJson.encodeToString(
-                ListShelves.Output.serializer(),
+                serializer<ListShelves.Output>(),
                 ListShelves.Output(listOf(shelf), "shelves", Extra, markers = emptyList()),
             )
             .replace(""""notes":[]""", """"notes":$notes""")
@@ -101,7 +102,7 @@ class ApiClientTest {
         val output = result {
             transport(
                     200,
-                    ApiJson.encodeToString(PutNote.Output.serializer(), PutNote.Output(shelf)),
+                    ApiJson.encodeToString(serializer<PutNote.Output>(), PutNote.Output(shelf)),
                 )
                 .putNote(input)
         }
@@ -111,7 +112,7 @@ class ApiClientTest {
         assertEquals("PutNote", sent[0].name)
         assertEquals("v1/PutNote", sent[0].path)
         val body = checkNotNull(sent[0].body) { "the post was sent with no body" }
-        assertEquals(input, ApiJson.decodeFromString(PutNote.Input.serializer(), body))
+        assertEquals(input, ApiJson.decodeFromString(serializer<PutNote.Input>(), body))
     }
 
     @Test

@@ -389,6 +389,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.serializer
 
 /**
  * The one Json of the wire format: a key it does not know is skipped, a missing or null key is null
@@ -552,7 +553,7 @@ public class ApiUnreadableAnswer(
     public val place: String,
 ) : ApiCallException("$method's answer of status ${response.status} is not read at $place")
 
-private val apiErrorBodySerializer = ApiErrorBody.serializer()
+private val apiErrorBodySerializer = serializer<ApiErrorBody>()
 
 private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
     if (response.status != 200) {

@@ -291,7 +291,7 @@ let catalog = try JSONDecoder().decode(API.Catalog.self, from: bytes)
 ```
 
 ```kotlin
-val catalog = ApiJson.decodeFromString(Catalog.serializer(), text)
+val catalog = ApiJson.decodeFromString(serializer<Catalog>(), text)
 ```
 
 An app skips a key it does not know, and does not read a document that lacks a field of its schema's. Kotlin only
@@ -319,7 +319,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.14.1"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.14.2"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -745,7 +745,8 @@ Swift, the package `Gate` (its `gate`, built on [OneGate](https://github.com/new
 first. It checks that the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks
 end the gate at the first that fails: no `@testable` in `Tests/AcceptanceTests`; the build, every warning an error;
 and the Kotlin lint: OneGate's detekt, by the configuration OneGate holds, which leaves the generated Kotlin out, on the
-Kotlin written by hand, Runtime.kt whole included; it must report a planted `println` and platform type, and the jars
+Kotlin written by hand, Runtime.kt whole included, each source set as Gradle compiles it, refusing a run that left a
+type unresolved; it must report a planted `println` and platform type, and the jars
 of its classpath are fetched once into `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which
 fails when no test ran. Then the part `apps`, the steps above, each run whatever the one before gave. The last line is
 `gate: every part passed` or names each step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it

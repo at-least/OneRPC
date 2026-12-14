@@ -111,7 +111,7 @@ func kotlinText(
   for method in schema.methods {
     let function = kotlinName(lowercasingFirst(method.name))
     let name = method.name
-    let serializer = "\(method.output.map { "\($0.name)" } ?? "ApiNothing").serializer()"
+    let serializer = "serializer<\(method.output.map { "\($0.name)" } ?? "ApiNothing")>()"
     let (returned, pad, close) =
       method.output.map { (": \($0.name) =", "    ", "") } ?? (" {", "    ", "}\n")
     let posted = { (body: String) in
@@ -132,7 +132,7 @@ func kotlinText(
           "\(pad)answer(send(ApiRequest(ApiVerb.GET, \"\(name)\", null)), \"\(name)\", \(serializer))\n"
         )
       case .signedOut(let input?), .signedIn(let input?):
-        ("input: \(input.name)", posted("body(input, \"\(name)\", \(input.name).serializer())"))
+        ("input: \(input.name)", posted("body(input, \"\(name)\", serializer<\(input.name)>())"))
       case .signedOut(nil), .signedIn(nil): ("", posted("\"{}\""))
       }
     let transport = method.isSignedIn ? "ApiSignedInTransport" : "ApiSignedOutTransport"
@@ -203,7 +203,7 @@ private func declaration(of choice: Choice, visibility: String) -> String {
   var read = ""
   for (index, held) in choice.cases.enumerated() {
     let own = "\(name).\(kotlinName(held.name))"
-    let serializer = "\(held.structure).serializer()"
+    let serializer = "serializer<\(held.structure)>()"
     out += kotlinComment(held.comment, indent: "    ")
     out +=
       "    public data class \(kotlinName(held.name))(public val value: \(held.structure)) : \(name)\n\n"

@@ -553,6 +553,7 @@ struct WireFixture {
       import kotlinx.serialization.json.JsonObject
       import kotlinx.serialization.json.JsonPrimitive
       import kotlinx.serialization.json.jsonObject
+      import kotlinx.serialization.serializer
       import org.junit.Assert.assertEquals
       import org.junit.Assert.assertNull
       import org.junit.Assert.assertThrows
@@ -585,7 +586,7 @@ struct WireFixture {
     for structure in structures {
       let name = Self.quoted("\(structure.name)")
       out +=
-        "        assertEquals(\(name), sample(\(name)), roundTripped(\(structure.name).serializer(), sample(\(name))))\n"
+        "        assertEquals(\(name), sample(\(name)), roundTripped(serializer<\(structure.name)>(), sample(\(name))))\n"
     }
     out += "        assertEquals(\(structures.count), samples.size)\n    }\n"
     out += """
@@ -601,7 +602,7 @@ struct WireFixture {
       let texts = try jsonWithNoOptional(structure).map(Self.quoted).joined(separator: ", ")
       out += "        each(\(texts)) { json ->\n"
       out +=
-        "            assertEquals(\"\(name) from $json\", \(initial), decoded(\(name).serializer(), json))\n        }\n"
+        "            assertEquals(\"\(name) from $json\", \(initial), decoded(serializer<\(name)>(), json))\n        }\n"
     }
     out += """
           }
@@ -615,7 +616,7 @@ struct WireFixture {
       let texts = try jsonLackingOne(structure).map(Self.quoted)
       out += "        each(\(texts.joined(separator: ", "))) { json ->\n"
       out +=
-        "            assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n        }\n"
+        "            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<\(structure.name)>(), json) }\n        }\n"
     }
     let (keyed, int) = try field(.value(.int))
     let (zero, one) = (try kotlinBuilt(keyed), try kotlinBuilt(keyed, setting: [int.name: "1L"]))
@@ -624,7 +625,7 @@ struct WireFixture {
     let (marked, bool) = try field(.value(.bool))
     let refused = { (structure: Structure, texts: [String]) in
       "        each(\(texts.map(Self.quoted).joined(separator: ", "))) { json ->\n"
-        + "            assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n        }\n"
+        + "            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<\(structure.name)>(), json) }\n        }\n"
     }
     out += """
           }
@@ -656,7 +657,7 @@ struct WireFixture {
       let want = try kotlinBuilt(structure, setting: [field.name: read])
       out += "        each(\(texts.joined(separator: ", "))) { json ->\n"
       out +=
-        "            assertEquals(json, \(want), decoded(\(structure.name).serializer(), json))\n        }\n"
+        "            assertEquals(json, \(want), decoded(serializer<\(structure.name)>(), json))\n        }\n"
     }
     for (structure, field, wrong) in [
       (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noWholes),
@@ -692,24 +693,24 @@ struct WireFixture {
           @Test
           fun aTimeIsWrittenAsTheNearestMillisecondAndATextIsRefused() {
               val made = \#(try at("123_400_000"))
-              val written = ApiJson.encodeToJsonElement(\#(type).serializer(), made).jsonObject
+              val written = ApiJson.encodeToJsonElement(serializer<\#(type)>(), made).jsonObject
               assertEquals(JsonPrimitive(\#(made)123L), written["\#(key)"])
-              assertEquals(Instant.fromEpochMilliseconds(\#(made)123L), ApiJson.decodeFromJsonElement(\#(type).serializer(), written).\#(name))
+              assertEquals(Instant.fromEpochMilliseconds(\#(made)123L), ApiJson.decodeFromJsonElement(serializer<\#(type)>(), written).\#(name))
               for ((nanoseconds, milliseconds) in listOf(123_500_000 to \#(made)124L, 999_600_000 to \#(made + 1)000L)) {
                   val pastTheHalf = \#(try at("nanoseconds"))
                   assertEquals(
                       JsonPrimitive(milliseconds),
-                      ApiJson.encodeToJsonElement(\#(type).serializer(), pastTheHalf).jsonObject["\#(key)"])
+                      ApiJson.encodeToJsonElement(serializer<\#(type)>(), pastTheHalf).jsonObject["\#(key)"])
               }
               for (text in listOf("\"tomorrow\"", "\"\#(made)123\"", "\#(made)123.5")) {
-                  assertThrows(text, IllegalArgumentException::class.java) { decoded(\#(type).serializer(), \#(Self.quoted(try json(timed, setting: [key: "$text"])))) }
+                  assertThrows(text, IllegalArgumentException::class.java) { decoded(serializer<\#(type)>(), \#(Self.quoted(try json(timed, setting: [key: "$text"])))) }
               }
           }
 
           /** No time is no key, as in Swift. */
           @Test
           fun noTimeIsWrittenAsNoKey() {
-              val written = ApiJson.encodeToJsonElement(\#(type).serializer(), \#(try kotlinBuilt(timed))).jsonObject
+              val written = ApiJson.encodeToJsonElement(serializer<\#(type)>(), \#(try kotlinBuilt(timed))).jsonObject
               assertNull(written["\#(key)"])
           }
 
@@ -727,7 +728,7 @@ struct WireFixture {
                               Album(title = "", rating = 0.1, isrc = null, isReissue = false, released = null),
                           ),
                   )
-              assertEquals(catalog, decoded(Catalog.serializer(), \#(Self.quoted(Self.documentJSON))))
+              assertEquals(catalog, decoded(serializer<Catalog>(), \#(Self.quoted(Self.documentJSON))))
           }
 
           /**
@@ -738,13 +739,13 @@ struct WireFixture {
           fun anEnumOfStructsIsReadAndWrittenByItsCasesName() {
               val board = Board(first = Attachment.link(Link(url = "u")), all = emptyList(), slots = emptyList())
               each(\#(Self.linked.map(Self.quoted).joined(separator: ", "))) { json ->
-                  assertEquals(json, board, decoded(Board.serializer(), json))
+                  assertEquals(json, board, decoded(serializer<Board>(), json))
               }
-              assertEquals(ApiJson.parseToJsonElement(\#(Self.quoted(Self.linked[0]))), ApiJson.parseToJsonElement(ApiJson.encodeToString(Board.serializer(), board)))
+              assertEquals(ApiJson.parseToJsonElement(\#(Self.quoted(Self.linked[0]))), ApiJson.parseToJsonElement(ApiJson.encodeToString(serializer<Board>(), board)))
               each(\#(Self.noAttachments.map(Self.quoted).joined(separator: ", "))) { json ->
-                  assertThrows(json, IllegalArgumentException::class.java) { decoded(Board.serializer(), json) }
+                  assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<Board>(), json) }
               }
-              val photo = decoded(Board.serializer(), \#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first
+              val photo = decoded(serializer<Board>(), \#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first
               val taken =
                   when (photo) {
                       is Attachment.photo -> photo.value.taken
@@ -763,24 +764,24 @@ struct WireFixture {
           fun aKnownValueIsItsConstantAndAnUnknownOneIsKept() {
               val json = """{"app":"Paper 筆記","others":["notes","web"],"last":"desk","reason":{"word":"default"}}"""
               val known = Origin(app = NoteApp.paper, others = listOf(NoteApp.notes, NoteApp.web), last = NoteApp.desk, reason = Reason(word = Word.default))
-              assertEquals(known, decoded(Origin.serializer(), json))
-              assertEquals(json, ApiJson.encodeToString(Origin.serializer(), known))
+              assertEquals(known, decoded(serializer<Origin>(), json))
+              assertEquals(json, ApiJson.encodeToString(serializer<Origin>(), known))
               val later = """{"app":"slate","others":["notes","slate"],"last":"slate","reason":{"word":"slate"}}"""
-              val read = decoded(Origin.serializer(), later)
+              val read = decoded(serializer<Origin>(), later)
               val app =
                   when (read.app) {
                       NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk -> "known"
                       else -> read.app.rawValue
                   }
               assertEquals("slate", app)
-              assertEquals(later, ApiJson.encodeToString(Origin.serializer(), read))
+              assertEquals(later, ApiJson.encodeToString(serializer<Origin>(), read))
               val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer, Word.listOf)
               val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf")
               assertEquals(names, words.map { it.rawValue })
               assertEquals(words, Word.known)
               assertEquals(listOf(NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk), NoteApp.known)
               for (wrong in listOf("""{"app":1,"others":[],"reason":{"word":""}}""", """{"app":"notes","others":[null],"reason":{"word":""}}""")) {
-                  assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
+                  assertThrows(wrong, IllegalArgumentException::class.java) { decoded(serializer<Origin>(), wrong) }
               }
           }
       }

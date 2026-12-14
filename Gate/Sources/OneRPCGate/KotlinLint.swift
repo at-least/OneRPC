@@ -61,15 +61,27 @@ extension Repository {
           reading: sources, classpath: jars.joined(separator: ":"), jdkHome: try javaHome(),
           jvmTarget: "21"))
     }
-    let (end, output) = try detektOn("\(kotlin)/src")
-    guard end == .exited(0) else { throw Refused("\(output)\ndetekt reported the findings above") }
+    // each source set as Gradle compiles it: runtime and main both declare the runtime in app.api,
+    // and read together each declaration is a second one, which leaves detekt's types unresolved
+    for sources in ["\(kotlin)/src/runtime", "\(kotlin)/src/main:\(kotlin)/src/test"] {
+      let (end, output) = try detektOn(sources)
+      guard end == .exited(0) else {
+        throw Refused("\(output)\ndetekt reported the findings above")
+      }
+      // a rule that needs a type finds nothing where one is unresolved, and this line alone says so
+      if output.contains("compiler errors found during analysis") {
+        throw Refused(
+          "\(output)\ndetekt could not resolve every type in \(sources), so its type-resolving "
+            + "rules ran blind: run it with --debug to see the errors, and mend what it reads")
+      }
+    }
     try inFolder { folder in
       try run(["cp", "-R", "\(kotlin)/src", folder])
       // in a copy, so that a run that ends early leaves no plant among the sources
       try refuseADetektThatMissesThePlant(
         package: "app.api", in: "\(folder)/src/main/kotlin/app/api"
       ) { _ in
-        try detektOn("\(folder)/src")
+        try detektOn("\(folder)/src/main:\(folder)/src/test")
       }
     }
   }

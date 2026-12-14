@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.serializer
 
 /**
  * The one Json of the wire format: a key it does not know is skipped, a missing or null key is null
@@ -182,7 +183,7 @@ public class ApiUnreadableAnswer(
     public val place: String,
 ) : ApiCallException("$method's answer of status ${response.status} is not read at $place")
 
-private val apiErrorBodySerializer = ApiErrorBody.serializer()
+private val apiErrorBodySerializer = serializer<ApiErrorBody>()
 
 private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
     if (response.status != 200) {
@@ -260,13 +261,13 @@ public sealed interface C {
     public object ApiCases : KSerializer<C> {
         override val descriptor: SerialDescriptor =
             buildClassSerialDescriptor("C") {
-                element("e", E.serializer().descriptor)
+                element("e", serializer<E>().descriptor)
             }
 
         override fun serialize(encoder: Encoder, value: C) {
             encoder.encodeStructure(descriptor) {
                 when (value) {
-                    is C.e -> encodeSerializableElement(descriptor, 0, E.serializer(), value.value)
+                    is C.e -> encodeSerializableElement(descriptor, 0, serializer<E>(), value.value)
                 }
             }
         }
@@ -293,7 +294,7 @@ public sealed interface C {
 
         private fun CompositeDecoder.decodeCase(index: Int): C =
             when (index) {
-                else -> C.e(decodeSerializableElement(descriptor, 0, E.serializer()))
+                else -> C.e(decodeSerializableElement(descriptor, 0, serializer<E>()))
             }
     }
 }
@@ -306,4 +307,4 @@ public object Ping {
 }
 
 public suspend fun ApiSignedOutTransport.ping(): Ping.Output =
-    answer(send(ApiRequest(ApiVerb.GET, "Ping", null)), "Ping", Ping.Output.serializer())
+    answer(send(ApiRequest(ApiVerb.GET, "Ping", null)), "Ping", serializer<Ping.Output>())

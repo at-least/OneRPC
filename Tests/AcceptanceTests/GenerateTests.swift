@@ -103,11 +103,11 @@ struct GenerateTests {
     #expect(swiftGet.contains(putByPost))
     #expect(
       kotlinPost.contains(
-        "suspend fun ApiSignedOutTransport.listShelves(input: ListShelves.Input): ListShelves.Output =\n    answer(\n        send(ApiRequest(ApiVerb.POST, \"ListShelves\", body(input, \"ListShelves\", ListShelves.Input.serializer()))),\n        \"ListShelves\",\n        ListShelves.Output.serializer(),\n    )\n"
+        "suspend fun ApiSignedOutTransport.listShelves(input: ListShelves.Input): ListShelves.Output =\n    answer(\n        send(ApiRequest(ApiVerb.POST, \"ListShelves\", body(input, \"ListShelves\", serializer<ListShelves.Input>()))),\n        \"ListShelves\",\n        serializer<ListShelves.Output>(),\n    )\n"
       ))
     #expect(
       kotlinGet.contains(
-        "suspend fun ApiSignedOutTransport.listShelves(): ListShelves.Output =\n    answer(send(ApiRequest(ApiVerb.GET, \"ListShelves\", null)), \"ListShelves\", ListShelves.Output.serializer())\n"
+        "suspend fun ApiSignedOutTransport.listShelves(): ListShelves.Output =\n    answer(send(ApiRequest(ApiVerb.GET, \"ListShelves\", null)), \"ListShelves\", serializer<ListShelves.Output>())\n"
       ))
     #expect(!swiftGet.contains(listByPost))
   }
@@ -324,18 +324,18 @@ struct GenerateTests {
       """
       suspend fun ApiSignedInTransport.put(input: Put.Input): Put.Output =
           answer(
-              send(ApiRequest(ApiVerb.POST, "Put", body(input, "Put", Put.Input.serializer()))),
+              send(ApiRequest(ApiVerb.POST, "Put", body(input, "Put", serializer<Put.Input>()))),
               "Put",
-              Put.Output.serializer(),
+              serializer<Put.Output>(),
           )
 
       """,
       """
       suspend fun ApiSignedInTransport.drop(input: Drop.Input) {
           answer(
-              send(ApiRequest(ApiVerb.POST, "Drop", body(input, "Drop", Drop.Input.serializer()))),
+              send(ApiRequest(ApiVerb.POST, "Drop", body(input, "Drop", serializer<Drop.Input>()))),
               "Drop",
-              ApiNothing.serializer(),
+              serializer<ApiNothing>(),
           )
       }
 
@@ -345,7 +345,7 @@ struct GenerateTests {
           answer(
               send(ApiRequest(ApiVerb.POST, "Next", "{}")),
               "Next",
-              Next.Output.serializer(),
+              serializer<Next.Output>(),
           )
 
       """,
@@ -354,14 +354,14 @@ struct GenerateTests {
           answer(
               send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
               "Ping",
-              ApiNothing.serializer(),
+              serializer<ApiNothing>(),
           )
       }
 
       """,
       """
       suspend fun ApiSignedOutTransport.wake() {
-          answer(send(ApiRequest(ApiVerb.GET, "Wake", null)), "Wake", ApiNothing.serializer())
+          answer(send(ApiRequest(ApiVerb.GET, "Wake", null)), "Wake", serializer<ApiNothing>())
       }
 
       """,

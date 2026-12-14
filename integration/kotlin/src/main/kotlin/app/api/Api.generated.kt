@@ -24,6 +24,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.serializer
 
 /**
  * The one Json of the wire format: a key it does not know is skipped, a missing or null key is null
@@ -187,7 +188,7 @@ public class ApiUnreadableAnswer(
     public val place: String,
 ) : ApiCallException("$method's answer of status ${response.status} is not read at $place")
 
-private val apiErrorBodySerializer = ApiErrorBody.serializer()
+private val apiErrorBodySerializer = serializer<ApiErrorBody>()
 
 private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
     if (response.status != 200) {
@@ -432,33 +433,33 @@ public sealed interface Attachment {
     public object ApiCases : KSerializer<Attachment> {
         override val descriptor: SerialDescriptor =
             buildClassSerialDescriptor("Attachment") {
-                element("link", Link.serializer().descriptor)
-                element("photo", Photo.serializer().descriptor)
-                element("shelves", Clipping.serializer().descriptor)
-                element("in", Extra.serializer().descriptor)
-                element("init", Extra.serializer().descriptor)
-                element("val", Extra.serializer().descriptor)
-                element("hashValue", Extra.serializer().descriptor)
-                element("serializer", Extra.serializer().descriptor)
-                element("descriptor", Extra.serializer().descriptor)
-                element("value", Extra.serializer().descriptor)
-                element("encode", Extra.serializer().descriptor)
+                element("link", serializer<Link>().descriptor)
+                element("photo", serializer<Photo>().descriptor)
+                element("shelves", serializer<Clipping>().descriptor)
+                element("in", serializer<Extra>().descriptor)
+                element("init", serializer<Extra>().descriptor)
+                element("val", serializer<Extra>().descriptor)
+                element("hashValue", serializer<Extra>().descriptor)
+                element("serializer", serializer<Extra>().descriptor)
+                element("descriptor", serializer<Extra>().descriptor)
+                element("value", serializer<Extra>().descriptor)
+                element("encode", serializer<Extra>().descriptor)
             }
 
         override fun serialize(encoder: Encoder, value: Attachment) {
             encoder.encodeStructure(descriptor) {
                 when (value) {
-                    is Attachment.link -> encodeSerializableElement(descriptor, 0, Link.serializer(), value.value)
-                    is Attachment.photo -> encodeSerializableElement(descriptor, 1, Photo.serializer(), value.value)
-                    is Attachment.shelves -> encodeSerializableElement(descriptor, 2, Clipping.serializer(), value.value)
-                    is Attachment.`in` -> encodeSerializableElement(descriptor, 3, Extra.serializer(), value.value)
-                    is Attachment.init -> encodeSerializableElement(descriptor, 4, Extra.serializer(), value.value)
-                    is Attachment.`val` -> encodeSerializableElement(descriptor, 5, Extra.serializer(), value.value)
-                    is Attachment.hashValue -> encodeSerializableElement(descriptor, 6, Extra.serializer(), value.value)
-                    is Attachment.serializer -> encodeSerializableElement(descriptor, 7, Extra.serializer(), value.value)
-                    is Attachment.descriptor -> encodeSerializableElement(descriptor, 8, Extra.serializer(), value.value)
-                    is Attachment.value -> encodeSerializableElement(descriptor, 9, Extra.serializer(), value.value)
-                    is Attachment.encode -> encodeSerializableElement(descriptor, 10, Extra.serializer(), value.value)
+                    is Attachment.link -> encodeSerializableElement(descriptor, 0, serializer<Link>(), value.value)
+                    is Attachment.photo -> encodeSerializableElement(descriptor, 1, serializer<Photo>(), value.value)
+                    is Attachment.shelves -> encodeSerializableElement(descriptor, 2, serializer<Clipping>(), value.value)
+                    is Attachment.`in` -> encodeSerializableElement(descriptor, 3, serializer<Extra>(), value.value)
+                    is Attachment.init -> encodeSerializableElement(descriptor, 4, serializer<Extra>(), value.value)
+                    is Attachment.`val` -> encodeSerializableElement(descriptor, 5, serializer<Extra>(), value.value)
+                    is Attachment.hashValue -> encodeSerializableElement(descriptor, 6, serializer<Extra>(), value.value)
+                    is Attachment.serializer -> encodeSerializableElement(descriptor, 7, serializer<Extra>(), value.value)
+                    is Attachment.descriptor -> encodeSerializableElement(descriptor, 8, serializer<Extra>(), value.value)
+                    is Attachment.value -> encodeSerializableElement(descriptor, 9, serializer<Extra>(), value.value)
+                    is Attachment.encode -> encodeSerializableElement(descriptor, 10, serializer<Extra>(), value.value)
                 }
             }
         }
@@ -485,17 +486,17 @@ public sealed interface Attachment {
 
         private fun CompositeDecoder.decodeCase(index: Int): Attachment =
             when (index) {
-                0 -> Attachment.link(decodeSerializableElement(descriptor, 0, Link.serializer()))
-                1 -> Attachment.photo(decodeSerializableElement(descriptor, 1, Photo.serializer()))
-                2 -> Attachment.shelves(decodeSerializableElement(descriptor, 2, Clipping.serializer()))
-                3 -> Attachment.`in`(decodeSerializableElement(descriptor, 3, Extra.serializer()))
-                4 -> Attachment.init(decodeSerializableElement(descriptor, 4, Extra.serializer()))
-                5 -> Attachment.`val`(decodeSerializableElement(descriptor, 5, Extra.serializer()))
-                6 -> Attachment.hashValue(decodeSerializableElement(descriptor, 6, Extra.serializer()))
-                7 -> Attachment.serializer(decodeSerializableElement(descriptor, 7, Extra.serializer()))
-                8 -> Attachment.descriptor(decodeSerializableElement(descriptor, 8, Extra.serializer()))
-                9 -> Attachment.value(decodeSerializableElement(descriptor, 9, Extra.serializer()))
-                else -> Attachment.encode(decodeSerializableElement(descriptor, 10, Extra.serializer()))
+                0 -> Attachment.link(decodeSerializableElement(descriptor, 0, serializer<Link>()))
+                1 -> Attachment.photo(decodeSerializableElement(descriptor, 1, serializer<Photo>()))
+                2 -> Attachment.shelves(decodeSerializableElement(descriptor, 2, serializer<Clipping>()))
+                3 -> Attachment.`in`(decodeSerializableElement(descriptor, 3, serializer<Extra>()))
+                4 -> Attachment.init(decodeSerializableElement(descriptor, 4, serializer<Extra>()))
+                5 -> Attachment.`val`(decodeSerializableElement(descriptor, 5, serializer<Extra>()))
+                6 -> Attachment.hashValue(decodeSerializableElement(descriptor, 6, serializer<Extra>()))
+                7 -> Attachment.serializer(decodeSerializableElement(descriptor, 7, serializer<Extra>()))
+                8 -> Attachment.descriptor(decodeSerializableElement(descriptor, 8, serializer<Extra>()))
+                9 -> Attachment.value(decodeSerializableElement(descriptor, 9, serializer<Extra>()))
+                else -> Attachment.encode(decodeSerializableElement(descriptor, 10, serializer<Extra>()))
             }
     }
 }
@@ -567,9 +568,9 @@ public object WhoAmI {
 /** Puts the note on the caller's shelf, over the one of the same id. */
 public suspend fun ApiSignedInTransport.putNote(input: PutNote.Input): PutNote.Output =
     answer(
-        send(ApiRequest(ApiVerb.POST, "PutNote", body(input, "PutNote", PutNote.Input.serializer()))),
+        send(ApiRequest(ApiVerb.POST, "PutNote", body(input, "PutNote", serializer<PutNote.Input>()))),
         "PutNote",
-        PutNote.Output.serializer(),
+        serializer<PutNote.Output>(),
     )
 
 /**
@@ -578,37 +579,37 @@ public suspend fun ApiSignedInTransport.putNote(input: PutNote.Input): PutNote.O
  */
 public suspend fun ApiSignedOutTransport.putDraft(input: PutDraft.Input): PutDraft.Output =
     answer(
-        send(ApiRequest(ApiVerb.POST, "PutDraft", body(input, "PutDraft", PutDraft.Input.serializer()))),
+        send(ApiRequest(ApiVerb.POST, "PutDraft", body(input, "PutDraft", serializer<PutDraft.Input>()))),
         "PutDraft",
-        PutDraft.Output.serializer(),
+        serializer<PutDraft.Output>(),
     )
 
 /** Every shelf, as old as the cache in front of the server. */
 public suspend fun ApiSignedOutTransport.listShelves(): ListShelves.Output =
-    answer(send(ApiRequest(ApiVerb.GET, "ListShelves", null)), "ListShelves", ListShelves.Output.serializer())
+    answer(send(ApiRequest(ApiVerb.GET, "ListShelves", null)), "ListShelves", serializer<ListShelves.Output>())
 
 public suspend fun ApiSignedOutTransport.ping() {
     answer(
         send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
         "Ping",
-        ApiNothing.serializer(),
+        serializer<ApiNothing>(),
     )
 }
 
 public suspend fun ApiSignedOutTransport.`is`(input: Is.Input) {
     answer(
-        send(ApiRequest(ApiVerb.POST, "Is", body(input, "Is", Is.Input.serializer()))),
+        send(ApiRequest(ApiVerb.POST, "Is", body(input, "Is", serializer<Is.Input>()))),
         "Is",
-        ApiNothing.serializer(),
+        serializer<ApiNothing>(),
     )
 }
 
 /** Answers nothing, and the same for a note that is not there. */
 public suspend fun ApiSignedInTransport.dropNote(input: DropNote.Input) {
     answer(
-        send(ApiRequest(ApiVerb.POST, "DropNote", body(input, "DropNote", DropNote.Input.serializer()))),
+        send(ApiRequest(ApiVerb.POST, "DropNote", body(input, "DropNote", serializer<DropNote.Input>()))),
         "DropNote",
-        ApiNothing.serializer(),
+        serializer<ApiNothing>(),
     )
 }
 
@@ -616,5 +617,5 @@ public suspend fun ApiSignedInTransport.whoAmI(): WhoAmI.Output =
     answer(
         send(ApiRequest(ApiVerb.POST, "WhoAmI", "{}")),
         "WhoAmI",
-        WhoAmI.Output.serializer(),
+        serializer<WhoAmI.Output>(),
     )
