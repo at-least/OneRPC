@@ -75,14 +75,18 @@ if ! cmp -s detekt.yml "$shared"; then
   exit 1
 fi
 
-fetch detekt-cli-1.23.8-all.jar \
-  https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar \
-  2ce2ff952e150baf28a29cda70a363b0340b3e81a55f43e51ec5edffc3d066c1
-# the standard library of the Kotlin detekt 1.23.8 embeds: given the build's newer one, detekt resolves no
-# standard library call and every rule that needs one (println, exitProcess) is silent, with no error
-fetch kotlin-stdlib-2.0.21.jar \
-  $maven/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.jar \
-  f31cc53f105a7e48c093683bbd5437561d1233920513774b470805641bedbc09
+detekt_cli=detekt-cli-2.0.0-alpha.8-all.jar
+fetch $detekt_cli \
+  https://github.com/detekt/detekt/releases/download/v2.0.0-alpha.8/$detekt_cli \
+  ccd64e300167dea08270c51b67d5aee0cf1d5f89b1be9f03da8a9dfd4f7dcc4c
+kotlin=2.4.10
+grep -q "kotlin(\"jvm\") version \"$kotlin\"" build.gradle.kts || {
+  echo "kotlin-lint: integration/kotlin/build.gradle.kts builds with no Kotlin $kotlin: give this script its version and the sha256 of its standard library" >&2
+  exit 1
+}
+fetch kotlin-stdlib-$kotlin.jar \
+  $maven/org/jetbrains/kotlin/kotlin-stdlib/$kotlin/kotlin-stdlib-$kotlin.jar \
+  4ec0293bc3751423b203f1d8493251c57c42e73eb6377a6b8560d0974ff0a6df
 serialization=1.11.0
 junit=4.13.2
 for dependency in "org.jetbrains.kotlinx:kotlinx-serialization-json:$serialization" "junit:junit:$junit"; do
@@ -104,20 +108,20 @@ fetch junit-$junit.jar $maven/junit/junit/$junit/junit-$junit.jar \
 # type): without them those rules are silent, with no error.
 jdk=$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")
 detekt() { # source folder
-  java -jar "$tools/detekt-cli-1.23.8-all.jar" --input "$1" \
-    --config detekt.yml,detekt-local.yml --build-upon-default-config \
-    --classpath "$tools/kotlin-stdlib-2.0.21.jar:$tools/kotlinx-serialization-core-jvm-$serialization.jar:$tools/kotlinx-serialization-json-jvm-$serialization.jar:$tools/junit-$junit.jar" \
+  java -jar "$tools/$detekt_cli" --input "$1" --analysis-mode full \
+    --config detekt.yml:detekt-local.yml --build-upon-default-config \
+    --classpath "$tools/kotlin-stdlib-$kotlin.jar:$tools/kotlinx-serialization-core-jvm-$serialization.jar:$tools/kotlinx-serialization-json-jvm-$serialization.jar:$tools/junit-$junit.jar" \
     --jdk-home "$jdk" --jvm-target 21
 }
 detekt src
 plant=$(mktemp -d)
-trap 'rm -rf "$plant"' EXIT
+trap 'rm -rf "$split" "$plant"' EXIT
 cp -R src "$plant/"
 printf 'package app.api\n\ninternal fun lintPlant() {\n    println("plant")\n}\n\nfun lintPlantOfJava() = System.getProperty("plant")\n' \
   >"$plant/src/main/kotlin/app/api/LintPlant.kt"
 if detekt "$plant/src" >"$plant/detekt.txt" 2>&1 ||
-  ! grep -q 'LintPlant\.kt:4:5: .*\[ForbiddenMethodCall\]' "$plant/detekt.txt" ||
-  ! grep -q 'LintPlant\.kt:7:.*\[HasPlatformType\]' "$plant/detekt.txt"; then
+  ! grep -q 'LintPlant\.kt:4:5 .*\[ForbiddenMethodCall\]' "$plant/detekt.txt" ||
+  ! grep -q 'LintPlant\.kt:7:1 .*\[HasPlatformType\]' "$plant/detekt.txt"; then
   cat "$plant/detekt.txt" >&2
   echo "kotlin-lint: detekt did not report the planted println and platform type: its type-resolving rules are silent" >&2
   exit 1

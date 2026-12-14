@@ -735,7 +735,7 @@ ending it: `format`, swift-format's lint with `.swift-format` (`scripts/swift-fo
 names); `acceptance`, no `@testable` in `Tests/AcceptanceTests`; `build`, with every warning an error; and
 `kotlin-lint`, `scripts/kotlin-lint.sh lint`: ktfmt's check of the layout of the Kotlin written by hand
 and of Runtime.kt's runtime (`scripts/kotlin-lint.sh format` rewrites them), and detekt on that and on the generated
-Kotlin with `integration/kotlin/detekt.yml`, every Kotlin project's (`~/dotfiles/claude/skills/style/detekt.yml`,
+Kotlin by detekt 2.0.0-alpha.8 with `integration/kotlin/detekt.yml`, every Kotlin project's (`~/dotfiles/claude/skills/style/detekt.yml`,
 which the step compares it with), and this project's own `detekt-local.yml`; its jars are fetched once, into
 `~/.cache/onerpc-gate`.
 
