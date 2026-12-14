@@ -58,12 +58,10 @@ extension Repository {
     let classpath = jars.joined(separator: ":")
     let jdk = try javaHome()
     // each source set as Gradle compiles it: runtime and main both declare the runtime in app.api,
-    // and read together each declaration is a second one, which leaves detekt's types unresolved
-    for sources in [["runtime"], ["main", "test"]] {
-      try refuseWhatDetektReports(
-        reading: sources.map { "\(kotlin)/src/\($0)" }.joined(separator: ":"), classpath: classpath,
-        jdkHome: jdk, jvmTarget: "21")
-    }
+    // and read together each declaration is a second one, which leaves detekt's types unresolved;
+    // main with test is read once, with the plant, whose run refuses any other finding too
+    try refuseWhatDetektReports(
+      reading: "\(kotlin)/src/runtime", classpath: classpath, jdkHome: jdk, jvmTarget: "21")
     try inFolder { folder in
       try run(["cp", "-R", "\(kotlin)/src", folder])
       // in a copy, so that a run that ends early leaves no plant among the sources
