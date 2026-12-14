@@ -55,32 +55,25 @@ extension Repository {
       }
       jars += try its.map { try $0.fetched(into: tools) }
     }
-    func detektOn(_ sources: String) throws -> (end: End, text: String) {
-      try attempt(
-        detekt(
-          reading: sources, classpath: jars.joined(separator: ":"), jdkHome: try javaHome(),
-          jvmTarget: "21"))
-    }
+    let classpath = jars.joined(separator: ":")
+    let jdk = try javaHome()
     // each source set as Gradle compiles it: runtime and main both declare the runtime in app.api,
-    // and read together each declaration is a second one, which leaves detekt's types unresolved;
-    // each is read with the plant too, whose check refuses a run that could not resolve a line
-    let sourceSets = [
-      (read: ["runtime"], plantIn: "runtime"), (read: ["main", "test"], plantIn: "main"),
-    ]
-    for set in sourceSets {
-      let (end, output) = try detektOn(
-        set.read.map { "\(kotlin)/src/\($0)" }.joined(separator: ":"))
-      guard end == .exited(0) else {
-        throw Refused("\(output)\ndetekt reported the findings above")
-      }
-      try inFolder { folder in
-        try run(["cp", "-R", "\(kotlin)/src", folder])
-        // in a copy, so that a run that ends early leaves no plant among the sources
-        try refuseADetektThatMissesThePlant(
-          package: "app.api", in: "\(folder)/src/\(set.plantIn)/kotlin/app/api"
-        ) { _ in
-          try detektOn(set.read.map { "\(folder)/src/\($0)" }.joined(separator: ":"))
-        }
+    // and read together each declaration is a second one, which leaves detekt's types unresolved
+    for sources in [["runtime"], ["main", "test"]] {
+      try refuseWhatDetektReports(
+        reading: sources.map { "\(kotlin)/src/\($0)" }.joined(separator: ":"), classpath: classpath,
+        jdkHome: jdk, jvmTarget: "21")
+    }
+    try inFolder { folder in
+      try run(["cp", "-R", "\(kotlin)/src", folder])
+      // in a copy, so that a run that ends early leaves no plant among the sources
+      try refuseADetektThatMissesThePlant(
+        package: "app.api", in: "\(folder)/src/main/kotlin/app/api"
+      ) { _ in
+        try attempt(
+          detekt(
+            reading: "\(folder)/src/main:\(folder)/src/test", classpath: classpath, jdkHome: jdk,
+            jvmTarget: "21"))
       }
     }
   }
