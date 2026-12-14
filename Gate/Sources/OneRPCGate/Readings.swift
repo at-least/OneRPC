@@ -57,26 +57,3 @@ public func splitRuntime(_ text: String) -> (runtime: String, schema: String)? {
 public func joinedRuntime(_ runtime: String, _ schema: String) -> String {
   runtime + "\n" + schema
 }
-
-/// Whether detekt's output reports the println and the platform type `kotlinPlant` plants, by its 2.0 format
-/// `File.kt:line:column message [Rule]`.
-public func detektReportsThePlants(_ output: String) -> Bool {
-  let lines = output.split(separator: "\n")
-  func reported(_ place: String, _ rule: String) -> Bool {
-    lines.contains { $0.contains("LintPlant.kt:\(place) ") && $0.hasSuffix("[\(rule)]") }
-  }
-  return reported("4:5", "ForbiddenMethodCall") && reported("7:1", "HasPlatformType")
-}
-
-/// A file of main code whose `println` and Java platform type detekt reports only while its type-resolving rules
-/// work: they are silent, with no error, when its classpath or JDK is wrong.
-public let kotlinPlant = """
-  package app.api
-
-  internal fun lintPlant() {
-      println("plant")
-  }
-
-  fun lintPlantOfJava() = System.getProperty("plant")
-
-  """

@@ -90,7 +90,7 @@ extension Repository {
     }
   }
 
-  /// detekt on the sources, then on a copy with a planted println and platform type, which it must report: without
+  /// detekt on the sources, then on a copy with OneGate's planted println and platform type, which it must report: without
   /// the build's classpath and a JDK its type-resolving rules are silent, with no error.
   func detektClean() throws {
     try refuseADetektConfigurationOtherThan(shared: sharedDetekt, project: "\(kotlin)/detekt.yml")
@@ -118,14 +118,11 @@ extension Repository {
     guard end == .exited(0) else { throw Refused("\(output)\ndetekt reported the findings above") }
     try inFolder { folder in
       try run(["cp", "-R", "\(kotlin)/src", folder])
-      try kotlinPlant.write(
-        toFile: "\(folder)/src/main/kotlin/app/api/LintPlant.kt", atomically: true, encoding: .utf8)
-      let planted = try detektOn("\(folder)/src")
-      guard planted.end != .exited(0), detektReportsThePlants(planted.text) else {
-        throw Refused(
-          "\(planted.text)\ndetekt did not report the planted println and platform type: its type-resolving rules "
-            + "are silent: give detekt the build's classpath and JDK, and keep both rules on in detekt.yml"
-        )
+      // in a copy, so that a run that ends early leaves no plant among the sources
+      try refuseADetektThatMissesThePlant(
+        package: "app.api", in: "\(folder)/src/main/kotlin/app/api"
+      ) { _ in
+        try detektOn("\(folder)/src")
       }
     }
   }

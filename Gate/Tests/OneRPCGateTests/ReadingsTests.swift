@@ -51,21 +51,6 @@ private func text(_ path: String) throws -> String {
   #expect(splitRuntime("fun a() = 1\n") == nil)
 }
 
-@Test func detektsPlantsAreReadInItsTwoPointZeroFormat() {
-  let both = """
-    /tmp/x/src/main/kotlin/app/api/LintPlant.kt:4:5 Print does not belong in code. [ForbiddenMethodCall]
-    /tmp/x/src/main/kotlin/app/api/LintPlant.kt:7:1 Function has a platform type. [HasPlatformType]
-    """
-  #expect(detektReportsThePlants(both))
-  #expect(!detektReportsThePlants(String(both.split(separator: "\n")[0])))
-  #expect(
-    !detektReportsThePlants(both.replacingOccurrences(of: ":4:5 ", with: ":4:5: ")), "1.23's format"
-  )
-  #expect(
-    kotlinPlant.split(separator: "\n", omittingEmptySubsequences: false)[3]
-      == "    println(\"plant\")")
-}
-
 @Test func theReadmeNamesEachStepOfTheAppsPart() throws {
   let readme = try text("README.md")
   for step in AppStep.allCases.map(\.rawValue) {
