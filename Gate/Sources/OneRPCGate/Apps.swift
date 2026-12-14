@@ -27,7 +27,7 @@ public func refuseAMacNotReached(_ mac: String) throws {
 }
 
 /// The files under integration/ each app step reads, beside the wire's samples; a step that reads the module's
-/// sources (generated, readme) names no paths, so the quick mode always runs it.
+/// sources (generated, readme) names no paths, so a changed run always runs it.
 private func reads(_ step: AppStep) -> [String]? {
   switch step {
   case .generated, .readme: nil

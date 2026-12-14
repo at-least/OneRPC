@@ -729,13 +729,15 @@ A Mac ssh does not reach, or one with no `swift`, fails the Mac's steps with tha
 ## Gate
 
 ```
-make test mac=<mac-ssh-host>
+make test mac=<mac-ssh-host>          # before each commit
+make test all=1 mac=<mac-ssh-host>    # after several commits, and before a tag
 ```
 
-From Linux alone. `make format` rewrites the layout of the Swift and the Kotlin written by hand. A tree of the files
-(uncommitted ones included) that passed is recorded in the clone's git folder, and a run on it says so and runs
-nothing. `make quick mac=<host>` is a writer's own check and no gate: every check, and the test steps that read a path
-changed since the branch left main; it records nothing. The gate's logic is
+From Linux alone. `make format` rewrites the layout of the Swift and the Kotlin written by hand. `make test` runs every
+check, and the test steps that read a file changed since the last tree every step passed for (on main, the files not
+yet committed); a commit's `Untested:` names the steps it skipped. `make test all=1` runs every step, and the tree of
+the files (uncommitted ones included) that passed is recorded in the clone's git folder: a run on it says so and runs
+nothing. The gate's logic is
 Swift, the package `Gate` (its `gate`, built on [OneGate](https://github.com/newlix/OneGate)), whose own tests run
 first. It checks that the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks
 end the gate at the first that fails: the layout, swift-format's lint with `.swift-format`; no `@testable` in

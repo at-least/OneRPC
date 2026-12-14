@@ -16,16 +16,11 @@ import OneRPCGate
       }
       let arguments = Array(CommandLine.arguments.dropFirst())
       switch (arguments.first, arguments.count) {
-      case ("test", 2) where !arguments[1].isEmpty:
+      case ("all", 2) where !arguments[1].isEmpty, ("changed", 2) where !arguments[1].isEmpty:
         let mac = arguments[1]
         exitOnError { try refuseAMacNotReached(mac) }
-        exit(runGate(repository.parts(mac: mac), repository: repository.root, run: .whole))
-      case ("quick", 2) where !arguments[1].isEmpty:
-        let mac = arguments[1]
-        exitOnError { try refuseAMacNotReached(mac) }
-        exit(
-          runGate(
-            repository.parts(mac: mac), repository: repository.root, run: .quick(gate: "Gate")))
+        let run: Run = arguments[0] == "all" ? .all : .changed(gate: "Gate")
+        exit(runGate(repository.parts(mac: mac), repository: repository.root, run: run))
       case ("format", 1):
         exitOnError {
           try repository.formatSwift()
@@ -34,8 +29,8 @@ import OneRPCGate
       default:
         say(
           .failed(
-            "gate: want test <ssh host of a Mac>, quick <ssh host of a Mac> or format: make test mac=<host>, "
-              + "make quick mac=<host> and make format run them"
+            "gate: want changed <ssh host of a Mac>, all <ssh host of a Mac> or format: make test mac=<host>, "
+              + "make test all=1 mac=<host> and make format run them"
           ))
         exit(2)
       }
