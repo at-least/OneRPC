@@ -9,8 +9,8 @@ private func text(_ path: String) throws -> String {
   try String(contentsOfFile: "\(root)/\(path)", encoding: .utf8)
 }
 
-/// Swift Testing counts a test given arguments as one test: so does the gate, which compares the counts of a run
-/// with what the files declare.
+/// JUnit counts each @Test method once: so does the gate, which compares the Kotlin reports with what the files
+/// declare.
 @Test func eachLineThatStartsWithTestIsOneTest() {
   let file = """
     @Test func a() {}
@@ -21,26 +21,6 @@ private func text(_ path: String) throws -> String {
     @Testable
     """
   #expect(declaredTests(in: file) == 3)
-}
-
-@Test func aSwiftRunPassesWhenEachCountRanAndPassedAndNoneRanNothing() {
-  let two = """
-    ✔ Test run with 23 tests in 2 suites passed after 0.2 seconds.
-    ✔ Test run with 1 test in 1 suite passed after 0.1 seconds.
-    """
-  #expect(swiftTestsPassed(two, counts: [23, 1]))
-  #expect(!swiftTestsPassed(two, counts: [22, 1]), "a test that did not run passes")
-  #expect(!swiftTestsPassed(two, counts: []), "no count is no run")
-  #expect(!swiftTestsPassed(two, counts: [23]), "a run of another target passes")
-  #expect(
-    !swiftTestsPassed(String(two.split(separator: "\n")[0]), counts: [23, 23]),
-    "one run stands for two")
-  #expect(!swiftTestsPassed(two + "\n◇ Test run with 0 tests in 0 suites passed", counts: [23, 1]))
-  #expect(
-    !swiftTestsPassed("✘ Test run with 23 tests in 2 suites failed after 0.2 seconds", counts: [23])
-  )
-  #expect(someSwiftTestsPassed(two))
-  #expect(!someSwiftTestsPassed("Test run with 0 tests in 0 suites passed"))
 }
 
 @Test func aKotlinRunPassesWhenItsReportsHoldEveryTestAndNoFailure() {

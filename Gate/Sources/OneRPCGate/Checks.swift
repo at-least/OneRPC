@@ -43,7 +43,7 @@ extension Repository {
     try swiftTestPassing(
       swiftTest(["--skip-build"]), what: "the module's tests did not run and pass"
     ) {
-      someSwiftTestsPassed($0)
+      !$0.contains("Test run with 0 tests") && swiftTestsRan($0) > 0
     }
   }
 }

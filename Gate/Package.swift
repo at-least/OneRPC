@@ -15,7 +15,7 @@ let package = Package(
   name: "onerpc-gate",
   platforms: [.macOS(.v26)],
   dependencies: [
-    .package(url: "https://github.com/newlix/GateRun.git", exact: "0.2.0")
+    .package(url: "https://github.com/newlix/GateRun.git", exact: "0.3.0")
   ],
   targets: [
     .target(name: "OneRPCGate", dependencies: ["GateRun"], swiftSettings: strict),

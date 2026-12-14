@@ -690,9 +690,10 @@ of its parts is called. A file takes its package and, for a library, `internal` 
 
 The gate's part `apps` runs these steps from Linux and prints each as ran and passed, with its seconds, or as failed
 with what the failing test wanted and got. The Mac's steps run beside the others and are printed last. Each count of
-tests it wants is what the test files declare, a line that starts with `@Test` being one:
+tests it wants is what was built: `swift test list` for Swift, which the Mac's steps take from Linux, and a line
+that starts with `@Test` in a Kotlin test file:
 - generated: the module's test that `integration/` holds what the module writes now;
-- swift (Linux), swift (Darwin): `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests:
+- swift-linux, swift-darwin: `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests:
   every type decodes its sample and encodes it back digit for digit, reads a missing or null key of a `T?` as nil,
   refuses one of another field, each in turn, and a number, `true` or `false` in quotes, reads a number in each of its
   JSON spellings, the same list in both apps, skips a key it does not know, is built by its memberwise init, each
@@ -709,11 +710,11 @@ tests it wants is what the test files declare, a line that starts with `@Test` b
   input's `why` naming its place, answers each client function given it as the transport, reaches no handler when the
   closure throws, and runs the handler and refuses an input
   under the task-local the closure sets, who calls known after the answer for a signed-in call alone;
-- swift (transport of another kind): on Linux, a signed-in method called on a signed-out transport, and a signed-out
+- misused-transports: on Linux, a signed-in method called on a signed-out transport, and a signed-out
   method on a signed-in transport, do not compile;
-- swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure
+- missing-conformances: on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;
-- swift (reduced APIs, Linux), swift (reduced APIs, Darwin): `swift test` in `integration/reduced`, every warning
+- reduced-linux, reduced-darwin: `swift test` in `integration/reduced`, every warning
   an error, on Linux and on the Mac: an API that lacks a kind of method builds with an empty handler and transport of
   it, and one module answers the paths of two versions;
 - readme: on Linux, the package this README tells a consumer to write, made of its own code blocks: each block

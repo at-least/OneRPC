@@ -11,33 +11,13 @@ public func why(_ output: String, marks: [String] = ["✘", "↳", "error:", "Te
     separator: "\n")
 }
 
-/// How many tests a Swift or Kotlin test file declares: each line that starts with `@Test` is one, a test given
-/// arguments too, as Swift Testing counts it.
+/// How many tests a Kotlin test file declares: each line that starts with `@Test` is one. Swift's are counted by
+/// `swift test list`, as a Swift test file can hold `@Test` inside a string.
 public func declaredTests(in text: String) -> Int {
   text.split(separator: "\n").filter {
     let words = $0.drop { $0 == " " }
     return words == "@Test" || words.hasPrefix("@Test ") || words.hasPrefix("@Test(")
   }.count
-}
-
-/// Whether `output` of `swift test` says one run passed for each count, with exactly that many tests, and no other
-/// run: a test target that ran no test would exit 0 too, and one run cannot stand for two targets of one count.
-public func swiftTestsPassed(_ output: String, counts: [Int]) -> Bool {
-  !counts.isEmpty && !output.contains("Test run with 0 tests")
-    && passedRuns(output).sorted() == counts.sorted()
-}
-
-/// Whether `output` of `swift test` says that some tests ran and passed, and that no run held none.
-public func someSwiftTestsPassed(_ output: String) -> Bool {
-  !output.contains("Test run with 0 tests") && passedRuns(output).contains { $0 > 0 }
-}
-
-/// The count of each "Test run with N tests … passed" line.
-private func passedRuns(_ output: String) -> [Int] {
-  output.split(separator: "\n").compactMap { line in
-    guard let start = line.range(of: "Test run with "), line.contains(" passed") else { return nil }
-    return Int(line[start.upperBound...].prefix { $0.isNumber })
-  }
 }
 
 /// Whether Gradle's JUnit reports, each a file's text, say `tests` tests ran in all and none failed, errored or was
