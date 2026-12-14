@@ -9,302 +9,308 @@ public import Foundation
 /// converts from these. A missing or null key is nil for an optional field and is
 /// refused for any other.
 public enum API {
-    public struct ErrorBody: Codable, Hashable, Sendable {
-        public var code: String
+  public struct ErrorBody: Codable, Hashable, Sendable {
+    public var code: String
 
-        public init(
-            code: String
-        ) {
-            self.code = code
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case code = "code"
-        }
+    public init(
+      code: String
+    ) {
+      self.code = code
     }
 
-    public enum ListNotes {
-        public struct Output: Codable, Hashable, Sendable {
-            public var notes: [String]
+    enum CodingKeys: String, CodingKey {
+      case code = "code"
+    }
+  }
 
-            public init(
-                notes: [String]
-            ) {
-                self.notes = notes
-            }
+  public enum ListNotes {
+    public struct Output: Codable, Hashable, Sendable {
+      public var notes: [String]
 
-            enum CodingKeys: String, CodingKey {
-                case notes = "notes"
-            }
-        }
+      public init(
+        notes: [String]
+      ) {
+        self.notes = notes
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case notes = "notes"
+      }
+    }
+  }
+
+  public enum SignIn {
+    public struct Input: Codable, Hashable, Sendable {
+      public var name: String
+
+      public init(
+        name: String
+      ) {
+        self.name = name
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case name = "name"
+      }
     }
 
-    public enum SignIn {
-        public struct Input: Codable, Hashable, Sendable {
-            public var name: String
+    public struct Output: Codable, Hashable, Sendable {
+      public var token: String
 
-            public init(
-                name: String
-            ) {
-                self.name = name
-            }
+      public init(
+        token: String
+      ) {
+        self.token = token
+      }
 
-            enum CodingKeys: String, CodingKey {
-                case name = "name"
-            }
-        }
-
-        public struct Output: Codable, Hashable, Sendable {
-            public var token: String
-
-            public init(
-                token: String
-            ) {
-                self.token = token
-            }
-
-            enum CodingKeys: String, CodingKey {
-                case token = "token"
-            }
-        }
+      enum CodingKeys: String, CodingKey {
+        case token = "token"
+      }
     }
+  }
 
-    /// What every method's path starts with, relative to the server's base URL.
-    public static let pathPrefix = "v1/"
+  /// What every method's path starts with, relative to the server's base URL.
+  public static let pathPrefix = "v1/"
 }
 
 /// The schema's error body: the body of each answer of another status than 200.
 public typealias APIErrorBody = API.ErrorBody
 
 extension APISignedOutTransport {
-    public func listNotes() async throws(APICallError<Failure>) -> API.ListNotes.Output {
-        try await APICallError.answer(to: .get(name: "ListNotes"), send: send)
-    }
+  public func listNotes() async throws(APICallError<Failure>) -> API.ListNotes.Output {
+    try await APICallError.answer(to: .get(name: "ListNotes"), send: send)
+  }
 
-    public func signIn(_ input: API.SignIn.Input) async throws(APICallError<Failure>) -> API.SignIn.Output {
-        try await APICallError.answer(posting: input, to: "SignIn", send: send)
-    }
+  public func signIn(_ input: API.SignIn.Input) async throws(APICallError<Failure>) -> API.SignIn.Output {
+    try await APICallError.answer(posting: input, to: "SignIn", send: send)
+  }
 }
 
 /// One request of the API: name is its method's, the path after API.pathPrefix.
 public enum APIRequest: Hashable, Sendable {
-    case get(name: String)
-    case post(name: String, body: Data)
+  case get(name: String)
+  case post(name: String, body: Data)
 
-    public var verb: APIVerb {
-        switch self {
-        case .get: .get
-        case .post: .post
-        }
+  public var verb: APIVerb {
+    switch self {
+    case .get: .get
+    case .post: .post
     }
+  }
 
-    public var name: String {
-        switch self {
-        case .get(let name), .post(let name, _): name
-        }
+  public var name: String {
+    switch self {
+    case .get(let name), .post(let name, _): name
     }
+  }
 
-    /// Relative to the server's base URL.
-    public var path: String { API.pathPrefix + name }
+  /// Relative to the server's base URL.
+  public var path: String { API.pathPrefix + name }
 
-    /// The JSON a POST carries; a GET carries none.
-    public var body: Data? {
-        switch self {
-        case .get: nil
-        case .post(_, let body): body
-        }
+  /// The JSON a POST carries; a GET carries none.
+  public var body: Data? {
+    switch self {
+    case .get: nil
+    case .post(_, let body): body
     }
+  }
 }
 
 public enum APIVerb: String, Sendable {
-    case get = "GET"
-    case post = "POST"
+  case get = "GET"
+  case post = "POST"
 }
 
 /// The status and body of one answer: what a transport returns and what apiAnswer gives the server to send.
 public struct APIResponse: Hashable, Sendable {
-    public var status: Int
-    public var body: Data
+  public var status: Int
+  public var body: Data
 
-    public init(status: Int, body: Data) {
-        self.status = status
-        self.body = body
-    }
+  public init(status: Int, body: Data) {
+    self.status = status
+    self.body = body
+  }
 }
 
 /// Everything a method's client function throws.
 public enum APICallError<Failure: Error>: Error {
-    /// The input is one JSON cannot hold (a Double that is no number); nothing was sent.
-    case unwritableInput(method: String, why: String)
-    /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
-    case sendFailed(method: String, failure: Failure)
-    /// The server answered with another status than 200 and the schema's error body.
-    case refused(method: String, status: Int, error: APIErrorBody)
-    /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
-    /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
-    /// why names the place and quotes nothing of the body, which may hold a token.
-    case unreadableAnswer(method: String, response: APIResponse, why: String)
+  /// The input is one JSON cannot hold (a Double that is no number); nothing was sent.
+  case unwritableInput(method: String, why: String)
+  /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
+  case sendFailed(method: String, failure: Failure)
+  /// The server answered with another status than 200 and the schema's error body.
+  case refused(method: String, status: Int, error: APIErrorBody)
+  /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
+  /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
+  /// why names the place and quotes nothing of the body, which may hold a token.
+  case unreadableAnswer(method: String, response: APIResponse, why: String)
 }
 
 extension APICallError: Equatable where Failure: Equatable {}
 
 extension APICallError: CustomStringConvertible {
-    /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
-    public var description: String {
-        switch self {
-        case .unwritableInput(let method, let why): "\(method)'s input is not written as JSON: \(why)"
-        case .sendFailed(let method, let failure): "\(method) got no answer: \(failure)"
-        case .refused(let method, let status, _): "\(method) was answered \(status)"
-        case .unreadableAnswer(let method, let response, let why):
-            "\(method)'s answer of status \(response.status) is not read: \(why)"
-        }
+  /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
+  public var description: String {
+    switch self {
+    case .unwritableInput(let method, let why): "\(method)'s input is not written as JSON: \(why)"
+    case .sendFailed(let method, let failure): "\(method) got no answer: \(failure)"
+    case .refused(let method, let status, _): "\(method) was answered \(status)"
+    case .unreadableAnswer(let method, let response, let why):
+      "\(method)'s answer of status \(response.status) is not read: \(why)"
     }
+  }
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the Get and SignedOut methods', called before sign-in: they take no
 /// token. An API with no such method has it too, with no function.
 public protocol APISignedOutTransport: Sendable {
-    associatedtype Failure: Error
+  associatedtype Failure: Error
 
-    func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the SignedIn methods': each carries what tells the server who calls.
 /// An API with no such method has it too, with no function.
 public protocol APISignedInTransport: Sendable {
-    associatedtype Failure: Error
+  associatedtype Failure: Error
 
-    func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
 }
 
 // on the error type: its Failure is send's, and APICallError.answer is no method of the schema's own name
 extension APICallError {
-    /// What send answers to request, read as the method's output, or thrown.
-    fileprivate static func answer<Output: Decodable & Sendable>(
-        to request: APIRequest, send: (APIRequest) async throws(Failure) -> APIResponse
-    ) async throws(Self) -> Output {
-        let response: APIResponse
-        do { response = try await send(request) } catch { throw .sendFailed(method: request.name, failure: error) }
-        guard response.status == 200 else {
-            let error: APIErrorBody = try read(response, of: request.name)
-            throw .refused(method: request.name, status: response.status, error: error)
-        }
-        return try read(response, of: request.name)
+  /// What send answers to request, read as the method's output, or thrown.
+  fileprivate static func answer<Output: Decodable & Sendable>(
+    to request: APIRequest, send: (APIRequest) async throws(Failure) -> APIResponse
+  ) async throws(Self) -> Output {
+    let response: APIResponse
+    do { response = try await send(request) } catch {
+      throw .sendFailed(method: request.name, failure: error)
     }
+    guard response.status == 200 else {
+      let error: APIErrorBody = try read(response, of: request.name)
+      throw .refused(method: request.name, status: response.status, error: error)
+    }
+    return try read(response, of: request.name)
+  }
 
-    /// The same for a POST of input as its JSON; nothing is sent when it is none.
-    fileprivate static func answer<Input: Encodable, Output: Decodable & Sendable>(
-        posting input: Input, to method: String, send: (APIRequest) async throws(Failure) -> APIResponse
-    ) async throws(Self) -> Output {
-        let body: Data
-        do {
-            body = try APIWire.encoder.encode(input)
-        } catch {
-            throw .unwritableInput(method: method, why: APIWire.whyUnwritten(error))
-        }
-        return try await answer(to: .post(name: method, body: body), send: send)
+  /// The same for a POST of input as its JSON; nothing is sent when it is none.
+  fileprivate static func answer<Input: Encodable, Output: Decodable & Sendable>(
+    posting input: Input, to method: String, send: (APIRequest) async throws(Failure) -> APIResponse
+  ) async throws(Self) -> Output {
+    let body: Data
+    do {
+      body = try APIWire.encoder.encode(input)
+    } catch {
+      throw .unwritableInput(method: method, why: APIWire.whyUnwritten(error))
     }
+    return try await answer(to: .post(name: method, body: body), send: send)
+  }
 
-    private static func read<Body: Decodable>(_ response: APIResponse, of method: String) throws(Self) -> Body {
-        do {
-            return try JSONDecoder().decode(Body.self, from: response.body)
-        } catch {
-            throw .unreadableAnswer(method: method, response: response, why: APIWire.whyUnread(error))
-        }
+  private static func read<Body: Decodable>(_ response: APIResponse, of method: String) throws(Self)
+    -> Body
+  {
+    do {
+      return try JSONDecoder().decode(Body.self, from: response.body)
+    } catch {
+      throw .unreadableAnswer(method: method, response: response, why: APIWire.whyUnread(error))
     }
+  }
 }
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
 public enum APIWire {
-    /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
-    /// writes it.
-    public static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }
+  /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
+  /// writes it.
+  public static var encoder: JSONEncoder {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    return encoder
+  }
 
-    /// What the body of a method with no field is read as: any JSON object. The init(from:) Swift writes for an
-    /// empty struct asks for no container, so it reads any JSON.
-    public struct Nothing: Decodable, Sendable {
-        private enum Key: CodingKey {}
+  /// What the body of a method with no field is read as: any JSON object. The init(from:) Swift writes for an
+  /// empty struct asks for no container, so it reads any JSON.
+  public struct Nothing: Decodable, Sendable {
+    private enum Key: CodingKey {}
 
-        public init(from decoder: any Decoder) throws {
-            _ = try decoder.container(keyedBy: Key.self)
-        }
+    public init(from decoder: any Decoder) throws {
+      _ = try decoder.container(keyedBy: Key.self)
     }
+  }
 
-    /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no
-    /// value, which may be a secret.
-    public static func whyUnwritten(_ error: any Error) -> String {
-        guard case .invalidValue(_, let context) = error as? EncodingError else { return "a value JSON cannot hold" }
-        return "\(place(context.codingPath)): a value JSON cannot hold"
+  /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no
+  /// value, which may be a secret.
+  public static func whyUnwritten(_ error: any Error) -> String {
+    guard case .invalidValue(_, let context) = error as? EncodingError else {
+      return "a value JSON cannot hold"
     }
+    return "\(place(context.codingPath)): a value JSON cannot hold"
+  }
 
-    /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
-    /// which may be a secret.
-    public static func whyUnread(_ error: any Error) -> String {
-        guard let error = error as? DecodingError else { return "\(error)" }
-        func kind(_ type: Any.Type) -> String {
-            switch type {
-            case is String.Type: "a string"
-            case is Bool.Type: "true or false"
-            case is any Numeric.Type: "a number"
-            case is [Any].Type: "an array"
-            default: "an object"
-            }
-        }
-        switch error {
-        case .valueNotFound(let type, let context):
-            return "\(place(context.codingPath)): expected \(kind(type)), found null"
-        case .typeMismatch(let type, let context):
-            return "\(place(context.codingPath)): expected \(kind(type))"
-        // a decoder may give a number of the wrong size or a fraction this error, with no path
-        case .dataCorrupted(let context) where context.codingPath.isEmpty:
-            return "the body is not JSON, or holds a number its field cannot"
-        case .dataCorrupted(let context):
-            return "\(place(context.codingPath)): a value the field cannot hold"
-        case .keyNotFound(let key, let context):
-            return "\(place(context.codingPath + [key])): missing"
-        @unknown default:
-            return "\(error)"
-        }
+  /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
+  /// which may be a secret.
+  public static func whyUnread(_ error: any Error) -> String {
+    guard let error = error as? DecodingError else { return "\(error)" }
+    func kind(_ type: Any.Type) -> String {
+      switch type {
+      case is String.Type: "a string"
+      case is Bool.Type: "true or false"
+      case is any Numeric.Type: "a number"
+      case is [Any].Type: "an array"
+      default: "an object"
+      }
     }
+    switch error {
+    case .valueNotFound(let type, let context):
+      return "\(place(context.codingPath)): expected \(kind(type)), found null"
+    case .typeMismatch(let type, let context):
+      return "\(place(context.codingPath)): expected \(kind(type))"
+    // a decoder may give a number of the wrong size or a fraction this error, with no path
+    case .dataCorrupted(let context) where context.codingPath.isEmpty:
+      return "the body is not JSON, or holds a number its field cannot"
+    case .dataCorrupted(let context):
+      return "\(place(context.codingPath)): a value the field cannot hold"
+    case .keyNotFound(let key, let context):
+      return "\(place(context.codingPath + [key])): missing"
+    @unknown default:
+      return "\(error)"
+    }
+  }
 
-    /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or the body itself.
-    private static func place(_ path: [any CodingKey]) -> String {
-        guard !path.isEmpty else { return "the body" }
-        var place = ""
-        for key in path {
-            if let index = key.intValue {
-                place += "[\(index)]"
-            } else {
-                place += (place.isEmpty ? "" : ".") + key.stringValue
-            }
-        }
-        return place
+  /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or the body itself.
+  private static func place(_ path: [any CodingKey]) -> String {
+    guard !path.isEmpty else { return "the body" }
+    var place = ""
+    for key in path {
+      if let index = key.intValue {
+        place += "[\(index)]"
+      } else {
+        place += (place.isEmpty ? "" : ".") + key.stringValue
+      }
     }
+    return place
+  }
 }
 
 extension KeyedDecodingContainer {
-    /// A time as the server writes it, the milliseconds since 1970; a missing or null key is no time.
-    fileprivate func time(forKey key: Key) throws -> Date? {
-        guard let milliseconds = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
-        return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
-    }
+  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is no time.
+  fileprivate func time(forKey key: Key) throws -> Date? {
+    guard let milliseconds = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
+    return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+  }
 }
 
 extension KeyedEncodingContainer {
-    /// A time to its nearest millisecond; no time writes no key, and a time that is no number of milliseconds
-    /// (infinite, not a number) is refused.
-    fileprivate mutating func encode(time: Date?, forKey key: Key) throws {
-        guard let time else { return }
-        guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
-            throw EncodingError.invalidValue(
-                time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
-        }
-        try encode(milliseconds, forKey: key)
+  /// A time to its nearest millisecond; no time writes no key, and a time that is no number of milliseconds
+  /// (infinite, not a number) is refused.
+  fileprivate mutating func encode(time: Date?, forKey key: Key) throws {
+    guard let time else { return }
+    guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
+      throw EncodingError.invalidValue(
+        time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
     }
+    try encode(milliseconds, forKey: key)
+  }
 }

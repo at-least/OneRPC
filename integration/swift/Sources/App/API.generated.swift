@@ -9,1035 +9,1041 @@ public import Foundation
 /// converts from these. A missing or null key is nil for an optional field and is
 /// refused for any other.
 public enum API {
-    public struct Reason: Codable, Hashable, Sendable {
-        public var word: Word
+  public struct Reason: Codable, Hashable, Sendable {
+    public var word: Word
 
-        public init(
-            word: Word
-        ) {
-            self.word = word
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case word = "word"
-        }
+    public init(
+      word: Word
+    ) {
+      self.word = word
     }
 
-    public struct Origin: Codable, Hashable, Sendable {
-        /// The app the note was written in.
-        public var app: NoteApp
-        public var others: [NoteApp]
-        public var last: NoteApp?
-        public var reason: Reason
+    enum CodingKeys: String, CodingKey {
+      case word = "word"
+    }
+  }
 
-        public init(
-            app: NoteApp,
-            others: [NoteApp],
-            last: NoteApp? = nil,
-            reason: Reason
-        ) {
-            self.app = app
-            self.others = others
-            self.last = last
-            self.reason = reason
-        }
+  public struct Origin: Codable, Hashable, Sendable {
+    /// The app the note was written in.
+    public var app: NoteApp
+    public var others: [NoteApp]
+    public var last: NoteApp?
+    public var reason: Reason
 
-        enum CodingKeys: String, CodingKey {
-            case app = "app"
-            case others = "others"
-            case last = "last"
-            case reason = "reason"
-        }
+    public init(
+      app: NoteApp,
+      others: [NoteApp],
+      last: NoteApp? = nil,
+      reason: Reason
+    ) {
+      self.app = app
+      self.others = others
+      self.last = last
+      self.reason = reason
     }
 
-    /// A note, 一則筆記. Its body may hold */ and /*, /**/ and a/*/b, a $price and a ${total}, C:\notes and [brackets].
+    enum CodingKeys: String, CodingKey {
+      case app = "app"
+      case others = "others"
+      case last = "last"
+      case reason = "reason"
+    }
+  }
+
+  /// A note, 一則筆記. Its body may hold */ and /*, /**/ and a/*/b, a $price and a ${total}, C:\notes and [brackets].
+  ///
+  /// @param id looks like a tag of KDoc
+  //// is a line that begins with a slash, and this one ends with a backslash \
+  public struct Note: Codable, Hashable, Sendable {
+    /// Chosen by the app that made the note.
+    public var id: String
+    /// May be empty: a note can be its title alone.
     ///
-    /// @param id looks like a tag of KDoc
-    //// is a line that begins with a slash, and this one ends with a backslash \
-    public struct Note: Codable, Hashable, Sendable {
-        /// Chosen by the app that made the note.
-        public var id: String
-        /// May be empty: a note can be its title alone.
-        ///
-        /// Markdown, */ in it too.
-        public var body: String
-        public var pinned: Bool
-        public var tags: [String]
-        public var length: Int64
-        public var revision: Int64
-        public var limit: Int64?
-        public var edits: [Int64]
-        public var title: String?
-        public var locked: Bool?
-        public var flags: [Bool]
-        public var words: Int
-        public var views: Int?
-        public var marks: [Int]
-        public var due: Foundation.Date?
-        public var origin: Origin?
+    /// Markdown, */ in it too.
+    public var body: String
+    public var pinned: Bool
+    public var tags: [String]
+    public var length: Int64
+    public var revision: Int64
+    public var limit: Int64?
+    public var edits: [Int64]
+    public var title: String?
+    public var locked: Bool?
+    public var flags: [Bool]
+    public var words: Int
+    public var views: Int?
+    public var marks: [Int]
+    public var due: Foundation.Date?
+    public var origin: Origin?
 
-        public init(
-            id: String,
-            body: String,
-            pinned: Bool,
-            tags: [String],
-            length: Int64,
-            revision: Int64,
-            limit: Int64? = nil,
-            edits: [Int64],
-            title: String? = nil,
-            locked: Bool? = nil,
-            flags: [Bool],
-            words: Int,
-            views: Int? = nil,
-            marks: [Int],
-            due: Foundation.Date? = nil,
-            origin: Origin? = nil
-        ) {
-            self.id = id
-            self.body = body
-            self.pinned = pinned
-            self.tags = tags
-            self.length = length
-            self.revision = revision
-            self.limit = limit
-            self.edits = edits
-            self.title = title
-            self.locked = locked
-            self.flags = flags
-            self.words = words
-            self.views = views
-            self.marks = marks
-            self.due = due
-            self.origin = origin
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case id = "id"
-            case body = "body"
-            case pinned = "pinned"
-            case tags = "tags"
-            case length = "length"
-            case revision = "revision"
-            case limit = "limit"
-            case edits = "edits"
-            case title = "title"
-            case locked = "locked"
-            case flags = "flags"
-            case words = "words"
-            case views = "views"
-            case marks = "marks"
-            case due = "due"
-            case origin = "origin"
-        }
+    public init(
+      id: String,
+      body: String,
+      pinned: Bool,
+      tags: [String],
+      length: Int64,
+      revision: Int64,
+      limit: Int64? = nil,
+      edits: [Int64],
+      title: String? = nil,
+      locked: Bool? = nil,
+      flags: [Bool],
+      words: Int,
+      views: Int? = nil,
+      marks: [Int],
+      due: Foundation.Date? = nil,
+      origin: Origin? = nil
+    ) {
+      self.id = id
+      self.body = body
+      self.pinned = pinned
+      self.tags = tags
+      self.length = length
+      self.revision = revision
+      self.limit = limit
+      self.edits = edits
+      self.title = title
+      self.locked = locked
+      self.flags = flags
+      self.words = words
+      self.views = views
+      self.marks = marks
+      self.due = due
+      self.origin = origin
     }
 
-    public struct Link: Codable, Hashable, Sendable {
-        public var url: String
+    enum CodingKeys: String, CodingKey {
+      case id = "id"
+      case body = "body"
+      case pinned = "pinned"
+      case tags = "tags"
+      case length = "length"
+      case revision = "revision"
+      case limit = "limit"
+      case edits = "edits"
+      case title = "title"
+      case locked = "locked"
+      case flags = "flags"
+      case words = "words"
+      case views = "views"
+      case marks = "marks"
+      case due = "due"
+      case origin = "origin"
+    }
+  }
 
-        public init(
-            url: String
-        ) {
-            self.url = url
-        }
+  public struct Link: Codable, Hashable, Sendable {
+    public var url: String
 
-        enum CodingKeys: String, CodingKey {
-            case url = "url"
-        }
+    public init(
+      url: String
+    ) {
+      self.url = url
     }
 
-    public struct Photo: Codable, Hashable, Sendable {
-        public var width: Int
-        public var taken: Foundation.Date?
+    enum CodingKeys: String, CodingKey {
+      case url = "url"
+    }
+  }
 
-        public init(
-            width: Int,
-            taken: Foundation.Date? = nil
-        ) {
-            self.width = width
-            self.taken = taken
-        }
+  public struct Photo: Codable, Hashable, Sendable {
+    public var width: Int
+    public var taken: Foundation.Date?
 
-        enum CodingKeys: String, CodingKey {
-            case width = "width"
-            case taken = "taken"
-        }
+    public init(
+      width: Int,
+      taken: Foundation.Date? = nil
+    ) {
+      self.width = width
+      self.taken = taken
     }
 
-    /// Other shelves: an enum may hold what holds it, through a list.
-    public struct Clipping: Codable, Hashable, Sendable {
-        public var shelves: [Shelf]
+    enum CodingKeys: String, CodingKey {
+      case width = "width"
+      case taken = "taken"
+    }
+  }
 
-        public init(
-            shelves: [Shelf]
-        ) {
-            self.shelves = shelves
-        }
+  /// Other shelves: an enum may hold what holds it, through a list.
+  public struct Clipping: Codable, Hashable, Sendable {
+    public var shelves: [Shelf]
 
-        enum CodingKeys: String, CodingKey {
-            case shelves = "shelves"
-        }
+    public init(
+      shelves: [Shelf]
+    ) {
+      self.shelves = shelves
     }
 
-    /// Holds no field.
-    public struct Extra: Codable, Hashable, Sendable {
-        public init() {}
+    enum CodingKeys: String, CodingKey {
+      case shelves = "shelves"
+    }
+  }
 
-        private enum CodingKeys: CodingKey {}
+  /// Holds no field.
+  public struct Extra: Codable, Hashable, Sendable {
+    public init() {}
 
-        public init(from decoder: any Decoder) throws {
-            _ = try decoder.container(keyedBy: CodingKeys.self)
-        }
+    private enum CodingKeys: CodingKey {}
+
+    public init(from decoder: any Decoder) throws {
+      _ = try decoder.container(keyedBy: CodingKeys.self)
+    }
+  }
+
+  public struct Shelf: Codable, Hashable, Sendable {
+    public var name: String
+    public var notes: [Note]
+    public var top: Note?
+    public var weight: Double
+    public var rating: Double?
+    public var heights: [Double]
+    public var rows: [[Note]]
+    public var slots: [Note?]
+    public var labels: [String]?
+    public var opened: Foundation.Date?
+    public var aliases: [String?]?
+    public var attachment: Attachment?
+
+    public init(
+      name: String,
+      notes: [Note],
+      top: Note? = nil,
+      weight: Double,
+      rating: Double? = nil,
+      heights: [Double],
+      rows: [[Note]],
+      slots: [Note?],
+      labels: [String]? = nil,
+      opened: Foundation.Date? = nil,
+      aliases: [String?]? = nil,
+      attachment: Attachment? = nil
+    ) {
+      self.name = name
+      self.notes = notes
+      self.top = top
+      self.weight = weight
+      self.rating = rating
+      self.heights = heights
+      self.rows = rows
+      self.slots = slots
+      self.labels = labels
+      self.opened = opened
+      self.aliases = aliases
+      self.attachment = attachment
     }
 
-    public struct Shelf: Codable, Hashable, Sendable {
-        public var name: String
-        public var notes: [Note]
-        public var top: Note?
-        public var weight: Double
-        public var rating: Double?
-        public var heights: [Double]
-        public var rows: [[Note]]
-        public var slots: [Note?]
-        public var labels: [String]?
-        public var opened: Foundation.Date?
-        public var aliases: [String?]?
-        public var attachment: Attachment?
+    enum CodingKeys: String, CodingKey {
+      case name = "name"
+      case notes = "notes"
+      case top = "top"
+      case weight = "weight"
+      case rating = "rating"
+      case heights = "heights"
+      case rows = "rows"
+      case slots = "slots"
+      case labels = "labels"
+      case opened = "opened"
+      case aliases = "aliases"
+      case attachment = "attachment"
+    }
+  }
 
-        public init(
-            name: String,
-            notes: [Note],
-            top: Note? = nil,
-            weight: Double,
-            rating: Double? = nil,
-            heights: [Double],
-            rows: [[Note]],
-            slots: [Note?],
-            labels: [String]? = nil,
-            opened: Foundation.Date? = nil,
-            aliases: [String?]? = nil,
-            attachment: Attachment? = nil
-        ) {
-            self.name = name
-            self.notes = notes
-            self.top = top
-            self.weight = weight
-            self.rating = rating
-            self.heights = heights
-            self.rows = rows
-            self.slots = slots
-            self.labels = labels
-            self.opened = opened
-            self.aliases = aliases
-            self.attachment = attachment
-        }
+  /// What every refused call is answered with.
+  public struct ErrorBody: Codable, Hashable, Sendable {
+    public var code: String
+    public var message: String
+    /// Seconds; 0 when trying again does not help.
+    public var retryAfter: Double
 
-        enum CodingKeys: String, CodingKey {
-            case name = "name"
-            case notes = "notes"
-            case top = "top"
-            case weight = "weight"
-            case rating = "rating"
-            case heights = "heights"
-            case rows = "rows"
-            case slots = "slots"
-            case labels = "labels"
-            case opened = "opened"
-            case aliases = "aliases"
-            case attachment = "attachment"
-        }
+    public init(
+      code: String,
+      message: String,
+      retryAfter: Double
+    ) {
+      self.code = code
+      self.message = message
+      self.retryAfter = retryAfter
     }
 
-    /// What every refused call is answered with.
-    public struct ErrorBody: Codable, Hashable, Sendable {
-        public var code: String
-        public var message: String
-        /// Seconds; 0 when trying again does not help.
-        public var retryAfter: Double
+    enum CodingKeys: String, CodingKey {
+      case code = "code"
+      case message = "message"
+      case retryAfter = "retryAfter"
+    }
+  }
 
-        public init(
-            code: String,
-            message: String,
-            retryAfter: Double
-        ) {
-            self.code = code
-            self.message = message
-            self.retryAfter = retryAfter
-        }
+  public struct Album: Codable, Hashable, Sendable {
+    public var title: String
+    public var rating: Double
+    public var isrc: String?
+    public var isReissue: Bool
+    public var released: Foundation.Date?
 
-        enum CodingKeys: String, CodingKey {
-            case code = "code"
-            case message = "message"
-            case retryAfter = "retryAfter"
-        }
+    public init(
+      title: String,
+      rating: Double,
+      isrc: String? = nil,
+      isReissue: Bool,
+      released: Foundation.Date? = nil
+    ) {
+      self.title = title
+      self.rating = rating
+      self.isrc = isrc
+      self.isReissue = isReissue
+      self.released = released
     }
 
-    public struct Album: Codable, Hashable, Sendable {
-        public var title: String
-        public var rating: Double
-        public var isrc: String?
-        public var isReissue: Bool
-        public var released: Foundation.Date?
+    enum CodingKeys: String, CodingKey {
+      case title = "title"
+      case rating = "rating"
+      case isrc = "isrc"
+      case isReissue = "isReissue"
+      case released = "released"
+    }
+  }
 
-        public init(
-            title: String,
-            rating: Double,
-            isrc: String? = nil,
-            isReissue: Bool,
-            released: Foundation.Date? = nil
-        ) {
-            self.title = title
-            self.rating = rating
-            self.isrc = isrc
-            self.isReissue = isReissue
-            self.released = released
-        }
+  /// The shop's albums.
+  public struct Catalog: Codable, Hashable, Sendable {
+    public var updated: Foundation.Date?
+    public var title: String
+    public var cover: Album?
+    public var albums: [Album]
 
-        enum CodingKeys: String, CodingKey {
-            case title = "title"
-            case rating = "rating"
-            case isrc = "isrc"
-            case isReissue = "isReissue"
-            case released = "released"
-        }
+    public init(
+      updated: Foundation.Date? = nil,
+      title: String,
+      cover: Album? = nil,
+      albums: [Album]
+    ) {
+      self.updated = updated
+      self.title = title
+      self.cover = cover
+      self.albums = albums
     }
 
-    /// The shop's albums.
-    public struct Catalog: Codable, Hashable, Sendable {
-        public var updated: Foundation.Date?
-        public var title: String
-        public var cover: Album?
-        public var albums: [Album]
+    enum CodingKeys: String, CodingKey {
+      case updated = "updated"
+      case title = "title"
+      case cover = "cover"
+      case albums = "albums"
+    }
+  }
 
-        public init(
-            updated: Foundation.Date? = nil,
-            title: String,
-            cover: Album? = nil,
-            albums: [Album]
-        ) {
-            self.updated = updated
-            self.title = title
-            self.cover = cover
-            self.albums = albums
-        }
+  /// Holds an enum of structs in each way a field can.
+  public struct Board: Codable, Hashable, Sendable {
+    public var first: Attachment
+    public var all: [Attachment]
+    public var last: Attachment?
+    public var slots: [Attachment?]
 
-        enum CodingKeys: String, CodingKey {
-            case updated = "updated"
-            case title = "title"
-            case cover = "cover"
-            case albums = "albums"
-        }
+    public init(
+      first: Attachment,
+      all: [Attachment],
+      last: Attachment? = nil,
+      slots: [Attachment?]
+    ) {
+      self.first = first
+      self.all = all
+      self.last = last
+      self.slots = slots
     }
 
-    /// Holds an enum of structs in each way a field can.
-    public struct Board: Codable, Hashable, Sendable {
-        public var first: Attachment
-        public var all: [Attachment]
-        public var last: Attachment?
-        public var slots: [Attachment?]
+    enum CodingKeys: String, CodingKey {
+      case first = "first"
+      case all = "all"
+      case last = "last"
+      case slots = "slots"
+    }
+  }
 
-        public init(
-            first: Attachment,
-            all: [Attachment],
-            last: Attachment? = nil,
-            slots: [Attachment?]
-        ) {
-            self.first = first
-            self.all = all
-            self.last = last
-            self.slots = slots
-        }
+  /// An app notes come from.
+  public struct NoteApp: RawRepresentable, Codable, Hashable, Sendable {
+    public let rawValue: String
 
-        enum CodingKeys: String, CodingKey {
-            case first = "first"
-            case all = "all"
-            case last = "last"
-            case slots = "slots"
-        }
+    public init(rawValue: String) {
+      self.rawValue = rawValue
     }
 
-    /// An app notes come from.
-    public struct NoteApp: RawRepresentable, Codable, Hashable, Sendable {
-        public let rawValue: String
+    /// This one. It writes */ and /* in its notes.
+    public static let notes = NoteApp(rawValue: "notes")
+    public static let paper = NoteApp(rawValue: "Paper 筆記")
+    /// Not ours.
+    public static let web = NoteApp(rawValue: "web")
+    /// Not ours.
+    public static let desk = NoteApp(rawValue: "desk")
 
-        public init(rawValue: String) {
-            self.rawValue = rawValue
-        }
+    /// Every constant above, in the schema's order.
+    public static let known: [NoteApp] = [.notes, .paper, .web, .desk]
+  }
 
-        /// This one. It writes */ and /* in its notes.
-        public static let notes = NoteApp(rawValue: "notes")
-        public static let paper = NoteApp(rawValue: "Paper 筆記")
-        /// Not ours.
-        public static let web = NoteApp(rawValue: "web")
-        /// Not ours.
-        public static let desk = NoteApp(rawValue: "desk")
+  public struct Word: RawRepresentable, Codable, Hashable, Sendable {
+    public let rawValue: String
 
-        /// Every constant above, in the schema's order.
-        public static let known: [NoteApp] = [.notes, .paper, .web, .desk]
+    public init(rawValue: String) {
+      self.rawValue = rawValue
     }
 
-    public struct Word: RawRepresentable, Codable, Hashable, Sendable {
-        public let rawValue: String
+    public static let `default` = Word(rawValue: "default")
+    public static let `in` = Word(rawValue: "in")
+    public static let `is` = Word(rawValue: "is")
+    public static let `init` = Word(rawValue: "init")
+    public static let val = Word(rawValue: "val")
+    public static let hashCode = Word(rawValue: "hashCode")
+    public static let hashValue = Word(rawValue: "hashValue")
+    public static let serializer = Word(rawValue: "serializer")
+    public static let listOf = Word(rawValue: "listOf")
 
-        public init(rawValue: String) {
-            self.rawValue = rawValue
-        }
+    /// Every constant above, in the schema's order.
+    public static let known: [Word] = [.`default`, .`in`, .`is`, .`init`, .val, .hashCode, .hashValue, .serializer, .listOf]
+  }
 
-        public static let `default` = Word(rawValue: "default")
-        public static let `in` = Word(rawValue: "in")
-        public static let `is` = Word(rawValue: "is")
-        public static let `init` = Word(rawValue: "init")
-        public static let val = Word(rawValue: "val")
-        public static let hashCode = Word(rawValue: "hashCode")
-        public static let hashValue = Word(rawValue: "hashValue")
-        public static let serializer = Word(rawValue: "serializer")
-        public static let listOf = Word(rawValue: "listOf")
+  /// What is clipped to a shelf.
+  public enum Attachment: Codable, Hashable, Sendable {
+    /// A page on the web. Its address may hold */ and /*.
+    case link(Link)
+    case photo(Photo)
+    case shelves(Clipping)
+    /// Nothing can be said of it.
+    case `in`(Extra)
+    case `init`(Extra)
+    case val(Extra)
+    case hashValue(Extra)
+    case serializer(Extra)
+    case descriptor(Extra)
+    case value(Extra)
+    case encode(Extra)
+  }
 
-        /// Every constant above, in the schema's order.
-        public static let known: [Word] = [.`default`, .`in`, .`is`, .`init`, .val, .hashCode, .hashValue, .serializer, .listOf]
+  public enum PutNote {
+    /// What the app holds of the note.
+    public struct Input: Codable, Hashable, Sendable {
+      public var note: Note
+      /// The shelf's name.
+      public var shelf: String
+
+      public init(
+        note: Note,
+        shelf: String
+      ) {
+        self.note = note
+        self.shelf = shelf
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case note = "note"
+        case shelf = "shelf"
+      }
     }
 
-    /// What is clipped to a shelf.
-    public enum Attachment: Codable, Hashable, Sendable {
-        /// A page on the web. Its address may hold */ and /*.
-        case link(Link)
-        case photo(Photo)
-        case shelves(Clipping)
-        /// Nothing can be said of it.
-        case `in`(Extra)
-        case `init`(Extra)
-        case val(Extra)
-        case hashValue(Extra)
-        case serializer(Extra)
-        case descriptor(Extra)
-        case value(Extra)
-        case encode(Extra)
+    /// The shelf with the note on it.
+    public struct Output: Codable, Hashable, Sendable {
+      public var shelf: Shelf
+
+      public init(
+        shelf: Shelf
+      ) {
+        self.shelf = shelf
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case shelf = "shelf"
+      }
+    }
+  }
+
+  public enum PutDraft {
+    public struct Input: Codable, Hashable, Sendable {
+      public var note: Note
+      public var weight: Double
+      public var attachment: Attachment?
+
+      public init(
+        note: Note,
+        weight: Double,
+        attachment: Attachment? = nil
+      ) {
+        self.note = note
+        self.weight = weight
+        self.attachment = attachment
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case note = "note"
+        case weight = "weight"
+        case attachment = "attachment"
+      }
     }
 
-    public enum PutNote {
-        /// What the app holds of the note.
-        public struct Input: Codable, Hashable, Sendable {
-            public var note: Note
-            /// The shelf's name.
-            public var shelf: String
+    public struct Output: Codable, Hashable, Sendable {
+      public var shelf: Shelf
 
-            public init(
-                note: Note,
-                shelf: String
-            ) {
-                self.note = note
-                self.shelf = shelf
-            }
+      public init(
+        shelf: Shelf
+      ) {
+        self.shelf = shelf
+      }
 
-            enum CodingKeys: String, CodingKey {
-                case note = "note"
-                case shelf = "shelf"
-            }
-        }
-
-        /// The shelf with the note on it.
-        public struct Output: Codable, Hashable, Sendable {
-            public var shelf: Shelf
-
-            public init(
-                shelf: Shelf
-            ) {
-                self.shelf = shelf
-            }
-
-            enum CodingKeys: String, CodingKey {
-                case shelf = "shelf"
-            }
-        }
+      enum CodingKeys: String, CodingKey {
+        case shelf = "shelf"
+      }
     }
+  }
 
-    public enum PutDraft {
-        public struct Input: Codable, Hashable, Sendable {
-            public var note: Note
-            public var weight: Double
-            public var attachment: Attachment?
+  public enum ListShelves {
+    public struct Output: Codable, Hashable, Sendable {
+      public var shelves: [Shelf]
+      public var urlPath: String
+      public var marker: Extra
+      public var lastMarker: Extra?
+      public var markers: [Extra]
 
-            public init(
-                note: Note,
-                weight: Double,
-                attachment: Attachment? = nil
-            ) {
-                self.note = note
-                self.weight = weight
-                self.attachment = attachment
-            }
+      public init(
+        shelves: [Shelf],
+        urlPath: String,
+        marker: Extra,
+        lastMarker: Extra? = nil,
+        markers: [Extra]
+      ) {
+        self.shelves = shelves
+        self.urlPath = urlPath
+        self.marker = marker
+        self.lastMarker = lastMarker
+        self.markers = markers
+      }
 
-            enum CodingKeys: String, CodingKey {
-                case note = "note"
-                case weight = "weight"
-                case attachment = "attachment"
-            }
-        }
-
-        public struct Output: Codable, Hashable, Sendable {
-            public var shelf: Shelf
-
-            public init(
-                shelf: Shelf
-            ) {
-                self.shelf = shelf
-            }
-
-            enum CodingKeys: String, CodingKey {
-                case shelf = "shelf"
-            }
-        }
+      enum CodingKeys: String, CodingKey {
+        case shelves = "shelves"
+        case urlPath = "url_path"
+        case marker = "marker"
+        case lastMarker = "last_marker"
+        case markers = "markers"
+      }
     }
+  }
 
-    public enum ListShelves {
-        public struct Output: Codable, Hashable, Sendable {
-            public var shelves: [Shelf]
-            public var urlPath: String
-            public var marker: Extra
-            public var lastMarker: Extra?
-            public var markers: [Extra]
+  public enum Is {
+    public struct Input: Codable, Hashable, Sendable {
+      public var `default`: String
+      public var val: String
+      public var `class`: String
 
-            public init(
-                shelves: [Shelf],
-                urlPath: String,
-                marker: Extra,
-                lastMarker: Extra? = nil,
-                markers: [Extra]
-            ) {
-                self.shelves = shelves
-                self.urlPath = urlPath
-                self.marker = marker
-                self.lastMarker = lastMarker
-                self.markers = markers
-            }
+      public init(
+        `default`: String,
+        val: String,
+        `class`: String
+      ) {
+        self.`default` = `default`
+        self.val = val
+        self.`class` = `class`
+      }
 
-            enum CodingKeys: String, CodingKey {
-                case shelves = "shelves"
-                case urlPath = "url_path"
-                case marker = "marker"
-                case lastMarker = "last_marker"
-                case markers = "markers"
-            }
-        }
+      enum CodingKeys: String, CodingKey {
+        case `default` = "default"
+        case val = "val"
+        case `class` = "class"
+      }
     }
+  }
 
-    public enum Is {
-        public struct Input: Codable, Hashable, Sendable {
-            public var `default`: String
-            public var val: String
-            public var `class`: String
+  public enum DropNote {
+    public struct Input: Codable, Hashable, Sendable {
+      public var id: String
 
-            public init(
-                `default`: String,
-                val: String,
-                `class`: String
-            ) {
-                self.`default` = `default`
-                self.val = val
-                self.`class` = `class`
-            }
+      public init(
+        id: String
+      ) {
+        self.id = id
+      }
 
-            enum CodingKeys: String, CodingKey {
-                case `default` = "default"
-                case val = "val"
-                case `class` = "class"
-            }
-        }
+      enum CodingKeys: String, CodingKey {
+        case id = "id"
+      }
     }
+  }
 
-    public enum DropNote {
-        public struct Input: Codable, Hashable, Sendable {
-            public var id: String
+  public enum WhoAmI {
+    public struct Output: Codable, Hashable, Sendable {
+      public var name: String
 
-            public init(
-                id: String
-            ) {
-                self.id = id
-            }
+      public init(
+        name: String
+      ) {
+        self.name = name
+      }
 
-            enum CodingKeys: String, CodingKey {
-                case id = "id"
-            }
-        }
+      enum CodingKeys: String, CodingKey {
+        case name = "name"
+      }
     }
+  }
 
-    public enum WhoAmI {
-        public struct Output: Codable, Hashable, Sendable {
-            public var name: String
-
-            public init(
-                name: String
-            ) {
-                self.name = name
-            }
-
-            enum CodingKeys: String, CodingKey {
-                case name = "name"
-            }
-        }
-    }
-
-    /// What every method's path starts with, relative to the server's base URL.
-    public static let pathPrefix = "v1/"
+  /// What every method's path starts with, relative to the server's base URL.
+  public static let pathPrefix = "v1/"
 }
 
 /// The schema's error body: the body of each answer of another status than 200.
 public typealias APIErrorBody = API.ErrorBody
 
 extension API.Note {
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try c.decode(String.self, forKey: .id)
-        self.body = try c.decode(String.self, forKey: .body)
-        self.pinned = try c.decode(Bool.self, forKey: .pinned)
-        self.tags = try c.decode([String].self, forKey: .tags)
-        self.length = try c.decode(Int64.self, forKey: .length)
-        self.revision = try c.decode(Int64.self, forKey: .revision)
-        self.limit = try c.decodeIfPresent(Int64.self, forKey: .limit)
-        self.edits = try c.decode([Int64].self, forKey: .edits)
-        self.title = try c.decodeIfPresent(String.self, forKey: .title)
-        self.locked = try c.decodeIfPresent(Bool.self, forKey: .locked)
-        self.flags = try c.decode([Bool].self, forKey: .flags)
-        self.words = try c.decode(Int.self, forKey: .words)
-        self.views = try c.decodeIfPresent(Int.self, forKey: .views)
-        self.marks = try c.decode([Int].self, forKey: .marks)
-        self.due = try c.time(forKey: .due)
-        self.origin = try c.decodeIfPresent(API.Origin.self, forKey: .origin)
-    }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.id = try c.decode(String.self, forKey: .id)
+    self.body = try c.decode(String.self, forKey: .body)
+    self.pinned = try c.decode(Bool.self, forKey: .pinned)
+    self.tags = try c.decode([String].self, forKey: .tags)
+    self.length = try c.decode(Int64.self, forKey: .length)
+    self.revision = try c.decode(Int64.self, forKey: .revision)
+    self.limit = try c.decodeIfPresent(Int64.self, forKey: .limit)
+    self.edits = try c.decode([Int64].self, forKey: .edits)
+    self.title = try c.decodeIfPresent(String.self, forKey: .title)
+    self.locked = try c.decodeIfPresent(Bool.self, forKey: .locked)
+    self.flags = try c.decode([Bool].self, forKey: .flags)
+    self.words = try c.decode(Int.self, forKey: .words)
+    self.views = try c.decodeIfPresent(Int.self, forKey: .views)
+    self.marks = try c.decode([Int].self, forKey: .marks)
+    self.due = try c.time(forKey: .due)
+    self.origin = try c.decodeIfPresent(API.Origin.self, forKey: .origin)
+  }
 
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(self.id, forKey: .id)
-        try c.encode(self.body, forKey: .body)
-        try c.encode(self.pinned, forKey: .pinned)
-        try c.encode(self.tags, forKey: .tags)
-        try c.encode(self.length, forKey: .length)
-        try c.encode(self.revision, forKey: .revision)
-        try c.encodeIfPresent(self.limit, forKey: .limit)
-        try c.encode(self.edits, forKey: .edits)
-        try c.encodeIfPresent(self.title, forKey: .title)
-        try c.encodeIfPresent(self.locked, forKey: .locked)
-        try c.encode(self.flags, forKey: .flags)
-        try c.encode(self.words, forKey: .words)
-        try c.encodeIfPresent(self.views, forKey: .views)
-        try c.encode(self.marks, forKey: .marks)
-        try c.encode(time: self.due, forKey: .due)
-        try c.encodeIfPresent(self.origin, forKey: .origin)
-    }
+  public func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(self.id, forKey: .id)
+    try c.encode(self.body, forKey: .body)
+    try c.encode(self.pinned, forKey: .pinned)
+    try c.encode(self.tags, forKey: .tags)
+    try c.encode(self.length, forKey: .length)
+    try c.encode(self.revision, forKey: .revision)
+    try c.encodeIfPresent(self.limit, forKey: .limit)
+    try c.encode(self.edits, forKey: .edits)
+    try c.encodeIfPresent(self.title, forKey: .title)
+    try c.encodeIfPresent(self.locked, forKey: .locked)
+    try c.encode(self.flags, forKey: .flags)
+    try c.encode(self.words, forKey: .words)
+    try c.encodeIfPresent(self.views, forKey: .views)
+    try c.encode(self.marks, forKey: .marks)
+    try c.encode(time: self.due, forKey: .due)
+    try c.encodeIfPresent(self.origin, forKey: .origin)
+  }
 }
 
 extension API.Photo {
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.width = try c.decode(Int.self, forKey: .width)
-        self.taken = try c.time(forKey: .taken)
-    }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.width = try c.decode(Int.self, forKey: .width)
+    self.taken = try c.time(forKey: .taken)
+  }
 
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(self.width, forKey: .width)
-        try c.encode(time: self.taken, forKey: .taken)
-    }
+  public func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(self.width, forKey: .width)
+    try c.encode(time: self.taken, forKey: .taken)
+  }
 }
 
 extension API.Shelf {
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.name = try c.decode(String.self, forKey: .name)
-        self.notes = try c.decode([API.Note].self, forKey: .notes)
-        self.top = try c.decodeIfPresent(API.Note.self, forKey: .top)
-        self.weight = try c.decode(Double.self, forKey: .weight)
-        self.rating = try c.decodeIfPresent(Double.self, forKey: .rating)
-        self.heights = try c.decode([Double].self, forKey: .heights)
-        self.rows = try c.decode([[API.Note]].self, forKey: .rows)
-        self.slots = try c.decode([API.Note?].self, forKey: .slots)
-        self.labels = try c.decodeIfPresent([String].self, forKey: .labels)
-        self.opened = try c.time(forKey: .opened)
-        self.aliases = try c.decodeIfPresent([String?].self, forKey: .aliases)
-        self.attachment = try c.decodeIfPresent(API.Attachment.self, forKey: .attachment)
-    }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.name = try c.decode(String.self, forKey: .name)
+    self.notes = try c.decode([API.Note].self, forKey: .notes)
+    self.top = try c.decodeIfPresent(API.Note.self, forKey: .top)
+    self.weight = try c.decode(Double.self, forKey: .weight)
+    self.rating = try c.decodeIfPresent(Double.self, forKey: .rating)
+    self.heights = try c.decode([Double].self, forKey: .heights)
+    self.rows = try c.decode([[API.Note]].self, forKey: .rows)
+    self.slots = try c.decode([API.Note?].self, forKey: .slots)
+    self.labels = try c.decodeIfPresent([String].self, forKey: .labels)
+    self.opened = try c.time(forKey: .opened)
+    self.aliases = try c.decodeIfPresent([String?].self, forKey: .aliases)
+    self.attachment = try c.decodeIfPresent(API.Attachment.self, forKey: .attachment)
+  }
 
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(self.name, forKey: .name)
-        try c.encode(self.notes, forKey: .notes)
-        try c.encodeIfPresent(self.top, forKey: .top)
-        try c.encode(self.weight, forKey: .weight)
-        try c.encodeIfPresent(self.rating, forKey: .rating)
-        try c.encode(self.heights, forKey: .heights)
-        try c.encode(self.rows, forKey: .rows)
-        try c.encode(self.slots, forKey: .slots)
-        try c.encodeIfPresent(self.labels, forKey: .labels)
-        try c.encode(time: self.opened, forKey: .opened)
-        try c.encodeIfPresent(self.aliases, forKey: .aliases)
-        try c.encodeIfPresent(self.attachment, forKey: .attachment)
-    }
+  public func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(self.name, forKey: .name)
+    try c.encode(self.notes, forKey: .notes)
+    try c.encodeIfPresent(self.top, forKey: .top)
+    try c.encode(self.weight, forKey: .weight)
+    try c.encodeIfPresent(self.rating, forKey: .rating)
+    try c.encode(self.heights, forKey: .heights)
+    try c.encode(self.rows, forKey: .rows)
+    try c.encode(self.slots, forKey: .slots)
+    try c.encodeIfPresent(self.labels, forKey: .labels)
+    try c.encode(time: self.opened, forKey: .opened)
+    try c.encodeIfPresent(self.aliases, forKey: .aliases)
+    try c.encodeIfPresent(self.attachment, forKey: .attachment)
+  }
 }
 
 extension API.Album {
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.title = try c.decode(String.self, forKey: .title)
-        self.rating = try c.decode(Double.self, forKey: .rating)
-        self.isrc = try c.decodeIfPresent(String.self, forKey: .isrc)
-        self.isReissue = try c.decode(Bool.self, forKey: .isReissue)
-        self.released = try c.time(forKey: .released)
-    }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.title = try c.decode(String.self, forKey: .title)
+    self.rating = try c.decode(Double.self, forKey: .rating)
+    self.isrc = try c.decodeIfPresent(String.self, forKey: .isrc)
+    self.isReissue = try c.decode(Bool.self, forKey: .isReissue)
+    self.released = try c.time(forKey: .released)
+  }
 
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(self.title, forKey: .title)
-        try c.encode(self.rating, forKey: .rating)
-        try c.encodeIfPresent(self.isrc, forKey: .isrc)
-        try c.encode(self.isReissue, forKey: .isReissue)
-        try c.encode(time: self.released, forKey: .released)
-    }
+  public func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(self.title, forKey: .title)
+    try c.encode(self.rating, forKey: .rating)
+    try c.encodeIfPresent(self.isrc, forKey: .isrc)
+    try c.encode(self.isReissue, forKey: .isReissue)
+    try c.encode(time: self.released, forKey: .released)
+  }
 }
 
 extension API.Catalog {
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.updated = try c.time(forKey: .updated)
-        self.title = try c.decode(String.self, forKey: .title)
-        self.cover = try c.decodeIfPresent(API.Album.self, forKey: .cover)
-        self.albums = try c.decode([API.Album].self, forKey: .albums)
-    }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.updated = try c.time(forKey: .updated)
+    self.title = try c.decode(String.self, forKey: .title)
+    self.cover = try c.decodeIfPresent(API.Album.self, forKey: .cover)
+    self.albums = try c.decode([API.Album].self, forKey: .albums)
+  }
 
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(time: self.updated, forKey: .updated)
-        try c.encode(self.title, forKey: .title)
-        try c.encodeIfPresent(self.cover, forKey: .cover)
-        try c.encode(self.albums, forKey: .albums)
-    }
+  public func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(time: self.updated, forKey: .updated)
+    try c.encode(self.title, forKey: .title)
+    try c.encodeIfPresent(self.cover, forKey: .cover)
+    try c.encode(self.albums, forKey: .albums)
+  }
 }
 
 /// An object of one key, its case's name; one with none of them or two is refused.
 extension API.Attachment {
-    private enum CodingKeys: String, CodingKey {
-        case link = "link"
-        case photo = "photo"
-        case shelves = "shelves"
-        case `in` = "in"
-        case `init` = "init"
-        case val = "val"
-        case hashValue = "hashValue"
-        case serializer = "serializer"
-        case descriptor = "descriptor"
-        case value = "value"
-        case encode = "encode"
-    }
+  private enum CodingKeys: String, CodingKey {
+    case link = "link"
+    case photo = "photo"
+    case shelves = "shelves"
+    case `in` = "in"
+    case `init` = "init"
+    case val = "val"
+    case hashValue = "hashValue"
+    case serializer = "serializer"
+    case descriptor = "descriptor"
+    case value = "value"
+    case encode = "encode"
+  }
 
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        guard let key = c.allKeys.first, c.allKeys.count == 1 else {
-            throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of Attachment"))
-        }
-        switch key {
-        case .link: self = .link(try c.decode(API.Link.self, forKey: .link))
-        case .photo: self = .photo(try c.decode(API.Photo.self, forKey: .photo))
-        case .shelves: self = .shelves(try c.decode(API.Clipping.self, forKey: .shelves))
-        case .`in`: self = .`in`(try c.decode(API.Extra.self, forKey: .`in`))
-        case .`init`: self = .`init`(try c.decode(API.Extra.self, forKey: .`init`))
-        case .val: self = .val(try c.decode(API.Extra.self, forKey: .val))
-        case .hashValue: self = .hashValue(try c.decode(API.Extra.self, forKey: .hashValue))
-        case .serializer: self = .serializer(try c.decode(API.Extra.self, forKey: .serializer))
-        case .descriptor: self = .descriptor(try c.decode(API.Extra.self, forKey: .descriptor))
-        case .value: self = .value(try c.decode(API.Extra.self, forKey: .value))
-        case .encode: self = .encode(try c.decode(API.Extra.self, forKey: .encode))
-        }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    guard let key = c.allKeys.first, c.allKeys.count == 1 else {
+      throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of Attachment"))
     }
+    switch key {
+    case .link: self = .link(try c.decode(API.Link.self, forKey: .link))
+    case .photo: self = .photo(try c.decode(API.Photo.self, forKey: .photo))
+    case .shelves: self = .shelves(try c.decode(API.Clipping.self, forKey: .shelves))
+    case .`in`: self = .`in`(try c.decode(API.Extra.self, forKey: .`in`))
+    case .`init`: self = .`init`(try c.decode(API.Extra.self, forKey: .`init`))
+    case .val: self = .val(try c.decode(API.Extra.self, forKey: .val))
+    case .hashValue: self = .hashValue(try c.decode(API.Extra.self, forKey: .hashValue))
+    case .serializer: self = .serializer(try c.decode(API.Extra.self, forKey: .serializer))
+    case .descriptor: self = .descriptor(try c.decode(API.Extra.self, forKey: .descriptor))
+    case .value: self = .value(try c.decode(API.Extra.self, forKey: .value))
+    case .encode: self = .encode(try c.decode(API.Extra.self, forKey: .encode))
+    }
+  }
 
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case .link(let value): try c.encode(value, forKey: .link)
-        case .photo(let value): try c.encode(value, forKey: .photo)
-        case .shelves(let value): try c.encode(value, forKey: .shelves)
-        case .`in`(let value): try c.encode(value, forKey: .`in`)
-        case .`init`(let value): try c.encode(value, forKey: .`init`)
-        case .val(let value): try c.encode(value, forKey: .val)
-        case .hashValue(let value): try c.encode(value, forKey: .hashValue)
-        case .serializer(let value): try c.encode(value, forKey: .serializer)
-        case .descriptor(let value): try c.encode(value, forKey: .descriptor)
-        case .value(let value): try c.encode(value, forKey: .value)
-        case .encode(let value): try c.encode(value, forKey: .encode)
-        }
+  public func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    switch self {
+    case .link(let value): try c.encode(value, forKey: .link)
+    case .photo(let value): try c.encode(value, forKey: .photo)
+    case .shelves(let value): try c.encode(value, forKey: .shelves)
+    case .`in`(let value): try c.encode(value, forKey: .`in`)
+    case .`init`(let value): try c.encode(value, forKey: .`init`)
+    case .val(let value): try c.encode(value, forKey: .val)
+    case .hashValue(let value): try c.encode(value, forKey: .hashValue)
+    case .serializer(let value): try c.encode(value, forKey: .serializer)
+    case .descriptor(let value): try c.encode(value, forKey: .descriptor)
+    case .value(let value): try c.encode(value, forKey: .value)
+    case .encode(let value): try c.encode(value, forKey: .encode)
     }
+  }
 }
 
 extension API.Catalog {
-    /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
-    /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
-    public func json() throws -> Foundation.Data {
-        try APIWire.encoder.encode(self)
-    }
+  /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+  /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
+  public func json() throws -> Foundation.Data {
+    try APIWire.encoder.encode(self)
+  }
 }
 
 extension API.Board {
-    /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
-    /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
-    public func json() throws -> Foundation.Data {
-        try APIWire.encoder.encode(self)
-    }
+  /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+  /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
+  public func json() throws -> Foundation.Data {
+    try APIWire.encoder.encode(self)
+  }
 }
 
 extension APISignedOutTransport {
-    /// Keeps nothing: the answer is the shelf the note would make.
-    /// It is called before sign-in.
-    public func putDraft(_ input: API.PutDraft.Input) async throws(APICallError<Failure>) -> API.PutDraft.Output {
-        try await APICallError.answer(posting: input, to: "PutDraft", send: send)
-    }
+  /// Keeps nothing: the answer is the shelf the note would make.
+  /// It is called before sign-in.
+  public func putDraft(_ input: API.PutDraft.Input) async throws(APICallError<Failure>) -> API.PutDraft.Output {
+    try await APICallError.answer(posting: input, to: "PutDraft", send: send)
+  }
 
-    /// Every shelf, as old as the cache in front of the server.
-    public func listShelves() async throws(APICallError<Failure>) -> API.ListShelves.Output {
-        try await APICallError.answer(to: .get(name: "ListShelves"), send: send)
-    }
+  /// Every shelf, as old as the cache in front of the server.
+  public func listShelves() async throws(APICallError<Failure>) -> API.ListShelves.Output {
+    try await APICallError.answer(to: .get(name: "ListShelves"), send: send)
+  }
 
-    public func ping() async throws(APICallError<Failure>) {
-        let _: APIWire.Nothing = try await APICallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
-    }
+  public func ping() async throws(APICallError<Failure>) {
+    let _: APIWire.Nothing = try await APICallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
+  }
 
-    public func `is`(_ input: API.Is.Input) async throws(APICallError<Failure>) {
-        let _: APIWire.Nothing = try await APICallError.answer(posting: input, to: "Is", send: send)
-    }
+  public func `is`(_ input: API.Is.Input) async throws(APICallError<Failure>) {
+    let _: APIWire.Nothing = try await APICallError.answer(posting: input, to: "Is", send: send)
+  }
 }
 
 extension APISignedInTransport {
-    /// Puts the note on the caller's shelf, over the one of the same id.
-    public func putNote(_ input: API.PutNote.Input) async throws(APICallError<Failure>) -> API.PutNote.Output {
-        try await APICallError.answer(posting: input, to: "PutNote", send: send)
-    }
+  /// Puts the note on the caller's shelf, over the one of the same id.
+  public func putNote(_ input: API.PutNote.Input) async throws(APICallError<Failure>) -> API.PutNote.Output {
+    try await APICallError.answer(posting: input, to: "PutNote", send: send)
+  }
 
-    /// Answers nothing, and the same for a note that is not there.
-    public func dropNote(_ input: API.DropNote.Input) async throws(APICallError<Failure>) {
-        let _: APIWire.Nothing = try await APICallError.answer(posting: input, to: "DropNote", send: send)
-    }
+  /// Answers nothing, and the same for a note that is not there.
+  public func dropNote(_ input: API.DropNote.Input) async throws(APICallError<Failure>) {
+    let _: APIWire.Nothing = try await APICallError.answer(posting: input, to: "DropNote", send: send)
+  }
 
-    public func whoAmI() async throws(APICallError<Failure>) -> API.WhoAmI.Output {
-        try await APICallError.answer(to: .post(name: "WhoAmI", body: Data("{}".utf8)), send: send)
-    }
+  public func whoAmI() async throws(APICallError<Failure>) -> API.WhoAmI.Output {
+    try await APICallError.answer(to: .post(name: "WhoAmI", body: Data("{}".utf8)), send: send)
+  }
 }
 
 /// One request of the API: name is its method's, the path after API.pathPrefix.
 public enum APIRequest: Hashable, Sendable {
-    case get(name: String)
-    case post(name: String, body: Data)
+  case get(name: String)
+  case post(name: String, body: Data)
 
-    public var verb: APIVerb {
-        switch self {
-        case .get: .get
-        case .post: .post
-        }
+  public var verb: APIVerb {
+    switch self {
+    case .get: .get
+    case .post: .post
     }
+  }
 
-    public var name: String {
-        switch self {
-        case .get(let name), .post(let name, _): name
-        }
+  public var name: String {
+    switch self {
+    case .get(let name), .post(let name, _): name
     }
+  }
 
-    /// Relative to the server's base URL.
-    public var path: String { API.pathPrefix + name }
+  /// Relative to the server's base URL.
+  public var path: String { API.pathPrefix + name }
 
-    /// The JSON a POST carries; a GET carries none.
-    public var body: Data? {
-        switch self {
-        case .get: nil
-        case .post(_, let body): body
-        }
+  /// The JSON a POST carries; a GET carries none.
+  public var body: Data? {
+    switch self {
+    case .get: nil
+    case .post(_, let body): body
     }
+  }
 }
 
 public enum APIVerb: String, Sendable {
-    case get = "GET"
-    case post = "POST"
+  case get = "GET"
+  case post = "POST"
 }
 
 /// The status and body of one answer: what a transport returns and what apiAnswer gives the server to send.
 public struct APIResponse: Hashable, Sendable {
-    public var status: Int
-    public var body: Data
+  public var status: Int
+  public var body: Data
 
-    public init(status: Int, body: Data) {
-        self.status = status
-        self.body = body
-    }
+  public init(status: Int, body: Data) {
+    self.status = status
+    self.body = body
+  }
 }
 
 /// Everything a method's client function throws.
 public enum APICallError<Failure: Error>: Error {
-    /// The input is one JSON cannot hold (a Double that is no number); nothing was sent.
-    case unwritableInput(method: String, why: String)
-    /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
-    case sendFailed(method: String, failure: Failure)
-    /// The server answered with another status than 200 and the schema's error body.
-    case refused(method: String, status: Int, error: APIErrorBody)
-    /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
-    /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
-    /// why names the place and quotes nothing of the body, which may hold a token.
-    case unreadableAnswer(method: String, response: APIResponse, why: String)
+  /// The input is one JSON cannot hold (a Double that is no number); nothing was sent.
+  case unwritableInput(method: String, why: String)
+  /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
+  case sendFailed(method: String, failure: Failure)
+  /// The server answered with another status than 200 and the schema's error body.
+  case refused(method: String, status: Int, error: APIErrorBody)
+  /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
+  /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
+  /// why names the place and quotes nothing of the body, which may hold a token.
+  case unreadableAnswer(method: String, response: APIResponse, why: String)
 }
 
 extension APICallError: Equatable where Failure: Equatable {}
 
 extension APICallError: CustomStringConvertible {
-    /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
-    public var description: String {
-        switch self {
-        case .unwritableInput(let method, let why): "\(method)'s input is not written as JSON: \(why)"
-        case .sendFailed(let method, let failure): "\(method) got no answer: \(failure)"
-        case .refused(let method, let status, _): "\(method) was answered \(status)"
-        case .unreadableAnswer(let method, let response, let why):
-            "\(method)'s answer of status \(response.status) is not read: \(why)"
-        }
+  /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
+  public var description: String {
+    switch self {
+    case .unwritableInput(let method, let why): "\(method)'s input is not written as JSON: \(why)"
+    case .sendFailed(let method, let failure): "\(method) got no answer: \(failure)"
+    case .refused(let method, let status, _): "\(method) was answered \(status)"
+    case .unreadableAnswer(let method, let response, let why):
+      "\(method)'s answer of status \(response.status) is not read: \(why)"
     }
+  }
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the Get and SignedOut methods', called before sign-in: they take no
 /// token. An API with no such method has it too, with no function.
 public protocol APISignedOutTransport: Sendable {
-    associatedtype Failure: Error
+  associatedtype Failure: Error
 
-    func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the SignedIn methods': each carries what tells the server who calls.
 /// An API with no such method has it too, with no function.
 public protocol APISignedInTransport: Sendable {
-    associatedtype Failure: Error
+  associatedtype Failure: Error
 
-    func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
 }
 
 // on the error type: its Failure is send's, and APICallError.answer is no method of the schema's own name
 extension APICallError {
-    /// What send answers to request, read as the method's output, or thrown.
-    fileprivate static func answer<Output: Decodable & Sendable>(
-        to request: APIRequest, send: (APIRequest) async throws(Failure) -> APIResponse
-    ) async throws(Self) -> Output {
-        let response: APIResponse
-        do { response = try await send(request) } catch { throw .sendFailed(method: request.name, failure: error) }
-        guard response.status == 200 else {
-            let error: APIErrorBody = try read(response, of: request.name)
-            throw .refused(method: request.name, status: response.status, error: error)
-        }
-        return try read(response, of: request.name)
+  /// What send answers to request, read as the method's output, or thrown.
+  fileprivate static func answer<Output: Decodable & Sendable>(
+    to request: APIRequest, send: (APIRequest) async throws(Failure) -> APIResponse
+  ) async throws(Self) -> Output {
+    let response: APIResponse
+    do { response = try await send(request) } catch {
+      throw .sendFailed(method: request.name, failure: error)
     }
+    guard response.status == 200 else {
+      let error: APIErrorBody = try read(response, of: request.name)
+      throw .refused(method: request.name, status: response.status, error: error)
+    }
+    return try read(response, of: request.name)
+  }
 
-    /// The same for a POST of input as its JSON; nothing is sent when it is none.
-    fileprivate static func answer<Input: Encodable, Output: Decodable & Sendable>(
-        posting input: Input, to method: String, send: (APIRequest) async throws(Failure) -> APIResponse
-    ) async throws(Self) -> Output {
-        let body: Data
-        do {
-            body = try APIWire.encoder.encode(input)
-        } catch {
-            throw .unwritableInput(method: method, why: APIWire.whyUnwritten(error))
-        }
-        return try await answer(to: .post(name: method, body: body), send: send)
+  /// The same for a POST of input as its JSON; nothing is sent when it is none.
+  fileprivate static func answer<Input: Encodable, Output: Decodable & Sendable>(
+    posting input: Input, to method: String, send: (APIRequest) async throws(Failure) -> APIResponse
+  ) async throws(Self) -> Output {
+    let body: Data
+    do {
+      body = try APIWire.encoder.encode(input)
+    } catch {
+      throw .unwritableInput(method: method, why: APIWire.whyUnwritten(error))
     }
+    return try await answer(to: .post(name: method, body: body), send: send)
+  }
 
-    private static func read<Body: Decodable>(_ response: APIResponse, of method: String) throws(Self) -> Body {
-        do {
-            return try JSONDecoder().decode(Body.self, from: response.body)
-        } catch {
-            throw .unreadableAnswer(method: method, response: response, why: APIWire.whyUnread(error))
-        }
+  private static func read<Body: Decodable>(_ response: APIResponse, of method: String) throws(Self)
+    -> Body
+  {
+    do {
+      return try JSONDecoder().decode(Body.self, from: response.body)
+    } catch {
+      throw .unreadableAnswer(method: method, response: response, why: APIWire.whyUnread(error))
     }
+  }
 }
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
 public enum APIWire {
-    /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
-    /// writes it.
-    public static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }
+  /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
+  /// writes it.
+  public static var encoder: JSONEncoder {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    return encoder
+  }
 
-    /// What the body of a method with no field is read as: any JSON object. The init(from:) Swift writes for an
-    /// empty struct asks for no container, so it reads any JSON.
-    public struct Nothing: Decodable, Sendable {
-        private enum Key: CodingKey {}
+  /// What the body of a method with no field is read as: any JSON object. The init(from:) Swift writes for an
+  /// empty struct asks for no container, so it reads any JSON.
+  public struct Nothing: Decodable, Sendable {
+    private enum Key: CodingKey {}
 
-        public init(from decoder: any Decoder) throws {
-            _ = try decoder.container(keyedBy: Key.self)
-        }
+    public init(from decoder: any Decoder) throws {
+      _ = try decoder.container(keyedBy: Key.self)
     }
+  }
 
-    /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no
-    /// value, which may be a secret.
-    public static func whyUnwritten(_ error: any Error) -> String {
-        guard case .invalidValue(_, let context) = error as? EncodingError else { return "a value JSON cannot hold" }
-        return "\(place(context.codingPath)): a value JSON cannot hold"
+  /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no
+  /// value, which may be a secret.
+  public static func whyUnwritten(_ error: any Error) -> String {
+    guard case .invalidValue(_, let context) = error as? EncodingError else {
+      return "a value JSON cannot hold"
     }
+    return "\(place(context.codingPath)): a value JSON cannot hold"
+  }
 
-    /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
-    /// which may be a secret.
-    public static func whyUnread(_ error: any Error) -> String {
-        guard let error = error as? DecodingError else { return "\(error)" }
-        func kind(_ type: Any.Type) -> String {
-            switch type {
-            case is String.Type: "a string"
-            case is Bool.Type: "true or false"
-            case is any Numeric.Type: "a number"
-            case is [Any].Type: "an array"
-            default: "an object"
-            }
-        }
-        switch error {
-        case .valueNotFound(let type, let context):
-            return "\(place(context.codingPath)): expected \(kind(type)), found null"
-        case .typeMismatch(let type, let context):
-            return "\(place(context.codingPath)): expected \(kind(type))"
-        // a decoder may give a number of the wrong size or a fraction this error, with no path
-        case .dataCorrupted(let context) where context.codingPath.isEmpty:
-            return "the body is not JSON, or holds a number its field cannot"
-        case .dataCorrupted(let context):
-            return "\(place(context.codingPath)): a value the field cannot hold"
-        case .keyNotFound(let key, let context):
-            return "\(place(context.codingPath + [key])): missing"
-        @unknown default:
-            return "\(error)"
-        }
+  /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
+  /// which may be a secret.
+  public static func whyUnread(_ error: any Error) -> String {
+    guard let error = error as? DecodingError else { return "\(error)" }
+    func kind(_ type: Any.Type) -> String {
+      switch type {
+      case is String.Type: "a string"
+      case is Bool.Type: "true or false"
+      case is any Numeric.Type: "a number"
+      case is [Any].Type: "an array"
+      default: "an object"
+      }
     }
+    switch error {
+    case .valueNotFound(let type, let context):
+      return "\(place(context.codingPath)): expected \(kind(type)), found null"
+    case .typeMismatch(let type, let context):
+      return "\(place(context.codingPath)): expected \(kind(type))"
+    // a decoder may give a number of the wrong size or a fraction this error, with no path
+    case .dataCorrupted(let context) where context.codingPath.isEmpty:
+      return "the body is not JSON, or holds a number its field cannot"
+    case .dataCorrupted(let context):
+      return "\(place(context.codingPath)): a value the field cannot hold"
+    case .keyNotFound(let key, let context):
+      return "\(place(context.codingPath + [key])): missing"
+    @unknown default:
+      return "\(error)"
+    }
+  }
 
-    /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or the body itself.
-    private static func place(_ path: [any CodingKey]) -> String {
-        guard !path.isEmpty else { return "the body" }
-        var place = ""
-        for key in path {
-            if let index = key.intValue {
-                place += "[\(index)]"
-            } else {
-                place += (place.isEmpty ? "" : ".") + key.stringValue
-            }
-        }
-        return place
+  /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or the body itself.
+  private static func place(_ path: [any CodingKey]) -> String {
+    guard !path.isEmpty else { return "the body" }
+    var place = ""
+    for key in path {
+      if let index = key.intValue {
+        place += "[\(index)]"
+      } else {
+        place += (place.isEmpty ? "" : ".") + key.stringValue
+      }
     }
+    return place
+  }
 }
 
 extension KeyedDecodingContainer {
-    /// A time as the server writes it, the milliseconds since 1970; a missing or null key is no time.
-    fileprivate func time(forKey key: Key) throws -> Date? {
-        guard let milliseconds = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
-        return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
-    }
+  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is no time.
+  fileprivate func time(forKey key: Key) throws -> Date? {
+    guard let milliseconds = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
+    return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+  }
 }
 
 extension KeyedEncodingContainer {
-    /// A time to its nearest millisecond; no time writes no key, and a time that is no number of milliseconds
-    /// (infinite, not a number) is refused.
-    fileprivate mutating func encode(time: Date?, forKey key: Key) throws {
-        guard let time else { return }
-        guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
-            throw EncodingError.invalidValue(
-                time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
-        }
-        try encode(milliseconds, forKey: key)
+  /// A time to its nearest millisecond; no time writes no key, and a time that is no number of milliseconds
+  /// (infinite, not a number) is refused.
+  fileprivate mutating func encode(time: Date?, forKey key: Key) throws {
+    guard let time else { return }
+    guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
+      throw EncodingError.invalidValue(
+        time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
     }
+    try encode(milliseconds, forKey: key)
+  }
 }

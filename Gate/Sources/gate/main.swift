@@ -2,7 +2,7 @@ import Foundation
 import OneGate
 import OneRPCGate
 
-// What `gate` runs, from the repository's root: `gate test [--all] <mac host>` and `gate format`.
+// What `gate` runs, from the repository's root: `gate test [--all] <mac host>`.
 #if os(Linux)
   let repository = exitOnError {
     try Repository(
@@ -14,14 +14,8 @@ import OneRPCGate
       guard words.count == 1 else { throw Refused("want one Mac, by its ssh host") }
       try refuseAMacNotReached(words[0])
       return repository.parts(mac: words[0])
-    },
-    commands: [
-      Command("format") { _, _ in
-        try repository.formatSwift()
-        try repository.formatKotlin()
-      }
-    ])
+    })
 #else
-  say(.failed("gate: it runs from Linux and tests on the Mac over ssh: run make test on lab"))
+  say(.failed("gate: it runs from Linux and tests on the Mac over ssh: run gate test on lab"))
   exit(2)
 #endif

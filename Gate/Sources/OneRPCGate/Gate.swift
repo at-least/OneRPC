@@ -5,7 +5,6 @@ extension Repository {
   public func parts(mac: String) -> [Part] {
     [
       Part("onerpc") { (steps) throws(PartStopped) in
-        try steps.check("format") { try checkSwiftLayout() }
         try steps.check("acceptance") { try acceptanceTestsUseThePublicAPIAlone() }
         try steps.check("build") { try build() }
         try steps.check("kotlin-lint") { try lintKotlin() }

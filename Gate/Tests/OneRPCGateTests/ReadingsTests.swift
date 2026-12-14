@@ -25,7 +25,7 @@ private func text(_ path: String) throws -> String {
     swift test
     ```
     ```sh
-    make test
+    gate test
     ```
     ```swift
     // not a path.swift
@@ -38,17 +38,6 @@ private func text(_ path: String) throws -> String {
         "// swift-tools-version: 6.2\n// Package.swift: the manifest\nlet package = 1\n",
       "commands.sh": "swift run generate\nswift test\n",
     ])
-}
-
-@Test func runtimeKtSplitsAtItsEndAndJoinsBackWithOneBlankLine() throws {
-  let file = "package app.api\n\nfun a() = 1\n\n\n\(runtimeEnd) …\nfun schema() = 2\n"
-  let (runtime, schema) = try #require(splitRuntime(file))
-  #expect(runtime == "package app.api\n\nfun a() = 1\n")
-  #expect(schema == "\(runtimeEnd) …\nfun schema() = 2\n")
-  #expect(
-    joinedRuntime(runtime, schema)
-      == "package app.api\n\nfun a() = 1\n\n\(runtimeEnd) …\nfun schema() = 2\n")
-  #expect(splitRuntime("fun a() = 1\n") == nil)
 }
 
 @Test func theReadmeNamesEachStepOfTheAppsPart() throws {

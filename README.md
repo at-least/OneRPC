@@ -671,17 +671,19 @@ server tests beside them are written by hand. Each number's sample is one a narr
 The generated files have the same shape whatever kinds of method the API has: both transports, both handler
 protocols and the same `apiAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs,
 the versions `v1` and `v2` of `integration/reduced/Schema/`, one with signed-out methods alone, a get and a post, and one
-with a signed-in post alone, built with no upcoming feature; its `TwoVersions`, written by hand, answers both side by side as a server of
+with a signed-in post alone; its `TwoVersions`, written by hand, answers both side by side as a server of
 two versions does, with an empty handler for the kind each lacks, and calls each version's method through its
 client.
 
 What every API file and every server file ends with, the same whatever the schema, is Swift compiled in this
 package: `Sources/Runtime/API/Runtime.swift` and `Sources/Runtime/Server/Runtime.swift`, each a target of its own
-(`Stub.swift` beside the first stands for a schema's part), laid out by `Sources/Runtime/.swift-format`.
+(`Stub.swift` beside the first stands for a schema's part), laid out as every Swift file is. A generated Swift file
+is laid out the same way, two spaces deep, so the runtime it ends with reads as the rest of it.
 What every Kotlin file holds above the schema's part is Kotlin compiled in this repository too:
 `integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt`, the source set `runtime` of `integration/kotlin`, laid out
-by ktfmt's kotlinlang style as every Kotlin file is, with the smallest schema's part below the line that says so, so that each
-of its parts is called. A file takes its package and, for a library, `internal` in place of each top-level `public`.
+as every Kotlin file is, with the smallest schema's part below the line that says so, so that each of its parts is
+called. That part is what the writer writes for a schema of one-letter names, whose lines fit the layout's width. A
+file takes its package and, for a library, `internal` in place of each top-level `public`.
 `Sources/OneRPC/Runtime.generated.swift` holds the text of both, which the writers put in each file.
 
 `swift test` fails while `Runtime.generated.swift` or a generated file under `integration/` is stale, and
@@ -729,20 +731,20 @@ A Mac ssh does not reach, or one with no `swift`, fails the Mac's steps with tha
 ## Gate
 
 ```
-make test mac=<mac-ssh-host>          # before each commit
-make test all=1 mac=<mac-ssh-host>    # after several commits, and before a tag
+gate test <mac-ssh-host>          # before each commit
+gate test --all <mac-ssh-host>    # after several commits, and before a tag
 ```
 
-From Linux alone. `make format` rewrites the layout of the Swift and the Kotlin written by hand. `make test` runs every
+From Linux alone, by `gate`, OneGate's command. `gate format` lays out the files as OneGate's standard has them, which
+`gate test` holds every file but a generated one to. `gate test` runs every
 check, and the test steps that read a file changed since the last commit every step passed for, committed or not; a
-commit's `Untested:` names the steps it skipped. `make test all=1` runs every step, and the tree of
+commit's `Untested:` names the steps it skipped. `gate test --all` runs every step, and the tree of
 the files (uncommitted ones included) that passed is recorded in the clone's git folder: a run on it says so and runs
 nothing. The gate's logic is
 Swift, the package `Gate` (its `gate`, built on [OneGate](https://github.com/newlix/OneGate)), whose own tests run
 first. It checks that the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks
-end the gate at the first that fails: the layout, swift-format's lint with `.swift-format`; no `@testable` in
-`Tests/AcceptanceTests`; the build, every warning an error; and the Kotlin lint: ktfmt's check of the layout of the
-Kotlin written by hand and of Runtime.kt's runtime, and detekt 2.0.0-alpha.8 on that and on the generated Kotlin, with
+end the gate at the first that fails: no `@testable` in `Tests/AcceptanceTests`; the build, every warning an error;
+and the Kotlin lint: detekt 2.0.0-alpha.8 on the Kotlin written by hand and on the generated Kotlin, with
 `integration/kotlin/detekt.yml`, every Kotlin project's (`~/dotfiles/claude/skills/style/detekt.yml`, which it is
 compared with), and this project's own `detekt-local.yml`, which must report a planted `println` and platform type; its
 jars are fetched once into `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which

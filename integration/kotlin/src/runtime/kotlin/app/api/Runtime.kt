@@ -245,35 +245,35 @@ private fun <I> body(input: I, method: String, serializer: KSerializer<I>): Stri
 /** What every method's path starts with, relative to the server's base URL. */
 private const val API_PATH_PREFIX = "v1/"
 
-public typealias ApiErrorBody = StubError
+public typealias ApiErrorBody = E
 
 @Serializable
-public data class StubError(
+public data class E(
     @SerialName("code") public val code: String,
 )
 
-@Serializable(with = StubCase.ApiCases::class)
-public sealed interface StubCase {
-    public data class error(public val value: StubError) : StubCase
+@Serializable(with = C.ApiCases::class)
+public sealed interface C {
+    public data class e(public val value: E) : C
 
-    /** Reads and writes an object of one key, its case's name; one with none of them or two is refused. */
-    public object ApiCases : KSerializer<StubCase> {
+    /** An object of one key, its case's name; one with none of them or two is refused. */
+    public object ApiCases : KSerializer<C> {
         override val descriptor: SerialDescriptor =
-            buildClassSerialDescriptor("StubCase") {
-                element("error", StubError.serializer().descriptor)
+            buildClassSerialDescriptor("C") {
+                element("e", E.serializer().descriptor)
             }
 
-        override fun serialize(encoder: Encoder, value: StubCase) {
+        override fun serialize(encoder: Encoder, value: C) {
             encoder.encodeStructure(descriptor) {
                 when (value) {
-                    is StubCase.error -> encodeSerializableElement(descriptor, 0, StubError.serializer(), value.value)
+                    is C.e -> encodeSerializableElement(descriptor, 0, E.serializer(), value.value)
                 }
             }
         }
 
-        override fun deserialize(decoder: Decoder): StubCase =
+        override fun deserialize(decoder: Decoder): C =
             decoder.decodeStructure(descriptor) {
-                var read: StubCase? = null
+                var read: C? = null
                 var first = CompositeDecoder.DECODE_DONE
                 var hasAnother = false
                 while (true) {
@@ -281,10 +281,7 @@ public sealed interface StubCase {
                     if (index == CompositeDecoder.DECODE_DONE) break
                     if (read == null) {
                         first = index
-                        read =
-                            when (index) {
-                                else -> StubCase.error(decodeSerializableElement(descriptor, 0, StubError.serializer()))
-                            }
+                        read = decodeCase(index)
                     } else {
                         // a key written twice is read at its first, as Swift reads it
                         decodeSerializableElement(descriptor, index, JsonElement.serializer())
@@ -293,13 +290,18 @@ public sealed interface StubCase {
                 }
                 read?.takeUnless { hasAnother } ?: decoder.literal { null }
             }
+
+        private fun CompositeDecoder.decodeCase(index: Int): C =
+            when (index) {
+                else -> C.e(decodeSerializableElement(descriptor, 0, E.serializer()))
+            }
     }
 }
 
 public object Ping {
     @Serializable
     public data class Output(
-        @SerialName("stub") public val stub: StubCase,
+        @SerialName("stub") public val stub: C,
     )
 }
 

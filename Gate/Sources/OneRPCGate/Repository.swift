@@ -23,20 +23,6 @@ public struct Repository: Sendable {
   public func text(_ relative: String) throws -> String {
     try String(contentsOfFile: path(relative), encoding: .utf8)
   }
-
-  /// The Swift files swift-format holds to `.swift-format`: what is written by hand, not what a writer generates.
-  public var swiftFilesWrittenByHand: [String] {
-    get throws {
-      try files(
-        under: [
-          "Package.swift", "Sources", "Tests", "Gate/Package.swift", "Gate/Sources", "Gate/Tests",
-          "integration/swift/Package.swift", "integration/swift/Schema",
-          "integration/swift/Tests/ServerTests",
-          "integration/swift/Tests/AppTests/APIClientTests.swift", "integration/reduced",
-        ], endingIn: ".swift", repository: root
-      ).filter { !$0.hasSuffix(".generated.swift") }
-    }
-  }
 }
 
 /// `swift test` with what follows it, run with ONERPC_UPDATE unset: the gate checks `integration/` and never

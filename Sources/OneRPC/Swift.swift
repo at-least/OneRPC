@@ -48,7 +48,7 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
 
     """
   for structure in schema.shared {
-    out += declaration(of: structure, indent: "    ") + "\n"
+    out += declaration(of: structure, indent: "  ") + "\n"
   }
   for known in schema.knownValues {
     out += declaration(of: known) + "\n"
@@ -57,12 +57,12 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     out += declaration(of: choice) + "\n"
   }
   for method in schema.methods where !method.structures.isEmpty {
-    let declarations = method.structures.map { declaration(of: $0, indent: "        ") }
-    out += "    public enum \(method.name) {\n" + declarations.joined(separator: "\n") + "    }\n\n"
+    let declarations = method.structures.map { declaration(of: $0, indent: "    ") }
+    out += "  public enum \(method.name) {\n" + declarations.joined(separator: "\n") + "  }\n\n"
   }
   out += """
-        /// What every method's path starts with, relative to the server's base URL.
-        public static let pathPrefix = "\(pathPrefix)"
+      /// What every method's path starts with, relative to the server's base URL.
+      public static let pathPrefix = "\(pathPrefix)"
     }
 
     /// The schema's error body: the body of each answer of another status than 200.
@@ -79,11 +79,11 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
   for document in schema.documents {
     out += """
       extension API.\(document) {
-          /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
-          /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
-          public func json() throws -> Foundation.Data {
-              try APIWire.encoder.encode(self)
-          }
+        /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+        /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
+        public func json() throws -> Foundation.Data {
+          try APIWire.encoder.encode(self)
+        }
       }
 
 
@@ -100,76 +100,76 @@ private func declaration(of structure: Structure, indent: String) -> String {
   if structure.fields.isEmpty {
     // the init Swift would write reads null, a list and a number too
     return out + """
-      \(indent)    public init() {}
+      \(indent)  public init() {}
 
-      \(indent)    private enum CodingKeys: CodingKey {}
+      \(indent)  private enum CodingKeys: CodingKey {}
 
-      \(indent)    public init(from decoder: any Decoder) throws {
-      \(indent)        _ = try decoder.container(keyedBy: CodingKeys.self)
-      \(indent)    }
+      \(indent)  public init(from decoder: any Decoder) throws {
+      \(indent)    _ = try decoder.container(keyedBy: CodingKeys.self)
+      \(indent)  }
       \(indent)}
 
       """
   }
   for field in structure.fields {
-    out += swiftComment(field.comment, indent: indent + "    ")
-    out += "\(indent)    public var \(escapedName(field)): \(swiftType(field.type))\n"
+    out += swiftComment(field.comment, indent: indent + "  ")
+    out += "\(indent)  public var \(escapedName(field)): \(swiftType(field.type))\n"
   }
-  out += "\n\(indent)    public init(\n"
+  out += "\n\(indent)  public init(\n"
   for (index, field) in structure.fields.enumerated() {
     let comma = index == structure.fields.count - 1 ? "" : ","
     // an optional's alone defaults, as in the init Swift writes: a field added to the schema is an argument
     // every construction site gives
     let initial = field.type.isOptional ? " = nil" : ""
-    out += "\(indent)        \(escapedName(field)): \(swiftType(field.type))\(initial)\(comma)\n"
+    out += "\(indent)    \(escapedName(field)): \(swiftType(field.type))\(initial)\(comma)\n"
   }
-  out += "\(indent)    ) {\n"
+  out += "\(indent)  ) {\n"
   for field in structure.fields {
-    out += "\(indent)        self.\(escapedName(field)) = \(escapedName(field))\n"
+    out += "\(indent)    self.\(escapedName(field)) = \(escapedName(field))\n"
   }
-  out += "\(indent)    }\n\n\(indent)    enum CodingKeys: String, CodingKey {\n"
+  out += "\(indent)  }\n\n\(indent)  enum CodingKeys: String, CodingKey {\n"
   for field in structure.fields {
-    out += "\(indent)        case \(escapedName(field)) = \"\(field.jsonName)\"\n"
+    out += "\(indent)    case \(escapedName(field)) = \"\(field.jsonName)\"\n"
   }
-  return out + "\(indent)    }\n\(indent)}\n"
+  return out + "\(indent)  }\n\(indent)}\n"
 }
 
 /// A struct, not an enum: a value the schema does not know yet is kept, and a switch over it needs a default.
 private func declaration(of known: KnownValues) -> String {
-  var out = swiftComment(known.comment, indent: "    ")
+  var out = swiftComment(known.comment, indent: "  ")
   out += """
-        public struct \(known.name): RawRepresentable, Codable, Hashable, Sendable {
-            public let rawValue: String
+      public struct \(known.name): RawRepresentable, Codable, Hashable, Sendable {
+        public let rawValue: String
 
-            public init(rawValue: String) {
-                self.rawValue = rawValue
-            }
+        public init(rawValue: String) {
+          self.rawValue = rawValue
+        }
 
 
     """
   for value in known.values {
-    out += swiftComment(value.comment, indent: "        ")
+    out += swiftComment(value.comment, indent: "    ")
     out +=
-      "        public static let \(escaped(value.name, isEscaped: value.isEscaped)) = \(known.name)(rawValue: \"\(value.wireValue)\")\n"
+      "    public static let \(escaped(value.name, isEscaped: value.isEscaped)) = \(known.name)(rawValue: \"\(value.wireValue)\")\n"
   }
   let constants = known.values.map { "." + escaped($0.name, isEscaped: $0.isEscaped) }
   out += """
 
-            /// Every constant above, in the schema's order.
-            public static let known: [\(known.name)] = [\(constants.joined(separator: ", "))]
+        /// Every constant above, in the schema's order.
+        public static let known: [\(known.name)] = [\(constants.joined(separator: ", "))]
 
     """
-  return out + "    }\n"
+  return out + "  }\n"
 }
 
 private func declaration(of choice: Choice) -> String {
-  var out = swiftComment(choice.comment, indent: "    ")
-  out += "    public enum \(choice.name): Codable, Hashable, Sendable {\n"
+  var out = swiftComment(choice.comment, indent: "  ")
+  out += "  public enum \(choice.name): Codable, Hashable, Sendable {\n"
   for held in choice.cases {
-    out += swiftComment(held.comment, indent: "        ")
-    out += "        case \(escaped(held.name, isEscaped: held.isEscaped))(\(held.structure))\n"
+    out += swiftComment(held.comment, indent: "    ")
+    out += "    case \(escaped(held.name, isEscaped: held.isEscaped))(\(held.structure))\n"
   }
-  return out + "    }\n"
+  return out + "  }\n"
 }
 
 /// Swift's own coding would put the struct one key deeper, under "_0".
@@ -179,31 +179,31 @@ private func choiceCoding(of choice: Choice) -> String {
   var written = ""
   for held in choice.cases {
     let name = escaped(held.name, isEscaped: held.isEscaped)
-    keys += "        case \(name) = \"\(held.name)\"\n"
+    keys += "    case \(name) = \"\(held.name)\"\n"
     read +=
-      "        case .\(name): self = .\(name)(try c.decode(API.\(held.structure).self, forKey: .\(name)))\n"
-    written += "        case .\(name)(let value): try c.encode(value, forKey: .\(name))\n"
+      "    case .\(name): self = .\(name)(try c.decode(API.\(held.structure).self, forKey: .\(name)))\n"
+    written += "    case .\(name)(let value): try c.encode(value, forKey: .\(name))\n"
   }
   return """
     /// An object of one key, its case's name; one with none of them or two is refused.
     extension API.\(choice.name) {
-        private enum CodingKeys: String, CodingKey {
-    \(keys)    }
+      private enum CodingKeys: String, CodingKey {
+    \(keys)  }
 
-        public init(from decoder: any Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            guard let key = c.allKeys.first, c.allKeys.count == 1 else {
-                throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of \(choice.name)"))
-            }
-            switch key {
-    \(read)        }
+      public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let key = c.allKeys.first, c.allKeys.count == 1 else {
+          throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of \(choice.name)"))
         }
+        switch key {
+    \(read)    }
+      }
 
-        public func encode(to encoder: any Encoder) throws {
-            var c = encoder.container(keyedBy: CodingKeys.self)
-            switch self {
-    \(written)        }
-        }
+      public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+    \(written)    }
+      }
     }
 
 
@@ -220,27 +220,27 @@ private func timeCoding(of structure: Structure) -> String {
     // self.: a field may be named c, encoder or decoder
     switch field.type {
     case .time:
-      read += "        self.\(name) = try c.time(forKey: .\(name))\n"
-      written += "        try c.encode(time: self.\(name), forKey: .\(name))\n"
+      read += "    self.\(name) = try c.time(forKey: .\(name))\n"
+      written += "    try c.encode(time: self.\(name), forKey: .\(name))\n"
     case .value(.optional(let inner)):
       read +=
-        "        self.\(name) = try c.decodeIfPresent(\(swiftType(inner, structPrefix: "API.")).self, forKey: .\(name))\n"
-      written += "        try c.encodeIfPresent(self.\(name), forKey: .\(name))\n"
+        "    self.\(name) = try c.decodeIfPresent(\(swiftType(inner, structPrefix: "API.")).self, forKey: .\(name))\n"
+      written += "    try c.encodeIfPresent(self.\(name), forKey: .\(name))\n"
     case .value(let value):
       read +=
-        "        self.\(name) = try c.decode(\(swiftType(value, structPrefix: "API.")).self, forKey: .\(name))\n"
-      written += "        try c.encode(self.\(name), forKey: .\(name))\n"
+        "    self.\(name) = try c.decode(\(swiftType(value, structPrefix: "API.")).self, forKey: .\(name))\n"
+      written += "    try c.encode(self.\(name), forKey: .\(name))\n"
     }
   }
   return """
     extension API.\(structure.name) {
-        public init(from decoder: any Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-    \(read)    }
+      public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+    \(read)  }
 
-        public func encode(to encoder: any Encoder) throws {
-            var c = encoder.container(keyedBy: CodingKeys.self)
-    \(written)    }
+      public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+    \(written)  }
     }
 
 
@@ -271,10 +271,10 @@ private func transport(_ name: String, methods: [Method]) -> String {
       }
     let (returned, read) =
       method.output.map { (" -> API.\($0.name)", "") } ?? ("", "let _: APIWire.Nothing = ")
-    out += swiftComment(method.comment, indent: "    ")
+    out += swiftComment(method.comment, indent: "  ")
     out +=
-      "    public func \(function)(\(parameter)) async throws(APICallError<Failure>)\(returned) {\n"
-    out += "        \(read)try await APICallError.\(answer)\n    }\n"
+      "  public func \(function)(\(parameter)) async throws(APICallError<Failure>)\(returned) {\n"
+    out += "    \(read)try await APICallError.\(answer)\n  }\n"
   }
   return out + "}\n\n"
 }

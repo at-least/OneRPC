@@ -92,11 +92,12 @@ let kotlinRuntimeFile = "integration/kotlin/src/runtime/kotlin/app/api/Runtime.k
 let kotlinRuntimeEnd = "// OneRPC writes what is above into every Kotlin file as it is"
 
 /// The schema whose part Runtime.kt ends with: a method, an enum of structs and the error body, so that the runtime and
-/// each of its imports are called where the source set compiles and detekt reads them.
+/// each of its imports are called where the source set compiles and detekt reads them. Its names are one letter long,
+/// so that each line the writer writes for it fits the standard's 100 columns, as Runtime.kt is held to the standard.
 let kotlinStubSchema = """
-  struct StubError: Error { var code: String }
-  enum StubCase { case error(StubError) }
-  enum Ping: Get { struct Output { var stub: StubCase } }
+  struct E: Error { var code: String }
+  enum C { case e(E) }
+  enum Ping: Get { struct Output { var stub: C } }
   """
 
 /// Runtime.kt as it is down to the comment of its line that ends the runtime, and below it what the writer writes for
@@ -572,26 +573,6 @@ struct IntegrationTests {
     #expect(
       value.compact
         == #"{"a":{"e":{},"x":"q\"\\"},"b":[9007199254740995,0.3333333333333333],"c":[],"d":true}"#)
-  }
-
-  /// The runtime is laid out as the rest of a generated file is, four spaces deep and 120 columns wide, by the
-  /// repository's own rules.
-  @Test func theRuntimesFormatIsTheRepositorysWithTheGeneratedFilesLayout() throws {
-    func read(_ path: String) throws -> [String: Any] {
-      let data = try Data(contentsOf: root.appending(path: path))
-      return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    }
-    var runtime = try read("Sources/Runtime/.swift-format")
-    let layout = try #require(runtime["indentation"] as? [String: Int])
-    #expect(layout == ["spaces": 4])
-    #expect(runtime["lineLength"] as? Int == 120)
-    runtime["indentation"] = nil
-    runtime["lineLength"] = nil
-    let own = try read(".swift-format")
-    #expect(
-      NSDictionary(dictionary: runtime).isEqual(to: own),
-      "Sources/Runtime/.swift-format is not .swift-format with indentation and lineLength: copy the rules over"
-    )
   }
 
   @Test func aSwiftRawStringOutlastsEveryQuoteAndHashInIt() {

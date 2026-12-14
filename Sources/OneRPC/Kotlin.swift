@@ -212,10 +212,10 @@ private func declaration(of choice: Choice, visibility: String) -> String {
       "                    is \(own) -> encodeSerializableElement(descriptor, \(index), \(serializer), value.value)\n"
     let key = index == choice.cases.count - 1 ? "else" : "\(index)"
     read +=
-      "                                \(key) -> \(own)(decodeSerializableElement(descriptor, \(index), \(serializer)))\n"
+      "                \(key) -> \(own)(decodeSerializableElement(descriptor, \(index), \(serializer)))\n"
   }
   return out + """
-        /** Reads and writes an object of one key, its case's name; one with none of them or two is refused. */
+        /** An object of one key, its case's name; one with none of them or two is refused. */
         public object ApiCases : KSerializer<\(name)> {
             override val descriptor: SerialDescriptor =
                 buildClassSerialDescriptor("\(name)") {
@@ -238,9 +238,7 @@ private func declaration(of choice: Choice, visibility: String) -> String {
                         if (index == CompositeDecoder.DECODE_DONE) break
                         if (read == null) {
                             first = index
-                            read =
-                                when (index) {
-    \(read)                            }
+                            read = decodeCase(index)
                         } else {
                             // a key written twice is read at its first, as Swift reads it
                             decodeSerializableElement(descriptor, index, JsonElement.serializer())
@@ -249,6 +247,10 @@ private func declaration(of choice: Choice, visibility: String) -> String {
                     }
                     read?.takeUnless { hasAnother } ?: decoder.literal { null }
                 }
+
+            private fun CompositeDecoder.decodeCase(index: Int): \(name) =
+                when (index) {
+    \(read)            }
         }
     }
 

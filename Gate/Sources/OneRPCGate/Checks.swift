@@ -2,16 +2,6 @@ import Foundation
 import OneGate
 
 extension Repository {
-  /// swift-format's lint of the Swift written by hand.
-  public func checkSwiftLayout() throws {
-    try refuseFilesSwiftFormatWouldChange(swiftFilesWrittenByHand, fix: "make format rewrites it")
-  }
-
-  /// Rewrites the layout of the Swift written by hand.
-  public func formatSwift() throws {
-    try rewriteBySwiftFormat(swiftFilesWrittenByHand)
-  }
-
   /// A test of what is not public is a unit test: the acceptance tests use what a consumer can.
   public func acceptanceTestsUseThePublicAPIAlone() throws {
     for file in try files(under: ["Tests/AcceptanceTests"], endingIn: ".swift", repository: root) {

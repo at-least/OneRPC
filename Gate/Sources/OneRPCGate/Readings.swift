@@ -37,23 +37,3 @@ public func consumerFiles(readme: String) -> [String: String] {
   }
   return files
 }
-
-/// The line of Runtime.kt that ends the runtime: what is below it is the generator's output for the smallest schema.
-public let runtimeEnd = "// OneRPC writes what is above into every Kotlin file as it is"
-
-/// Runtime.kt as its runtime, without the blank lines before the line that ends it, and the part from that line on;
-/// nil when no line starts with `runtimeEnd`. `joinedRuntime` puts them back with one blank line between.
-public func splitRuntime(_ text: String) -> (runtime: String, schema: String)? {
-  var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-  guard let end = lines.firstIndex(where: { $0.hasPrefix(runtimeEnd) }) else { return nil }
-  let schema = lines[end...].joined(separator: "\n")
-  lines.removeSubrange(end...)
-  while lines.last?.allSatisfy(\.isWhitespace) == true {
-    lines.removeLast()
-  }
-  return (lines.joined(separator: "\n") + "\n", schema)
-}
-
-public func joinedRuntime(_ runtime: String, _ schema: String) -> String {
-  runtime + "\n" + schema
-}

@@ -4,225 +4,231 @@
 let apiRuntime = #"""
 /// One request of the API: name is its method's, the path after API.pathPrefix.
 public enum APIRequest: Hashable, Sendable {
-    case get(name: String)
-    case post(name: String, body: Data)
+  case get(name: String)
+  case post(name: String, body: Data)
 
-    public var verb: APIVerb {
-        switch self {
-        case .get: .get
-        case .post: .post
-        }
+  public var verb: APIVerb {
+    switch self {
+    case .get: .get
+    case .post: .post
     }
+  }
 
-    public var name: String {
-        switch self {
-        case .get(let name), .post(let name, _): name
-        }
+  public var name: String {
+    switch self {
+    case .get(let name), .post(let name, _): name
     }
+  }
 
-    /// Relative to the server's base URL.
-    public var path: String { API.pathPrefix + name }
+  /// Relative to the server's base URL.
+  public var path: String { API.pathPrefix + name }
 
-    /// The JSON a POST carries; a GET carries none.
-    public var body: Data? {
-        switch self {
-        case .get: nil
-        case .post(_, let body): body
-        }
+  /// The JSON a POST carries; a GET carries none.
+  public var body: Data? {
+    switch self {
+    case .get: nil
+    case .post(_, let body): body
     }
+  }
 }
 
 public enum APIVerb: String, Sendable {
-    case get = "GET"
-    case post = "POST"
+  case get = "GET"
+  case post = "POST"
 }
 
 /// The status and body of one answer: what a transport returns and what apiAnswer gives the server to send.
 public struct APIResponse: Hashable, Sendable {
-    public var status: Int
-    public var body: Data
+  public var status: Int
+  public var body: Data
 
-    public init(status: Int, body: Data) {
-        self.status = status
-        self.body = body
-    }
+  public init(status: Int, body: Data) {
+    self.status = status
+    self.body = body
+  }
 }
 
 /// Everything a method's client function throws.
 public enum APICallError<Failure: Error>: Error {
-    /// The input is one JSON cannot hold (a Double that is no number); nothing was sent.
-    case unwritableInput(method: String, why: String)
-    /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
-    case sendFailed(method: String, failure: Failure)
-    /// The server answered with another status than 200 and the schema's error body.
-    case refused(method: String, status: Int, error: APIErrorBody)
-    /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
-    /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
-    /// why names the place and quotes nothing of the body, which may hold a token.
-    case unreadableAnswer(method: String, response: APIResponse, why: String)
+  /// The input is one JSON cannot hold (a Double that is no number); nothing was sent.
+  case unwritableInput(method: String, why: String)
+  /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
+  case sendFailed(method: String, failure: Failure)
+  /// The server answered with another status than 200 and the schema's error body.
+  case refused(method: String, status: Int, error: APIErrorBody)
+  /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
+  /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
+  /// why names the place and quotes nothing of the body, which may hold a token.
+  case unreadableAnswer(method: String, response: APIResponse, why: String)
 }
 
 extension APICallError: Equatable where Failure: Equatable {}
 
 extension APICallError: CustomStringConvertible {
-    /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
-    public var description: String {
-        switch self {
-        case .unwritableInput(let method, let why): "\(method)'s input is not written as JSON: \(why)"
-        case .sendFailed(let method, let failure): "\(method) got no answer: \(failure)"
-        case .refused(let method, let status, _): "\(method) was answered \(status)"
-        case .unreadableAnswer(let method, let response, let why):
-            "\(method)'s answer of status \(response.status) is not read: \(why)"
-        }
+  /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
+  public var description: String {
+    switch self {
+    case .unwritableInput(let method, let why): "\(method)'s input is not written as JSON: \(why)"
+    case .sendFailed(let method, let failure): "\(method) got no answer: \(failure)"
+    case .refused(let method, let status, _): "\(method) was answered \(status)"
+    case .unreadableAnswer(let method, let response, let why):
+      "\(method)'s answer of status \(response.status) is not read: \(why)"
     }
+  }
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the Get and SignedOut methods', called before sign-in: they take no
 /// token. An API with no such method has it too, with no function.
 public protocol APISignedOutTransport: Sendable {
-    associatedtype Failure: Error
+  associatedtype Failure: Error
 
-    func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the SignedIn methods': each carries what tells the server who calls.
 /// An API with no such method has it too, with no function.
 public protocol APISignedInTransport: Sendable {
-    associatedtype Failure: Error
+  associatedtype Failure: Error
 
-    func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
 }
 
 // on the error type: its Failure is send's, and APICallError.answer is no method of the schema's own name
 extension APICallError {
-    /// What send answers to request, read as the method's output, or thrown.
-    fileprivate static func answer<Output: Decodable & Sendable>(
-        to request: APIRequest, send: (APIRequest) async throws(Failure) -> APIResponse
-    ) async throws(Self) -> Output {
-        let response: APIResponse
-        do { response = try await send(request) } catch { throw .sendFailed(method: request.name, failure: error) }
-        guard response.status == 200 else {
-            let error: APIErrorBody = try read(response, of: request.name)
-            throw .refused(method: request.name, status: response.status, error: error)
-        }
-        return try read(response, of: request.name)
+  /// What send answers to request, read as the method's output, or thrown.
+  fileprivate static func answer<Output: Decodable & Sendable>(
+    to request: APIRequest, send: (APIRequest) async throws(Failure) -> APIResponse
+  ) async throws(Self) -> Output {
+    let response: APIResponse
+    do { response = try await send(request) } catch {
+      throw .sendFailed(method: request.name, failure: error)
     }
+    guard response.status == 200 else {
+      let error: APIErrorBody = try read(response, of: request.name)
+      throw .refused(method: request.name, status: response.status, error: error)
+    }
+    return try read(response, of: request.name)
+  }
 
-    /// The same for a POST of input as its JSON; nothing is sent when it is none.
-    fileprivate static func answer<Input: Encodable, Output: Decodable & Sendable>(
-        posting input: Input, to method: String, send: (APIRequest) async throws(Failure) -> APIResponse
-    ) async throws(Self) -> Output {
-        let body: Data
-        do {
-            body = try APIWire.encoder.encode(input)
-        } catch {
-            throw .unwritableInput(method: method, why: APIWire.whyUnwritten(error))
-        }
-        return try await answer(to: .post(name: method, body: body), send: send)
+  /// The same for a POST of input as its JSON; nothing is sent when it is none.
+  fileprivate static func answer<Input: Encodable, Output: Decodable & Sendable>(
+    posting input: Input, to method: String, send: (APIRequest) async throws(Failure) -> APIResponse
+  ) async throws(Self) -> Output {
+    let body: Data
+    do {
+      body = try APIWire.encoder.encode(input)
+    } catch {
+      throw .unwritableInput(method: method, why: APIWire.whyUnwritten(error))
     }
+    return try await answer(to: .post(name: method, body: body), send: send)
+  }
 
-    private static func read<Body: Decodable>(_ response: APIResponse, of method: String) throws(Self) -> Body {
-        do {
-            return try JSONDecoder().decode(Body.self, from: response.body)
-        } catch {
-            throw .unreadableAnswer(method: method, response: response, why: APIWire.whyUnread(error))
-        }
+  private static func read<Body: Decodable>(_ response: APIResponse, of method: String) throws(Self)
+    -> Body
+  {
+    do {
+      return try JSONDecoder().decode(Body.self, from: response.body)
+    } catch {
+      throw .unreadableAnswer(method: method, response: response, why: APIWire.whyUnread(error))
     }
+  }
 }
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
 public enum APIWire {
-    /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
-    /// writes it.
-    public static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }
+  /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
+  /// writes it.
+  public static var encoder: JSONEncoder {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    return encoder
+  }
 
-    /// What the body of a method with no field is read as: any JSON object. The init(from:) Swift writes for an
-    /// empty struct asks for no container, so it reads any JSON.
-    public struct Nothing: Decodable, Sendable {
-        private enum Key: CodingKey {}
+  /// What the body of a method with no field is read as: any JSON object. The init(from:) Swift writes for an
+  /// empty struct asks for no container, so it reads any JSON.
+  public struct Nothing: Decodable, Sendable {
+    private enum Key: CodingKey {}
 
-        public init(from decoder: any Decoder) throws {
-            _ = try decoder.container(keyedBy: Key.self)
-        }
+    public init(from decoder: any Decoder) throws {
+      _ = try decoder.container(keyedBy: Key.self)
     }
+  }
 
-    /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no
-    /// value, which may be a secret.
-    public static func whyUnwritten(_ error: any Error) -> String {
-        guard case .invalidValue(_, let context) = error as? EncodingError else { return "a value JSON cannot hold" }
-        return "\(place(context.codingPath)): a value JSON cannot hold"
+  /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no
+  /// value, which may be a secret.
+  public static func whyUnwritten(_ error: any Error) -> String {
+    guard case .invalidValue(_, let context) = error as? EncodingError else {
+      return "a value JSON cannot hold"
     }
+    return "\(place(context.codingPath)): a value JSON cannot hold"
+  }
 
-    /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
-    /// which may be a secret.
-    public static func whyUnread(_ error: any Error) -> String {
-        guard let error = error as? DecodingError else { return "\(error)" }
-        func kind(_ type: Any.Type) -> String {
-            switch type {
-            case is String.Type: "a string"
-            case is Bool.Type: "true or false"
-            case is any Numeric.Type: "a number"
-            case is [Any].Type: "an array"
-            default: "an object"
-            }
-        }
-        switch error {
-        case .valueNotFound(let type, let context):
-            return "\(place(context.codingPath)): expected \(kind(type)), found null"
-        case .typeMismatch(let type, let context):
-            return "\(place(context.codingPath)): expected \(kind(type))"
-        // a decoder may give a number of the wrong size or a fraction this error, with no path
-        case .dataCorrupted(let context) where context.codingPath.isEmpty:
-            return "the body is not JSON, or holds a number its field cannot"
-        case .dataCorrupted(let context):
-            return "\(place(context.codingPath)): a value the field cannot hold"
-        case .keyNotFound(let key, let context):
-            return "\(place(context.codingPath + [key])): missing"
-        @unknown default:
-            return "\(error)"
-        }
+  /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
+  /// which may be a secret.
+  public static func whyUnread(_ error: any Error) -> String {
+    guard let error = error as? DecodingError else { return "\(error)" }
+    func kind(_ type: Any.Type) -> String {
+      switch type {
+      case is String.Type: "a string"
+      case is Bool.Type: "true or false"
+      case is any Numeric.Type: "a number"
+      case is [Any].Type: "an array"
+      default: "an object"
+      }
     }
+    switch error {
+    case .valueNotFound(let type, let context):
+      return "\(place(context.codingPath)): expected \(kind(type)), found null"
+    case .typeMismatch(let type, let context):
+      return "\(place(context.codingPath)): expected \(kind(type))"
+    // a decoder may give a number of the wrong size or a fraction this error, with no path
+    case .dataCorrupted(let context) where context.codingPath.isEmpty:
+      return "the body is not JSON, or holds a number its field cannot"
+    case .dataCorrupted(let context):
+      return "\(place(context.codingPath)): a value the field cannot hold"
+    case .keyNotFound(let key, let context):
+      return "\(place(context.codingPath + [key])): missing"
+    @unknown default:
+      return "\(error)"
+    }
+  }
 
-    /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or the body itself.
-    private static func place(_ path: [any CodingKey]) -> String {
-        guard !path.isEmpty else { return "the body" }
-        var place = ""
-        for key in path {
-            if let index = key.intValue {
-                place += "[\(index)]"
-            } else {
-                place += (place.isEmpty ? "" : ".") + key.stringValue
-            }
-        }
-        return place
+  /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or the body itself.
+  private static func place(_ path: [any CodingKey]) -> String {
+    guard !path.isEmpty else { return "the body" }
+    var place = ""
+    for key in path {
+      if let index = key.intValue {
+        place += "[\(index)]"
+      } else {
+        place += (place.isEmpty ? "" : ".") + key.stringValue
+      }
     }
+    return place
+  }
 }
 
 extension KeyedDecodingContainer {
-    /// A time as the server writes it, the milliseconds since 1970; a missing or null key is no time.
-    fileprivate func time(forKey key: Key) throws -> Date? {
-        guard let milliseconds = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
-        return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
-    }
+  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is no time.
+  fileprivate func time(forKey key: Key) throws -> Date? {
+    guard let milliseconds = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
+    return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+  }
 }
 
 extension KeyedEncodingContainer {
-    /// A time to its nearest millisecond; no time writes no key, and a time that is no number of milliseconds
-    /// (infinite, not a number) is refused.
-    fileprivate mutating func encode(time: Date?, forKey key: Key) throws {
-        guard let time else { return }
-        guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
-            throw EncodingError.invalidValue(
-                time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
-        }
-        try encode(milliseconds, forKey: key)
+  /// A time to its nearest millisecond; no time writes no key, and a time that is no number of milliseconds
+  /// (infinite, not a number) is refused.
+  fileprivate mutating func encode(time: Date?, forKey key: Key) throws {
+    guard let time else { return }
+    guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
+      throw EncodingError.invalidValue(
+        time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
     }
+    try encode(milliseconds, forKey: key)
+  }
 }
 
 """#
@@ -231,126 +237,130 @@ extension KeyedEncodingContainer {
 let serverRuntime = #"""
 /// A request apiAnswer answers itself, with neither a handler's output nor what one threw, and why.
 public enum APIUnanswered: Hashable, Sendable {
-    /// The API has no method at this path.
-    case noSuchMethod(path: String)
-    /// The method is sent with another verb than allowed, the one it has.
-    case wrongVerb(method: String, allowed: APIVerb)
-    /// The body is not the method's input as JSON.
-    case unreadableInput(method: String, why: String)
-    /// The handler's output is one JSON cannot hold (a Double that is no number): the server's fault.
-    case unwritableOutput(method: String, why: String)
+  /// The API has no method at this path.
+  case noSuchMethod(path: String)
+  /// The method is sent with another verb than allowed, the one it has.
+  case wrongVerb(method: String, allowed: APIVerb)
+  /// The body is not the method's input as JSON.
+  case unreadableInput(method: String, why: String)
+  /// The handler's output is one JSON cannot hold (a Double that is no number): the server's fault.
+  case unwritableOutput(method: String, why: String)
 
-    /// The status apiAnswer answers it with.
-    public var status: Int {
-        switch self {
-        case .noSuchMethod: 404
-        case .wrongVerb: 405
-        case .unreadableInput: 400
-        case .unwritableOutput: 500
-        }
+  /// The status apiAnswer answers it with.
+  public var status: Int {
+    switch self {
+    case .noSuchMethod: 404
+    case .wrongVerb: 405
+    case .unreadableInput: 400
+    case .unwritableOutput: 500
     }
+  }
 }
 
 /// What a handler throws: the response the caller is answered with in place of the method's output.
 public protocol APIFailure: Error {
-    /// The status of its response. 200 is an output's alone: a failure that gives it is answered 500.
-    var status: Int { get }
-    var body: APIErrorBody { get }
-    /// What the caller is told when apiAnswer answers the request itself, under that case's own status.
-    static func body(of unanswered: APIUnanswered) -> APIErrorBody
+  /// The status of its response. 200 is an output's alone: a failure that gives it is answered 500.
+  var status: Int { get }
+  var body: APIErrorBody { get }
+  /// What the caller is told when apiAnswer answers the request itself, under that case's own status.
+  static func body(of unanswered: APIUnanswered) -> APIErrorBody
 }
 
 extension APIFailure {
-    /// The response apiAnswer gives when this is thrown, for a request the server refuses before apiAnswer is called.
-    public var response: APIResponse { written.response }
+  /// The response apiAnswer gives when this is thrown, for a request the server refuses before apiAnswer is called.
+  public var response: APIResponse { written.response }
 
-    fileprivate var written: (response: APIResponse, unwritableErrorBody: String?) {
-        writtenError(body, status: status == 200 ? 500 : status)
-    }
+  fileprivate var written: (response: APIResponse, unwritableErrorBody: String?) {
+    writtenError(body, status: status == 200 ? 500 : status)
+  }
 }
 
 /// 500 and {} for a body JSON cannot hold, and why.
-private func writtenError(_ body: APIErrorBody, status: Int) -> (response: APIResponse, unwritableErrorBody: String?) {
-    do {
-        return (APIResponse(status: status, body: try APIWire.encoder.encode(body)), nil)
-    } catch {
-        return (APIResponse(status: 500, body: Data("{}".utf8)), APIWire.whyUnwritten(error))
-    }
+private func writtenError(_ body: APIErrorBody, status: Int) -> (
+  response: APIResponse, unwritableErrorBody: String?
+) {
+  do {
+    return (APIResponse(status: status, body: try APIWire.encoder.encode(body)), nil)
+  } catch {
+    return (APIResponse(status: 500, body: Data("{}".utf8)), APIWire.whyUnwritten(error))
+  }
 }
 
 /// What apiAnswer gives for one request: the response to send, and what it was answered from.
 public struct APIAnswer<Failure: APIFailure>: Sendable {
-    /// The status and body the server sends as they are.
-    public let response: APIResponse
-    public let outcome: Outcome
-    /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
-    public let unwritableErrorBody: String?
+  /// The status and body the server sends as they are.
+  public let response: APIResponse
+  public let outcome: Outcome
+  /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
+  public let unwritableErrorBody: String?
 
-    // without it the server's module has Swift's own init, and an answer apiAnswer never gave compiles there
-    fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {
-        self.response = response
-        self.outcome = outcome
-        self.unwritableErrorBody = unwritableErrorBody
-    }
+  // without it the server's module has Swift's own init, and an answer apiAnswer never gave compiles there
+  fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {
+    self.response = response
+    self.outcome = outcome
+    self.unwritableErrorBody = unwritableErrorBody
+  }
 
-    /// What the response's Allow header holds, which a 405 has and no other response does.
-    public var allowedVerb: APIVerb? {
-        if case .unanswered(.wrongVerb(_, let allowed)) = outcome { allowed } else { nil }
-    }
+  /// What the response's Allow header holds, which a 405 has and no other response does.
+  public var allowedVerb: APIVerb? {
+    if case .unanswered(.wrongVerb(_, let allowed)) = outcome { allowed } else { nil }
+  }
 
-    /// What a response was answered from.
-    public enum Outcome: Sendable {
-        /// The handler's output of this method, answered 200.
-        case output(method: String)
-        /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
-        case failed(method: String, Failure)
-        /// A request apiAnswer answered itself.
-        case unanswered(APIUnanswered)
-    }
+  /// What a response was answered from.
+  public enum Outcome: Sendable {
+    /// The handler's output of this method, answered 200.
+    case output(method: String)
+    /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
+    case failed(method: String, Failure)
+    /// A request apiAnswer answered itself.
+    case unanswered(APIUnanswered)
+  }
 }
 
 extension APIAnswer: Equatable where Failure: Equatable {}
 extension APIAnswer.Outcome: Equatable where Failure: Equatable {}
 
 private enum APIAnswerError<Failure: APIFailure>: Error {
-    case unanswered(APIUnanswered)
-    case failed(method: String, Failure)
+  case unanswered(APIUnanswered)
+  case failed(method: String, Failure)
 
-    var answer: APIAnswer<Failure> {
-        let written: (response: APIResponse, unwritableErrorBody: String?)
-        let outcome: APIAnswer<Failure>.Outcome
-        switch self {
-        case .unanswered(let unanswered):
-            written = writtenError(Failure.body(of: unanswered), status: unanswered.status)
-            outcome = .unanswered(unanswered)
-        case .failed(let method, let failure):
-            written = failure.written
-            outcome = .failed(method: method, failure)
-        }
-        return APIAnswer(response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody)
+  var answer: APIAnswer<Failure> {
+    let written: (response: APIResponse, unwritableErrorBody: String?)
+    let outcome: APIAnswer<Failure>.Outcome
+    switch self {
+    case .unanswered(let unanswered):
+      written = writtenError(Failure.body(of: unanswered), status: unanswered.status)
+      outcome = .unanswered(unanswered)
+    case .failed(let method, let failure):
+      written = failure.written
+      outcome = .failed(method: method, failure)
     }
+    return APIAnswer(
+      response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody
+    )
+  }
 
-    static func allow(_ allowed: APIVerb, sent verb: String, to method: String) throws(Self) {
-        if verb != allowed.rawValue {
-            throw .unanswered(.wrongVerb(method: method, allowed: allowed))
-        }
+  static func allow(_ allowed: APIVerb, sent verb: String, to method: String) throws(Self) {
+    if verb != allowed.rawValue {
+      throw .unanswered(.wrongVerb(method: method, allowed: allowed))
     }
+  }
 
-    static func input<Input: Decodable>(_ body: Data, of method: String) throws(Self) -> Input {
-        do {
-            return try JSONDecoder().decode(Input.self, from: body)
-        } catch {
-            throw .unanswered(.unreadableInput(method: method, why: APIWire.whyUnread(error)))
-        }
+  static func input<Input: Decodable>(_ body: Data, of method: String) throws(Self) -> Input {
+    do {
+      return try JSONDecoder().decode(Input.self, from: body)
+    } catch {
+      throw .unanswered(.unreadableInput(method: method, why: APIWire.whyUnread(error)))
     }
+  }
 
-    static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
-        do {
-            return try APIWire.encoder.encode(output)
-        } catch {
-            throw .unanswered(.unwritableOutput(method: method, why: APIWire.whyUnwritten(error)))
-        }
+  static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
+    do {
+      return try APIWire.encoder.encode(output)
+    } catch {
+      throw .unanswered(.unwritableOutput(method: method, why: APIWire.whyUnwritten(error)))
     }
+  }
 }
 
 """#

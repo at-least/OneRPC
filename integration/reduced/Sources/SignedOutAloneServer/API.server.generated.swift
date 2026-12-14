@@ -9,20 +9,20 @@ public import SignedOutAlone
 /// The methods a caller has before it signs in. An API with none has it too, empty, so a server's call of
 /// apiAnswer is the same whatever kinds of method the API has.
 public protocol APISignedOutHandler: Sendable {
-    /// What a method throws: an APIFailure, answered as its status and body.
-    associatedtype Failure: APIFailure
+  /// What a method throws: an APIFailure, answered as its status and body.
+  associatedtype Failure: APIFailure
 
-    func listNotes() async throws(Failure) -> API.ListNotes.Output
-    func signIn(_ input: API.SignIn.Input) async throws(Failure) -> API.SignIn.Output
+  func listNotes() async throws(Failure) -> API.ListNotes.Output
+  func signIn(_ input: API.SignIn.Input) async throws(Failure) -> API.SignIn.Output
 }
 
 
 /// The methods of a signed-in caller, each given who calls. An API with none has it too, empty.
 public protocol APISignedInHandler: Sendable {
-    /// Who calls, as the server knows them.
-    associatedtype Identity: Sendable
-    /// What a method throws: an APIFailure, answered as its status and body.
-    associatedtype Failure: APIFailure
+  /// Who calls, as the server knows them.
+  associatedtype Identity: Sendable
+  /// What a method throws: an APIFailure, answered as its status and body.
+  associatedtype Failure: APIFailure
 }
 
 /// The answer to one HTTP request, whatever comes of it. verb is the request's method as it was sent, and path its
@@ -36,154 +36,158 @@ public protocol APISignedInHandler: Sendable {
 /// { call throws(Failure) in await call(try await userID()) }. It runs on the caller's actor, so it may read
 /// what that actor holds.
 public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandler>(
-    verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
-    isolation: isolated (any Actor)? = #isolation,
-    signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>
+  verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
+  isolation: isolated (any Actor)? = #isolation,
+  signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>
 ) async -> APIAnswer<SignedIn.Failure> where SignedOut.Failure == SignedIn.Failure {
-    typealias Failed = APIAnswerError<SignedIn.Failure>
-    do throws(Failed) {
-        let prefix = "/" + API.pathPrefix
-        switch path.hasPrefix(prefix) ? path.dropFirst(prefix.count) : "" {
-        case "ListNotes":
-            try Failed.allow(.get, sent: verb, to: "ListNotes")
-            let output: API.ListNotes.Output
-            do throws(SignedOut.Failure) { output = try await signedOut.listNotes() } catch { throw .failed(method: "ListNotes", error) }
-            let response = APIResponse(status: 200, body: try Failed.output(output, of: "ListNotes"))
-            return APIAnswer(response: response, outcome: .output(method: "ListNotes"), unwritableErrorBody: nil)
-        case "SignIn":
-            try Failed.allow(.post, sent: verb, to: "SignIn")
-            let input: API.SignIn.Input = try Failed.input(body, of: "SignIn")
-            let output: API.SignIn.Output
-            do throws(SignedOut.Failure) { output = try await signedOut.signIn(input) } catch { throw .failed(method: "SignIn", error) }
-            let response = APIResponse(status: 200, body: try Failed.output(output, of: "SignIn"))
-            return APIAnswer(response: response, outcome: .output(method: "SignIn"), unwritableErrorBody: nil)
-        default:
-            throw .unanswered(.noSuchMethod(path: path))
-        }
-    } catch {
-        return error.answer
+  typealias Failed = APIAnswerError<SignedIn.Failure>
+  do throws(Failed) {
+    let prefix = "/" + API.pathPrefix
+    switch path.hasPrefix(prefix) ? path.dropFirst(prefix.count) : "" {
+    case "ListNotes":
+      try Failed.allow(.get, sent: verb, to: "ListNotes")
+      let output: API.ListNotes.Output
+      do throws(SignedOut.Failure) { output = try await signedOut.listNotes() } catch { throw .failed(method: "ListNotes", error) }
+      let response = APIResponse(status: 200, body: try Failed.output(output, of: "ListNotes"))
+      return APIAnswer(response: response, outcome: .output(method: "ListNotes"), unwritableErrorBody: nil)
+    case "SignIn":
+      try Failed.allow(.post, sent: verb, to: "SignIn")
+      let input: API.SignIn.Input = try Failed.input(body, of: "SignIn")
+      let output: API.SignIn.Output
+      do throws(SignedOut.Failure) { output = try await signedOut.signIn(input) } catch { throw .failed(method: "SignIn", error) }
+      let response = APIResponse(status: 200, body: try Failed.output(output, of: "SignIn"))
+      return APIAnswer(response: response, outcome: .output(method: "SignIn"), unwritableErrorBody: nil)
+    default:
+      throw .unanswered(.noSuchMethod(path: path))
     }
+  } catch {
+    return error.answer
+  }
 }
 /// A request apiAnswer answers itself, with neither a handler's output nor what one threw, and why.
 public enum APIUnanswered: Hashable, Sendable {
-    /// The API has no method at this path.
-    case noSuchMethod(path: String)
-    /// The method is sent with another verb than allowed, the one it has.
-    case wrongVerb(method: String, allowed: APIVerb)
-    /// The body is not the method's input as JSON.
-    case unreadableInput(method: String, why: String)
-    /// The handler's output is one JSON cannot hold (a Double that is no number): the server's fault.
-    case unwritableOutput(method: String, why: String)
+  /// The API has no method at this path.
+  case noSuchMethod(path: String)
+  /// The method is sent with another verb than allowed, the one it has.
+  case wrongVerb(method: String, allowed: APIVerb)
+  /// The body is not the method's input as JSON.
+  case unreadableInput(method: String, why: String)
+  /// The handler's output is one JSON cannot hold (a Double that is no number): the server's fault.
+  case unwritableOutput(method: String, why: String)
 
-    /// The status apiAnswer answers it with.
-    public var status: Int {
-        switch self {
-        case .noSuchMethod: 404
-        case .wrongVerb: 405
-        case .unreadableInput: 400
-        case .unwritableOutput: 500
-        }
+  /// The status apiAnswer answers it with.
+  public var status: Int {
+    switch self {
+    case .noSuchMethod: 404
+    case .wrongVerb: 405
+    case .unreadableInput: 400
+    case .unwritableOutput: 500
     }
+  }
 }
 
 /// What a handler throws: the response the caller is answered with in place of the method's output.
 public protocol APIFailure: Error {
-    /// The status of its response. 200 is an output's alone: a failure that gives it is answered 500.
-    var status: Int { get }
-    var body: APIErrorBody { get }
-    /// What the caller is told when apiAnswer answers the request itself, under that case's own status.
-    static func body(of unanswered: APIUnanswered) -> APIErrorBody
+  /// The status of its response. 200 is an output's alone: a failure that gives it is answered 500.
+  var status: Int { get }
+  var body: APIErrorBody { get }
+  /// What the caller is told when apiAnswer answers the request itself, under that case's own status.
+  static func body(of unanswered: APIUnanswered) -> APIErrorBody
 }
 
 extension APIFailure {
-    /// The response apiAnswer gives when this is thrown, for a request the server refuses before apiAnswer is called.
-    public var response: APIResponse { written.response }
+  /// The response apiAnswer gives when this is thrown, for a request the server refuses before apiAnswer is called.
+  public var response: APIResponse { written.response }
 
-    fileprivate var written: (response: APIResponse, unwritableErrorBody: String?) {
-        writtenError(body, status: status == 200 ? 500 : status)
-    }
+  fileprivate var written: (response: APIResponse, unwritableErrorBody: String?) {
+    writtenError(body, status: status == 200 ? 500 : status)
+  }
 }
 
 /// 500 and {} for a body JSON cannot hold, and why.
-private func writtenError(_ body: APIErrorBody, status: Int) -> (response: APIResponse, unwritableErrorBody: String?) {
-    do {
-        return (APIResponse(status: status, body: try APIWire.encoder.encode(body)), nil)
-    } catch {
-        return (APIResponse(status: 500, body: Data("{}".utf8)), APIWire.whyUnwritten(error))
-    }
+private func writtenError(_ body: APIErrorBody, status: Int) -> (
+  response: APIResponse, unwritableErrorBody: String?
+) {
+  do {
+    return (APIResponse(status: status, body: try APIWire.encoder.encode(body)), nil)
+  } catch {
+    return (APIResponse(status: 500, body: Data("{}".utf8)), APIWire.whyUnwritten(error))
+  }
 }
 
 /// What apiAnswer gives for one request: the response to send, and what it was answered from.
 public struct APIAnswer<Failure: APIFailure>: Sendable {
-    /// The status and body the server sends as they are.
-    public let response: APIResponse
-    public let outcome: Outcome
-    /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
-    public let unwritableErrorBody: String?
+  /// The status and body the server sends as they are.
+  public let response: APIResponse
+  public let outcome: Outcome
+  /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
+  public let unwritableErrorBody: String?
 
-    // without it the server's module has Swift's own init, and an answer apiAnswer never gave compiles there
-    fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {
-        self.response = response
-        self.outcome = outcome
-        self.unwritableErrorBody = unwritableErrorBody
-    }
+  // without it the server's module has Swift's own init, and an answer apiAnswer never gave compiles there
+  fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {
+    self.response = response
+    self.outcome = outcome
+    self.unwritableErrorBody = unwritableErrorBody
+  }
 
-    /// What the response's Allow header holds, which a 405 has and no other response does.
-    public var allowedVerb: APIVerb? {
-        if case .unanswered(.wrongVerb(_, let allowed)) = outcome { allowed } else { nil }
-    }
+  /// What the response's Allow header holds, which a 405 has and no other response does.
+  public var allowedVerb: APIVerb? {
+    if case .unanswered(.wrongVerb(_, let allowed)) = outcome { allowed } else { nil }
+  }
 
-    /// What a response was answered from.
-    public enum Outcome: Sendable {
-        /// The handler's output of this method, answered 200.
-        case output(method: String)
-        /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
-        case failed(method: String, Failure)
-        /// A request apiAnswer answered itself.
-        case unanswered(APIUnanswered)
-    }
+  /// What a response was answered from.
+  public enum Outcome: Sendable {
+    /// The handler's output of this method, answered 200.
+    case output(method: String)
+    /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
+    case failed(method: String, Failure)
+    /// A request apiAnswer answered itself.
+    case unanswered(APIUnanswered)
+  }
 }
 
 extension APIAnswer: Equatable where Failure: Equatable {}
 extension APIAnswer.Outcome: Equatable where Failure: Equatable {}
 
 private enum APIAnswerError<Failure: APIFailure>: Error {
-    case unanswered(APIUnanswered)
-    case failed(method: String, Failure)
+  case unanswered(APIUnanswered)
+  case failed(method: String, Failure)
 
-    var answer: APIAnswer<Failure> {
-        let written: (response: APIResponse, unwritableErrorBody: String?)
-        let outcome: APIAnswer<Failure>.Outcome
-        switch self {
-        case .unanswered(let unanswered):
-            written = writtenError(Failure.body(of: unanswered), status: unanswered.status)
-            outcome = .unanswered(unanswered)
-        case .failed(let method, let failure):
-            written = failure.written
-            outcome = .failed(method: method, failure)
-        }
-        return APIAnswer(response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody)
+  var answer: APIAnswer<Failure> {
+    let written: (response: APIResponse, unwritableErrorBody: String?)
+    let outcome: APIAnswer<Failure>.Outcome
+    switch self {
+    case .unanswered(let unanswered):
+      written = writtenError(Failure.body(of: unanswered), status: unanswered.status)
+      outcome = .unanswered(unanswered)
+    case .failed(let method, let failure):
+      written = failure.written
+      outcome = .failed(method: method, failure)
     }
+    return APIAnswer(
+      response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody
+    )
+  }
 
-    static func allow(_ allowed: APIVerb, sent verb: String, to method: String) throws(Self) {
-        if verb != allowed.rawValue {
-            throw .unanswered(.wrongVerb(method: method, allowed: allowed))
-        }
+  static func allow(_ allowed: APIVerb, sent verb: String, to method: String) throws(Self) {
+    if verb != allowed.rawValue {
+      throw .unanswered(.wrongVerb(method: method, allowed: allowed))
     }
+  }
 
-    static func input<Input: Decodable>(_ body: Data, of method: String) throws(Self) -> Input {
-        do {
-            return try JSONDecoder().decode(Input.self, from: body)
-        } catch {
-            throw .unanswered(.unreadableInput(method: method, why: APIWire.whyUnread(error)))
-        }
+  static func input<Input: Decodable>(_ body: Data, of method: String) throws(Self) -> Input {
+    do {
+      return try JSONDecoder().decode(Input.self, from: body)
+    } catch {
+      throw .unanswered(.unreadableInput(method: method, why: APIWire.whyUnread(error)))
     }
+  }
 
-    static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
-        do {
-            return try APIWire.encoder.encode(output)
-        } catch {
-            throw .unanswered(.unwritableOutput(method: method, why: APIWire.whyUnwritten(error)))
-        }
+  static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
+    do {
+      return try APIWire.encoder.encode(output)
+    } catch {
+      throw .unanswered(.unwritableOutput(method: method, why: APIWire.whyUnwritten(error)))
     }
+  }
 }

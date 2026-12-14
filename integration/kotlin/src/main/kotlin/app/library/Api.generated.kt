@@ -428,7 +428,7 @@ internal sealed interface Attachment {
 
     public data class encode(public val value: Extra) : Attachment
 
-    /** Reads and writes an object of one key, its case's name; one with none of them or two is refused. */
+    /** An object of one key, its case's name; one with none of them or two is refused. */
     public object ApiCases : KSerializer<Attachment> {
         override val descriptor: SerialDescriptor =
             buildClassSerialDescriptor("Attachment") {
@@ -473,20 +473,7 @@ internal sealed interface Attachment {
                     if (index == CompositeDecoder.DECODE_DONE) break
                     if (read == null) {
                         first = index
-                        read =
-                            when (index) {
-                                0 -> Attachment.link(decodeSerializableElement(descriptor, 0, Link.serializer()))
-                                1 -> Attachment.photo(decodeSerializableElement(descriptor, 1, Photo.serializer()))
-                                2 -> Attachment.shelves(decodeSerializableElement(descriptor, 2, Clipping.serializer()))
-                                3 -> Attachment.`in`(decodeSerializableElement(descriptor, 3, Extra.serializer()))
-                                4 -> Attachment.init(decodeSerializableElement(descriptor, 4, Extra.serializer()))
-                                5 -> Attachment.`val`(decodeSerializableElement(descriptor, 5, Extra.serializer()))
-                                6 -> Attachment.hashValue(decodeSerializableElement(descriptor, 6, Extra.serializer()))
-                                7 -> Attachment.serializer(decodeSerializableElement(descriptor, 7, Extra.serializer()))
-                                8 -> Attachment.descriptor(decodeSerializableElement(descriptor, 8, Extra.serializer()))
-                                9 -> Attachment.value(decodeSerializableElement(descriptor, 9, Extra.serializer()))
-                                else -> Attachment.encode(decodeSerializableElement(descriptor, 10, Extra.serializer()))
-                            }
+                        read = decodeCase(index)
                     } else {
                         // a key written twice is read at its first, as Swift reads it
                         decodeSerializableElement(descriptor, index, JsonElement.serializer())
@@ -494,6 +481,21 @@ internal sealed interface Attachment {
                     }
                 }
                 read?.takeUnless { hasAnother } ?: decoder.literal { null }
+            }
+
+        private fun CompositeDecoder.decodeCase(index: Int): Attachment =
+            when (index) {
+                0 -> Attachment.link(decodeSerializableElement(descriptor, 0, Link.serializer()))
+                1 -> Attachment.photo(decodeSerializableElement(descriptor, 1, Photo.serializer()))
+                2 -> Attachment.shelves(decodeSerializableElement(descriptor, 2, Clipping.serializer()))
+                3 -> Attachment.`in`(decodeSerializableElement(descriptor, 3, Extra.serializer()))
+                4 -> Attachment.init(decodeSerializableElement(descriptor, 4, Extra.serializer()))
+                5 -> Attachment.`val`(decodeSerializableElement(descriptor, 5, Extra.serializer()))
+                6 -> Attachment.hashValue(decodeSerializableElement(descriptor, 6, Extra.serializer()))
+                7 -> Attachment.serializer(decodeSerializableElement(descriptor, 7, Extra.serializer()))
+                8 -> Attachment.descriptor(decodeSerializableElement(descriptor, 8, Extra.serializer()))
+                9 -> Attachment.value(decodeSerializableElement(descriptor, 9, Extra.serializer()))
+                else -> Attachment.encode(decodeSerializableElement(descriptor, 10, Extra.serializer()))
             }
     }
 }

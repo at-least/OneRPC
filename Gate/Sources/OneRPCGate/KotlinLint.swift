@@ -1,8 +1,6 @@
 import Foundation
 import OneGate
 
-private let keepImports = ["--do-not-remove-unused-imports"]
-
 private let maven = "https://repo1.maven.org/maven2"
 /// What build.gradle.kts must name for detekt's classpath to be the build's: each with the jars of that version.
 private let classpath: [(build: String, jars: [Jar])] = [
@@ -39,55 +37,9 @@ private let classpath: [(build: String, jars: [Jar])] = [
 
 extension Repository {
   var kotlin: String { path("integration/kotlin") }
-  var runtimeFile: String { "\(kotlin)/src/runtime/kotlin/app/api/Runtime.kt" }
-
-  /// The Kotlin written by hand: one layout, ktfmt's kotlinlang style, as every Kotlin project's. A generated file is
-  /// the generator's, indented the same; Runtime.kt's runtime, which the generator copies, is checked apart.
-  var kotlinWrittenByHand: [String] {
-    get throws {
-      try files(under: ["integration/kotlin/src"], endingIn: ".kt", repository: root).filter {
-        try !$0.hasPrefix("integration/kotlin/src/runtime/")
-          && !text($0).hasPrefix("// Code generated ")
-      }.map(path)
-    }
-  }
-
-  /// Runtime.kt's runtime, in a file of its own in `folder` that ktfmt reads, and the part from its end on.
-  private func runtimeApart(in folder: String) throws -> (file: String, schema: String) {
-    guard
-      let (runtime, schema) = splitRuntime(try String(contentsOfFile: runtimeFile, encoding: .utf8))
-    else {
-      throw Refused("\(runtimeFile) has no line that starts \"\(runtimeEnd)\"")
-    }
-    let file = "\(folder)/Runtime.kt"
-    try runtime.write(toFile: file, atomically: true, encoding: .utf8)
-    return (file, schema)
-  }
-
-  /// ktfmt's check of the layout, then detekt with its planted findings. Runtime.kt's runtime is checked apart,
-  /// keeping its imports: they are the schema's part's too, and detekt's UnusedImport reads them in the whole file.
+  /// detekt, with its planted findings: the layout is the standard's, which gate test holds.
   public func lintKotlin() throws {
-    let fix = "make format rewrites them"
-    try refuseFilesKtfmtWouldChange(try kotlinWrittenByHand, jarFolder: tools, fix: fix)
-    try inFolder { folder in
-      let (runtime, _) = try runtimeApart(in: folder)
-      try refuseFilesKtfmtWouldChange(
-        [runtime], jarFolder: tools, options: keepImports,
-        fix: "\(runtime) is \(runtimeFile) above its schema's part: \(fix)")
-    }
     try detektClean()
-  }
-
-  /// Rewrites the layout of the Kotlin written by hand and of Runtime.kt's runtime.
-  public func formatKotlin() throws {
-    try rewriteByKtfmt(try kotlinWrittenByHand, jarFolder: tools)
-    try inFolder { folder in
-      let (runtime, schema) = try runtimeApart(in: folder)
-      try rewriteByKtfmt([runtime], jarFolder: tools, options: keepImports)
-      let laidOut = try String(contentsOfFile: runtime, encoding: .utf8)
-      try joinedRuntime(laidOut, schema).write(
-        toFile: runtimeFile, atomically: true, encoding: .utf8)
-    }
   }
 
   /// detekt on the sources, then on a copy with OneGate's planted println and platform type, which it must report: without

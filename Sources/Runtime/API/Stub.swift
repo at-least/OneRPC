@@ -2,11 +2,11 @@
 // OneRPC writes Runtime.swift into each API file and none of this.
 
 public enum API {
-    public struct ErrorBody: Codable, Hashable, Sendable {
-        public var code: String
-    }
+  public struct ErrorBody: Codable, Hashable, Sendable {
+    public var code: String
+  }
 
-    public static let pathPrefix = "v1/"
+  public static let pathPrefix = "v1/"
 }
 
 public typealias APIErrorBody = API.ErrorBody
