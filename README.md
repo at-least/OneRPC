@@ -688,9 +688,9 @@ of its parts is called. A file takes its package and, for a library, `internal` 
 `ONERPC_UPDATE=1 swift test` rewrites them; after a change of the runtime it runs twice, as the module that writes
 `integration/` is built with the text the first run wrote.
 
-`./integration.sh <mac-ssh-host>`, from Linux, runs these steps and prints each as ran and passed or FAILED, with its
-seconds, or as NOT RUN. Above a FAILED line it prints what the failing test wanted and got. The Mac's steps run beside
-the others and are printed last, with the seconds the Mac measured:
+The gate's part `apps` runs these steps from Linux and prints each as ran and passed, with its seconds, or as failed
+with what the failing test wanted and got. The Mac's steps run beside the others and are printed last. Each count of
+tests it wants is what the test files declare, a line that starts with `@Test` being one:
 - generated: the module's test that `integration/` holds what the module writes now;
 - swift (Linux), swift (Darwin): `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests:
   every type decodes its sample and encodes it back digit for digit, reads a missing or null key of a `T?` as nil,
@@ -723,27 +723,23 @@ the others and are printed last, with the seconds the Mac measured:
 - kotlin: `./gradlew test` in `integration/kotlin`, the same wire tests and client tests, built with every warning an
   error, with `explicitApi()` and without.
 
-It exits non-zero unless each ran and passed. The Mac's steps are NOT RUN for a Mac ssh does not reach and for one
-with no `swift`, each with that reason.
+A Mac ssh does not reach, or one with no `swift`, fails the Mac's steps with that reason.
 
 ## Gate
 
 ```
-scripts/gate.sh <mac-ssh-host>
+make test mac=<mac-ssh-host>
 ```
 
-It first checks that the Mac answers ssh, and fails at once when it does not. Then its checks, the first that fails
-ending it: `format`, swift-format's lint with `.swift-format` (`scripts/swift-format.sh format` rewrites the files it
-names); `acceptance`, no `@testable` in `Tests/AcceptanceTests`; `build`, with every warning an error; and
-`kotlin-lint`, `scripts/kotlin-lint.sh lint`: ktfmt's check of the layout of the Kotlin written by hand
-and of Runtime.kt's runtime (`scripts/kotlin-lint.sh format` rewrites them), and detekt on that and on the generated
-Kotlin by detekt 2.0.0-alpha.8 with `integration/kotlin/detekt.yml`, every Kotlin project's (`~/dotfiles/claude/skills/style/detekt.yml`,
-which the step compares it with), and this project's own `detekt-local.yml`; its jars are fetched once, into
-`~/.cache/onerpc-gate`.
-
-Then its test steps, both run whatever the first gives: `test`, `swift test`, of which a failure prints the failing
-tests' lines alone; and `apps`, `./integration.sh` with its steps' lines. It prints each step with its seconds, and
-last `gate: ok` or `gate: failed at` and every step that failed, those of `apps` by name.
-
-Both scripts run `swift test` with `ONERPC_UPDATE` unset: they check `integration/` and
-never rewrite it.
+From Linux alone. `make format` rewrites the layout of the Swift and the Kotlin written by hand. The gate's logic is
+Swift, the package `Gate` (its `gate`, built on [GateRun](https://github.com/newlix/GateRun)), whose own tests run
+first. It checks that the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks
+end the gate at the first that fails: the layout, swift-format's lint with `.swift-format`; no `@testable` in
+`Tests/AcceptanceTests`; the build, every warning an error; and the Kotlin lint: ktfmt's check of the layout of the
+Kotlin written by hand and of Runtime.kt's runtime, and detekt 2.0.0-alpha.8 on that and on the generated Kotlin, with
+`integration/kotlin/detekt.yml`, every Kotlin project's (`~/dotfiles/claude/skills/style/detekt.yml`, which it is
+compared with), and this project's own `detekt-local.yml`, which must report a planted `println` and platform type; its
+jars are fetched once into `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which
+fails when no test ran. Then the part `apps`, the steps above, each run whatever the one before gave. The last line is
+`gate: every part passed` or names each step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it
+checks `integration/` and never rewrites it.
