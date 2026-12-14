@@ -1,6 +1,6 @@
 // swift-tools-version: 6.2
 // The gate `make test` runs, and the rewrite `make format` makes. Its own package: an app that takes OneRPC resolves
-// neither GateRun nor this.
+// neither OneGate nor this.
 import PackageDescription
 
 let strict: [SwiftSetting] = [
@@ -15,12 +15,15 @@ let package = Package(
   name: "onerpc-gate",
   platforms: [.macOS(.v26)],
   dependencies: [
-    .package(url: "https://github.com/newlix/GateRun.git", exact: "0.3.0")
+    .package(url: "https://github.com/newlix/OneGate.git", exact: "0.4.0")
   ],
   targets: [
-    .target(name: "OneRPCGate", dependencies: ["GateRun"], swiftSettings: strict),
+    .target(
+      name: "OneRPCGate", dependencies: [.product(name: "OneGate", package: "OneGate")],
+      swiftSettings: strict),
     .executableTarget(
-      name: "gate", dependencies: ["OneRPCGate", "GateRun"], swiftSettings: strict),
+      name: "gate", dependencies: ["OneRPCGate", .product(name: "OneGate", package: "OneGate")],
+      swiftSettings: strict),
     .testTarget(name: "OneRPCGateTests", dependencies: ["OneRPCGate"], swiftSettings: strict),
   ]
 )

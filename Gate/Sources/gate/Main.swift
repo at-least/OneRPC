@@ -1,5 +1,5 @@
 import Foundation
-import GateRun
+import OneGate
 import OneRPCGate
 
 /// What the Makefile's targets run, from the repository's root.

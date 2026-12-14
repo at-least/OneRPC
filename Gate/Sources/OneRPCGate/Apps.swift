@@ -1,7 +1,7 @@
 import Foundation
-public import GateRun
+public import OneGate
 
-/// The steps of the part `apps`, in their order, by the name each prints (one word, as GateRun's record lists them):
+/// The steps of the part `apps`, in their order, by the name each prints (one word, as OneGate's record lists them):
 /// README.md's Tests section names each.
 public enum AppStep: String, CaseIterable, Sendable {
   case generated
@@ -38,7 +38,7 @@ private func reads(_ step: AppStep) -> [String]? {
   }
 }
 
-/// A step of `apps`, whose detail (what held, and the seconds the Mac measured) is said before GateRun's line.
+/// A step of `apps`, whose detail (what held, and the seconds the Mac measured) is said before OneGate's line.
 private func step(
   _ steps: Steps, _ step: AppStep, say: @Sendable (Line) -> Void, _ work: () throws -> String
 ) throws(PartStopped) {

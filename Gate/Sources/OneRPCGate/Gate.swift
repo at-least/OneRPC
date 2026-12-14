@@ -1,4 +1,4 @@
-public import GateRun
+public import OneGate
 
 extension Repository {
   /// The gate: OneRPC's checks, each ending it, and its tests; then every app's tests.

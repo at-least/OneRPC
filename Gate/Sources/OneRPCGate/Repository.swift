@@ -1,5 +1,5 @@
 import Foundation
-import GateRun
+import OneGate
 
 /// The checkout the gate runs in, the folder make runs it from, and what the gate reads of its user's home.
 public struct Repository: Sendable {

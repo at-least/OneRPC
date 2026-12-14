@@ -1,5 +1,5 @@
 import Foundation
-import GateRun
+import OneGate
 
 /// A jar run by java, fetched once at its pinned version and kept only when it is the file its sha256 names: a run
 /// after the first needs no network, and build.gradle.kts gains no plugin.

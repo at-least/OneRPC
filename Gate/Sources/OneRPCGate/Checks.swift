@@ -1,5 +1,5 @@
 import Foundation
-import GateRun
+import OneGate
 
 extension Repository {
   /// swift-format's lint of the Swift written by hand.
