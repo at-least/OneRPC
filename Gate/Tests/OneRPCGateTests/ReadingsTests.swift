@@ -9,31 +9,6 @@ private func text(_ path: String) throws -> String {
   try String(contentsOfFile: "\(root)/\(path)", encoding: .utf8)
 }
 
-/// JUnit counts each @Test method once: so does the gate, which compares the Kotlin reports with what the files
-/// declare.
-@Test func eachLineThatStartsWithTestIsOneTest() {
-  let file = """
-    @Test func a() {}
-      @Test(arguments: [1, 2]) func b(n: Int) {}
-        @Test
-        fun c() {}
-    // @Test func commented()
-    @Testable
-    """
-  #expect(declaredTests(in: file) == 3)
-}
-
-@Test func aKotlinRunPassesWhenItsReportsHoldEveryTestAndNoFailure() {
-  func report(_ tests: Int, failures: Int = 0, skipped: Int = 0) -> String {
-    #"<?xml version="1.0"?>\#n<testsuite name="app.api.T" tests="\#(tests)" skipped="\#(skipped)" failures="\#(failures)" errors="0" time="1">"#
-  }
-  #expect(kotlinTestsPassed(reports: [report(11), report(13)], tests: 24))
-  #expect(!kotlinTestsPassed(reports: [report(11), report(13)], tests: 25))
-  #expect(!kotlinTestsPassed(reports: [report(11), report(13, failures: 1)], tests: 24))
-  #expect(!kotlinTestsPassed(reports: [report(11, skipped: 1), report(13)], tests: 24))
-  #expect(!kotlinTestsPassed(reports: [], tests: 0), "no report is no run")
-}
-
 @Test func theReadmesCodeBlocksAreTheConsumersFiles() {
   let readme = """
     ```swift
@@ -89,12 +64,6 @@ private func text(_ path: String) throws -> String {
   #expect(
     kotlinPlant.split(separator: "\n", omittingEmptySubsequences: false)[3]
       == "    println(\"plant\")")
-}
-
-@Test func whyIsTheFailingLinesOrTheLastOnes() {
-  #expect(why("a\n✘ Test b failed\nc\nerror: d") == "✘ Test b failed\nerror: d")
-  let many = (1...30).map(String.init).joined(separator: "\n")
-  #expect(why(many) == (11...30).map(String.init).joined(separator: "\n"))
 }
 
 @Test func theReadmeNamesEachStepOfTheAppsPart() throws {

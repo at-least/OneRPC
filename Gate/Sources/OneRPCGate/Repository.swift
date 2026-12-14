@@ -69,12 +69,3 @@ public struct Repository: Sendable {
 public func swiftTest(_ more: [String] = []) -> [String] {
   ["env", "-u", "ONERPC_UPDATE", "swift", "test"] + more
 }
-
-/// The text of `swift test` and its end, refused unless it ended with 0 and `passed` reads its output as passed;
-/// the refusal holds the lines that say why.
-func swiftTestPassing(_ words: [String], what: String, passed: (String) -> Bool) throws {
-  let (end, output) = try attempt(words)
-  guard end == .exited(0), passed(output) else {
-    throw Refused("\(why(output))\n\(what)")
-  }
-}

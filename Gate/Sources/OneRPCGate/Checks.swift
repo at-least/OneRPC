@@ -4,20 +4,12 @@ import OneGate
 extension Repository {
   /// swift-format's lint of the Swift written by hand.
   public func checkSwiftLayout() throws {
-    let (end, output) = try attempt(
-      ["swift", "format", "lint", "--strict", "--parallel"] + swiftFilesWrittenByHand)
-    guard end == .exited(0), output.isEmpty else {
-      throw Refused("\(output)\nthe layout is not .swift-format's: make format rewrites it")
-    }
+    try refuseFilesSwiftFormatWouldChange(swiftFilesWrittenByHand, fix: "make format rewrites it")
   }
 
   /// Rewrites the layout of the Swift written by hand.
   public func formatSwift() throws {
-    let (end, output) = try attempt(
-      ["swift", "format", "format", "--in-place", "--parallel"] + swiftFilesWrittenByHand)
-    guard end == .exited(0) else {
-      throw Refused("\(output)\nswift format did not rewrite the files")
-    }
+    try rewriteBySwiftFormat(swiftFilesWrittenByHand)
   }
 
   /// A test of what is not public is a unit test: the acceptance tests use what a consumer can.
@@ -34,16 +26,13 @@ extension Repository {
   }
 
   public func build() throws {
-    let (end, output) = try attempt(["swift", "build", "--build-tests"])
-    guard end == .exited(0) else { throw Refused("\(why(output))\nthe build failed") }
+    try passing(["swift", "build", "--build-tests"], fix: "mend the build's errors above")
   }
 
   /// `swift test`, already built: it fails unless some tests ran and passed.
   public func tests() throws {
-    try swiftTestPassing(
-      swiftTest(["--skip-build"]), what: "the module's tests did not run and pass"
-    ) {
-      !$0.contains("Test run with 0 tests") && swiftTestsRan($0) > 0
-    }
+    try passing(
+      swiftTest(["--skip-build"]), fix: "mend the failing tests above",
+      passed: { swiftTestsPassedInAll($0) > 0 })
   }
 }

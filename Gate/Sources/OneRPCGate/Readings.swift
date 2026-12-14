@@ -2,59 +2,6 @@ import Foundation
 
 // What the gate reads in a program's output or in a file, given as text: no program runs here.
 
-/// The lines of `output` that say why a Swift build or test run failed, or its last lines when none does.
-public func why(_ output: String, marks: [String] = ["✘", "↳", "error:", "Test run with"]) -> String
-{
-  let lines = output.split(separator: "\n", omittingEmptySubsequences: false)
-  let marked = lines.filter { line in marks.contains { line.contains($0) } }
-  return (marked.isEmpty ? Array(lines.suffix(20)) : Array(marked.prefix(60))).joined(
-    separator: "\n")
-}
-
-/// How many tests a Kotlin test file declares: each line that starts with `@Test` is one. Swift's are counted by
-/// `swift test list`, as a Swift test file can hold `@Test` inside a string.
-public func declaredTests(in text: String) -> Int {
-  text.split(separator: "\n").filter {
-    let words = $0.drop { $0 == " " }
-    return words == "@Test" || words.hasPrefix("@Test ") || words.hasPrefix("@Test(")
-  }.count
-}
-
-/// Whether Gradle's JUnit reports, each a file's text, say `tests` tests ran in all and none failed, errored or was
-/// skipped.
-public func kotlinTestsPassed(reports: [String], tests: Int) -> Bool {
-  var ran = 0
-  for report in reports {
-    guard let suite = report.range(of: "<testsuite ") else { return false }
-    let tag = report[suite.lowerBound...].prefix { $0 != ">" }
-    func count(_ name: String) -> Int? {
-      guard let start = tag.range(of: " \(name)=\"") else { return nil }
-      return Int(tag[start.upperBound...].prefix { $0 != "\"" })
-    }
-    guard let n = count("tests"), count("skipped") == 0, count("failures") == 0,
-      count("errors") == 0
-    else {
-      return false
-    }
-    ran += n
-  }
-  return !reports.isEmpty && ran == tests
-}
-
-/// What each failing Kotlin test wanted and got, and how many tests each class ran: the reports alone say it.
-public func kotlinWhy(reports: [String]) -> String {
-  reports.flatMap { report in
-    report.split(separator: "\n").compactMap { line -> String? in
-      for mark in ["<failure message=\"", "<testsuite name=\""] {
-        if let start = line.range(of: mark) {
-          return String(line[start.lowerBound...].prefix(240))
-        }
-      }
-      return nil
-    }
-  }.prefix(20).joined(separator: "\n")
-}
-
 /// The files of the consumer's package README.md's code blocks make, by path: a block whose first line is
 /// `// <path>.swift` is that file, one whose second line starts `// Package.swift:` is the manifest, and the `sh`
 /// block holding the line `swift run generate` is `commands.sh`.

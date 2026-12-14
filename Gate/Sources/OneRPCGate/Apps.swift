@@ -38,13 +38,11 @@ private func reads(_ step: AppStep) -> [String]? {
   }
 }
 
-/// A step of `apps`, whose detail (what held, and the seconds the Mac measured) is said before OneGate's line.
-private func step(
-  _ steps: Steps, _ step: AppStep, say: @Sendable (Line) -> Void, _ work: () throws -> String
-) throws(PartStopped) {
-  try steps.step(step.rawValue, reads: reads(step)) {
-    say(.passed("apps: \(step.rawValue): \(try work())"))
-  }
+/// A step of `apps` with the paths it reads; what held, and the seconds the Mac measured, is said before its line.
+private func step(_ steps: Steps, _ step: AppStep, _ work: () throws -> String)
+  throws(PartStopped)
+{
+  try steps.step(step.rawValue, reads: reads(step)) { steps.say("\(step.rawValue): \(try work())") }
 }
 
 extension Repository {
@@ -68,99 +66,102 @@ extension Repository {
 
   /// Every app's tests, on Linux here and on the Mac given, which runs beside the steps here and is collected last.
   /// The Mac runs what Linux built, so its counts are those `swift test list` gave on Linux.
-  public func appsPart(mac: String, say: @escaping @Sendable (Line) -> Void) -> Part {
-    Part("apps", holds: "every app's tests") { (steps) throws(PartStopped) in
-      let folder = FileManager.default.temporaryDirectory.appending(
-        path: "onerpc-gate-\(UUID().uuidString)"
-      ).path
+  public func appsPart(mac: String) -> Part {
+    Part("apps") { (steps) throws(PartStopped) in
+      let folder = try steps.folder
       var darwin: DarwinLeg?
-      defer {
-        darwin?.stop()
-        try? FileManager.default.removeItem(atPath: folder)
-      }
+      // before OneGate removes the folder, which the Mac's leg writes in
+      defer { darwin?.stop() }
       let linux = "\(folder)/linux"
       let app = "\(linux)/integration/swift"
       let reducedApp = "\(linux)/integration/reduced"
       try steps.check("copies") {
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         darwin = try DarwinLeg(self, mac: mac, folder: folder)
         try copy(["integration/swift", "integration/reduced"], to: linux)
       }
       var swift: [String: Int]?
       var reduced: [String: Int]?
 
-      try step(steps, .generated, say: say) {
-        try swiftTestPassing(
+      try step(steps, .generated) {
+        try passing(
           swiftTest(["--filter", "theIntegrationProjectsHoldWhatTheModuleWritesNow"]),
-          what: "integration/ is stale, or the module's test of it did not run"
-        ) { swiftTestsPassed($0, counts: [1]) }
+          fix:
+            "integration/ is stale: the module's tests run with ONERPC_UPDATE=1 rewrite it; or mend the module's test above",
+          passed: { swiftTestsPassed($0, counts: [1]) })
         return "integration/ holds what the module writes now"
       }
-      try step(steps, .swiftLinux, say: say) {
+      try step(steps, .swiftLinux) {
         let counts = try builtTests(app)
         swift = counts
         let (end, output) = try attempt(swiftTest(["--package-path", app, "--skip-build"]))
         return try swiftAppsPassed(end: end, output: output, counts: counts)
       }
-      try step(steps, .misusedTransports, say: say) { try misusedTransportsRefused(app: app) }
-      try step(steps, .missingConformances, say: say) { try missingConformancesRefused(app: app) }
-      try step(steps, .reducedLinux, say: say) {
+      try step(steps, .misusedTransports) { try misusedTransportsRefused(app: app) }
+      try step(steps, .missingConformances) { try missingConformancesRefused(app: app) }
+      try step(steps, .reducedLinux) {
         let counts = try builtTests(reducedApp)
         reduced = counts
         let (end, output) = try attempt(swiftTest(["--package-path", reducedApp, "--skip-build"]))
         return try reducedPassed(end: end, output: output, counts: counts)
       }
-      try step(steps, .readme, say: say) { try readmePackagePasses() }
-      try step(steps, .kotlin, say: say) { try kotlinPassed(folder: "\(folder)/kotlin") }
+      try step(steps, .readme) { try readmePackagePasses() }
+      try step(steps, .kotlin) { try kotlinPassed(folder: "\(folder)/kotlin") }
       var results: Result<DarwinLeg.Results, Refused> = .failure(
         Refused("the Mac's leg did not start"))
       try steps.check("mac-results") {
         if let darwin { results = try darwin.collect() }
       }
-      try step(steps, .swiftDarwin, say: say) {
+      try step(steps, .swiftDarwin) {
         let run = try results.get().swift
         guard let swift else {
           throw Refused("swift-linux built no tests, so the Mac's count is not known")
         }
-        return try swiftAppsPassed(end: run.end, output: run.output, counts: swift) + run.measured
+        return try onTheMac { try swiftAppsPassed(end: run.end, output: run.output, counts: swift) }
+          + run.measured
       }
-      try step(steps, .reducedDarwin, say: say) {
+      try step(steps, .reducedDarwin) {
         let run = try results.get().reduced
         guard let reduced else {
           throw Refused("reduced-linux built no tests, so the Mac's count is not known")
         }
-        return try reducedPassed(end: run.end, output: run.output, counts: reduced) + run.measured
+        return try onTheMac { try reducedPassed(end: run.end, output: run.output, counts: reduced) }
+          + run.measured
       }
     }
   }
 
-  /// The tests each target of the package in `package` holds, as the compiler built them; a target of none is
-  /// refused, as a run of no test would pass. `swift build` that fails is refused with its lines.
-  func builtTests(_ package: String) throws -> [String: Int] {
-    let (end, output) = try attempt(["swift", "build", "--build-tests", "--package-path", package])
-    guard end == .exited(0) else { throw Refused("\(why(output))\n\(package) did not build") }
-    let counts = try swiftTests(package: package)
-    guard counts.values.allSatisfy({ $0 > 0 }) else {
-      throw Refused("\(package) has a target of no test: \(counts)")
+  /// A run on the Mac, held to the counts Linux built: a count that differs is a test the Mac ran or did not that
+  /// Linux did, not a stale build.
+  private func onTheMac(_ passed: () throws -> String) throws -> String {
+    do {
+      return try passed()
+    } catch {
+      throw Refused(
+        "\(error)\non the Mac: where the counts differ from Linux's, a test is under an #if os or reads the Mac's "
+          + "Foundation; make both systems run it")
     }
-    return counts
+  }
+
+  /// The tests each target of the package in `package` holds, as the compiler built them.
+  func builtTests(_ package: String) throws -> [String: Int] {
+    try passing(
+      ["swift", "build", "--build-tests", "--package-path", package],
+      fix: "mend the build's errors above in \(package)")
+    return try swiftTests(package: package)
   }
 
   func swiftAppsPassed(end: End, output: String, counts: [String: Int]) throws -> String {
-    guard end == .exited(0), swiftTestsPassed(output, counts: Array(counts.values)) else {
-      let each = counts.sorted { $0.key < $1.key }.map { "\($0.value) of \($0.key)" }
-      throw Refused(
-        "\(why(output))\nthe tests of integration/swift (\(each.joined(separator: ", "))) did not all run and pass"
-      )
-    }
+    try refuseSwiftTestsOtherThan(counts, end: end, output: output)
     return output.split(separator: "\n").filter { $0.contains("Test run with") }
       .map { String($0.drop { $0 != "T" }) }.joined(separator: "; ")
   }
 
   func reducedPassed(end: End, output: String, counts: [String: Int]) throws -> String {
-    guard end == .exited(0), swiftTestsPassed(output, counts: Array(counts.values)) else {
+    do {
+      try refuseSwiftTestsOtherThan(counts, end: end, output: output)
+    } catch {
       throw Refused(
-        "\(why(output))\nintegration/reduced did not build: an API that lacks a kind of method has a file its empty "
+        "\(error)\nintegration/reduced: an API that lacks a kind of method has a file its empty "
           + "handler, its call of apiAnswer or its transport does not fit, or one module does not answer two versions"
       )
     }
@@ -280,13 +281,12 @@ extension Repository {
         atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
       try text.write(toFile: file, atomically: true, encoding: .utf8)
     }
-    let (end, output) = try attempt(
-      ["env", "-u", "ONERPC_UPDATE", "sh", "-e", "commands.sh"], in: consumer)
-    guard end == .exited(0), swiftTestsPassed(output, counts: [1]) else {
-      throw Refused(
-        "\(why(output))\nthe package of README.md's code blocks did not build, generate and pass its one test"
-      )
-    }
+    try passing(
+      ["env", "-u", "ONERPC_UPDATE", "sh", "-e", "commands.sh"], in: consumer,
+      fix:
+        "mend README.md's code blocks, whose package (in .build/readme/server) is to build, generate and pass its "
+        + "one test",
+      passed: { swiftTestsPassed($0, counts: [1]) })
     return
       "the package of README.md's code blocks generates, and its test of the generated files passes"
   }
@@ -296,18 +296,16 @@ extension Repository {
     try copy(["integration/kotlin"], to: folder)
     let project = "\(folder)/integration/kotlin"
     let tests = try files(under: ["integration/kotlin/src/test"], endingIn: ".kt").reduce(0) {
-      $0 + OneRPCGate.declaredTests(in: try text($1))
+      $0 + kotlinTestsDeclared(in: try text($1))
     }
-    let (_, output) = try attempt(["\(project)/gradlew", "-p", project, "test", "--console=plain"])
+    let (end, output) = try attempt([
+      "\(project)/gradlew", "-p", project, "test", "--console=plain",
+    ])
     let reportsFolder = "\(project)/build/test-results/test"
     let reports = ((try? FileManager.default.contentsOfDirectory(atPath: reportsFolder)) ?? [])
       .filter { $0.hasSuffix(".xml") }.sorted()
       .compactMap { try? String(contentsOfFile: "\(reportsFolder)/\($0)", encoding: .utf8) }
-    guard kotlinTestsPassed(reports: reports, tests: tests) else {
-      throw Refused(
-        "\(why(output, marks: ["FAILED", "AssertionError", "e: ", "What went wrong"]))\n\(kotlinWhy(reports: reports))\n"
-          + "the \(tests) tests of integration/kotlin did not all run and pass")
-    }
+    try refuseKotlinTestsOtherThan(tests, end: end, output: output, reports: reports)
     return "\(tests) tests ran, 0 failed"
   }
 }
