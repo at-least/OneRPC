@@ -62,26 +62,25 @@ extension Repository {
           jvmTarget: "21"))
     }
     // each source set as Gradle compiles it: runtime and main both declare the runtime in app.api,
-    // and read together each declaration is a second one, which leaves detekt's types unresolved
-    for sources in ["\(kotlin)/src/runtime", "\(kotlin)/src/main:\(kotlin)/src/test"] {
-      let (end, output) = try detektOn(sources)
+    // and read together each declaration is a second one, which leaves detekt's types unresolved;
+    // each is read with the plant too, whose check refuses a run that could not resolve a line
+    let sourceSets = [
+      (read: ["runtime"], plantIn: "runtime"), (read: ["main", "test"], plantIn: "main"),
+    ]
+    for set in sourceSets {
+      let (end, output) = try detektOn(
+        set.read.map { "\(kotlin)/src/\($0)" }.joined(separator: ":"))
       guard end == .exited(0) else {
         throw Refused("\(output)\ndetekt reported the findings above")
       }
-      // a rule that needs a type finds nothing where one is unresolved, and this line alone says so
-      if output.contains("compiler errors found during analysis") {
-        throw Refused(
-          "\(output)\ndetekt could not resolve every type in \(sources), so its type-resolving "
-            + "rules ran blind: run it with --debug to see the errors, and mend what it reads")
-      }
-    }
-    try inFolder { folder in
-      try run(["cp", "-R", "\(kotlin)/src", folder])
-      // in a copy, so that a run that ends early leaves no plant among the sources
-      try refuseADetektThatMissesThePlant(
-        package: "app.api", in: "\(folder)/src/main/kotlin/app/api"
-      ) { _ in
-        try detektOn("\(folder)/src/main:\(folder)/src/test")
+      try inFolder { folder in
+        try run(["cp", "-R", "\(kotlin)/src", folder])
+        // in a copy, so that a run that ends early leaves no plant among the sources
+        try refuseADetektThatMissesThePlant(
+          package: "app.api", in: "\(folder)/src/\(set.plantIn)/kotlin/app/api"
+        ) { _ in
+          try detektOn(set.read.map { "\(folder)/src/\($0)" }.joined(separator: ":"))
+        }
       }
     }
   }
