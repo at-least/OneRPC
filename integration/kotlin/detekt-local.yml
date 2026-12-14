@@ -1,6 +1,0 @@
-# OneRPC's own, given after detekt.yml, which is every Kotlin project's (~/dotfiles/claude/skills/style/detekt.yml).
-style:
-  MaxLineLength:
-    # Runtime.kt ends with what the generator writes for a schema, in the generator's layout, which breaks no line by
-    # width; its runtime above that is ktfmt's
-    excludes: ['**/*.generated.kt', '**/runtime/kotlin/app/api/Runtime.kt']

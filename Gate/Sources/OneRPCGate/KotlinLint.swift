@@ -42,10 +42,9 @@ extension Repository {
     try detektClean()
   }
 
-  /// detekt on the sources, then on a copy with OneGate's planted println and platform type, which it must report: without
-  /// the build's classpath and a JDK its type-resolving rules are silent, with no error.
+  /// detekt on the sources, by OneGate's configuration, then on a copy with OneGate's planted println and platform type,
+  /// which it must report: without the build's classpath and a JDK its type-resolving rules are silent, with no error.
   func detektClean() throws {
-    try refuseADetektConfigurationOtherThan(shared: sharedDetekt, project: "\(kotlin)/detekt.yml")
     let build = try text("integration/kotlin/build.gradle.kts")
     var jars: [String] = []
     for (line, its) in classpath {
@@ -56,15 +55,11 @@ extension Repository {
       }
       jars += try its.map { try $0.fetched(into: tools) }
     }
-    let cli = try Jar.detekt.fetched(into: tools)
     func detektOn(_ sources: String) throws -> (end: End, text: String) {
-      try attempt([
-        "java", "-jar", cli, "--input", sources, "--analysis-mode", "full",
-        "--config", "\(kotlin)/detekt.yml:\(kotlin)/detekt-local.yml",
-        "--build-upon-default-config",
-        "--classpath", jars.joined(separator: ":"), "--jdk-home", try javaHome(), "--jvm-target",
-        "21",
-      ])
+      try attempt(
+        detekt(
+          reading: sources, classpath: jars.joined(separator: ":"), jdkHome: try javaHome(),
+          jvmTarget: "21"))
     }
     let (end, output) = try detektOn("\(kotlin)/src")
     guard end == .exited(0) else { throw Refused("\(output)\ndetekt reported the findings above") }

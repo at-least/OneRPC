@@ -6,8 +6,6 @@ public struct Repository: Sendable {
   public let root: String
   /// Where the Kotlin tools' jars are kept once fetched.
   let tools: String
-  /// The shared detekt configuration, every Kotlin project's, kept in the Kotlin style's folder.
-  let sharedDetekt: String
 
   public init(root: String, home: String, cache: String?) throws {
     guard FileManager.default.fileExists(atPath: "\(root)/Gate/Package.swift") else {
@@ -15,7 +13,6 @@ public struct Repository: Sendable {
     }
     self.root = root
     tools = "\(cache ?? "\(home)/.cache")/onerpc-gate"
-    sharedDetekt = "\(home)/dotfiles/claude/skills/style/detekt.yml"
   }
 
   public func path(_ relative: String) -> String { "\(root)/\(relative)" }

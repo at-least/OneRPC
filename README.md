@@ -744,10 +744,9 @@ nothing. The gate's logic is
 Swift, the package `Gate` (its `gate`, built on [OneGate](https://github.com/newlix/OneGate)), whose own tests run
 first. It checks that the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks
 end the gate at the first that fails: no `@testable` in `Tests/AcceptanceTests`; the build, every warning an error;
-and the Kotlin lint: detekt 2.0.0-alpha.8 on the Kotlin written by hand and on the generated Kotlin, with
-`integration/kotlin/detekt.yml`, every Kotlin project's (`~/dotfiles/claude/skills/style/detekt.yml`, which it is
-compared with), and this project's own `detekt-local.yml`, which must report a planted `println` and platform type; its
-jars are fetched once into `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which
+and the Kotlin lint: OneGate's detekt, by the configuration OneGate holds, which leaves the generated Kotlin out, on the
+Kotlin written by hand, Runtime.kt whole included; it must report a planted `println` and platform type, and the jars
+of its classpath are fetched once into `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which
 fails when no test ran. Then the part `apps`, the steps above, each run whatever the one before gave. The last line is
 `gate: every part passed` or names each step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it
 checks `integration/` and never rewrites it.

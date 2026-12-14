@@ -299,9 +299,7 @@ extension Repository {
       .reduce(0) {
         $0 + kotlinTestsDeclared(in: try text($1))
       }
-    let (end, output) = try attempt([
-      "\(project)/gradlew", "-p", project, "test", "--console=plain",
-    ])
+    let (end, output) = try attempt(gradle(["test", "--console=plain"]), in: project)
     let reportsFolder = "\(project)/build/test-results/test"
     let reports = ((try? FileManager.default.contentsOfDirectory(atPath: reportsFolder)) ?? [])
       .filter { $0.hasSuffix(".xml") }.sorted()
