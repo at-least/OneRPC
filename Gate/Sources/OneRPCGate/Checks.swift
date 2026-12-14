@@ -14,7 +14,7 @@ extension Repository {
 
   /// A test of what is not public is a unit test: the acceptance tests use what a consumer can.
   public func acceptanceTestsUseThePublicAPIAlone() throws {
-    for file in try files(under: ["Tests/AcceptanceTests"], endingIn: ".swift") {
+    for file in try files(under: ["Tests/AcceptanceTests"], endingIn: ".swift", repository: root) {
       let lines = try text(file).split(separator: "\n", omittingEmptySubsequences: false)
         .enumerated()
       for (index, line) in lines where line.contains("@testable") {

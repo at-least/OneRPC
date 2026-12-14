@@ -295,9 +295,10 @@ extension Repository {
   func kotlinPassed(folder: String) throws -> String {
     try copy(["integration/kotlin"], to: folder)
     let project = "\(folder)/integration/kotlin"
-    let tests = try files(under: ["integration/kotlin/src/test"], endingIn: ".kt").reduce(0) {
-      $0 + kotlinTestsDeclared(in: try text($1))
-    }
+    let tests = try files(under: ["integration/kotlin/src/test"], endingIn: ".kt", repository: root)
+      .reduce(0) {
+        $0 + kotlinTestsDeclared(in: try text($1))
+      }
     let (end, output) = try attempt([
       "\(project)/gradlew", "-p", project, "test", "--console=plain",
     ])
@@ -391,7 +392,9 @@ final class DarwinLeg {
       return .failure(Refused(reason ?? "the Mac's leg did not start"))
     }
     do {
-      _ = try leg.wait()
+      if case .stopped(let seconds) = try leg.wait() {
+        return .failure(Refused("the Mac's leg on \(mac) ran past \(seconds)s and was stopped"))
+      }
     } catch {
       try refuseIfInterrupted()
       return .failure(Refused("\(error)"))

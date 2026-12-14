@@ -45,7 +45,7 @@ extension Repository {
   /// the generator's, indented the same; Runtime.kt's runtime, which the generator copies, is checked apart.
   var kotlinWrittenByHand: [String] {
     get throws {
-      try files(under: ["integration/kotlin/src"], endingIn: ".kt").filter {
+      try files(under: ["integration/kotlin/src"], endingIn: ".kt", repository: root).filter {
         try !$0.hasPrefix("integration/kotlin/src/runtime/")
           && !text($0).hasPrefix("// Code generated ")
       }.map(path)
