@@ -258,7 +258,7 @@ struct APIWireTests {
         #expect(try roundTripped(API.Note.self, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":71269749820}"#).contains(#""due":71269749820"#))
         #expect(throws: EncodingError.self) { try encoder.encode(API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: Date(timeIntervalSince1970: .infinity))) }
         for text in [#""tomorrow""#, #""1796976000123""#] {
-            #expect(throws: DecodingError.self, "\(text)") { try decoder.decode(API.Note.self, from: Data(#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":\#(text)}"#.utf8)) }
+            #expect(throws: DecodingError.self, "\(text)") { try decoder.decode(API.Note.self, from: Data(##"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":\#(text)}"##.utf8)) }
         }
     }
 

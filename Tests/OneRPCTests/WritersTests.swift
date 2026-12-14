@@ -64,7 +64,17 @@ struct WritersTests {
         methods: [method("Next", call: .signedOut(input: nil), answers: true)],
         errorBody: "Refused", documents: []), apiModule: "API", schemaFolder: "Schema/")
     #expect(
-      server.contains("private struct APINothing: Decodable {\n"),
+      server.contains("let _: APIWire.Nothing = try Failed.input(body, of: \"Next\")\n"),
       "the server's file is\n\(server)")
+  }
+
+  @Test func eachKotlinTransportSaysWhatItCarriesAsTheSwiftOneDoes() {
+    let comments = apiRuntime.split(separator: "\n").map { $0.drop { $0 == " " } }
+      .filter { $0.hasPrefix("///") }.map { $0.dropFirst(4) }.joined(separator: " ")
+    for sentence in [signedOutRequests, signedInRequests] {
+      #expect(
+        comments.contains(sentence),
+        "Sources/Runtime/API/Runtime.swift's transports do not say: \(sentence)")
+    }
   }
 }

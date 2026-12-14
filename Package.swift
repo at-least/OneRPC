@@ -27,6 +27,12 @@ let package = Package(
         .product(name: "SwiftSyntax", package: "swift-syntax"),
       ],
       swiftSettings: strict),
+    // what OneRPC writes into every API file and every server file, compiled here as code: Runtime.generated.swift
+    // holds their text
+    .target(name: "APIRuntime", path: "Sources/Runtime/API", swiftSettings: strict),
+    .target(
+      name: "ServerRuntime", dependencies: ["APIRuntime"], path: "Sources/Runtime/Server",
+      swiftSettings: strict),
     .testTarget(
       name: "OneRPCTests",
       dependencies: [

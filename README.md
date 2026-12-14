@@ -458,7 +458,10 @@ app implements each with `send` alone: it sends the request's verb, path and bod
 server answered, whatever the status. Code that holds no signed-in transport, a screen before sign-in, has no
 signed-in method to call, and each `send` knows from its protocol alone whether to send a token: the signed-out one
 sends none, the signed-in one always does. Code signed in that calls a signed-out method holds a transport of each.
-The function writes its input and reads its output itself, so the wire format is no coder of the app's. A method whose
+The function writes its input and reads its output itself, so the wire format is no coder of the app's. The file
+also declares `APIErrorBody`, the schema's error body by a name of its own, and `APIWire`, the encoder, the
+words of an unread or unwritten body and `Nothing`, what a body with no field is read as, which the server's file
+uses too. A method whose
 `Input` has no field has a function that takes no input, `ping()`, and posts `{}`; one whose `Output` has no field has
 a function that returns nothing, and reads any JSON object as its
 answer. No type is generated for either.
@@ -669,8 +672,14 @@ alone, built with no upcoming feature; its `TwoVersions`, written by hand, answe
 two versions does, with an empty handler for the kind each lacks, and calls each version's method through its
 client.
 
-`swift test` fails while a generated file under `integration/` is stale, and `ONERPC_UPDATE=1 swift test` rewrites
-them.
+What every API file and every server file ends with, the same whatever the schema, is Swift compiled in this
+package: `Sources/Runtime/API/Runtime.swift` and `Sources/Runtime/Server/Runtime.swift`, each a target of its own
+(`Stub.swift` beside the first stands for a schema's part), laid out by `Sources/Runtime/.swift-format`.
+`Sources/OneRPC/Runtime.generated.swift` holds their text, which the writers append.
+
+`swift test` fails while `Runtime.generated.swift` or a generated file under `integration/` is stale, and
+`ONERPC_UPDATE=1 swift test` rewrites them; after a change of the runtime it runs twice, as the module that writes
+`integration/` is built with the text the first run wrote.
 
 `./integration.sh <mac-ssh-host>`, from Linux, runs these steps and prints each as ran and passed or FAILED, with its
 seconds, or as NOT RUN. Above a FAILED line it prints what the failing test wanted and got. The Mac's steps run beside

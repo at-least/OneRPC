@@ -101,19 +101,14 @@ let takenNames: Set<String> = [
   "ApiNothing", "ApiSignedOutTransport", "ApiSignedInTransport", "API_PATH_PREFIX", "APIRequest",
   "APIVerb",
   "APIResponse",
-  "APICallError", "APINothing", "ApiRequest", "ApiResponse", "ApiCallException", "ApiRefused",
+  "APICallError", "APIWire", "APIErrorBody", "ApiRequest", "ApiResponse", "ApiCallException",
+  "ApiRefused",
   "ApiUnreadableAnswer", "ApiUnwritableInput", "ApiVerb", "IllegalArgumentException", "Exception",
   "ApiCases", "Companion", "CompositeDecoder", "JsonElement", "DecodingError", "OptIn", "Suppress",
   "RawRepresentable",
   "JvmInline", "GET", "POST", "Input",
   "Output",
 ]
-
-/// What each client transport's doc comment says it carries, in Swift and in Kotlin alike.
-let signedOutRequests =
-  "Its requests are the Get and SignedOut methods', called before sign-in: they take no token."
-let signedInRequests =
-  "Its requests are the SignedIn methods': each carries what tells the server who calls."
 
 struct Schema {
   let shared: [Structure]

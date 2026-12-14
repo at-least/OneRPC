@@ -290,11 +290,15 @@ struct WireFixture {
   }
 
   static func swiftRawString(_ text: String) -> String {
-    var hashes = "#"
-    while text.contains("\"" + hashes) {
-      hashes += "#"
-    }
+    let hashes = rawHashes(for: text)
     return hashes + "\"" + text + "\"" + hashes
+  }
+
+  /// More hashes than any run in text: a raw string ends at a quote and as many hashes as it opened with, and
+  /// interpolates at a backslash and as many.
+  static func rawHashes(for text: String) -> String {
+    let longestRun = text.split(whereSeparator: { $0 != "#" }).map(\.count).max() ?? 0
+    return String(repeating: "#", count: longestRun + 1)
   }
 
   private static func quoted(_ text: String) -> String {

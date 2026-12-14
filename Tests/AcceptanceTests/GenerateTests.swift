@@ -230,9 +230,11 @@ struct GenerateTests {
     // so an app's transport is written the same whatever kinds of method the API has
     for (schema, empty) in [(signedIn, "SignedOut"), (signedOut, "SignedIn")] {
       let written = try generate(config, schema: ["A.swift": schema])
+      let swift = try #require(written[apiFile])
       #expect(
-        try #require(written[apiFile]).contains("extension API\(empty)Transport {\n}\n"),
+        swift.contains("public protocol API\(empty)Transport: Sendable {\n"),
         "the Swift file of \(schema)")
+      #expect(!swift.contains("extension API\(empty)Transport"), "the Swift file of \(schema)")
       #expect(
         try #require(written[kotlinFile]).contains("public fun interface Api\(empty)Transport {\n"),
         "the Kotlin file of \(schema)")
@@ -291,7 +293,7 @@ struct GenerateTests {
       """,
       """
           public func drop(_ input: API.Drop.Input) \(thrown) {
-              let _: APINothing = try await APICallError.answer(posting: input, to: "Drop", send: send)
+              let _: APIWire.Nothing = try await APICallError.answer(posting: input, to: "Drop", send: send)
           }
 
       """,
@@ -303,13 +305,13 @@ struct GenerateTests {
       """,
       """
           public func ping() \(thrown) {
-              let _: APINothing = try await APICallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
+              let _: APIWire.Nothing = try await APICallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
           }
 
       """,
       """
           public func wake() \(thrown) {
-              let _: APINothing = try await APICallError.answer(to: .get(name: "Wake"), send: send)
+              let _: APIWire.Nothing = try await APICallError.answer(to: .get(name: "Wake"), send: send)
           }
 
       """,
@@ -439,7 +441,7 @@ struct GenerateTests {
     }
   }
 
-  @Test func anAPIWithNoTimeHoldsNoneOfTheCodeThatReadsOne() throws {
+  @Test func aKotlinFileWithNoTimeHoldsNoTimeCodeAndASwiftStructWithNoTimeCodesNone() throws {
     let schema = [
       "A.swift": "struct Label { var code: String; var message: String }\nstruct Extra {}"
     ]
@@ -458,7 +460,8 @@ struct GenerateTests {
     let config = withKotlin()
     let sources = schema.merging(reaching(["Label", "Extra"])) { written, _ in written }
     let swift = try #require(try generate(config, schema: sources)[apiFile])
-    for timeCode in ["func time(forKey", "encode(time:", "encode(to encoder", "Date"] {
+    // the runtime every Swift file ends with declares the time helpers whether a field has a time or not
+    for timeCode in ["encode(to encoder", "c.time(forKey"] {
       #expect(!swift.contains(timeCode), "\(timeCode)")
     }
   }
@@ -1557,14 +1560,12 @@ struct GenerateTests {
     let source = "struct Refused: Error { var code: String }\nenum Put: SignedIn \(emptyTypes)"
     let written = try generate(config, schema: ["A.swift": source], errorBody: false)
     for (file, want) in [
-      (apiFile, "    case refused(method: String, status: Int, error: API.Refused)\n"),
+      (apiFile, "public typealias APIErrorBody = API.Refused\n"),
       (
         kotlinFile,
         "public class ApiRefused(\n    public val method: String,\n    public val status: Int,\n    public val error: Refused,\n) :"
       ),
       (kotlinFile, "private val apiErrorBodySerializer = Refused.serializer()\n"),
-      (serverFile, "    var body: API.Refused { get }\n"),
-      (serverFile, "    static func body(of unanswered: APIUnanswered) -> API.Refused\n"),
     ] {
       let text = try #require(written[file])
       #expect(text.contains(want), "\(file) is\n\(text)")
@@ -1681,7 +1682,7 @@ struct GenerateTests {
           /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
           /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
           public func json() throws -> Foundation.Data {
-              try Foundation.JSONEncoder.wire.encode(self)
+              try APIWire.encoder.encode(self)
           }
       }
 
@@ -1968,15 +1969,16 @@ struct GenerateTests {
         == "OneRPC: \(fixtureFolder)A.swift:\(want)")
   }
 
-  @Test func eachFileWritesJSONWithOneEncoder() throws {
+  @Test func theAPIFileWritesJSONWithOneEncoderWhichTheServersFileUses() throws {
     var config = withKotlin()
     config.server = Server(folder: "Sources/Server/", apiModule: "API")
     let written = try generate(config, schema: ["A.swift": "enum Put: SignedIn \(heldTypes)"])
-    for file in [apiFile, serverFile] {
-      let text = try #require(written[file])
-      #expect(text.components(separatedBy: " JSONEncoder()\n").count == 2, "\(file) is\n\(text)")
-      #expect(text.contains("outputFormatting = [.sortedKeys, .withoutEscapingSlashes]\n"))
-    }
+    let swift = try #require(written[apiFile])
+    #expect(swift.components(separatedBy: " JSONEncoder()\n").count == 2, "\(apiFile) is\n\(swift)")
+    #expect(swift.contains("outputFormatting = [.sortedKeys, .withoutEscapingSlashes]\n"))
+    let server = try #require(written[serverFile])
+    #expect(!server.contains("JSONEncoder"), "\(serverFile) is\n\(server)")
+    #expect(server.contains("try APIWire.encoder.encode(output)"), "\(serverFile) is\n\(server)")
   }
 
   @Test func anErrorBodyNamedAsAKotlinTypeParameterIsReadByItsOwnSerializer() throws {

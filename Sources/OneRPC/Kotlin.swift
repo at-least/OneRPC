@@ -1,3 +1,9 @@
+/// What each Kotlin transport's doc comment says it carries, as the Swift runtime's transports say it.
+let signedOutRequests =
+  "Its requests are the Get and SignedOut methods', called before sign-in: they take no token."
+let signedInRequests =
+  "Its requests are the SignedIn methods': each carries what tells the server who calls."
+
 private func kotlinType(_ type: FieldType) -> String {
   switch type {
   // in full: a schema struct may be named Instant

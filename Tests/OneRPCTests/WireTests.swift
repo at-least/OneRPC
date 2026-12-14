@@ -40,6 +40,8 @@ private func swiftNames(in text: String) -> (names: Set<String>, unread: [String
       if declared.name.text == "API" {
         addUnqualified(under: declared)
       }
+    } else if let declared = item.as(TypeAliasDeclSyntax.self) {
+      names.insert(declared.name.text)
     } else if let declared = item.as(StructDeclSyntax.self) {
       names.insert(declared.name.text)
     } else if let declared = item.as(ProtocolDeclSyntax.self) {
