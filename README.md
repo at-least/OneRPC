@@ -734,8 +734,8 @@ make test all=1 mac=<mac-ssh-host>    # after several commits, and before a tag
 ```
 
 From Linux alone. `make format` rewrites the layout of the Swift and the Kotlin written by hand. `make test` runs every
-check, and the test steps that read a file changed since the last tree every step passed for (on main, the files not
-yet committed); a commit's `Untested:` names the steps it skipped. `make test all=1` runs every step, and the tree of
+check, and the test steps that read a file changed since the last commit every step passed for, committed or not; a
+commit's `Untested:` names the steps it skipped. `make test all=1` runs every step, and the tree of
 the files (uncommitted ones included) that passed is recorded in the clone's git folder: a run on it says so and runs
 nothing. The gate's logic is
 Swift, the package `Gate` (its `gate`, built on [OneGate](https://github.com/newlix/OneGate)), whose own tests run
