@@ -9,10 +9,16 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** A transport of both kinds, so one test double answers every method. */
+private class Transport(private val answer: suspend (ApiRequest) -> ApiResponse) :
+    ApiSignedOutTransport, ApiSignedInTransport {
+    override suspend fun send(request: ApiRequest): ApiResponse = answer(request)
+}
+
 class ApiClientTest {
     private val sent = mutableListOf<ApiRequest>()
 
-    private fun transport(status: Int, body: String) = ApiTransport { request ->
+    private fun transport(status: Int, body: String) = Transport { request ->
         sent += request
         ApiResponse(status, body)
     }
@@ -72,7 +78,7 @@ class ApiClientTest {
                 502 to "no JSON",
             )
         for ((status, body) in answers) {
-            val transport = ApiTransport {
+            val transport = Transport {
                 threads += Thread.currentThread()
                 ApiResponse(status, body)
             }
@@ -102,6 +108,7 @@ class ApiClientTest {
         assertEquals(PutNote.Output(shelf), output)
         assertEquals(1, sent.size)
         assertEquals(ApiVerb.POST, sent[0].verb)
+        assertEquals("PutNote", sent[0].name)
         assertEquals("v1/PutNote", sent[0].path)
         val body = checkNotNull(sent[0].body) { "the post was sent with no body" }
         assertEquals(input, ApiJson.decodeFromString(PutNote.Input.serializer(), body))
@@ -111,7 +118,8 @@ class ApiClientTest {
     fun aGetIsSentToItsMethodsPathWithNoBody() {
         val output = result { transport(200, answerHolding("[]")).listShelves() }
         assertEquals("shelves", output.urlPath)
-        assertEquals(listOf(ApiRequest(ApiVerb.GET, "v1/ListShelves", null)), sent)
+        assertEquals(listOf(ApiRequest(ApiVerb.GET, "ListShelves", null)), sent)
+        assertEquals(listOf("v1/ListShelves"), sent.map { it.path })
     }
 
     @Test
@@ -249,9 +257,9 @@ class ApiClientTest {
         assertEquals(WhoAmI.Output(name = "ann"), output)
         assertEquals(
             listOf(
-                ApiRequest(ApiVerb.POST, "v1/Ping", "{}"),
-                ApiRequest(ApiVerb.POST, "v1/DropNote", """{"id":"n1"}"""),
-                ApiRequest(ApiVerb.POST, "v1/WhoAmI", "{}"),
+                ApiRequest(ApiVerb.POST, "Ping", "{}"),
+                ApiRequest(ApiVerb.POST, "DropNote", """{"id":"n1"}"""),
+                ApiRequest(ApiVerb.POST, "WhoAmI", "{}"),
             ),
             sent,
         )
@@ -277,7 +285,7 @@ class ApiClientTest {
         val offline = IllegalStateException("offline")
         val thrown =
             assertThrows(IllegalStateException::class.java) {
-                result { ApiTransport { throw offline }.listShelves() }
+                result { Transport { throw offline }.listShelves() }
             }
         assertEquals(offline, thrown)
     }
@@ -285,7 +293,7 @@ class ApiClientTest {
     @Test
     fun aRequestAndAResponsePrintTheirBodysLengthAlone() {
         assertEquals("ApiResponse(200, 9 characters)", "${ApiResponse(200, "912345678")}")
-        val request = ApiRequest(ApiVerb.POST, "v1/PutNote", "912345678")
+        val request = ApiRequest(ApiVerb.POST, "PutNote", "912345678")
         assertEquals("ApiRequest(POST v1/PutNote, 9 characters)", "$request")
     }
 }

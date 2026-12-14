@@ -87,7 +87,9 @@ struct ChoiceCase {
 }
 
 let takenNames: Set<String> = [
-  "String", "Bool", "Int", "Int64", "Double", "Date", "API", "APITransport", "CodingKeys",
+  "String", "Bool", "Int", "Int64", "Double", "Date", "API", "APISignedOutTransport",
+  "APISignedInTransport",
+  "CodingKeys",
   "CodingKey", "Decoder", "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type",
   "Protocol",
   "Boolean", "Long", "List", "Json", "KSerializer", "SerialName", "Serializable",
@@ -96,7 +98,8 @@ let takenNames: Set<String> = [
   "JsonPrimitive",
   "ApiJson",
   "ApiTimeSerializer", "ApiLongSerializer", "ApiDoubleSerializer", "ApiBooleanSerializer",
-  "ApiNothing", "ApiTransport", "API_PATH_PREFIX", "APIRequest", "APIVerb",
+  "ApiNothing", "ApiSignedOutTransport", "ApiSignedInTransport", "API_PATH_PREFIX", "APIRequest",
+  "APIVerb",
   "APIResponse",
   "APICallError", "APINothing", "ApiRequest", "ApiResponse", "ApiCallException", "ApiRefused",
   "ApiUnreadableAnswer", "ApiUnwritableInput", "ApiVerb", "IllegalArgumentException", "Exception",
@@ -105,6 +108,12 @@ let takenNames: Set<String> = [
   "JvmInline", "GET", "POST", "Input",
   "Output",
 ]
+
+/// What each client transport's doc comment says it carries, in Swift and in Kotlin alike.
+let signedOutRequests =
+  "Its requests are the Get and SignedOut methods', called before sign-in: they take no token."
+let signedInRequests =
+  "Its requests are the SignedIn methods': each carries what tells the server who calls."
 
 struct Schema {
   let shared: [Structure]
@@ -128,6 +137,11 @@ struct Method {
     case get
     case signedOut(input: Structure?)
     case signedIn(input: Structure?)
+  }
+
+  /// Called with what tells the server who calls, so its client function is on the signed-in transport.
+  var isSignedIn: Bool {
+    if case .signedIn = call { true } else { false }
   }
 
   var structures: [Structure] {

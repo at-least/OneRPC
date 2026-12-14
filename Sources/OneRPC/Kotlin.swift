@@ -190,6 +190,31 @@ func kotlinText(
       "\(visibility) object \(method.name) {\n" + declarations.joined(separator: "\n") + "}\n\n"
   }
   let answersNothing = methods.contains { $0.output == nil }
+  var transports = ""
+  // one for each kind of caller, as the Swift client has
+  for (name, what, has) in [
+    (
+      "ApiSignedOutTransport",
+      signedOutRequests, methods.contains { !$0.isSignedIn }
+    ),
+    (
+      "ApiSignedInTransport",
+      signedInRequests, methods.contains(where: \.isSignedIn)
+    ),
+  ] where has {
+    transports += """
+      /**
+       * Sends one request, its verb, path and body, and returns the answer, whatever the status;
+       * send throws when it has no answer to return.
+       * \(what)
+       */
+      \(visibility) fun interface \(name) {
+        public suspend fun send(request: ApiRequest): ApiResponse
+      }
+
+
+      """
+  }
   out += """
     /** What every method's path starts with, relative to the server's base URL. */
     private const val API_PATH_PREFIX = "\(pathPrefix)"
@@ -200,14 +225,18 @@ func kotlinText(
     }
 
     /**
-     * One request of the API: [path] is relative to the server's base URL, and [body] is the JSON a
-     * POST carries, null for a GET.
+     * One request of the API: [name] is its method's, and [body] is the JSON a POST carries, null for
+     * a GET.
      */
     \(visibility) data class ApiRequest(
         public val verb: ApiVerb,
-        public val path: String,
+        public val name: String,
         public val body: String?,
     ) {
+      /** Relative to the server's base URL. */
+      public val path: String
+        get() = API_PATH_PREFIX + name
+
       /** Its body's length alone, as the body may hold a token. */
       override fun toString(): String = "ApiRequest($verb $path, ${body?.length ?: 0} characters)"
     }
@@ -218,15 +247,7 @@ func kotlinText(
       override fun toString(): String = "ApiResponse($status, ${body.length} characters)"
     }
 
-    /**
-     * Sends one request to the server, its verb, path and body, and returns the answer, whatever the
-     * status; send throws when it has no answer to return.
-     */
-    \(visibility) fun interface ApiTransport {
-      public suspend fun send(request: ApiRequest): ApiResponse
-    }
-
-    /** What a method's client function throws, besides what send threw. */
+    \(transports)/** What a method's client function throws, besides what send threw. */
     \(visibility) sealed class ApiCallException(message: String) : Exception(message)
 
     /** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
@@ -257,12 +278,7 @@ func kotlinText(
 
     private val apiErrorBodySerializer = \(schema.errorBody).serializer()
 
-    private suspend fun <O> ApiTransport.answer(
-        request: ApiRequest,
-        method: String,
-        serializer: KSerializer<O>,
-    ): O {
-      val response = send(request)
+    private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
       if (response.status != 200) {
         throw ApiRefused(method, response.status, read(response, method, apiErrorBodySerializer))
       }
@@ -321,7 +337,6 @@ func kotlinText(
   }
   for method in methods {
     let function = kotlinName(lowercasingFirst(method.name))
-    let path = "API_PATH_PREFIX + \"\(method.name)\""
     let name = method.name
     let serializer = "\(method.output.map { "\($0.name)" } ?? "ApiNothing").serializer()"
     let (returned, pad, close) =
@@ -329,7 +344,7 @@ func kotlinText(
     let posted = { (body: String) in
       """
       \(pad)answer(
-      \(pad)    ApiRequest(ApiVerb.POST, \(path), \(body)),
+      \(pad)    send(ApiRequest(ApiVerb.POST, "\(name)", \(body))),
       \(pad)    "\(name)",
       \(pad)    \(serializer),
       \(pad))
@@ -339,14 +354,18 @@ func kotlinText(
     let (parameter, call) =
       switch method.call {
       case .get:
-        ("", "\(pad)answer(ApiRequest(ApiVerb.GET, \(path), null), \"\(name)\", \(serializer))\n")
+        (
+          "",
+          "\(pad)answer(send(ApiRequest(ApiVerb.GET, \"\(name)\", null)), \"\(name)\", \(serializer))\n"
+        )
       case .signedOut(let input?), .signedIn(let input?):
         ("input: \(input.name)", posted("body(input, \"\(name)\", \(input.name).serializer())"))
       case .signedOut(nil), .signedIn(nil): ("", posted("\"{}\""))
       }
+    let transport = method.isSignedIn ? "ApiSignedInTransport" : "ApiSignedOutTransport"
     out +=
       "\n" + kotlinComment(method.comment, indent: "")
-      + "\(visibility) suspend fun ApiTransport.\(function)(\(parameter))\(returned)\n\(call)\(close)"
+      + "\(visibility) suspend fun \(transport).\(function)(\(parameter))\(returned)\n\(call)\(close)"
   }
   return out
 }

@@ -164,7 +164,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         do {
             return (APIResponse(status: status, body: try JSONEncoder.wire.encode(body)), nil)
         } catch {
-            return (APIResponse(status: 500, body: Data("{}".utf8)), "\\(error)")
+            return (APIResponse(status: 500, body: Data("{}".utf8)), error.whyUnwritten)
         }
     }
 
@@ -250,17 +250,14 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
             do {
                 return try JSONEncoder.wire.encode(output)
             } catch {
-                throw .unanswered(.unwritableOutput(method: method, why: "\\(error)"))
+                throw .unanswered(.unwritableOutput(method: method, why: error.whyUnwritten))
             }
         }
     }
 
     \(swiftEncoder)
     """
-  if hasPost {
-    out += "\n" + swiftWhyUnread
-  }
-  return out
+  return out + "\n" + swiftWhyUnwritten + (hasPost ? "\n" + swiftWhyUnread : "")
 }
 
 private let serverInput = #"""

@@ -90,22 +90,22 @@ struct GenerateTests {
     let (kotlinPost, kotlinGet) = (try #require(post[kotlinFile]), try #require(get[kotlinFile]))
     let thrown = "async throws(APICallError<Failure>)"
     let listByPost =
-      "    public func listShelves(_ input: API.ListShelves.Input) \(thrown) -> API.ListShelves.Output {\n        try await answer(to: .post(name: \"ListShelves\", body: try body(input, of: \"ListShelves\")), of: \"ListShelves\")\n"
+      "    public func listShelves(_ input: API.ListShelves.Input) \(thrown) -> API.ListShelves.Output {\n        try await APICallError.answer(posting: input, to: \"ListShelves\", send: send)\n"
     let listByGet =
-      "    public func listShelves() \(thrown) -> API.ListShelves.Output {\n        try await answer(to: .get(name: \"ListShelves\"), of: \"ListShelves\")\n"
+      "    public func listShelves() \(thrown) -> API.ListShelves.Output {\n        try await APICallError.answer(to: .get(name: \"ListShelves\"), send: send)\n"
     let putByPost =
-      "    public func putNote(_ input: API.PutNote.Input) \(thrown) -> API.PutNote.Output {\n        try await answer(to: .post(name: \"PutNote\", body: try body(input, of: \"PutNote\")), of: \"PutNote\")\n"
+      "    public func putNote(_ input: API.PutNote.Input) \(thrown) -> API.PutNote.Output {\n        try await APICallError.answer(posting: input, to: \"PutNote\", send: send)\n"
     #expect(swiftPost.contains(listByPost))
     #expect(swiftPost.contains(putByPost))
     #expect(swiftGet.contains(listByGet))
     #expect(swiftGet.contains(putByPost))
     #expect(
       kotlinPost.contains(
-        "suspend fun ApiTransport.listShelves(input: ListShelves.Input): ListShelves.Output =\n    answer(\n        ApiRequest(ApiVerb.POST, API_PATH_PREFIX + \"ListShelves\", body(input, \"ListShelves\", ListShelves.Input.serializer())),\n        \"ListShelves\",\n        ListShelves.Output.serializer(),\n    )\n"
+        "suspend fun ApiSignedOutTransport.listShelves(input: ListShelves.Input): ListShelves.Output =\n    answer(\n        send(ApiRequest(ApiVerb.POST, \"ListShelves\", body(input, \"ListShelves\", ListShelves.Input.serializer()))),\n        \"ListShelves\",\n        ListShelves.Output.serializer(),\n    )\n"
       ))
     #expect(
       kotlinGet.contains(
-        "suspend fun ApiTransport.listShelves(): ListShelves.Output =\n    answer(ApiRequest(ApiVerb.GET, API_PATH_PREFIX + \"ListShelves\", null), \"ListShelves\", ListShelves.Output.serializer())\n"
+        "suspend fun ApiSignedOutTransport.listShelves(): ListShelves.Output =\n    answer(send(ApiRequest(ApiVerb.GET, \"ListShelves\", null)), \"ListShelves\", ListShelves.Output.serializer())\n"
       ))
     #expect(!swiftGet.contains(listByPost))
   }
@@ -209,6 +209,32 @@ struct GenerateTests {
     #expect(!swift.contains("init() {}\n        }"), "the Swift file is\n\(swift)")
   }
 
+  /// Code that holds a transport of one kind has no function of the other's methods, and send knows from its
+  /// protocol whether to send a token.
+  @Test func eachKindOfCallerHasATransportOfItsOwnAndAKindWithNoMethodHasNone() throws {
+    let config = withKotlin()
+    let signedIn = "enum PutNote: SignedIn \(heldTypes)\n"
+    let signedOut = "enum ListShelves: Get { struct Output { var id: String } }\n"
+    let both = try generate(config, schema: ["A.swift": signedIn + signedOut])
+    let swift = try #require(both[apiFile])
+    let kotlin = try #require(both[kotlinFile])
+    #expect(swift.contains("extension APISignedOutTransport {\n    public func listShelves("))
+    #expect(swift.contains("extension APISignedInTransport {\n    public func putNote("))
+    #expect(kotlin.contains("suspend fun ApiSignedOutTransport.listShelves("))
+    #expect(kotlin.contains("suspend fun ApiSignedInTransport.putNote("))
+    // neither inherits the other: a signed-out transport would have the signed-in functions too
+    #expect(swift.contains("public protocol APISignedOutTransport: Sendable {\n"))
+    #expect(swift.contains("public protocol APISignedInTransport: Sendable {\n"))
+    #expect(kotlin.contains("public fun interface ApiSignedOutTransport {\n"))
+    #expect(kotlin.contains("public fun interface ApiSignedInTransport {\n"))
+    for (schema, absent) in [(signedIn, "SignedOutTransport"), (signedOut, "SignedInTransport")] {
+      let written = try generate(config, schema: ["A.swift": schema])
+      for file in [apiFile, kotlinFile] {
+        #expect(try #require(written[file]).contains(absent) == false, "\(file) of \(schema)")
+      }
+    }
+  }
+
   @Test func aMethodTakesNoInputWithNoFieldAndAnswersNothingWithAnOutputWithNoField() throws {
     var config = withKotlin()
     config.server = Server(folder: "Sources/Server/", apiModule: "API")
@@ -224,31 +250,31 @@ struct GenerateTests {
     let swift = [
       """
           public func put(_ input: API.Put.Input) \(thrown) -> API.Put.Output {
-              try await answer(to: .post(name: "Put", body: try body(input, of: "Put")), of: "Put")
+              try await APICallError.answer(posting: input, to: "Put", send: send)
           }
 
       """,
       """
           public func drop(_ input: API.Drop.Input) \(thrown) {
-              let _: APINothing = try await answer(to: .post(name: "Drop", body: try body(input, of: "Drop")), of: "Drop")
+              let _: APINothing = try await APICallError.answer(posting: input, to: "Drop", send: send)
           }
 
       """,
       """
           public func next() \(thrown) -> API.Next.Output {
-              try await answer(to: .post(name: "Next", body: Data("{}".utf8)), of: "Next")
+              try await APICallError.answer(to: .post(name: "Next", body: Data("{}".utf8)), send: send)
           }
 
       """,
       """
           public func ping() \(thrown) {
-              let _: APINothing = try await answer(to: .post(name: "Ping", body: Data("{}".utf8)), of: "Ping")
+              let _: APINothing = try await APICallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
           }
 
       """,
       """
           public func wake() \(thrown) {
-              let _: APINothing = try await answer(to: .get(name: "Wake"), of: "Wake")
+              let _: APINothing = try await APICallError.answer(to: .get(name: "Wake"), send: send)
           }
 
       """,
@@ -257,18 +283,18 @@ struct GenerateTests {
     ]
     let kotlin = [
       """
-      suspend fun ApiTransport.put(input: Put.Input): Put.Output =
+      suspend fun ApiSignedInTransport.put(input: Put.Input): Put.Output =
           answer(
-              ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "Put", body(input, "Put", Put.Input.serializer())),
+              send(ApiRequest(ApiVerb.POST, "Put", body(input, "Put", Put.Input.serializer()))),
               "Put",
               Put.Output.serializer(),
           )
 
       """,
       """
-      suspend fun ApiTransport.drop(input: Drop.Input) {
+      suspend fun ApiSignedInTransport.drop(input: Drop.Input) {
         answer(
-            ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "Drop", body(input, "Drop", Drop.Input.serializer())),
+            send(ApiRequest(ApiVerb.POST, "Drop", body(input, "Drop", Drop.Input.serializer()))),
             "Drop",
             ApiNothing.serializer(),
         )
@@ -276,18 +302,18 @@ struct GenerateTests {
 
       """,
       """
-      suspend fun ApiTransport.next(): Next.Output =
+      suspend fun ApiSignedInTransport.next(): Next.Output =
           answer(
-              ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "Next", "{}"),
+              send(ApiRequest(ApiVerb.POST, "Next", "{}")),
               "Next",
               Next.Output.serializer(),
           )
 
       """,
       """
-      suspend fun ApiTransport.ping() {
+      suspend fun ApiSignedOutTransport.ping() {
         answer(
-            ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "Ping", "{}"),
+            send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
             "Ping",
             ApiNothing.serializer(),
         )
@@ -295,8 +321,8 @@ struct GenerateTests {
 
       """,
       """
-      suspend fun ApiTransport.wake() {
-        answer(ApiRequest(ApiVerb.GET, API_PATH_PREFIX + "Wake", null), "Wake", ApiNothing.serializer())
+      suspend fun ApiSignedOutTransport.wake() {
+        answer(send(ApiRequest(ApiVerb.GET, "Wake", null)), "Wake", ApiNothing.serializer())
       }
 
       """,
@@ -1114,11 +1140,11 @@ struct GenerateTests {
     let kotlinText = try #require(written[kotlinFile])
     #expect(
       swiftText.contains(
-        "    public func \(swift)(_ input: API.\(method).Input) async throws(APICallError<Failure>) -> API.\(method).Output {\n        try await answer(to: .post(name: \"\(method)\","
+        "    public func \(swift)(_ input: API.\(method).Input) async throws(APICallError<Failure>) -> API.\(method).Output {\n        try await APICallError.answer(posting: input, to: \"\(method)\","
       ))
     #expect(
       kotlinText.contains(
-        "suspend fun ApiTransport.\(kotlin)(input: \(method).Input): \(method).Output =\n    answer(\n"
+        "suspend fun ApiSignedInTransport.\(kotlin)(input: \(method).Input): \(method).Output =\n    answer(\n"
       )
     )
   }
@@ -2137,9 +2163,9 @@ struct GenerateTests {
       "  /** What Put answers. */\n  @Serializable\n  public data class Output(",
       "/** A document. */\n@Serializable\npublic data class Page(",
       "/** A refused call. */\n@Serializable\npublic data class Refused(",
-      "\n/**\n * Puts it.\n * Twice is once.\n */\npublic suspend fun ApiTransport.put(",
-      "\n/** Lists them. */\npublic suspend fun ApiTransport.listAll(",
-      "\n/** Tells it is there. */\npublic suspend fun ApiTransport.ping(",
+      "\n/**\n * Puts it.\n * Twice is once.\n */\npublic suspend fun ApiSignedInTransport.put(",
+      "\n/** Lists them. */\npublic suspend fun ApiSignedOutTransport.listAll(",
+      "\n/** Tells it is there. */\npublic suspend fun ApiSignedOutTransport.ping(",
     ] {
       #expect(kotlin.contains(text), "the Kotlin file has no \(text)")
     }

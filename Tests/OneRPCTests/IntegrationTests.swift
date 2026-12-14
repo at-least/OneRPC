@@ -516,7 +516,7 @@ struct IntegrationTests {
         }
         return nil
       }.filter { !$0.hasPrefix("$") })
-    #expect(steps.count == 8, "integration.sh's steps: \(steps.sorted())")
+    #expect(steps.count == 9, "integration.sh's steps: \(steps.sorted())")
     for step in steps {
       #expect(
         readme.contains(step),

@@ -12,7 +12,7 @@ private actor Sent {
   }
 }
 
-private struct Transport: APITransport {
+private struct Transport: APISignedOutTransport, APISignedInTransport {
   let answer: Result<APIResponse, Offline>
   let sent = Sent()
 
@@ -79,6 +79,7 @@ struct APIClientTests {
     let request = try #require(sent.first)
     #expect(sent.count == 1)
     #expect(request.verb.rawValue == "POST")
+    #expect(request.name == "PutNote")
     #expect(request.path == "v1/PutNote")
     let body = try #require(request.body)
     #expect(try JSONDecoder().decode(API.PutNote.Input.self, from: body) == input)
@@ -99,6 +100,7 @@ struct APIClientTests {
     let sent = await transport.sent.requests
     #expect(sent == [.get(name: "ListShelves")])
     #expect(sent.map(\.verb.rawValue) == ["GET"])
+    #expect(sent.map(\.name) == ["ListShelves"])
     #expect(sent.map(\.path) == ["v1/ListShelves"])
     #expect(sent.map(\.body) == [nil])
   }
@@ -280,7 +282,7 @@ struct APIClientTests {
       Issue.record("putNote sent a time that is no number and read \(output)")
     } catch .unwritableInput(let method, let why) {
       #expect(method == "PutNote")
-      #expect(!why.isEmpty)
+      #expect(why == "note.due: a value JSON cannot hold")
     } catch {
       Issue.record("putNote threw \(error), not unwritableInput")
     }

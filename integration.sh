@@ -71,7 +71,7 @@ swift_result() {
 reduced_result() {
   local step=$1 build_output=$2 build_status=$3
   if [ "$build_status" = 0 ] && grep -Eq "Test run with $two_versions_tests tests in 1 suite passed" "$build_output"; then
-    result "$step" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a client call, and one module answers two versions" "${4:-}"
+    result "$step" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a transport of each kind it has with a call of each, and one module answers two versions" "${4:-}"
   else
     swift_why "$build_output"
     result "$step" failed "integration/reduced did not build: an API with fewer kinds of method has a server file its handlers or its call of apiAnswer do not fit, or one module does not answer two versions" "${4:-}"
@@ -107,6 +107,7 @@ began=$SECONDS
 if ! command -v swift >/dev/null; then
   result generated not-run "no swift here"
   result "swift (Linux)" not-run "no swift here"
+  result "swift (transport of another kind)" not-run "no swift here"
   result "swift (missing conformance)" not-run "no swift here"
   result "swift (reduced APIs, Linux)" not-run "no swift here"
   result readme not-run "no swift here"
@@ -122,6 +123,35 @@ else
   if mkdir "$work/linux" && copy integration/swift integration/reduced | tar -C "$work/linux" -xf -; then
     (cd "$work/linux/integration/swift" && env -u ONERPC_UPDATE swift test) >"$work/linux.out" 2>&1
     swift_result "swift (Linux)" "$work/linux.out"
+    began=$SECONDS
+    misused=$work/linux/integration/swift/Tests/AppTests/Misused.swift
+    cat >"$misused" <<'MISUSED'
+import App
+import Foundation
+
+private struct Guest: APISignedOutTransport {
+  func send(_ request: APIRequest) async -> APIResponse { APIResponse(status: 200, body: Data()) }
+}
+
+private struct Session: APISignedInTransport {
+  func send(_ request: APIRequest) async -> APIResponse { APIResponse(status: 200, body: Data()) }
+}
+
+func misused() async throws {
+  _ = try await Guest().whoAmI()
+  _ = try await Session().listShelves()
+}
+MISUSED
+    if (cd "$work/linux/integration/swift" && swift build --build-tests) >"$work/misused.out" 2>&1; then
+      result "swift (transport of another kind)" failed "a signed-in method called on a signed-out transport, and a signed-out one on a signed-in transport, compiled"
+    elif grep -q "value of type 'Guest' has no member 'whoAmI'" "$work/misused.out" &&
+      grep -q "value of type 'Session' has no member 'listShelves'" "$work/misused.out"; then
+      result "swift (transport of another kind)" passed "a signed-out transport has no signed-in method's function, and a signed-in transport no signed-out one's"
+    else
+      swift_why "$work/misused.out"
+      result "swift (transport of another kind)" failed "the build failed, and not with both of: Guest has no member whoAmI, Session has no member listShelves"
+    fi
+    rm "$misused"
     began=$SECONDS
     sed -i -e 's/^  func putDraft(/  func putDraftOfAnotherName(/' -e 's/^  func putNote(/  func putNoteOfAnotherName(/' \
       -e 's/^  static func body(of unanswered/  static func bodyOfAnotherName(of unanswered/' \
@@ -141,6 +171,7 @@ else
     reduced_result "swift (reduced APIs, Linux)" "$work/reduced.out" $?
   else
     result "swift (Linux)" failed "integration/swift and integration/reduced could not be copied"
+    result "swift (transport of another kind)" not-run "integration/swift could not be copied"
     result "swift (missing conformance)" not-run "integration/swift could not be copied"
     result "swift (reduced APIs, Linux)" not-run "integration/reduced could not be copied"
   fi

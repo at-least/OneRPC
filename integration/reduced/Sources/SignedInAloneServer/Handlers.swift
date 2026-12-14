@@ -23,7 +23,7 @@ struct SignedIn: APISignedInHandler {
   }
 }
 
-struct Loopback: APITransport {
+struct Loopback: APISignedInTransport {
   typealias Failure = Never
 
   func send(_ request: APIRequest) async -> APIResponse {

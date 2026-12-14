@@ -164,7 +164,7 @@ private func refused(_ code: String, message: String = "") -> String {
   #"{"code":"\#(code)","message":"\#(message)","retryAfter":0}"#
 }
 
-private struct Loopback: APITransport {
+private struct Loopback: APISignedOutTransport, APISignedInTransport {
   typealias Failure = Never
 
   func send(_ request: APIRequest) async -> APIResponse {
@@ -488,8 +488,7 @@ struct APIServerTests {
     let answer = await answerToPutNote(onShelf: "holds no number")
     #expect(answer.response == APIResponse(status: 500, body: Data("{}".utf8)))
     #expect(answer.outcome == .failed(method: "PutNote", .holdsNoNumber))
-    // the cause is Foundation's own text, another on each platform
-    #expect(answer.unwritableErrorBody?.isEmpty == false)
+    #expect(answer.unwritableErrorBody == "retryAfter: a value JSON cannot hold")
   }
 
   @Test func aFailuresResponseIsTheOneItIsAnsweredWithWhenThrown() {
@@ -535,7 +534,7 @@ struct APIServerTests {
       Issue.record("the outcome is \(answer.outcome)")
       return
     }
-    #expect(!why.isEmpty)
+    #expect(why == "shelves[0].weight: a value JSON cannot hold")
     #expect(answer.unwritableErrorBody == nil)
   }
 
@@ -543,7 +542,7 @@ struct APIServerTests {
     let answer = await answered(to: .get(name: "HoldsNoNumber"))
     #expect(answer.response == APIResponse(status: 500, body: Data("{}".utf8)))
     #expect(answer.outcome == .unanswered(.noSuchMethod(path: "/v1/HoldsNoNumber")))
-    #expect(answer.unwritableErrorBody?.isEmpty == false)
+    #expect(answer.unwritableErrorBody == "retryAfter: a value JSON cannot hold")
   }
 }
 

@@ -29,7 +29,7 @@ struct SignedIn: APISignedInHandler {
   }
 }
 
-struct Loopback: APITransport {
+struct Loopback: APISignedOutTransport, APISignedInTransport {
   typealias Failure = Never
 
   func send(_ request: APIRequest) async -> APIResponse {
@@ -44,4 +44,8 @@ struct Loopback: APITransport {
 
 func called() async throws(APICallError<Never>) -> API.SignIn.Output {
   try await Loopback().signIn(API.SignIn.Input(name: "ann"))
+}
+
+func calledSignedIn() async throws(APICallError<Never>) -> API.PutNote.Output {
+  try await Loopback().putNote(API.PutNote.Input(note: "milk"))
 }

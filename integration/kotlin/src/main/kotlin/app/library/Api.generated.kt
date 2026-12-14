@@ -429,14 +429,18 @@ internal enum class ApiVerb {
 }
 
 /**
- * One request of the API: [path] is relative to the server's base URL, and [body] is the JSON a
- * POST carries, null for a GET.
+ * One request of the API: [name] is its method's, and [body] is the JSON a POST carries, null for
+ * a GET.
  */
 internal data class ApiRequest(
     public val verb: ApiVerb,
-    public val path: String,
+    public val name: String,
     public val body: String?,
 ) {
+  /** Relative to the server's base URL. */
+  public val path: String
+    get() = API_PATH_PREFIX + name
+
   /** Its body's length alone, as the body may hold a token. */
   override fun toString(): String = "ApiRequest($verb $path, ${body?.length ?: 0} characters)"
 }
@@ -448,10 +452,20 @@ internal data class ApiResponse(public val status: Int, public val body: String)
 }
 
 /**
- * Sends one request to the server, its verb, path and body, and returns the answer, whatever the
- * status; send throws when it has no answer to return.
+ * Sends one request, its verb, path and body, and returns the answer, whatever the status;
+ * send throws when it has no answer to return.
+ * Its requests are the Get and SignedOut methods', called before sign-in: they take no token.
  */
-internal fun interface ApiTransport {
+internal fun interface ApiSignedOutTransport {
+  public suspend fun send(request: ApiRequest): ApiResponse
+}
+
+/**
+ * Sends one request, its verb, path and body, and returns the answer, whatever the status;
+ * send throws when it has no answer to return.
+ * Its requests are the SignedIn methods': each carries what tells the server who calls.
+ */
+internal fun interface ApiSignedInTransport {
   public suspend fun send(request: ApiRequest): ApiResponse
 }
 
@@ -486,12 +500,7 @@ internal class ApiUnreadableAnswer(
 
 private val apiErrorBodySerializer = ErrorBody.serializer()
 
-private suspend fun <O> ApiTransport.answer(
-    request: ApiRequest,
-    method: String,
-    serializer: KSerializer<O>,
-): O {
-  val response = send(request)
+private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
   if (response.status != 200) {
     throw ApiRefused(method, response.status, read(response, method, apiErrorBodySerializer))
   }
@@ -543,9 +552,9 @@ private fun <I> body(input: I, method: String, serializer: KSerializer<I>): Stri
 @Serializable private data object ApiNothing
 
 /** Puts the note on the caller's shelf, over the one of the same id. */
-internal suspend fun ApiTransport.putNote(input: PutNote.Input): PutNote.Output =
+internal suspend fun ApiSignedInTransport.putNote(input: PutNote.Input): PutNote.Output =
     answer(
-        ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "PutNote", body(input, "PutNote", PutNote.Input.serializer())),
+        send(ApiRequest(ApiVerb.POST, "PutNote", body(input, "PutNote", PutNote.Input.serializer()))),
         "PutNote",
         PutNote.Output.serializer(),
     )
@@ -554,45 +563,45 @@ internal suspend fun ApiTransport.putNote(input: PutNote.Input): PutNote.Output 
  * Keeps nothing: the answer is the shelf the note would make.
  * It is called before sign-in.
  */
-internal suspend fun ApiTransport.putDraft(input: PutDraft.Input): PutDraft.Output =
+internal suspend fun ApiSignedOutTransport.putDraft(input: PutDraft.Input): PutDraft.Output =
     answer(
-        ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "PutDraft", body(input, "PutDraft", PutDraft.Input.serializer())),
+        send(ApiRequest(ApiVerb.POST, "PutDraft", body(input, "PutDraft", PutDraft.Input.serializer()))),
         "PutDraft",
         PutDraft.Output.serializer(),
     )
 
 /** Every shelf, as old as the cache in front of the server. */
-internal suspend fun ApiTransport.listShelves(): ListShelves.Output =
-    answer(ApiRequest(ApiVerb.GET, API_PATH_PREFIX + "ListShelves", null), "ListShelves", ListShelves.Output.serializer())
+internal suspend fun ApiSignedOutTransport.listShelves(): ListShelves.Output =
+    answer(send(ApiRequest(ApiVerb.GET, "ListShelves", null)), "ListShelves", ListShelves.Output.serializer())
 
-internal suspend fun ApiTransport.ping() {
+internal suspend fun ApiSignedOutTransport.ping() {
   answer(
-      ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "Ping", "{}"),
+      send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
       "Ping",
       ApiNothing.serializer(),
   )
 }
 
-internal suspend fun ApiTransport.`is`(input: Is.Input) {
+internal suspend fun ApiSignedOutTransport.`is`(input: Is.Input) {
   answer(
-      ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "Is", body(input, "Is", Is.Input.serializer())),
+      send(ApiRequest(ApiVerb.POST, "Is", body(input, "Is", Is.Input.serializer()))),
       "Is",
       ApiNothing.serializer(),
   )
 }
 
 /** Answers nothing, and the same for a note that is not there. */
-internal suspend fun ApiTransport.dropNote(input: DropNote.Input) {
+internal suspend fun ApiSignedInTransport.dropNote(input: DropNote.Input) {
   answer(
-      ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "DropNote", body(input, "DropNote", DropNote.Input.serializer())),
+      send(ApiRequest(ApiVerb.POST, "DropNote", body(input, "DropNote", DropNote.Input.serializer()))),
       "DropNote",
       ApiNothing.serializer(),
   )
 }
 
-internal suspend fun ApiTransport.whoAmI(): WhoAmI.Output =
+internal suspend fun ApiSignedInTransport.whoAmI(): WhoAmI.Output =
     answer(
-        ApiRequest(ApiVerb.POST, API_PATH_PREFIX + "WhoAmI", "{}"),
+        send(ApiRequest(ApiVerb.POST, "WhoAmI", "{}")),
         "WhoAmI",
         WhoAmI.Output.serializer(),
     )

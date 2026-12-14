@@ -59,7 +59,7 @@ private func writtenError(_ body: API.ErrorBody, status: Int) -> (response: APIR
     do {
         return (APIResponse(status: status, body: try JSONEncoder.wire.encode(body)), nil)
     } catch {
-        return (APIResponse(status: 500, body: Data("{}".utf8)), "\(error)")
+        return (APIResponse(status: 500, body: Data("{}".utf8)), error.whyUnwritten)
     }
 }
 
@@ -151,7 +151,7 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
         do {
             return try JSONEncoder.wire.encode(output)
         } catch {
-            throw .unanswered(.unwritableOutput(method: method, why: "\(error)"))
+            throw .unanswered(.unwritableOutput(method: method, why: error.whyUnwritten))
         }
     }
 }
@@ -163,5 +163,30 @@ extension JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return encoder
+    }
+}
+
+extension Array where Element == any CodingKey {
+    /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or the body itself.
+    fileprivate var place: String {
+        guard !isEmpty else { return "the body" }
+        var place = ""
+        for key in self {
+            if let index = key.intValue {
+                place += "[\(index)]"
+            } else {
+                place += (place.isEmpty ? "" : ".") + key.stringValue
+            }
+        }
+        return place
+    }
+}
+
+extension Error {
+    /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no value,
+    /// which may be a secret.
+    fileprivate var whyUnwritten: String {
+        guard case .invalidValue(_, let context) = self as? EncodingError else { return "a value JSON cannot hold" }
+        return "\(context.codingPath.place): a value JSON cannot hold"
     }
 }

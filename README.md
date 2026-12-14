@@ -1,6 +1,6 @@
 # OneRPC
 
-Agents write this project entirely, and it is fully optimized for agent vibe coding, debugging and debugging.
+Agents write this project entirely, and it is fully optimized for agent vibe coding and debugging.
 
 Writes both sides' code of an API from one schema: the Swift file a Swift server and its Swift apps compile, and, when
 asked, the Kotlin file of an Android app and the Swift file of the server's handlers. The first two hold the API's
@@ -319,7 +319,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.10.1"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.11.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -450,11 +450,16 @@ version's type into the other's, names each with its module, `APIv1.API.Note`. A
 
 ## Client
 
-Each method is a function on `APITransport` (in Kotlin, `ApiTransport`), which the app implements with `send` alone:
-it sends the request's verb, path and body and returns the status and body the server answered, whatever the status.
-The function writes its input and reads its output itself, so the wire format is no coder of the app's. Who needs a
-token is `send`'s business. A method whose `Input` has no field has a function that takes no input, `ping()`, and
-posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any JSON object as its
+Each method is a function on a transport of its kind of caller, as the server's handlers are split:
+`APISignedOutTransport` holds the `Get` and `SignedOut` methods, `APISignedInTransport` the `SignedIn` ones (in Kotlin,
+`ApiSignedOutTransport` and `ApiSignedInTransport`), and an API with no method of a kind has no transport of it. The
+app implements each with `send` alone: it sends the request's verb, path and body and returns the status and body the
+server answered, whatever the status. Code that holds no signed-in transport, a screen before sign-in, has no
+signed-in method to call, and each `send` knows from its protocol alone whether to send a token: the signed-out one
+sends none, the signed-in one always does. Code signed in that calls a signed-out method holds a transport of each.
+The function writes its input and reads its output itself, so the wire format is no coder of the app's. A method whose
+`Input` has no field has a function that takes no input, `ping()`, and posts `{}`; one whose `Output` has no field has
+a function that returns nothing, and reads any JSON object as its
 answer. No type is generated for either.
 
 A Kotlin client function suspends in `send` alone, starts no thread and needs no coroutine library. With a `send` that
@@ -463,29 +468,47 @@ run whole on the caller's thread when `startCoroutine` returns, so an app that s
 second client.
 
 ```swift
-struct HTTP: APITransport {
+struct Guest: APISignedOutTransport {
   let server: URL
 
   func send(_ request: APIRequest) async throws -> APIResponse {
-    var sent = URLRequest(url: server.appending(path: request.path))
-    sent.httpMethod = request.verb.rawValue
-    sent.httpBody = request.body
-    let (body, answer) = try await URLSession.shared.data(for: sent)
-    guard let answer = answer as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-    return APIResponse(status: answer.statusCode, body: body)
+    try await http(request, to: server, token: nil)
   }
 }
 
-let output = try await HTTP(server: server).putNote(API.PutNote.Input(note: note))
+struct Session: APISignedInTransport {
+  let server: URL
+  let token: String
+
+  func send(_ request: APIRequest) async throws -> APIResponse {
+    try await http(request, to: server, token: token)
+  }
+}
+
+func http(_ request: APIRequest, to server: URL, token: String?) async throws -> APIResponse {
+  var sent = URLRequest(url: server.appending(path: request.path))
+  sent.httpMethod = request.verb.rawValue
+  sent.httpBody = request.body
+  if let token {
+    sent.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+  }
+  let (body, answer) = try await URLSession.shared.data(for: sent)
+  guard let answer = answer as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+  return APIResponse(status: answer.statusCode, body: body)
+}
+
+let notes = try await Guest(server: server).listNotes()
+let output = try await Session(server: server, token: token).putNote(API.PutNote.Input(note: note))
 ```
 
-`send` reads the request's `verb`, `path` and `body`; its cases, `.get(name:)` and `.post(name:body:)`, are what a
-server gives `apiAnswer`. A function throws `APICallError<Failure>`, `Failure` being what `send` throws, each case
-with the method's name: `.sendFailed` with what `send` threw, a timeout after the request reached the server too, so
+`send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log; its cases, `.get(name:)`
+and `.post(name:body:)`, are what a server gives `apiAnswer`. A function throws `APICallError<Failure>`, `Failure`
+being what `send` throws, each case with the method's name: `.sendFailed` with what `send` threw, a timeout after the request reached the server too, so
 the server may have run the method; `.refused` for an answer of another status than 200, with the status and the
 schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what its status says it holds,
 its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput` for an input JSON cannot
-hold, before anything is sent. In Kotlin a function throws `ApiRefused`, `ApiUnreadableAnswer` or
+hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a value JSON cannot hold`,
+the same on Linux and the Mac. In Kotlin a function throws `ApiRefused`, `ApiUnreadableAnswer` or
 `ApiUnwritableInput`, each an `ApiCallException`, and what `send` threw as it is.
 
 An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
@@ -605,8 +628,10 @@ for which the answer's `allowedVerb` is what the server sends as the `Allow` hea
 object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, `an array`, `an object`), `note.tags[1]:
 expected a string, found null`, and `the body is not JSON, or holds a number its field cannot`, two things
 Foundation's decoder tells apart by no place (a fraction for an `Int`, a number past `Int64`); `.unwritableOutput`, an
-output JSON cannot hold, a `Double` that is no number (500). An error body JSON cannot hold is answered 500 with `{}`,
-under the outcome it was the body of, and `unwritableErrorBody` says why; it is nil for every other answer.
+output JSON cannot hold, a `Double` that is no number (500), its `why` naming the place the same way and quoting no
+value: `shelves[0].weight: a value JSON cannot hold`. An error body JSON cannot hold is answered 500 with `{}`, under
+the outcome it was the body of, and `unwritableErrorBody` says why in the same words, `retryAfter: a value JSON cannot
+hold`; it is nil for every other answer.
 
 A missing or null key of a field that is no `T?` is `.unreadableInput`, `id: missing` or `id: expected a string, found
 null`, so a handler gets no input with a value the caller did not send. What the value may be (a name that is not
@@ -639,8 +664,8 @@ and `apiAnswer` takes `signedInCall` and runs on the caller's actor only when a 
 schema has every kind, so `integration/reduced` holds the files of five APIs that have fewer, each from a schema
 under `Tests/OneRPCTests/ReducedFixtures/` (gets alone, signed-in posts alone, signed-out posts alone, a get with
 signed-in posts, signed-out with signed-in posts), and beside each server file a `Handlers.swift` written by hand:
-the handlers, a call of `apiAnswer` and a client call. Its `TwoVersions` answers two of
-them side by side, as a server of two versions does.
+the handlers, a call of `apiAnswer`, and a transport of each kind the API has with a call of each. Its `TwoVersions`
+answers two of them side by side, as a server of two versions does.
 
 `swift test` fails while a generated file under `integration/` is stale, and `ONERPC_UPDATE=1 swift test` rewrites
 them.
@@ -666,6 +691,8 @@ the others and are printed last, with the seconds the Mac measured:
   input's `why` naming its place, answers each client function given it as the transport, reaches no handler when the
   closure throws, and runs the handler and refuses an input
   under the task-local the closure sets, who calls known after the answer for a signed-in call alone;
+- swift (transport of another kind): on Linux, a signed-in method called on a signed-out transport, and a signed-out
+  method on a signed-in transport, do not compile;
 - swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;
 - swift (reduced APIs, Linux), swift (reduced APIs, Darwin): `swift test` in `integration/reduced`, every warning

@@ -21,7 +21,7 @@ struct SignedOut: APISignedOutHandler {
   }
 }
 
-struct Loopback: APITransport {
+struct Loopback: APISignedOutTransport {
   typealias Failure = Never
 
   func send(_ request: APIRequest) async -> APIResponse {
