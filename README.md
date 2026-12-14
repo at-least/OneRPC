@@ -438,7 +438,8 @@ project that uses OneRPC is laid out the one way:
 - `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
   reserves: `Sources/API/API.generated.swift` for `"API"`.
 - `server`: `true` writes the server's handlers to `Sources/APIServer/API.server.generated.swift`, a module of its
-  own that imports `API`; `false` writes no server file.
+  own that imports `API`; `false` writes no server file. Both modules are targets of the one package at root, so a
+  package whose API module apps take (an SDK) lists the server's target in no product an app takes.
 - `kotlin`: `Kotlin(sourceRoot:package:)`, the Kotlin source root folder, which ends in `/` and may leave root
   (`../android/app/src/main/java/`), and the package the file declares (`app.api`); the file is `Api.generated.kt`
   under the package's folders, `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin
@@ -460,7 +461,8 @@ sends none, the signed-in one always does. Code signed in that calls a signed-ou
 The function writes its input and reads its output itself, so the wire format is no coder of the app's. The file
 also declares `APIErrorBody`, the schema's error body by a name of its own, and `APIWire`, the encoder, the
 words of an unread or unwritten body and `Nothing`, what a body with no field is read as, which the server's file
-uses too. A method whose
+uses too. `APIWire.encoder` writes what the wire tests hold, so a project may store its own JSON with it, and a
+change of how it writes is a change of the wire. A method whose
 `Input` has no field has a function that takes no input, `ping()`, and posts `{}`; one whose `Output` has no field has
 a function that returns nothing, and reads any JSON object as its
 answer. No type is generated for either.
