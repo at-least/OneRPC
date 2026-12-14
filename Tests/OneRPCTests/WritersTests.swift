@@ -25,7 +25,7 @@ private func swiftFile(fieldNamed name: String) -> String {
       methods: [],
       errorBody: "Refused",
       documents: []),
-    pathPrefix: "", schemaFolder: "Schema/")
+    pathPrefix: "v1/", schemaFolder: "Schema/")
 }
 
 struct WritersTests {
@@ -52,7 +52,7 @@ struct WritersTests {
         shared: [], knownValues: [], choices: [],
         methods: [method("ListShelves", call: .get, answers: true)],
         errorBody: "Refused", documents: []), package: "app.api", visibility: .public,
-      pathPrefix: "",
+      pathPrefix: "v1/",
       schemaFolder: "Schema/")
     #expect(!kotlin.contains("ApiNothing"), "the Kotlin file is\n\(kotlin)")
   }
@@ -62,7 +62,7 @@ struct WritersTests {
       Schema(
         shared: [], knownValues: [], choices: [],
         methods: [method("Next", call: .signedOut(input: nil), answers: true)],
-        errorBody: "Refused", documents: []), apiModule: "API", schemaFolder: "Schema/")
+        errorBody: "Refused", documents: []), module: "API", schemaFolder: "Schema/")
     #expect(
       server.contains("let _: APIWire.Nothing = try Failed.input(body, of: \"Next\")\n"),
       "the server's file is\n\(server)")

@@ -1,5 +1,5 @@
 import Foundation
-import SignedInAloneAPI
+import SignedInAlone
 import SignedInAloneServer
 
 /// The newer version, which has no signed-out method: its handler of them is empty.

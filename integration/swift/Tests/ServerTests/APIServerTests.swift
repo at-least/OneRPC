@@ -1,6 +1,6 @@
 import App
+import AppServer
 import Foundation
-import Server
 import Testing
 
 private func errorBody(_ code: String, message: String = "") -> API.ErrorBody {

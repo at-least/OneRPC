@@ -1,16 +1,19 @@
+/// What an API's files are, by its version and its module; every path follows from them, relative to the root
+/// generate is given.
 public struct Config: Sendable {
-  public var pathPrefix: String
-  public var schemaFolder: String
-  public var swiftFolder: String
+  /// The API's version, a folder's name: its schema is Schema/<version>/, read with its subfolders, and every method's
+  /// path starts with <version>/.
+  public var version: String
+  /// The module the server and the apps compile API.generated.swift in, at Sources/<module>/; the server's file is
+  /// Sources/<module>Server/API.server.generated.swift, a module that imports it.
+  public var module: String
   public var kotlin: Kotlin?
-  public var server: Server?
+  /// Whether the server's file is written.
+  public var server: Bool
 
-  public init(
-    pathPrefix: String, schemaFolder: String, swiftFolder: String, kotlin: Kotlin?, server: Server?
-  ) {
-    self.pathPrefix = pathPrefix
-    self.schemaFolder = schemaFolder
-    self.swiftFolder = swiftFolder
+  public init(version: String, module: String, kotlin: Kotlin?, server: Bool) {
+    self.version = version
+    self.module = module
     self.kotlin = kotlin
     self.server = server
   }
@@ -32,16 +35,6 @@ public struct Kotlin: Sendable {
     self.sourceRoot = sourceRoot
     self.package = package
     self.visibility = visibility
-  }
-}
-
-public struct Server: Sendable {
-  public var folder: String
-  public var apiModule: String
-
-  public init(folder: String, apiModule: String) {
-    self.folder = folder
-    self.apiModule = apiModule
   }
 }
 

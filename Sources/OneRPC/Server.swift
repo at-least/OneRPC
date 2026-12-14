@@ -1,4 +1,4 @@
-func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> String {
+func serverText(_ schema: Schema, module: String, schemaFolder: String) -> String {
   let methods = schema.methods
   var signedOut = ""
   var signedIn = ""
@@ -66,7 +66,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
   var out = header(schemaFolder: schemaFolder)
   out += """
 
-    \(["Foundation", apiModule].sorted().map { "public import \($0)" }.joined(separator: "\n"))
+    \(["Foundation", module].sorted().map { "public import \($0)" }.joined(separator: "\n"))
 
 
     """

@@ -6,9 +6,8 @@ let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 func targets(of api: String) -> [Target] {
   [
-    .target(name: api + "API", swiftSettings: strict),
-    .target(
-      name: api + "Server", dependencies: [.target(name: api + "API")], swiftSettings: strict),
+    .target(name: api, swiftSettings: strict),
+    .target(name: api + "Server", dependencies: [.target(name: api)], swiftSettings: strict),
   ]
 }
 
@@ -22,7 +21,7 @@ let package = Package(
     .target(
       name: "TwoVersions",
       dependencies: apis.flatMap { api in
-        [.target(name: api + "API"), .target(name: api + "Server")]
+        [.target(name: api), .target(name: api + "Server")]
       },
       swiftSettings: strict),
     .testTarget(name: "TwoVersionsTests", dependencies: ["TwoVersions"], swiftSettings: strict),

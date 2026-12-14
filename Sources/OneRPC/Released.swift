@@ -139,7 +139,7 @@ struct Released {
   ) throws(Refusal) {
     if prefix != "\"\(pathPrefix)\"" {
       throw Refusal(
-        "pathPrefix is \"\(pathPrefix)\" and \(file) is released with \(prefix); write \(prefix), or, for a new version, a schemaFolder beside this one, which has no \(releasedFileName) until its own release"
+        "\(file) is released with the paths under \(prefix), another version's, and this version's are under \"\(pathPrefix)\"; a new version's folder has no \(releasedFileName) until its own release, so take it out"
       )
     }
     let present = wireLines(of: schema, pathPrefix: pathPrefix).filter { $0.name != prefixName }
@@ -173,7 +173,7 @@ struct Released {
         let another =
           errorBodies.contains(line.owner) ? "" : "as a method or a document of another name, or "
         return fault(
-          "\(line.name) \(what), as installed apps hold \(line.owner) as \(file) has it, and write the change \(another)in a new version, a schemaFolder beside this one with a pathPrefix of its own",
+          "\(line.name) \(what), as installed apps hold \(line.owner) as \(file) has it, and write the change \(another)in a new version, a Config of a new version, whose schema is a folder of its own under Schema/",
           at: line, places: places)
       })
   }
@@ -242,24 +242,13 @@ private func places(in read: Declarations) -> Places {
   return found
 }
 
-/// A schema folder is read with its subfolders, so one version inside another is read as part of it.
+/// A schema folder is read with its subfolders, so a version's folder copied inside another's is read as part of it.
 func refuseAVersionInside(_ schemaFolder: String, root: URL) throws {
-  let names = schemaFolder.split(separator: "/")
-  for count in names.indices.dropFirst() {
-    let outer = names[..<count].joined(separator: "/") + "/"
-    if FileManager.default.fileExists(
-      atPath: root.appending(path: outer + releasedFileName).path)
-    {
-      throw Refusal(
-        "schemaFolder \"\(schemaFolder)\" is inside \"\(outer)\", which is released and is read with its subfolders; write each version's folder beside the other's"
-      )
-    }
-  }
   let folder = root.appending(path: schemaFolder)
   let paths = (try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? []
   if let inner = paths.sorted().first(where: { $0.hasSuffix("/" + releasedFileName) }) {
     throw Refusal(
-      "schemaFolder \"\(schemaFolder)\" holds \(schemaFolder)\(inner), another version's, and is read with its subfolders; write each version's folder beside the other's"
+      "\(schemaFolder) holds \(schemaFolder)\(inner), another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one"
     )
   }
 }

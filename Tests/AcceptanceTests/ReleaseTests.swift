@@ -4,10 +4,8 @@ import Testing
 
 private let record = "Schema/v1/API.released.txt"
 
-private func config(pathPrefix: String = "v1/", schemaFolder: String = "Schema/v1/") -> Config {
-  Config(
-    pathPrefix: pathPrefix, schemaFolder: schemaFolder, swiftFolder: "API/", kotlin: nil,
-    server: nil)
+private func config(version: String = "v1") -> Config {
+  Config(version: version, module: "API", kotlin: nil, server: false)
 }
 
 private let notes = """
@@ -55,9 +53,9 @@ private final class Project {
     try String(contentsOf: root.appending(path: path), encoding: .utf8)
   }
 
-  func refusal(pathPrefix: String = "v1/") -> String {
+  func refusal(version: String = "v1") -> String {
     do {
-      _ = try generate(config(pathPrefix: pathPrefix), root: root)
+      _ = try generate(config(version: version), root: root)
       return "generate refused nothing"
     } catch {
       return "\(error)"
@@ -147,7 +145,7 @@ struct ReleaseTests {
     let refusal = project.refusal()
     #expect(
       refusal.contains(
-        "OneRPC: Schema/v1/Notes.swift:\(line): \(what), as installed apps hold \(what.prefix { $0 != "." && $0 != " " }) as \(record) has it, and write the change as a method or a document of another name, or in a new version, a schemaFolder beside this one with a pathPrefix of its own"
+        "OneRPC: Schema/v1/Notes.swift:\(line): \(what), as installed apps hold \(what.prefix { $0 != "." && $0 != " " }) as \(record) has it, and write the change as a method or a document of another name, or in a new version, a Config of a new version, whose schema is a folder of its own under Schema/"
       ), "the refusal is\n\(refusal)")
   }
 
@@ -219,9 +217,11 @@ struct ReleaseTests {
   @Test func aCopyOfAReleasedSchemaUnderAnotherPrefixIsToldToLeaveTheRecordOut() throws {
     let project = try Project(notes)
     try release(config(), root: project.root)
+    try project.write(notes, to: "Schema/v2/Notes.swift")
+    try project.write(try project.text(of: record), to: "Schema/v2/API.released.txt")
     #expect(
-      project.refusal(pathPrefix: "v2/")
-        == "OneRPC: pathPrefix is \"v2/\" and \(record) is released with \"v1/\"; write \"v1/\", or, for a new version, a schemaFolder beside this one, which has no API.released.txt until its own release"
+      project.refusal(version: "v2")
+        == "OneRPC: Schema/v2/API.released.txt is released with the paths under \"v1/\", another version's, and this version's are under \"v2/\"; a new version's folder has no API.released.txt until its own release, so take it out"
     )
   }
 
@@ -242,7 +242,7 @@ struct ReleaseTests {
       notes.replacing("var code: String }", with: "var code: String; var why: String? }"))
     #expect(
       project.refusal()
-        == "OneRPC: Schema/v1/Notes.swift:12: Refused.why is added and Refused is released; take it out, as installed apps hold Refused as \(record) has it, and write the change in a new version, a schemaFolder beside this one with a pathPrefix of its own"
+        == "OneRPC: Schema/v1/Notes.swift:12: Refused.why is added and Refused is released; take it out, as installed apps hold Refused as \(record) has it, and write the change in a new version, a Config of a new version, whose schema is a folder of its own under Schema/"
     )
   }
 
@@ -296,26 +296,11 @@ struct ReleaseTests {
   @Test func aVersionsFolderInsideAnothersIsRefused() throws {
     let project = try Project(notes)
     try release(config(), root: project.root)
-    try project.write(notes, to: "Schema/v1/v2/Notes.swift")
-    do {
-      _ = try generate(
-        config(pathPrefix: "v2/", schemaFolder: "Schema/v1/v2/"), root: project.root)
-      Issue.record("generate read v2 inside the released v1")
-    } catch {
-      #expect(
-        "\(error)"
-          == "OneRPC: schemaFolder \"Schema/v1/v2/\" is inside \"Schema/v1/\", which is released and is read with its subfolders; write each version's folder beside the other's"
-      )
-    }
-    do {
-      _ = try generate(config(schemaFolder: "Schema/"), root: project.root)
-      Issue.record("generate read Schema/ with the released v1 in it")
-    } catch {
-      #expect(
-        "\(error)"
-          == "OneRPC: schemaFolder \"Schema/\" holds \(record), another version's, and is read with its subfolders; write each version's folder beside the other's"
-      )
-    }
+    try project.write(try project.text(of: record), to: "Schema/v1/v2/API.released.txt")
+    #expect(
+      project.refusal()
+        == "OneRPC: Schema/v1/ holds Schema/v1/v2/API.released.txt, another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one"
+    )
   }
 
   @Test func twoVersionsBesideEachOtherAreEachTheirOwn() throws {
@@ -323,7 +308,7 @@ struct ReleaseTests {
     try release(config(), root: project.root)
     try project.write(
       notes.replacing("var id: String\n", with: "var id: Int\n"), to: "Schema/v2/Notes.swift")
-    _ = try generate(config(pathPrefix: "v2/", schemaFolder: "Schema/v2/"), root: project.root)
+    _ = try generate(config(version: "v2"), root: project.root)
     #expect(project.refusal() == "generate refused nothing")
   }
 

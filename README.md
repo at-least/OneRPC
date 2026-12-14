@@ -319,7 +319,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.12.0"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.13.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -335,8 +335,8 @@ import OneRPC
 
 func config() -> Config {
   Config(
-    pathPrefix: "v1/", schemaFolder: "Schema/v1/", swiftFolder: "Sources/API/",
-    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"), server: nil)
+    version: "v1", module: "API",
+    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"), server: false)
 }
 
 /// The package's folder. A function: a global of main.swift is not initialized when the test imports it.
@@ -389,13 +389,14 @@ old, not one endpoint that takes what every version sends. `swift run generate r
 `Schema/v1/API.released.txt`, which is committed; from then on `generate` refuses a schema that changes a line of it:
 
 ```
-OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put it back, as installed apps hold Note as Schema/v1/API.released.txt has it, and write the change as a method or a document of another name, or in a new version, a schemaFolder beside this one with a pathPrefix of its own
+OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put it back, as installed apps hold Note as Schema/v1/API.released.txt has it, and write the change as a method or a document of another name, or in a new version, a Config of a new version, whose schema is a folder of its own under Schema/
 ```
 
 - The step that ships an app runs it before the build, every time, and commits the file: what is released already
   stays as it is and what is new joins it. With no such file nothing is released, and the schema changes freely.
 - Released: each method, its kind, each document, the error body, every struct they hold with each field's JSON name
-  and type, each case of an enum of structs with its struct, each known value as it is on the wire, and `pathPrefix`.
+  and type, each case of an enum of structs with its struct, each known value as it is on the wire, and the version's
+  path prefix.
   No field is added, taken out, retyped or turned into `T?` or back, no case of an enum of structs is taken out or
   given another struct, none is added to an enum an installed app reads (a released output, a document or the error
   body holds it, itself or in what it holds), and no known value is taken out or respelled.
@@ -406,9 +407,8 @@ OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put i
 - A field more of an input is refused, a `T?` too: the server would have to know for good what each older app leaves
   out, and no compiler asks it to.
 - A change of one method is a method of another name; a change of the error body or of a struct many methods hold is a
-  new version: a copy of the schema folder without its `API.released.txt`, beside the old one and never inside it,
-  with a `Config` of its own whose `pathPrefix`, folders, `apiModule` and Kotlin package are its own. What nobody
-  calls is left out of it.
+  new version: a copy of the schema folder without its `API.released.txt`, `Schema/v2/` beside `Schema/v1/`, with a
+  `Config` of its own whose `version`, `module` and Kotlin package are its own. What nobody calls is left out of it.
 - An old version is served until no installed app calls it; then its folders are deleted whole.
 - A file an app keeps on the device in a generated type is read by the app's next version too: its name holds the
   version of the API, or the app drops one it does not read.
@@ -418,9 +418,8 @@ OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put i
 for version in ["v1", "v2"] {
   try write(
     Config(
-      pathPrefix: version + "/", schemaFolder: "Schema/" + version + "/", swiftFolder: "Sources/API" + version + "/",
-      kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api." + version),
-      server: Server(folder: "Sources/Server" + version + "/", apiModule: "API" + version)),
+      version: version, module: "API" + version,
+      kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api." + version), server: true),
     root: root())
 }
 ```
@@ -431,22 +430,22 @@ version's type into the other's, names each with its module, `APIv1.API.Note`. A
 
 ## Config
 
-- `pathPrefix`: what every method's path starts with, relative to the server's base URL: `""` or folders each ending
-  in a slash, `"v1/"`. The Swift file holds it as `API.pathPrefix`.
-- `schemaFolder`: the schema's folder, ending in `/`, read with its subfolders.
-- `swiftFolder`: the folder `API.generated.swift` is written to, a target the server and the apps compile.
-- `kotlin`: `Kotlin(sourceRoot:package:)`, the Kotlin source root folder and the package the file declares
-  (`app.api`); the file is `Api.generated.kt` under the package's folders,
-  `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin file. A library other apps take
-  (an SDK) gives `visibility: .internal`: its own module alone sees the file's types and functions, and an app that
-  takes the library can name none of them. Left out, it is `.public`.
-- `server`: `Server(folder:apiModule:)`, the folder `API.server.generated.swift`, the server's handlers, is written
-  to, and the module that compiles `API.generated.swift`, which it imports, a name that is no word Swift reserves.
-  The folder is outside `swiftFolder`, and `swiftFolder` outside it: a target the apps do not compile, and a target
-  compiles its subfolders. `server: nil` writes no server file.
-- Each folder is relative to the root given and ends in `/`; it may leave root (`../android/`). `swiftFolder` and
-  `server.folder` are outside `schemaFolder`. The files' names are fixed, so tools and agents can tell a generated
-  file by its name, and generating overwrites no other file.
+A `Config` names the API's version and its module; every path follows from them, relative to the root given, so a
+project that uses OneRPC is laid out the one way:
+
+- `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is `Schema/v1/`, read with its
+  subfolders, and every method's path starts with `v1/`, which the Swift file holds as `API.pathPrefix`.
+- `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
+  reserves: `Sources/API/API.generated.swift` for `"API"`.
+- `server`: `true` writes the server's handlers to `Sources/APIServer/API.server.generated.swift`, a module of its
+  own that imports `API`; `false` writes no server file.
+- `kotlin`: `Kotlin(sourceRoot:package:)`, the Kotlin source root folder, which ends in `/` and may leave root
+  (`../android/app/src/main/java/`), and the package the file declares (`app.api`); the file is `Api.generated.kt`
+  under the package's folders, `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin
+  file. A library other apps take (an SDK) gives `visibility: .internal`: its own module alone sees the file's types
+  and functions, and an app that takes the library can name none of them. Left out, it is `.public`.
+- The files' names are fixed, so tools and agents can tell a generated file by its name, and generating overwrites no
+  other file.
 
 ## Client
 
@@ -544,7 +543,8 @@ whose `Input` has no field has a function that takes no input (a signed-in one, 
 `func signOut(as identity: Identity)`), and one whose `Output` has no field has a function that returns nothing. An API
 with no method of one kind has that protocol all the same, empty, and the server's handler of it names its types
 alone, an empty signed-out one `typealias Failure = Refused` and an empty signed-in one `Identity` too
-(`typealias Identity = UserID`): the server's call of `apiAnswer` is the same whatever kinds of method the API has. The file imports Foundation and `apiModule` alone.
+(`typealias Identity = UserID`): the server's call of `apiAnswer` is the same whatever kinds of method the API has.
+The file imports Foundation and the `module` alone.
 
 ```swift
 enum Refused: APIFailure {
@@ -659,7 +659,7 @@ under some whole milliseconds, so dropping what is finer would write the millise
 ## Tests
 
 The wire format (JSON names, missing and null keys, number precision, times) is tested on this module's own
-schema, `Tests/OneRPCTests/Fixtures/Wire.swift`, whose fields hold every shape `generate` takes; a test fails when
+schema, `integration/swift/Schema/v1/Wire.swift`, whose fields hold every shape `generate` takes; a test fails when
 it takes a shape no such field holds. `integration/` holds what the module writes from it: the two generated API
 files and the server's, a sample of every type in `wire.json`, and each app's wire tests; the client tests and the
 server tests beside them are written by hand. Each number's sample is one a narrower reader changes (an odd `Int` or
@@ -667,7 +667,7 @@ server tests beside them are written by hand. Each number's sample is one a narr
 
 The generated files have the same shape whatever kinds of method the API has: both transports, both handler
 protocols and the same `apiAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs,
-each from a schema under `Tests/OneRPCTests/ReducedFixtures/`, one with signed-out methods alone, a get and a post, and one
+the versions `v1` and `v2` of `integration/reduced/Schema/`, one with signed-out methods alone, a get and a post, and one
 with a signed-in post alone, built with no upcoming feature; its `TwoVersions`, written by hand, answers both side by side as a server of
 two versions does, with an empty handler for the kind each lacks, and calls each version's method through its
 client.

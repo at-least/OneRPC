@@ -7,19 +7,33 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   .deletingLastPathComponent()
   .deletingLastPathComponent()
 
-private let schemaFolder = "Tests/OneRPCTests/Fixtures/"
+/// The package the integration API is generated in, as a consumer's: its schema, API module and server module.
+let integrationFolder = "integration/swift/"
+private let schemaFolder = "Schema/v1/"
 private let kotlinPackage = "app.api"
 let integrationAPIFile = "integration/swift/Sources/App/API.generated.swift"
 let integrationKotlinFile = "integration/kotlin/src/main/kotlin/app/api/Api.generated.kt"
 private let internalKotlinFile = "integration/kotlin/src/main/kotlin/app/library/Api.generated.kt"
-private let serverFile = "integration/swift/Sources/Server/API.server.generated.swift"
+private let serverFile = "integration/swift/Sources/AppServer/API.server.generated.swift"
 
 func integration() -> Config {
   Config(
-    pathPrefix: "v1/", schemaFolder: schemaFolder,
-    swiftFolder: "integration/swift/Sources/App/",
-    kotlin: Kotlin(sourceRoot: "integration/kotlin/src/main/kotlin/", package: kotlinPackage),
-    server: Server(folder: "integration/swift/Sources/Server/", apiModule: "App"))
+    version: "v1", module: "App",
+    kotlin: Kotlin(sourceRoot: "../kotlin/src/main/kotlin/", package: kotlinPackage), server: true)
+}
+
+/// What generate writes for config with folder of this repository as its root, by each file's path from here.
+func generated(_ config: Config, under folder: String) throws -> [String: String] {
+  precondition(folder.hasSuffix("/"), "\(folder) is a folder, which ends in /")
+  var written: [String: String] = [:]
+  for (path, content) in try generate(config, root: root.appending(path: folder)) {
+    var names: [Substring] = []
+    for name in (folder + path).split(separator: "/") {
+      if name == ".." { names.removeLast() } else { names.append(name) }
+    }
+    written[names.joined(separator: "/")] = content
+  }
+  return written
 }
 
 /// The same API as a library's Kotlin file, which the integration build compiles beside the public one.
@@ -32,13 +46,9 @@ func internalKotlin() -> Config {
 
 let reducedAPIs = ["SignedOutAlone", "SignedInAlone"]
 
+/// Two versions of one package, which TwoVersions answers side by side.
 func reduced(_ name: String) -> Config {
-  // TwoVersions answers both side by side, as the prefixes of two versions
-  let prefix = name == "SignedOutAlone" ? "v1/" : "v2/"
-  return Config(
-    pathPrefix: prefix, schemaFolder: "Tests/OneRPCTests/ReducedFixtures/\(name)/",
-    swiftFolder: "integration/reduced/Sources/\(name)API/", kotlin: nil,
-    server: Server(folder: "integration/reduced/Sources/\(name)Server/", apiModule: name + "API"))
+  Config(version: name == "SignedOutAlone" ? "v1" : "v2", module: name, kotlin: nil, server: true)
 }
 
 let runtimeFile = "Sources/OneRPC/Runtime.generated.swift"
@@ -83,7 +93,9 @@ struct RuntimeImports: Error, CustomStringConvertible {
 
 func integrationSources() throws -> [(file: String, text: String)] {
   let file = schemaFolder + "Wire.swift"
-  return [(file, try String(contentsOf: root.appending(path: file), encoding: .utf8))]
+  let text = try String(
+    contentsOf: root.appending(path: integrationFolder + file), encoding: .utf8)
+  return [(file, text)]
 }
 
 func integrationSchema() throws -> Schema {
@@ -183,21 +195,21 @@ extension Wire {
 struct IntegrationTests {
   @Test func theIntegrationProjectsHoldWhatTheModuleWritesNow() throws {
     let config = integration()
-    let written = try generate(config, root: root)
+    let written = try generated(config, under: integrationFolder)
     let wire = try fixture()
     var files = [
       integrationAPIFile: try #require(written[integrationAPIFile]),
       serverFile: try #require(written[serverFile]),
       integrationKotlinFile: try #require(written[integrationKotlinFile]),
       internalKotlinFile: try #require(
-        try generate(internalKotlin(), root: root)[internalKotlinFile]),
+        try generated(internalKotlin(), under: integrationFolder)[internalKotlinFile]),
       WireFixture.fixtureFile: try wire.fixture,
       WireFixture.swiftTestFile: try wire.swiftTest(),
       WireFixture.kotlinTestFile: try wire.kotlinTest(package: kotlinPackage),
       runtimeFile: try runtimeLiterals(),
     ]
     for name in reducedAPIs {
-      let written = try generate(reduced(name), root: root)
+      let written = try generated(reduced(name), under: "integration/reduced/")
       #expect(written.count == 2, "\(name) has not an API file and a server file")
       files.merge(written) { _, new in new }
     }

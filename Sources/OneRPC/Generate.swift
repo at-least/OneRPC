@@ -9,12 +9,12 @@ struct CheckedConfig {
   let schemaFolder: String
   let apiPath: String
   let kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?
-  let server: (path: String, apiModule: String)?
+  let server: (path: String, module: String)?
 
   fileprivate init(
     pathPrefix: String, schemaFolder: String, apiPath: String,
     kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?,
-    server: (path: String, apiModule: String)?
+    server: (path: String, module: String)?
   ) {
     self.pathPrefix = pathPrefix
     self.schemaFolder = schemaFolder
@@ -36,7 +36,7 @@ private func generated(_ config: CheckedConfig, from found: Schema) -> [String: 
   }
   if let server = config.server {
     written[server.path] = serverText(
-      found, apiModule: server.apiModule, schemaFolder: config.schemaFolder)
+      found, module: server.module, schemaFolder: config.schemaFolder)
   }
   return written
 }
@@ -61,171 +61,41 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
     throw Refusal(faults.map { Fault($0) })
   }
   return CheckedConfig(
-    pathPrefix: config.pathPrefix, schemaFolder: config.schemaFolder,
-    apiPath: config.swiftFolder + apiFileName,
+    pathPrefix: config.version + "/", schemaFolder: "Schema/\(config.version)/",
+    apiPath: "Sources/\(config.module)/" + apiFileName,
     kotlin: config.kotlin.map {
       (
         $0.sourceRoot + packageNames($0.package).map { $0 + "/" }.joined() + kotlinFileName,
         $0.package, $0.visibility
       )
     },
-    server: config.server.map { ($0.folder + serverFileName, $0.apiModule) })
+    server: config.server
+      ? ("Sources/\(config.module)Server/" + serverFileName, config.module) : nil)
 }
 
+/// Each value's first fault, in the order the Config declares them.
 func faults(of config: Config) -> [String] {
-  let schema = parsedFolder(.schemaFolder, config.schemaFolder)
-  let swift = parsedFolder(.swiftFolder, config.swiftFolder)
-  let server = config.server.map {
-    (parsed: parsedFolder(.serverFolder, $0.folder), apiModule: $0.apiModule)
-  }
-  let nested: (ofSwiftFolder: String?, ofServerFolder: String?) =
-    if let swift = swift.folder, let server, let folder = server.parsed.folder {
-      nestingFault(server: folder, swift: swift, apiModule: server.apiModule)
-    } else {
-      (nil, nil)
-    }
-  func inSchema(_ value: ConfigValue, _ folder: Folder?, compiledBy: String) -> String? {
-    if let folder, let schema = schema.folder {
-      switch folder.relation(to: schema) {
-      case .same, .inside:
-        "\(value.rawValue) \"\(folder.written)\" is inside schemaFolder \"\(schema.written)\", where its file would be read as schema; write a folder \(compiledBy)"
-      case .around, .apart: nil
-      }
-    } else {
-      nil
-    }
-  }
-  let swiftInSchema = inSchema(
-    .swiftFolder, swift.folder, compiledBy: "the server and the apps compile")
-  let serverInSchema = inSchema(
-    .serverFolder, server?.parsed.folder, compiledBy: "the server alone compiles")
   let slots: [String?] = [
-    pathPrefixFault(config.pathPrefix),
-    schema.fault,
-    swift.fault ?? nested.ofSwiftFolder ?? swiftInSchema,
-    config.kotlin.flatMap { parsedFolder(.kotlinSourceRoot, $0.sourceRoot).fault },
+    versionFault(config.version),
+    moduleFault(config.module),
+    config.kotlin.flatMap { sourceRootFault($0.sourceRoot) },
     config.kotlin.flatMap { packageFault($0.package) },
-    server.flatMap { $0.parsed.fault ?? nested.ofServerFolder ?? serverInSchema },
-    server.flatMap { apiModuleFault($0.apiModule) },
   ]
   return slots.compactMap { $0 }
 }
 
-/// A value of a Config that is refused when it is "", by the name a refusal gives it.
-enum ConfigValue: String {
-  case schemaFolder
-  case swiftFolder
-  case kotlinSourceRoot = "kotlin.sourceRoot"
-  case kotlinPackage = "kotlin.package"
-  case serverFolder = "server.folder"
-  case serverAPIModule = "server.apiModule"
-
-  fileprivate var whatToWrite: String {
-    switch self {
-    case .schemaFolder: "the schema's folder, \"Schema/\""
-    case .swiftFolder: "the folder \(apiFileName) goes to, \"Sources/API/\""
-    case .kotlinSourceRoot: "the Kotlin source root, \"android/app/src/main/java/\""
-    case .kotlinPackage: "the package \(kotlinFileName) declares, \"app.api\""
-    case .serverFolder: "the folder \(serverFileName) goes to, \"Sources/Server/\""
-    case .serverAPIModule: "the module that compiles \(apiFileName), \"API\""
-    }
+/// A folder's name, and the first folder of every path the server answers.
+private func versionFault(_ version: String) -> String? {
+  if version.isEmpty || version == "." || version == ".."
+    || !version.allSatisfy({ (identifierCharacters + "-.").contains($0) })
+  {
+    return
+      "version \"\(version)\" is no folder's name of letters, digits, - _ and .; write the API's version, \"v1\", whose schema is Schema/v1/"
   }
-
-  fileprivate func emptyFault(_ written: String) -> String? {
-    written.isEmpty ? "\(rawValue) is \"\"; write \(whatToWrite)" : nil
-  }
+  return nil
 }
 
-struct Folder {
-  let written: String
-  let ups: Int
-  let names: [String]
-
-  func relation(to other: Folder) -> Relation {
-    if ups == other.ups, names == other.names {
-      .same
-    } else if isInside(other) {
-      .inside
-    } else if other.isInside(self) {
-      .around
-    } else {
-      .apart
-    }
-  }
-
-  private func isInside(_ outer: Folder) -> Bool {
-    outer.names.isEmpty ? ups <= outer.ups : ups == outer.ups && names.starts(with: outer.names)
-  }
-}
-
-enum Relation {
-  case same
-  case inside
-  case around
-  case apart
-}
-
-enum ParsedFolder {
-  case folder(Folder)
-  case fault(String)
-
-  var folder: Folder? {
-    if case .folder(let folder) = self { folder } else { nil }
-  }
-
-  var fault: String? {
-    if case .fault(let text) = self { text } else { nil }
-  }
-}
-
-func parsedFolder(_ value: ConfigValue, _ written: String) -> ParsedFolder {
-  if let empty = value.emptyFault(written) {
-    return .fault(empty)
-  }
-  if !written.hasSuffix("/") {
-    return .fault("\(value.rawValue) \"\(written)\" does not end in /; write \(value.whatToWrite)")
-  }
-  var ups = 0
-  var names: [String] = []
-  for part in written.split(separator: "/") where part != "." {
-    if part != ".." {
-      names.append(String(part))
-    } else if names.isEmpty {
-      ups += 1
-    } else {
-      names.removeLast()
-    }
-  }
-  return .folder(Folder(written: written, ups: ups, names: names))
-}
-
-private func nestingFault(server: Folder, swift: Folder, apiModule: String)
-  -> (ofSwiftFolder: String?, ofServerFolder: String?)
-{
-  switch server.relation(to: swift) {
-  case .same:
-    (
-      nil,
-      "server.folder \"\(server.written)\" is swiftFolder, which the apps compile; write the folder of a server's module that imports \(apiModule)"
-    )
-  case .inside:
-    (
-      nil,
-      "server.folder \"\(server.written)\" is inside swiftFolder \"\(swift.written)\", which the apps compile with its subfolders; write the folder of a server's module that imports \(apiModule)"
-    )
-  case .around:
-    (
-      "swiftFolder \"\(swift.written)\" is inside server.folder \"\(server.written)\", whose module would compile \(apiFileName) a second time; write the folder of the module \(apiModule), which the server and the apps compile",
-      nil
-    )
-  case .apart: (nil, nil)
-  }
-}
-
-private func apiModuleFault(_ module: String) -> String? {
-  if let empty = ConfigValue.serverAPIModule.emptyFault(module) {
-    return empty
-  }
+private func moduleFault(_ module: String) -> String? {
   let wrong =
     if !isIdentifier(module) {
       "is not a module's name, a letter then letters, digits and _"
@@ -235,34 +105,31 @@ private func apiModuleFault(_ module: String) -> String? {
       String?.none
     }
   return wrong.map {
-    "server.apiModule \"\(module)\" \($0); write the module that compiles \(apiFileName), \"API\""
+    "module \"\(module)\" \($0); write the module that compiles \(apiFileName), \"API\", at Sources/API/"
   }
 }
 
+/// A folder relative to the root, which it may leave: ../android/app/src/main/java/.
+private func sourceRootFault(_ written: String) -> String? {
+  let write = "write the Kotlin source root, \"android/app/src/main/java/\""
+  if written.isEmpty {
+    return "kotlin.sourceRoot is \"\"; \(write)"
+  }
+  return written.hasSuffix("/")
+    ? nil : "kotlin.sourceRoot \"\(written)\" does not end in /; \(write)"
+}
+
 private func packageFault(_ package: String) -> String? {
-  ConfigValue.kotlinPackage.emptyFault(package)
-    ?? (packageNames(package).allSatisfy { isIdentifier($0) && !kotlinKeywords.contains($0) }
-      ? nil
-      : "kotlin.package \"\(package)\" is not names joined by dots, \"app.api\", each a letter then letters, digits and _, and no word Kotlin reserves")
+  if package.isEmpty {
+    return "kotlin.package is \"\"; write the package \(kotlinFileName) declares, \"app.api\""
+  }
+  return packageNames(package).allSatisfy { isIdentifier($0) && !kotlinKeywords.contains($0) }
+    ? nil
+    : "kotlin.package \"\(package)\" is not names joined by dots, \"app.api\", each a letter then letters, digits and _, and no word Kotlin reserves"
 }
 
 private func packageNames(_ package: String) -> [String] {
   package.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
-}
-
-private func pathPrefixFault(_ prefix: String) -> String? {
-  let folders = prefix.split(separator: "/").map(String.init)
-  let written = folders.map { $0 + "/" }.joined()
-  if let odd = folders.first(where: { folder in
-    folder == "." || folder == ".."
-      || !folder.allSatisfy { (identifierCharacters + "-.").contains($0) }
-  }) {
-    return
-      "pathPrefix \"\(prefix)\" has the folder \"\(odd)\"; a folder of it is letters, digits, - _ and ."
-  }
-  return prefix == written
-    ? nil
-    : "pathPrefix \"\(prefix)\" is written \"\(written)\": relative to the server's base URL, each folder ending in a slash"
 }
 
 private let apiFileName = "API.generated.swift"
@@ -327,7 +194,7 @@ private func schemaSources(root: URL, schemaFolder name: String) throws
     isFolder.boolValue
   else {
     throw Refusal(
-      "schemaFolder \"\(name)\" is no folder under root \(root.path); write the schema's folder relative to root"
+      "version \"\(name.split(separator: "/").last ?? "")\": \(name) is no folder under root \(root.path); write the schema there, or the version of a folder under Schema/"
     )
   }
   var sources: [String: String] = [:]
