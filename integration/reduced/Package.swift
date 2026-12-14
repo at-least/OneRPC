@@ -13,7 +13,7 @@ func targets(of api: String) -> [Target] {
 }
 
 // each has no method of a kind the other has, and TwoVersions answers both as one server's two versions
-let apis = ["GetsAlone", "SignedInAlone"]
+let apis = ["SignedOutAlone", "SignedInAlone"]
 
 let package = Package(
   name: "Reduced",

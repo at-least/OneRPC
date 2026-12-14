@@ -30,11 +30,11 @@ func internalKotlin() -> Config {
   return config
 }
 
-let reducedAPIs = ["GetsAlone", "SignedInAlone"]
+let reducedAPIs = ["SignedOutAlone", "SignedInAlone"]
 
 func reduced(_ name: String) -> Config {
   // TwoVersions answers both side by side, as the prefixes of two versions
-  let prefix = name == "GetsAlone" ? "v1/" : "v2/"
+  let prefix = name == "SignedOutAlone" ? "v1/" : "v2/"
   return Config(
     pathPrefix: prefix, schemaFolder: "Tests/OneRPCTests/ReducedFixtures/\(name)/",
     swiftFolder: "integration/reduced/Sources/\(name)API/", kotlin: nil,

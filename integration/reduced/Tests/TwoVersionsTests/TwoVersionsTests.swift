@@ -7,6 +7,7 @@ struct TwoVersionsTests {
   @Test(arguments: [
     ("GET", "/v1/ListNotes", "", 200, #"{"notes":["older"]}"#),
     ("POST", "/v2/PutNote", #"{"note":"a"}"#, 200, #"{"notes":["ann's newer a"]}"#),
+    ("POST", "/v1/SignIn", #"{"name":"bo"}"#, 200, #"{"token":"bo's token"}"#),
     ("POST", "/v1/PutNote", #"{"note":"a"}"#, 404, #"{"code":"unanswered"}"#),
     ("GET", "/v2/ListNotes", "", 404, #"{"code":"unanswered"}"#),
   ])
@@ -25,6 +26,7 @@ struct TwoVersionsTests {
 
   @Test func eachVersionsClientCallsItsMethodThroughTheServer() async throws {
     #expect(try await V1.called().notes == ["older"])
+    #expect(try await V1.signedIn().token == "ann's token")
     #expect(try await V2.called().notes == ["ann's newer milk"])
   }
 }

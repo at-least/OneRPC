@@ -667,8 +667,8 @@ server tests beside them are written by hand. Each number's sample is one a narr
 
 The generated files have the same shape whatever kinds of method the API has: both transports, both handler
 protocols and the same `apiAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs,
-each from a schema under `Tests/OneRPCTests/ReducedFixtures/`, one with a get alone and one with a signed-in post
-alone, built with no upcoming feature; its `TwoVersions`, written by hand, answers both side by side as a server of
+each from a schema under `Tests/OneRPCTests/ReducedFixtures/`, one with signed-out methods alone, a get and a post, and one
+with a signed-in post alone, built with no upcoming feature; its `TwoVersions`, written by hand, answers both side by side as a server of
 two versions does, with an empty handler for the kind each lacks, and calls each version's method through its
 client.
 
