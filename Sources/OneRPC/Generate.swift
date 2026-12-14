@@ -289,13 +289,14 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
   let files = sources.sorted { $0.key < $1.key }.map { (file: $0.key, text: $0.value) }
   try refuseAVersionInside(folder, root: root)
   let released = try Released(in: folder, root: root)
+  let read = declarations(sources: files, notUTF8: notUTF8)
   let found: Schema
   do throws(Refusal) {
-    found = try schema(sources: files, notUTF8: notUTF8, schemaFolder: folder)
+    found = try schema(read, schemaFolder: folder)
   } catch {
-    throw Refusal(error, after: released?.gone(from: files) ?? [])
+    throw Refusal(error, after: released?.gone(from: read) ?? [])
   }
-  try released?.refuseChanges(of: found, pathPrefix: config.pathPrefix, sources: files)
+  try released?.refuseChanges(of: found, pathPrefix: config.pathPrefix, read: read)
   return found
 }
 

@@ -147,9 +147,9 @@ struct Method {
   }
 }
 
-func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFolder: String)
-  throws(Refusal) -> Schema
-{
+/// The declarations of a schema's files, read once: the schema is made of them, and a refusal of a released change
+/// finds its line in them.
+func declarations(sources: [(file: String, text: String)], notUTF8: [String]) -> Declarations {
   var read = Declarations()
   for file in notUTF8 {
     read.append(
@@ -158,6 +158,10 @@ func schema(sources: [(file: String, text: String)], notUTF8: [String], schemaFo
   for source in sources {
     read.append(declarations(in: source.text, file: source.file))
   }
+  return read
+}
+
+func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schema {
   var walk = Walk(read)
   let firsts = read.firsts
   for first in firsts {

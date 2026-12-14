@@ -135,7 +135,7 @@ struct Released {
   /// new, and no installed app calls or holds it; an app keeps a known value added later as one it does not know, and
   /// never meets a case added to an enum it only sends.
   func refuseChanges(
-    of schema: Schema, pathPrefix: String, sources: [(file: String, text: String)]
+    of schema: Schema, pathPrefix: String, read: Declarations
   ) throws(Refusal) {
     if prefix != "\"\(pathPrefix)\"" {
       throw Refusal(
@@ -166,7 +166,7 @@ struct Released {
       changes.append((line, "is added and \(line.owner) is released; take it out"))
     }
     guard !changes.isEmpty else { return }
-    let places = places(in: read(sources))
+    let places = places(in: read)
     let errorBodies = Set(lines.filter { $0.isOwn && $0.type == "Error" }.map(\.name))
     throw Refusal(
       changes.map { line, what in
@@ -200,8 +200,7 @@ struct Released {
   /// The released methods, structs and enums the schema declares no more. A schema refused for what a missing one
   /// leaves behind (a struct no method reaches) is told these too. A refused declaration has its own fault and is not
   /// gone.
-  func gone(from sources: [(file: String, text: String)]) -> [Fault] {
-    let read = read(sources)
+  func gone(from read: Declarations) -> [Fault] {
     let places = places(in: read)
     return lines.filter {
       $0.isOwn && places[$0.name] == nil && read.lacks(.structure($0.name))
@@ -218,14 +217,6 @@ struct Released {
     else { return Fault(text) }
     return Fault(text, file: place.file, line: place.line)
   }
-}
-
-private func read(_ sources: [(file: String, text: String)]) -> Declarations {
-  var read = Declarations()
-  for source in sources {
-    read.append(declarations(in: source.text, file: source.file))
-  }
-  return read
 }
 
 private typealias Places = [String: (file: String, line: Int)]

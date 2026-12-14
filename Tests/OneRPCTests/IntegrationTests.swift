@@ -87,14 +87,14 @@ func integrationSources() throws -> [(file: String, text: String)] {
 }
 
 func integrationSchema() throws -> Schema {
-  try schema(sources: try integrationSources(), notUTF8: [], schemaFolder: schemaFolder)
+  try schema(
+    declarations(sources: try integrationSources(), notUTF8: []), schemaFolder: schemaFolder)
 }
 
 private func probedField(_ probe: String) throws -> Field? {
   let method = "\nenum ProbeIt: SignedOut { struct Input { var probe: Probe }; struct Output {} }"
-  let found = try schema(
-    sources: try integrationSources() + [(schemaFolder + "Probe.swift", probe + method)],
-    notUTF8: [], schemaFolder: schemaFolder)
+  let sources = try integrationSources() + [(schemaFolder + "Probe.swift", probe + method)]
+  let found = try schema(declarations(sources: sources, notUTF8: []), schemaFolder: schemaFolder)
   return found.structures.first { $0.name == .shared("Probe") }?.fields.first
 }
 
