@@ -24,7 +24,18 @@ import OneRPCGate
       case ("test", 2) where !arguments[1].isEmpty:
         let mac = arguments[1]
         orExit { try refuseAMacNotReached(mac) }
-        exit(runGate(repository.parts(mac: mac, say: say), say: say))
+        exit(
+          runGate(
+            repository.parts(mac: mac, say: say), repository: repository.root, run: .whole, say: say
+          ))
+      case ("quick", 2) where !arguments[1].isEmpty:
+        let mac = arguments[1]
+        orExit { try refuseAMacNotReached(mac) }
+        let quick = Run.quick(gate: "Gate")
+        exit(
+          runGate(
+            repository.parts(mac: mac, say: say), repository: repository.root, run: quick, say: say)
+        )
       case ("format", 1):
         orExit {
           try repository.formatSwift()
@@ -33,7 +44,8 @@ import OneRPCGate
       default:
         say(
           .failed(
-            "gate: want test <ssh host of a Mac> or format: make test mac=<host> and make format run them"
+            "gate: want test <ssh host of a Mac>, quick <ssh host of a Mac> or format: make test mac=<host>, "
+              + "make quick mac=<host> and make format run them"
           ))
         exit(2)
       }

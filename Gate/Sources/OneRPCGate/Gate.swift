@@ -9,7 +9,7 @@ extension Repository {
         try acceptanceTestsUseThePublicAPIAlone()
         try build()
         try lintKotlin()
-        steps.step("test") { try tests() }
+        try steps.step("test") { try tests() }
       },
       appsPart(mac: mac, say: say),
     ]

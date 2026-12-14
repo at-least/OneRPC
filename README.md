@@ -731,7 +731,10 @@ A Mac ssh does not reach, or one with no `swift`, fails the Mac's steps with tha
 make test mac=<mac-ssh-host>
 ```
 
-From Linux alone. `make format` rewrites the layout of the Swift and the Kotlin written by hand. The gate's logic is
+From Linux alone. `make format` rewrites the layout of the Swift and the Kotlin written by hand. A tree of the files
+(uncommitted ones included) that passed is recorded in the clone's git folder, and a run on it says so and runs
+nothing. `make quick mac=<host>` is a writer's own check and no gate: every check, and the test steps that read a path
+changed since the branch left main; it records nothing. The gate's logic is
 Swift, the package `Gate` (its `gate`, built on [GateRun](https://github.com/newlix/GateRun)), whose own tests run
 first. It checks that the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks
 end the gate at the first that fails: the layout, swift-format's lint with `.swift-format`; no `@testable` in

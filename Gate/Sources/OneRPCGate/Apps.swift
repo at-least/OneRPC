@@ -25,22 +25,24 @@ public func refuseAMacNotReached(_ mac: String) throws {
   }
 }
 
-/// A step's line when it passed, with its seconds, those `measured` gives when another machine measured them; one
-/// that throws says its seconds after its reason.
-private func timed(
-  _ steps: TestSteps, _ step: AppStep, say: @Sendable (Line) -> Void, measured: Int? = nil,
-  _ work: () throws -> String
-) {
-  let began = ContinuousClock.now
-  func seconds() -> String {
-    "(\(measured ?? Int((ContinuousClock.now - began).components.seconds))s)"
+/// The files under integration/ each app step reads, beside the wire's samples; a step that reads the module's
+/// sources (generated, readme) names no paths, so the quick mode always runs it.
+private func reads(_ step: AppStep) -> [String]? {
+  switch step {
+  case .generated, .readme: nil
+  case .swiftLinux, .swiftDarwin, .misusedTransports, .missingConformances:
+    ["integration/swift", "integration/wire.json"]
+  case .reducedLinux, .reducedDarwin: ["integration/reduced", "integration/wire.json"]
+  case .kotlin: ["integration/kotlin", "integration/wire.json"]
   }
-  steps.step(step.rawValue) {
-    do {
-      say(.passed("apps: \(step.rawValue): ran and passed: \(try work()) \(seconds())"))
-    } catch {
-      throw Refused("\(error) \(seconds())")
-    }
+}
+
+/// A step of `apps`, whose detail (what held, and the seconds the Mac measured) is said before GateRun's line.
+private func step(
+  _ steps: TestSteps, _ step: AppStep, say: @Sendable (Line) -> Void, _ work: () throws -> String
+) throws {
+  try steps.step(step.rawValue, reads: reads(step)) {
+    say(.passed("apps: \(step.rawValue): \(try work())"))
   }
 }
 
@@ -86,7 +88,7 @@ extension Repository {
         let darwin = try DarwinLeg(self, mac: mac, folder: folder)
         defer { darwin.stop() }
 
-        timed(steps, .generated, say: say) {
+        try step(steps, .generated, say: say) {
           try swiftTestPassing(
             swiftTest(["--filter", "theIntegrationProjectsHoldWhatTheModuleWritesNow"]),
             what: "integration/ is stale, or the module's test of it did not run"
@@ -96,32 +98,31 @@ extension Repository {
         let linux = "\(folder)/linux"
         try copy(["integration/swift", "integration/reduced"], to: linux)
         let app = "\(linux)/integration/swift"
-        timed(steps, .swiftLinux, say: say) {
+        try step(steps, .swiftLinux, say: say) {
           let (end, output) = try attempt(swiftTest(["--package-path", app]))
           return try swiftAppsPassed(end: end, output: output, counts: swift)
         }
-        timed(steps, .misusedTransports, say: say) {
+        try step(steps, .misusedTransports, say: say) {
           try misusedTransportsRefused(app: app)
         }
-        timed(steps, .missingConformances, say: say) {
+        try step(steps, .missingConformances, say: say) {
           try missingConformancesRefused(app: app)
         }
-        timed(steps, .reducedLinux, say: say) {
+        try step(steps, .reducedLinux, say: say) {
           let (end, output) = try attempt(
             swiftTest(["--package-path", "\(linux)/integration/reduced"]))
           return try reducedPassed(end: end, output: output, counts: reduced)
         }
-        timed(steps, .readme, say: say) { try readmePackagePasses() }
-        timed(steps, .kotlin, say: say) { try kotlinPassed(folder: "\(folder)/kotlin") }
+        try step(steps, .readme, say: say) { try readmePackagePasses() }
+        try step(steps, .kotlin, say: say) { try kotlinPassed(folder: "\(folder)/kotlin") }
         let results = try darwin.collect()
-        let mac = try? results.get()
-        timed(steps, .swiftDarwin, say: say, measured: mac?.swift.seconds) {
+        try step(steps, .swiftDarwin, say: say) {
           let run = try results.get().swift
-          return try swiftAppsPassed(end: run.end, output: run.output, counts: swift)
+          return try swiftAppsPassed(end: run.end, output: run.output, counts: swift) + run.measured
         }
-        timed(steps, .reducedDarwin, say: say, measured: mac?.reduced.seconds) {
+        try step(steps, .reducedDarwin, say: say) {
           let run = try results.get().reduced
-          return try reducedPassed(end: run.end, output: run.output, counts: reduced)
+          return try reducedPassed(end: run.end, output: run.output, counts: reduced) + run.measured
         }
       }
     }
@@ -262,7 +263,7 @@ extension Repository {
       try text.write(toFile: file, atomically: true, encoding: .utf8)
     }
     let (end, output) = try attempt(
-      ["sh", "-c", #"cd "$1" && env -u ONERPC_UPDATE sh -e commands.sh"#, "sh", consumer])
+      ["env", "-u", "ONERPC_UPDATE", "sh", "-e", "commands.sh"], in: consumer)
     guard end == .exited(0), swiftTestsPassed(output, counts: [1]) else {
       throw Refused(
         "\(why(output))\nthe package of README.md's code blocks did not build, generate and pass its one test"
@@ -309,6 +310,8 @@ final class DarwinLeg {
     let end: End
     let output: String
     let seconds: Int?
+
+    var measured: String { seconds.map { " (\($0)s on the Mac)" } ?? "" }
   }
 
   struct Results {
@@ -319,11 +322,15 @@ final class DarwinLeg {
   init(_ repository: Repository, mac: String, folder: String) throws {
     self.mac = mac
     self.folder = folder
-    let made = try attempt(
-      ["ssh"] + sshOptions + [mac, "command -v swift >/dev/null || exit 3; mktemp -d"])
-    // its errors come with it: a warning of ssh's is a line of its own, before the folder's
-    let path = made.text.split(separator: "\n").last.map(String.init)
-    switch made.end {
+    // what ssh prints alone, its errors the gate's own
+    let printed = "\(folder)/mktemp"
+    let end = try Running(
+      ["ssh"] + sshOptions + [mac, "command -v swift >/dev/null || exit 3; mktemp -d"],
+      output: printed
+    ).wait()
+    let path = (try? String(contentsOfFile: printed, encoding: .utf8))?
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    switch end {
     case .exited(0) where path?.hasPrefix("/") == true:
       (remote, reason) = (path, nil)
     case .exited(255):
@@ -333,7 +340,7 @@ final class DarwinLeg {
       )
     case .exited(3):
       (remote, reason) = (nil, "\(mac) has no swift on the PATH of a command sent by ssh")
-    default: (remote, reason) = (nil, "mktemp -d made no folder on \(mac): \(made.text)")
+    default: (remote, reason) = (nil, "mktemp -d made no folder on \(mac): ssh ended with \(end)")
     }
     guard let remote else { return }
     do {
@@ -397,11 +404,15 @@ final class DarwinLeg {
   }
 
   /// Ends the Mac's runs when they were not collected (its own process group there, led by the shell whose id it
-  /// wrote), and removes the copy. The local ssh is waited for only once the Mac's runs were ended: it lasts as long
-  /// as they do.
+  /// wrote), and removes the copy.
   func stop() {
     guard let remote else { return }
-    let ending = ended ? "" : "kill -- -$(cat '\(remote)/pid') 2>/dev/null; "
+    // the group's programs end before the folder they write in is removed, or rm races with them
+    let group = "-$(cat '\(remote)/pid')"
+    let ending =
+      ended
+      ? ""
+      : "kill -- \(group) 2>/dev/null; while kill -0 -- \(group) 2>/dev/null; do sleep 0.2; done; "
     let ended =
       (try? attempt(["ssh"] + sshOptions + [mac, "\(ending)rm -rf '\(remote)'"]))?.end == .exited(0)
     if ended, let leg = running.take() { _ = try? leg.wait() }

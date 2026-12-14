@@ -13,9 +13,9 @@ let strict: [SwiftSetting] = [
 
 let package = Package(
   name: "onerpc-gate",
-  platforms: [.macOS(.v15)],
+  platforms: [.macOS(.v26)],
   dependencies: [
-    .package(url: "https://github.com/newlix/GateRun.git", exact: "0.1.0")
+    .package(url: "https://github.com/newlix/GateRun.git", exact: "0.2.0")
   ],
   targets: [
     .target(name: "OneRPCGate", dependencies: ["GateRun"], swiftSettings: strict),
