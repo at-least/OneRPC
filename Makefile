@@ -12,7 +12,7 @@ package = --package-path Gate
 test: gate
 	$(if $(mac),,$(error want the Mac by its ssh host: make test mac=<host>, or make test all=1 mac=<host>))
 	swift test $(package)
-	Gate/.build/debug/gate $(if $(all),all,changed) "$(mac)"
+	Gate/.build/debug/gate $(if $(all),--all) "$(mac)"
 
 # rewrites the layout of the Swift and the Kotlin written by hand
 format: gate

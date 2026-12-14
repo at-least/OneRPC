@@ -14,22 +14,21 @@ import OneRPCGate
           root: FileManager.default.currentDirectoryPath, home: NSHomeDirectory(),
           cache: ProcessInfo.processInfo.environment["XDG_CACHE_HOME"])
       }
-      let arguments = Array(CommandLine.arguments.dropFirst())
-      switch (arguments.first, arguments.count) {
-      case ("all", 2) where !arguments[1].isEmpty, ("changed", 2) where !arguments[1].isEmpty:
-        let mac = arguments[1]
-        exitOnError { try refuseAMacNotReached(mac) }
-        let run: Run = arguments[0] == "all" ? .all : .changed(gate: "Gate")
-        exit(runGate(repository.parts(mac: mac), repository: repository.root, run: run))
-      case ("format", 1):
+      let (run, words) = exitOnError {
+        try Run.asked(by: Array(CommandLine.arguments.dropFirst()), gate: "Gate")
+      }
+      if words == ["format"], case .changed = run {
         exitOnError {
           try repository.formatSwift()
           try repository.formatKotlin()
         }
-      default:
+      } else if words.count == 1, let mac = words.first, !mac.isEmpty, mac != "format" {
+        exitOnError { try refuseAMacNotReached(mac) }
+        exit(runGate(repository.parts(mac: mac), repository: repository.root, run: run))
+      } else {
         say(
           .failed(
-            "gate: want changed <ssh host of a Mac>, all <ssh host of a Mac> or format: make test mac=<host>, "
+            "gate: want the ssh host of a Mac, with --all for every step, or format: make test mac=<host>, "
               + "make test all=1 mac=<host> and make format run them"
           ))
         exit(2)
