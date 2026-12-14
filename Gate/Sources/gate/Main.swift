@@ -14,18 +14,16 @@ import OneRPCGate
           root: FileManager.default.currentDirectoryPath, home: NSHomeDirectory(),
           cache: ProcessInfo.processInfo.environment["XDG_CACHE_HOME"])
       }
-      let (run, words) = exitOnError {
-        try Run.asked(by: Array(CommandLine.arguments.dropFirst()), gate: "Gate")
-      }
-      if words == ["format"], case .changed = run {
+      let arguments = Array(CommandLine.arguments.dropFirst())
+      if arguments == ["format"] {
         exitOnError {
           try repository.formatSwift()
           try repository.formatKotlin()
         }
-      } else if words.count == 1, let mac = words.first, !mac.isEmpty, mac != "format" {
-        exitOnError { try refuseAMacNotReached(mac) }
-        exit(runGate(repository.parts(mac: mac), repository: repository.root, run: run))
-      } else {
+        exit(0)
+      }
+      let (run, words) = exitOnError { try Run.askedWithWords(by: arguments, gate: "Gate") }
+      guard words.count == 1, let mac = words.first, !mac.isEmpty, mac != "format" else {
         say(
           .failed(
             "gate: want the ssh host of a Mac, with --all for every step, or format: make test mac=<host>, "
@@ -33,6 +31,8 @@ import OneRPCGate
           ))
         exit(2)
       }
+      exitOnError { try refuseAMacNotReached(mac) }
+      exit(runGate(repository.parts(mac: mac), repository: repository.root, run: run))
     #endif
   }
 }
