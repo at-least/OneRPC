@@ -69,11 +69,11 @@ style:
   MaxLineLength:
     # 100 columns, ktfmt's width under --kotlinlang-style, for what ktfmt cannot break. Not a generated file: its
     # lines hold the schema's names and a sample's values, of any length, and the generator breaks no line by
-    # width as ktfmt does
+    # width as ktfmt does. Runtime.kt ends with what the generator writes for a schema
     active: true
     maxLineLength: 100
     excludeCommentStatements: false
-    excludes: ['**/*.generated.kt', '**/ApiWireTest.kt']
+    excludes: ['**/*.generated.kt', '**/ApiWireTest.kt', '**/runtime/kotlin/app/api/Runtime.kt']
   FunctionOnlyReturningConstant:
     active: false # no source asks for it
   UseOrEmpty:

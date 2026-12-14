@@ -26,17 +26,36 @@ fetch ktfmt-0.65.1-with-dependencies.jar \
   https://github.com/Kotlin/ktfmt/releases/download/v0.65.1/ktfmt-0.65.1-with-dependencies.jar \
   97caf2a7f78fe4d129e96b53d6df238d00540c2fc35cb930a86548ebfeb36da1
 
-# a generated file's layout is its generator's
+# One layout, ktfmt's kotlinlang style, as every Kotlin project's. A generated file is the generator's, indented the
+# same; Runtime.kt's runtime, which the generator copies, is checked above the line that ends it, and the schema's part
+# below that line is the generator's.
 written=()
 while IFS= read -r file; do
   [[ $(head -n 1 "$file") == "// Code generated "*" DO NOT EDIT." ]] || written+=("$file")
-done < <(find src -name '*.kt' | sort)
-ktfmt() { java -jar "$tools/ktfmt-0.65.1-with-dependencies.jar" --kotlinlang-style "$@" "${written[@]}"; }
+done < <(find src -name '*.kt' -not -path 'src/runtime/*' | sort)
+runtime_file=src/runtime/kotlin/app/api/Runtime.kt
+runtime_end='// OneRPC writes what is above into every Kotlin file as it is'
+end=$(grep -n -F -m 1 "$runtime_end" "$runtime_file" | cut -d: -f1)
+[ -n "$end" ] || { echo "kotlin-lint: $runtime_file has no line that starts \"$runtime_end\"" >&2; exit 1; }
+split=$(mktemp -d)
+trap 'rm -rf "$split"' EXIT
+# without the blank lines before that line, which the file keeps one of
+printf '%s\n' "$(head -n $((end - 1)) "$runtime_file")" >"$split/Runtime.kt"
+tail -n +"$end" "$runtime_file" >"$split/schema"
+# the runtime's imports are the schema's part's too, which detekt's UnusedImports reads in the whole file
+ktfmt() {
+  local jar=$tools/ktfmt-0.65.1-with-dependencies.jar
+  java -jar "$jar" --kotlinlang-style "$@" "${written[@]}" &&
+    java -jar "$jar" --kotlinlang-style --do-not-remove-unused-imports "$@" "$split/Runtime.kt"
+}
 case $mode in
   format)
     # one pass can leave a file the next pass changes again
     for _ in 1 2 3 4; do
-      if ktfmt --set-exit-if-changed; then exit 0; fi
+      if ktfmt --set-exit-if-changed; then
+        cat "$split/Runtime.kt" - "$split/schema" <<<"" >"$runtime_file"
+        exit 0
+      fi
     done
     echo "kotlin-lint: ktfmt still changed a file on its fourth pass" >&2
     exit 1
@@ -45,7 +64,7 @@ case $mode in
   *) echo "$usage" >&2; exit 2 ;;
 esac
 if ! ktfmt --dry-run --set-exit-if-changed; then
-  echo "kotlin-lint: ktfmt would change the files above: scripts/kotlin-lint.sh format rewrites them" >&2
+  echo "kotlin-lint: ktfmt would change the files above ($split/Runtime.kt is $runtime_file above its schema's part): scripts/kotlin-lint.sh format rewrites them" >&2
   exit 1
 fi
 

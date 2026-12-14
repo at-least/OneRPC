@@ -46,17 +46,6 @@ struct WritersTests {
     #expect(swift.contains("    public var `async`: Int\n"), "the Swift file is\n\(swift)")
   }
 
-  @Test func aKotlinFileWhoseEveryMethodAnswersHoldsNoTypeToReadNothingAs() {
-    let kotlin = kotlinText(
-      Schema(
-        shared: [], knownValues: [], choices: [],
-        methods: [method("ListShelves", call: .get, answers: true)],
-        errorBody: "Refused", documents: []), package: "app.api", visibility: .public,
-      pathPrefix: "v1/",
-      schemaFolder: "Schema/")
-    #expect(!kotlin.contains("ApiNothing"), "the Kotlin file is\n\(kotlin)")
-  }
-
   @Test func aServerWhoseOnePostTakingNothingIsSignedOutReadsItsBodyAsNothing() {
     let server = serverText(
       Schema(
@@ -68,13 +57,32 @@ struct WritersTests {
       "the server's file is\n\(server)")
   }
 
+  /// One shape whatever the schema holds: the runtime is the same text in every file.
+  @Test func everyKotlinFileHoldsTheWholeRuntimeWhateverItsSchemaHolds() {
+    let kotlin = kotlinText(
+      Schema(
+        shared: [], knownValues: [], choices: [], methods: [], errorBody: "Refused", documents: []),
+      package: "app.api", visibility: .public, pathPrefix: "v1/", schemaFolder: "Schema/")
+    #expect(
+      kotlin.contains(kotlinRuntimeHead + "\n\npackage app.api\n\n" + kotlinRuntime + "\n"),
+      "the Kotlin file is\n\(kotlin)")
+    #expect(kotlin.contains("ApiTimeSerializer") && kotlin.contains("ApiNothing"))
+  }
+
   @Test func eachKotlinTransportSaysWhatItCarriesAsTheSwiftOneDoes() {
-    let comments = apiRuntime.split(separator: "\n").map { $0.drop { $0 == " " } }
-      .filter { $0.hasPrefix("///") }.map { $0.dropFirst(4) }.joined(separator: " ")
-    for sentence in [signedOutRequests, signedInRequests] {
-      #expect(
-        comments.contains(sentence),
-        "Sources/Runtime/API/Runtime.swift's transports do not say: \(sentence)")
+    func sentences(_ runtime: String, _ comment: String) -> Set<String> {
+      let text = runtime.split(separator: "\n").map { $0.drop { $0 == " " } }
+        .filter { $0.hasPrefix(comment) }.map { $0.dropFirst(comment.count).drop { $0 == " " } }
+        .joined(separator: " ")
+      return Set(
+        text.split(separator: ". ").map(String.init).filter { $0.hasPrefix("Its requests are") })
     }
+    let swift = sentences(apiRuntime, "///")
+    #expect(
+      swift.count == 2,
+      "Sources/Runtime/API/Runtime.swift's transports say what they carry: \(swift)")
+    #expect(
+      sentences(kotlinRuntime, "*") == swift,
+      "Runtime.kt's transports say what they carry as Runtime.swift's do")
   }
 }

@@ -26,71 +26,79 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The one Json of the wire format: a key it does not know is skipped, a missing or null key is
- * null for a nullable field and refused for any other, and a null writes no key.
+ * The one Json of the wire format: a key it does not know is skipped, a missing or null key is null
+ * for a nullable field and refused for any other, and a null writes no key.
  */
 internal val ApiJson: Json = Json { ignoreUnknownKeys = true }
 
-/** A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest. */
+/**
+ * A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest.
+ */
 internal object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
-  override val descriptor: SerialDescriptor =
-      PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
 
-  override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
-    val milliseconds = value.toEpochMilliseconds()
-    val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= 500_000
-    encoder.encodeLong(if (pastTheHalf) milliseconds + 1 else milliseconds)
-  }
+    override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
+        val milliseconds = value.toEpochMilliseconds()
+        val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= 500_000
+        encoder.encodeLong(if (pastTheHalf) milliseconds + 1 else milliseconds)
+    }
 
-  override fun deserialize(decoder: Decoder): kotlin.time.Instant {
-    return kotlin.time.Instant.fromEpochMilliseconds(decoder.literal { whole(it) })
-  }
+    override fun deserialize(decoder: Decoder): kotlin.time.Instant {
+        return kotlin.time.Instant.fromEpochMilliseconds(decoder.literal { whole(it) })
+    }
 }
 
 private object ApiLongSerializer : KSerializer<Long> {
-  override val descriptor: SerialDescriptor =
-      PrimitiveSerialDescriptor("ApiLong", PrimitiveKind.LONG)
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ApiLong", PrimitiveKind.LONG)
 
-  override fun serialize(encoder: Encoder, value: Long) {
-    encoder.encodeLong(value)
-  }
+    override fun serialize(encoder: Encoder, value: Long) {
+        encoder.encodeLong(value)
+    }
 
-  override fun deserialize(decoder: Decoder): Long = decoder.literal { whole(it) }
+    override fun deserialize(decoder: Decoder): Long = decoder.literal { whole(it) }
 }
 
 private object ApiDoubleSerializer : KSerializer<Double> {
-  override val descriptor: SerialDescriptor =
-      PrimitiveSerialDescriptor("ApiDouble", PrimitiveKind.DOUBLE)
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ApiDouble", PrimitiveKind.DOUBLE)
 
-  override fun serialize(encoder: Encoder, value: Double) {
-    encoder.encodeDouble(value)
-  }
+    override fun serialize(encoder: Encoder, value: Double) {
+        encoder.encodeDouble(value)
+    }
 
-  override fun deserialize(decoder: Decoder): Double = decoder.literal { it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf(Double::isFinite) }
+    override fun deserialize(decoder: Decoder): Double = decoder.literal {
+        it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf(Double::isFinite)
+    }
 }
 
 private object ApiBooleanSerializer : KSerializer<Boolean> {
-  override val descriptor: SerialDescriptor =
-      PrimitiveSerialDescriptor("ApiBoolean", PrimitiveKind.BOOLEAN)
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ApiBoolean", PrimitiveKind.BOOLEAN)
 
-  override fun serialize(encoder: Encoder, value: Boolean) {
-    encoder.encodeBoolean(value)
-  }
+    override fun serialize(encoder: Encoder, value: Boolean) {
+        encoder.encodeBoolean(value)
+    }
 
-  override fun deserialize(decoder: Decoder): Boolean = decoder.literal { it.toBooleanStrictOrNull() }
+    override fun deserialize(decoder: Decoder): Boolean = decoder.literal {
+        it.toBooleanStrictOrNull()
+    }
 }
 
 /**
- * What [value] makes of a JSON number, true or false. One in quotes is a string and refused, as Swift
- * refuses it, though kotlinx.serialization's own decodeLong, decodeDouble and decodeBoolean take it.
+ * What [value] makes of a JSON number, true or false. One in quotes is a string and refused, as
+ * Swift refuses it, though kotlinx.serialization's own decodeLong, decodeDouble and decodeBoolean
+ * take it.
  */
 private fun <T : Any> Decoder.literal(value: (text: String) -> T?): T {
-  val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
-  val read = element?.takeUnless { it.isString }?.content?.let(value)
-  if (read != null) return read
-  // refuses what follows the value, in a message with the value's path, which a message from here has not
-  decodeLong()
-  throw IllegalArgumentException("not the number, true or false that goes here")
+    val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
+    val read = element?.takeUnless { it.isString }?.content?.let(value)
+    if (read != null) return read
+    // refuses what follows the value, in a message with the value's path, which a message from here
+    // has not
+    decodeLong()
+    throw IllegalArgumentException("not the number, true or false that goes here")
 }
 
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
@@ -99,10 +107,144 @@ private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toReg
 /** 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. */
 private fun whole(text: String): Long? =
     try {
-      text.takeIf(API_NUMBER::matches)?.toBigDecimalOrNull()?.longValueExact()
+        text.takeIf(API_NUMBER::matches)?.toBigDecimalOrNull()?.longValueExact()
     } catch (expected: ArithmeticException) {
-      null
+        null
     }
+
+internal enum class ApiVerb {
+    GET,
+    POST,
+}
+
+/**
+ * One request of the API: [name] is its method's, and [body] is the JSON a POST carries, null for a
+ * GET.
+ */
+internal data class ApiRequest(
+    public val verb: ApiVerb,
+    public val name: String,
+    public val body: String?,
+) {
+    /** Relative to the server's base URL. */
+    public val path: String
+        get() = API_PATH_PREFIX + name
+
+    /** Its body's length alone, as the body may hold a token. */
+    override fun toString(): String = "ApiRequest($verb $path, ${body?.length ?: 0} characters)"
+}
+
+/** What the server answered, whatever its status. */
+internal data class ApiResponse(public val status: Int, public val body: String) {
+    /** Its body's length alone, as the body may hold a token. */
+    override fun toString(): String = "ApiResponse($status, ${body.length} characters)"
+}
+
+/**
+ * Sends one request, its verb, path and body, and returns the answer, whatever the status; send
+ * throws when it has no answer to return. Its requests are the Get and SignedOut methods', called
+ * before sign-in: they take no token.
+ */
+internal fun interface ApiSignedOutTransport {
+    public suspend fun send(request: ApiRequest): ApiResponse
+}
+
+/**
+ * Sends one request, its verb, path and body, and returns the answer, whatever the status; send
+ * throws when it has no answer to return. Its requests are the SignedIn methods': each carries what
+ * tells the server who calls.
+ */
+internal fun interface ApiSignedInTransport {
+    public suspend fun send(request: ApiRequest): ApiResponse
+}
+
+/** What a method's client function throws, besides what send threw. */
+internal sealed class ApiCallException(message: String) : Exception(message)
+
+/** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
+internal class ApiUnwritableInput(public val method: String) :
+    ApiCallException("$method's input is not written as JSON: a Double in it is no number")
+
+/**
+ * The server answered with another status than 200 and the schema's error body. The message quotes
+ * nothing of [error], which may hold a phone or an email.
+ */
+internal class ApiRefused(
+    public val method: String,
+    public val status: Int,
+    public val error: ApiErrorBody,
+) : ApiCallException("$method was answered $status")
+
+/**
+ * The body is not JSON of what its status says it holds: a 200's the method's output, another's the
+ * error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], or the body
+ * itself. Whatever its status, a 200 too, the method is not known to have run: a proxy may have
+ * answered for the server. The message quotes nothing of the body, which may hold a token.
+ */
+internal class ApiUnreadableAnswer(
+    public val method: String,
+    public val response: ApiResponse,
+    public val place: String,
+) : ApiCallException("$method's answer of status ${response.status} is not read at $place")
+
+private val apiErrorBodySerializer = ApiErrorBody.serializer()
+
+private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
+    if (response.status != 200) {
+        throw ApiRefused(method, response.status, read(response, method, apiErrorBodySerializer))
+    }
+    return read(response, method, serializer)
+}
+
+private fun <T> read(response: ApiResponse, method: String, serializer: KSerializer<T>): T =
+    try {
+        ApiJson.decodeFromString(serializer, response.body)
+    } catch (e: IllegalArgumentException) {
+        throw ApiUnreadableAnswer(method, response, place(e, serializer))
+    }
+
+/**
+ * The decoder's message quotes the body, so it is no cause, and of the path in it only the schema's
+ * own names and the indices are taken: a value can hold a text that looks like a path.
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): String {
+    var rest =
+        e.message.orEmpty().substringBefore("\nJSON input:").substringAfterLast("at path: $", "")
+    var type = serializer.descriptor
+    var place = ""
+    while (rest.isNotEmpty()) {
+        val index = "^\\[[0-9]+]".toRegex().find(rest)?.value
+        val isList = type.kind == kotlinx.serialization.descriptors.StructureKind.LIST
+        val names = (0 until type.elementsCount).map { type.getElementName(it) }
+        val name = names.filter { rest.startsWith(".$it") }.maxByOrNull { it.length }
+        val key = if (isList) index else name?.let { ".$it" }
+        if (key == null) break
+        place += key
+        rest = rest.removePrefix(key)
+        type = type.getElementDescriptor(if (isList) 0 else names.indexOf(name))
+    }
+    // the path of a missing key is its holder's
+    val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
+    if (missing != null) place += ".$missing"
+    return place.removePrefix(".").ifEmpty { "the body" }
+}
+
+private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
+    try {
+        ApiJson.encodeToString(serializer, input)
+    } catch (expected: IllegalArgumentException) {
+        // no cause: an older kotlinx.serialization quotes the input in its message
+        throw ApiUnwritableInput(method)
+    }
+
+/** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
+@Serializable private data object ApiNothing
+
+/** What every method's path starts with, relative to the server's base URL. */
+private const val API_PATH_PREFIX = "v1/"
+
+internal typealias ApiErrorBody = ErrorBody
 
 @Serializable
 internal data class Reason(
@@ -226,330 +368,199 @@ internal data class Board(
 @JvmInline
 @Serializable
 internal value class NoteApp(public val rawValue: String) {
-  public companion object {
-    /** This one. It writes *\/ and /\* in its notes. */
-    public val notes: NoteApp = NoteApp("notes")
-    public val paper: NoteApp = NoteApp("Paper 筆記")
-    /** Not ours. */
-    public val web: NoteApp = NoteApp("web")
-    /** Not ours. */
-    public val desk: NoteApp = NoteApp("desk")
+    public companion object {
+        /** This one. It writes *\/ and /\* in its notes. */
+        public val notes: NoteApp = NoteApp("notes")
+        public val paper: NoteApp = NoteApp("Paper 筆記")
+        /** Not ours. */
+        public val web: NoteApp = NoteApp("web")
+        /** Not ours. */
+        public val desk: NoteApp = NoteApp("desk")
 
-    /** Every constant above, in the schema's order. */
-    public val known: List<NoteApp> = listOf(notes, paper, web, desk)
-  }
+        /** Every constant above, in the schema's order. */
+        public val known: List<NoteApp> = listOf(notes, paper, web, desk)
+    }
 }
 
 @JvmInline
 @Serializable
 internal value class Word(public val rawValue: String) {
-  public companion object {
-    public val default: Word = Word("default")
-    public val `in`: Word = Word("in")
-    public val `is`: Word = Word("is")
-    public val init: Word = Word("init")
-    public val `val`: Word = Word("val")
-    public val hashCode: Word = Word("hashCode")
-    public val hashValue: Word = Word("hashValue")
-    public val serializer: Word = Word("serializer")
-    public val listOf: Word = Word("listOf")
+    public companion object {
+        public val default: Word = Word("default")
+        public val `in`: Word = Word("in")
+        public val `is`: Word = Word("is")
+        public val init: Word = Word("init")
+        public val `val`: Word = Word("val")
+        public val hashCode: Word = Word("hashCode")
+        public val hashValue: Word = Word("hashValue")
+        public val serializer: Word = Word("serializer")
+        public val listOf: Word = Word("listOf")
 
-    /** Every constant above, in the schema's order. */
-    public val known: List<Word> = listOf(default, `in`, `is`, init, `val`, hashCode, hashValue, serializer, listOf)
-  }
+        /** Every constant above, in the schema's order. */
+        public val known: List<Word> = listOf(default, `in`, `is`, init, `val`, hashCode, hashValue, serializer, listOf)
+    }
 }
 
 /** What is clipped to a shelf. */
 @Serializable(with = Attachment.ApiCases::class)
 internal sealed interface Attachment {
-  /** A page on the web. Its address may hold *\/ and /\*. */
-  public data class link(public val value: Link) : Attachment
+    /** A page on the web. Its address may hold *\/ and /\*. */
+    public data class link(public val value: Link) : Attachment
 
-  public data class photo(public val value: Photo) : Attachment
+    public data class photo(public val value: Photo) : Attachment
 
-  public data class shelves(public val value: Clipping) : Attachment
+    public data class shelves(public val value: Clipping) : Attachment
 
-  /** Nothing can be said of it. */
-  public data class `in`(public val value: Extra) : Attachment
+    /** Nothing can be said of it. */
+    public data class `in`(public val value: Extra) : Attachment
 
-  public data class init(public val value: Extra) : Attachment
+    public data class init(public val value: Extra) : Attachment
 
-  public data class `val`(public val value: Extra) : Attachment
+    public data class `val`(public val value: Extra) : Attachment
 
-  public data class hashValue(public val value: Extra) : Attachment
+    public data class hashValue(public val value: Extra) : Attachment
 
-  public data class serializer(public val value: Extra) : Attachment
+    public data class serializer(public val value: Extra) : Attachment
 
-  public data class descriptor(public val value: Extra) : Attachment
+    public data class descriptor(public val value: Extra) : Attachment
 
-  public data class value(public val value: Extra) : Attachment
+    public data class value(public val value: Extra) : Attachment
 
-  public data class encode(public val value: Extra) : Attachment
+    public data class encode(public val value: Extra) : Attachment
 
-  /** Reads and writes an object of one key, its case's name; one with none of them or two is refused. */
-  public object ApiCases : KSerializer<Attachment> {
-    override val descriptor: SerialDescriptor =
-        buildClassSerialDescriptor("Attachment") {
-          element("link", Link.serializer().descriptor)
-          element("photo", Photo.serializer().descriptor)
-          element("shelves", Clipping.serializer().descriptor)
-          element("in", Extra.serializer().descriptor)
-          element("init", Extra.serializer().descriptor)
-          element("val", Extra.serializer().descriptor)
-          element("hashValue", Extra.serializer().descriptor)
-          element("serializer", Extra.serializer().descriptor)
-          element("descriptor", Extra.serializer().descriptor)
-          element("value", Extra.serializer().descriptor)
-          element("encode", Extra.serializer().descriptor)
-        }
-
-    override fun serialize(encoder: Encoder, value: Attachment) {
-      encoder.encodeStructure(descriptor) {
-        when (value) {
-          is Attachment.link -> encodeSerializableElement(descriptor, 0, Link.serializer(), value.value)
-          is Attachment.photo -> encodeSerializableElement(descriptor, 1, Photo.serializer(), value.value)
-          is Attachment.shelves -> encodeSerializableElement(descriptor, 2, Clipping.serializer(), value.value)
-          is Attachment.`in` -> encodeSerializableElement(descriptor, 3, Extra.serializer(), value.value)
-          is Attachment.init -> encodeSerializableElement(descriptor, 4, Extra.serializer(), value.value)
-          is Attachment.`val` -> encodeSerializableElement(descriptor, 5, Extra.serializer(), value.value)
-          is Attachment.hashValue -> encodeSerializableElement(descriptor, 6, Extra.serializer(), value.value)
-          is Attachment.serializer -> encodeSerializableElement(descriptor, 7, Extra.serializer(), value.value)
-          is Attachment.descriptor -> encodeSerializableElement(descriptor, 8, Extra.serializer(), value.value)
-          is Attachment.value -> encodeSerializableElement(descriptor, 9, Extra.serializer(), value.value)
-          is Attachment.encode -> encodeSerializableElement(descriptor, 10, Extra.serializer(), value.value)
-        }
-      }
-    }
-
-    override fun deserialize(decoder: Decoder): Attachment =
-        decoder.decodeStructure(descriptor) {
-          var read: Attachment? = null
-          var first = CompositeDecoder.DECODE_DONE
-          var hasAnother = false
-          while (true) {
-            val index = decodeElementIndex(descriptor)
-            if (index == CompositeDecoder.DECODE_DONE) break
-            if (read == null) {
-              first = index
-              read =
-                  when (index) {
-                    0 -> Attachment.link(decodeSerializableElement(descriptor, 0, Link.serializer()))
-                    1 -> Attachment.photo(decodeSerializableElement(descriptor, 1, Photo.serializer()))
-                    2 -> Attachment.shelves(decodeSerializableElement(descriptor, 2, Clipping.serializer()))
-                    3 -> Attachment.`in`(decodeSerializableElement(descriptor, 3, Extra.serializer()))
-                    4 -> Attachment.init(decodeSerializableElement(descriptor, 4, Extra.serializer()))
-                    5 -> Attachment.`val`(decodeSerializableElement(descriptor, 5, Extra.serializer()))
-                    6 -> Attachment.hashValue(decodeSerializableElement(descriptor, 6, Extra.serializer()))
-                    7 -> Attachment.serializer(decodeSerializableElement(descriptor, 7, Extra.serializer()))
-                    8 -> Attachment.descriptor(decodeSerializableElement(descriptor, 8, Extra.serializer()))
-                    9 -> Attachment.value(decodeSerializableElement(descriptor, 9, Extra.serializer()))
-                    else -> Attachment.encode(decodeSerializableElement(descriptor, 10, Extra.serializer()))
-                  }
-            } else {
-              // a key written twice is read at its first, as Swift reads it
-              decodeSerializableElement(descriptor, index, JsonElement.serializer())
-              hasAnother = hasAnother || index != first
+    /** Reads and writes an object of one key, its case's name; one with none of them or two is refused. */
+    public object ApiCases : KSerializer<Attachment> {
+        override val descriptor: SerialDescriptor =
+            buildClassSerialDescriptor("Attachment") {
+                element("link", Link.serializer().descriptor)
+                element("photo", Photo.serializer().descriptor)
+                element("shelves", Clipping.serializer().descriptor)
+                element("in", Extra.serializer().descriptor)
+                element("init", Extra.serializer().descriptor)
+                element("val", Extra.serializer().descriptor)
+                element("hashValue", Extra.serializer().descriptor)
+                element("serializer", Extra.serializer().descriptor)
+                element("descriptor", Extra.serializer().descriptor)
+                element("value", Extra.serializer().descriptor)
+                element("encode", Extra.serializer().descriptor)
             }
-          }
-          read?.takeUnless { hasAnother } ?: decoder.literal { null }
+
+        override fun serialize(encoder: Encoder, value: Attachment) {
+            encoder.encodeStructure(descriptor) {
+                when (value) {
+                    is Attachment.link -> encodeSerializableElement(descriptor, 0, Link.serializer(), value.value)
+                    is Attachment.photo -> encodeSerializableElement(descriptor, 1, Photo.serializer(), value.value)
+                    is Attachment.shelves -> encodeSerializableElement(descriptor, 2, Clipping.serializer(), value.value)
+                    is Attachment.`in` -> encodeSerializableElement(descriptor, 3, Extra.serializer(), value.value)
+                    is Attachment.init -> encodeSerializableElement(descriptor, 4, Extra.serializer(), value.value)
+                    is Attachment.`val` -> encodeSerializableElement(descriptor, 5, Extra.serializer(), value.value)
+                    is Attachment.hashValue -> encodeSerializableElement(descriptor, 6, Extra.serializer(), value.value)
+                    is Attachment.serializer -> encodeSerializableElement(descriptor, 7, Extra.serializer(), value.value)
+                    is Attachment.descriptor -> encodeSerializableElement(descriptor, 8, Extra.serializer(), value.value)
+                    is Attachment.value -> encodeSerializableElement(descriptor, 9, Extra.serializer(), value.value)
+                    is Attachment.encode -> encodeSerializableElement(descriptor, 10, Extra.serializer(), value.value)
+                }
+            }
         }
-  }
+
+        override fun deserialize(decoder: Decoder): Attachment =
+            decoder.decodeStructure(descriptor) {
+                var read: Attachment? = null
+                var first = CompositeDecoder.DECODE_DONE
+                var hasAnother = false
+                while (true) {
+                    val index = decodeElementIndex(descriptor)
+                    if (index == CompositeDecoder.DECODE_DONE) break
+                    if (read == null) {
+                        first = index
+                        read =
+                            when (index) {
+                                0 -> Attachment.link(decodeSerializableElement(descriptor, 0, Link.serializer()))
+                                1 -> Attachment.photo(decodeSerializableElement(descriptor, 1, Photo.serializer()))
+                                2 -> Attachment.shelves(decodeSerializableElement(descriptor, 2, Clipping.serializer()))
+                                3 -> Attachment.`in`(decodeSerializableElement(descriptor, 3, Extra.serializer()))
+                                4 -> Attachment.init(decodeSerializableElement(descriptor, 4, Extra.serializer()))
+                                5 -> Attachment.`val`(decodeSerializableElement(descriptor, 5, Extra.serializer()))
+                                6 -> Attachment.hashValue(decodeSerializableElement(descriptor, 6, Extra.serializer()))
+                                7 -> Attachment.serializer(decodeSerializableElement(descriptor, 7, Extra.serializer()))
+                                8 -> Attachment.descriptor(decodeSerializableElement(descriptor, 8, Extra.serializer()))
+                                9 -> Attachment.value(decodeSerializableElement(descriptor, 9, Extra.serializer()))
+                                else -> Attachment.encode(decodeSerializableElement(descriptor, 10, Extra.serializer()))
+                            }
+                    } else {
+                        // a key written twice is read at its first, as Swift reads it
+                        decodeSerializableElement(descriptor, index, JsonElement.serializer())
+                        hasAnother = hasAnother || index != first
+                    }
+                }
+                read?.takeUnless { hasAnother } ?: decoder.literal { null }
+            }
+    }
 }
 
 internal object PutNote {
-  /** What the app holds of the note. */
-  @Serializable
-  public data class Input(
-      @SerialName("note") public val note: Note,
-      /** The shelf's name. */
-      @SerialName("shelf") public val shelf: String,
-  )
+    /** What the app holds of the note. */
+    @Serializable
+    public data class Input(
+        @SerialName("note") public val note: Note,
+        /** The shelf's name. */
+        @SerialName("shelf") public val shelf: String,
+    )
 
-  /** The shelf with the note on it. */
-  @Serializable
-  public data class Output(
-      @SerialName("shelf") public val shelf: Shelf,
-  )
+    /** The shelf with the note on it. */
+    @Serializable
+    public data class Output(
+        @SerialName("shelf") public val shelf: Shelf,
+    )
 }
 
 internal object PutDraft {
-  @Serializable
-  public data class Input(
-      @SerialName("note") public val note: Note,
-      @SerialName("weight") @Serializable(with = ApiDoubleSerializer::class) public val weight: Double,
-      @SerialName("attachment") public val attachment: Attachment? = null,
-  )
+    @Serializable
+    public data class Input(
+        @SerialName("note") public val note: Note,
+        @SerialName("weight") @Serializable(with = ApiDoubleSerializer::class) public val weight: Double,
+        @SerialName("attachment") public val attachment: Attachment? = null,
+    )
 
-  @Serializable
-  public data class Output(
-      @SerialName("shelf") public val shelf: Shelf,
-  )
+    @Serializable
+    public data class Output(
+        @SerialName("shelf") public val shelf: Shelf,
+    )
 }
 
 internal object ListShelves {
-  @Serializable
-  public data class Output(
-      @SerialName("shelves") public val shelves: List<Shelf>,
-      @SerialName("url_path") public val urlPath: String,
-      @SerialName("marker") public val marker: Extra,
-      @SerialName("last_marker") public val lastMarker: Extra? = null,
-      @SerialName("markers") public val markers: List<Extra>,
-  )
+    @Serializable
+    public data class Output(
+        @SerialName("shelves") public val shelves: List<Shelf>,
+        @SerialName("url_path") public val urlPath: String,
+        @SerialName("marker") public val marker: Extra,
+        @SerialName("last_marker") public val lastMarker: Extra? = null,
+        @SerialName("markers") public val markers: List<Extra>,
+    )
 }
 
 internal object Is {
-  @Serializable
-  public data class Input(
-      @SerialName("default") public val default: String,
-      @SerialName("val") public val `val`: String,
-      @SerialName("class") public val `class`: String,
-  )
+    @Serializable
+    public data class Input(
+        @SerialName("default") public val default: String,
+        @SerialName("val") public val `val`: String,
+        @SerialName("class") public val `class`: String,
+    )
 }
 
 internal object DropNote {
-  @Serializable
-  public data class Input(
-      @SerialName("id") public val id: String,
-  )
+    @Serializable
+    public data class Input(
+        @SerialName("id") public val id: String,
+    )
 }
 
 internal object WhoAmI {
-  @Serializable
-  public data class Output(
-      @SerialName("name") public val name: String,
-  )
+    @Serializable
+    public data class Output(
+        @SerialName("name") public val name: String,
+    )
 }
-
-/** What every method's path starts with, relative to the server's base URL. */
-private const val API_PATH_PREFIX = "v1/"
-
-internal enum class ApiVerb {
-  GET,
-  POST,
-}
-
-/**
- * One request of the API: [name] is its method's, and [body] is the JSON a POST carries, null for
- * a GET.
- */
-internal data class ApiRequest(
-    public val verb: ApiVerb,
-    public val name: String,
-    public val body: String?,
-) {
-  /** Relative to the server's base URL. */
-  public val path: String
-    get() = API_PATH_PREFIX + name
-
-  /** Its body's length alone, as the body may hold a token. */
-  override fun toString(): String = "ApiRequest($verb $path, ${body?.length ?: 0} characters)"
-}
-
-/** What the server answered, whatever its status. */
-internal data class ApiResponse(public val status: Int, public val body: String) {
-  /** Its body's length alone, as the body may hold a token. */
-  override fun toString(): String = "ApiResponse($status, ${body.length} characters)"
-}
-
-/**
- * Sends one request, its verb, path and body, and returns the answer, whatever the status;
- * send throws when it has no answer to return.
- * Its requests are the Get and SignedOut methods', called before sign-in: they take no token.
- */
-internal fun interface ApiSignedOutTransport {
-  public suspend fun send(request: ApiRequest): ApiResponse
-}
-
-/**
- * Sends one request, its verb, path and body, and returns the answer, whatever the status;
- * send throws when it has no answer to return.
- * Its requests are the SignedIn methods': each carries what tells the server who calls.
- */
-internal fun interface ApiSignedInTransport {
-  public suspend fun send(request: ApiRequest): ApiResponse
-}
-
-/** What a method's client function throws, besides what send threw. */
-internal sealed class ApiCallException(message: String) : Exception(message)
-
-/** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
-internal class ApiUnwritableInput(public val method: String) :
-    ApiCallException("$method's input is not written as JSON: a Double in it is no number")
-
-/**
- * The server answered with another status than 200 and the schema's error body. The message quotes
- * nothing of [error], which may hold a phone or an email.
- */
-internal class ApiRefused(
-    public val method: String,
-    public val status: Int,
-    public val error: ErrorBody,
-) : ApiCallException("$method was answered $status")
-
-/**
- * The body is not JSON of what its status says it holds: a 200's the method's output, another's
- * the error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], or the body
- * itself. Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered
- * for the server. The message quotes nothing of the body, which may hold a token.
- */
-internal class ApiUnreadableAnswer(
-    public val method: String,
-    public val response: ApiResponse,
-    public val place: String,
-) : ApiCallException("$method's answer of status ${response.status} is not read at $place")
-
-private val apiErrorBodySerializer = ErrorBody.serializer()
-
-private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
-  if (response.status != 200) {
-    throw ApiRefused(method, response.status, read(response, method, apiErrorBodySerializer))
-  }
-  return read(response, method, serializer)
-}
-
-private fun <T> read(response: ApiResponse, method: String, serializer: KSerializer<T>): T =
-    try {
-      ApiJson.decodeFromString(serializer, response.body)
-    } catch (e: IllegalArgumentException) {
-      throw ApiUnreadableAnswer(method, response, place(e, serializer))
-    }
-
-/**
- * The decoder's message quotes the body, so it is no cause, and of the path in it only the schema's
- * own names and the indices are taken: a value can hold a text that looks like a path.
- */
-@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): String {
-  var rest = e.message.orEmpty().substringBefore("\nJSON input:").substringAfterLast("at path: $", "")
-  var type = serializer.descriptor
-  var place = ""
-  while (rest.isNotEmpty()) {
-    val index = "^\\[[0-9]+]".toRegex().find(rest)?.value
-    val isList = type.kind == kotlinx.serialization.descriptors.StructureKind.LIST
-    val names = (0 until type.elementsCount).map { type.getElementName(it) }
-    val name = names.filter { rest.startsWith(".$it") }.maxByOrNull { it.length }
-    val key = if (isList) index else name?.let { ".$it" }
-    if (key == null) break
-    place += key
-    rest = rest.removePrefix(key)
-    type = type.getElementDescriptor(if (isList) 0 else names.indexOf(name))
-  }
-  // the path of a missing key is its holder's
-  val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
-  if (missing != null) place += ".$missing"
-  return place.removePrefix(".").ifEmpty { "the body" }
-}
-
-private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
-    try {
-      ApiJson.encodeToString(serializer, input)
-    } catch (expected: IllegalArgumentException) {
-      // no cause: an older kotlinx.serialization quotes the input in its message
-      throw ApiUnwritableInput(method)
-    }
-
-/** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
-@Serializable private data object ApiNothing
 
 /** Puts the note on the caller's shelf, over the one of the same id. */
 internal suspend fun ApiSignedInTransport.putNote(input: PutNote.Input): PutNote.Output =
@@ -575,28 +586,28 @@ internal suspend fun ApiSignedOutTransport.listShelves(): ListShelves.Output =
     answer(send(ApiRequest(ApiVerb.GET, "ListShelves", null)), "ListShelves", ListShelves.Output.serializer())
 
 internal suspend fun ApiSignedOutTransport.ping() {
-  answer(
-      send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
-      "Ping",
-      ApiNothing.serializer(),
-  )
+    answer(
+        send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
+        "Ping",
+        ApiNothing.serializer(),
+    )
 }
 
 internal suspend fun ApiSignedOutTransport.`is`(input: Is.Input) {
-  answer(
-      send(ApiRequest(ApiVerb.POST, "Is", body(input, "Is", Is.Input.serializer()))),
-      "Is",
-      ApiNothing.serializer(),
-  )
+    answer(
+        send(ApiRequest(ApiVerb.POST, "Is", body(input, "Is", Is.Input.serializer()))),
+        "Is",
+        ApiNothing.serializer(),
+    )
 }
 
 /** Answers nothing, and the same for a note that is not there. */
 internal suspend fun ApiSignedInTransport.dropNote(input: DropNote.Input) {
-  answer(
-      send(ApiRequest(ApiVerb.POST, "DropNote", body(input, "DropNote", DropNote.Input.serializer()))),
-      "DropNote",
-      ApiNothing.serializer(),
-  )
+    answer(
+        send(ApiRequest(ApiVerb.POST, "DropNote", body(input, "DropNote", DropNote.Input.serializer()))),
+        "DropNote",
+        ApiNothing.serializer(),
+    )
 }
 
 internal suspend fun ApiSignedInTransport.whoAmI(): WhoAmI.Output =

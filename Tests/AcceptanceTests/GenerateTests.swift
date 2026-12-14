@@ -118,7 +118,7 @@ struct GenerateTests {
     config.kotlin?.visibility = .internal
     let closed = try #require(try generate(config, root: fixtureRoot)[kotlinFile])
     let declaration =
-      #/^(?:@Serializable )?(?:(public|internal|private) )?(?:(?:data|enum|sealed|fun|suspend|const|value) )*(?:class|interface|object|fun|val) /#
+      #/^(?:@Serializable )?(?:(public|internal|private) )?(?:(?:data|enum|sealed|fun|suspend|const|value) )*(?:class|interface|object|fun|val|typealias) /#
     let visibilities = { (text: String) in
       text.split(separator: "\n").compactMap { $0.firstMatch(of: declaration) }
         .map { $0.output.1.map(String.init) ?? "none" }
@@ -332,11 +332,11 @@ struct GenerateTests {
       """,
       """
       suspend fun ApiSignedInTransport.drop(input: Drop.Input) {
-        answer(
-            send(ApiRequest(ApiVerb.POST, "Drop", body(input, "Drop", Drop.Input.serializer()))),
-            "Drop",
-            ApiNothing.serializer(),
-        )
+          answer(
+              send(ApiRequest(ApiVerb.POST, "Drop", body(input, "Drop", Drop.Input.serializer()))),
+              "Drop",
+              ApiNothing.serializer(),
+          )
       }
 
       """,
@@ -351,22 +351,22 @@ struct GenerateTests {
       """,
       """
       suspend fun ApiSignedOutTransport.ping() {
-        answer(
-            send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
-            "Ping",
-            ApiNothing.serializer(),
-        )
+          answer(
+              send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
+              "Ping",
+              ApiNothing.serializer(),
+          )
       }
 
       """,
       """
       suspend fun ApiSignedOutTransport.wake() {
-        answer(send(ApiRequest(ApiVerb.GET, "Wake", null)), "Wake", ApiNothing.serializer())
+          answer(send(ApiRequest(ApiVerb.GET, "Wake", null)), "Wake", ApiNothing.serializer())
       }
 
       """,
-      "public object Drop {\n  @Serializable\n  public data class Input(\n",
-      "public object Next {\n  @Serializable\n  public data class Output(\n",
+      "public object Drop {\n    @Serializable\n    public data class Input(\n",
+      "public object Next {\n    @Serializable\n    public data class Output(\n",
     ]
     let server = [
       """
@@ -443,17 +443,11 @@ struct GenerateTests {
     }
   }
 
-  @Test func aKotlinFileWithNoTimeHoldsNoTimeCodeAndASwiftStructWithNoTimeCodesNone() throws {
+  @Test func aStructWithNoTimeIsDeclaredWithItsFieldsAndASwiftOneCodesNoTime() throws {
     let schema = [
       "A.swift": "struct Label { var code: String; var message: String }\nstruct Extra {}"
     ]
     let written = kotlin(held: ["Label", "Extra"], schema)
-    for timeCode in [
-      "ApiTimeSerializer", "Instant", "JsonDecoder", "import kotlinx.serialization.descriptors",
-      "@file:OptIn", "API_NUMBER", "literal",
-    ] {
-      #expect(!written.contains(timeCode), "\(timeCode)")
-    }
     #expect(
       fields(of: "Label", in: written)
         == "    @SerialName(\"code\") public val code: String,\n    @SerialName(\"message\") public val message: String,\n"
@@ -1403,10 +1397,10 @@ struct GenerateTests {
     }
     let object = """
       public object PutNote {
-        @Serializable
-        public data class Input(
-            @SerialName("note") public val note: Note,
-        )
+          @Serializable
+          public data class Input(
+              @SerialName("note") public val note: Note,
+          )
       }
 
       """
@@ -1421,11 +1415,7 @@ struct GenerateTests {
     let written = try generate(config, schema: ["A.swift": source], errorBody: false)
     for (file, want) in [
       (apiFile, "public typealias APIErrorBody = API.Refused\n"),
-      (
-        kotlinFile,
-        "public class ApiRefused(\n    public val method: String,\n    public val status: Int,\n    public val error: Refused,\n) :"
-      ),
-      (kotlinFile, "private val apiErrorBodySerializer = Refused.serializer()\n"),
+      (kotlinFile, "\npublic typealias ApiErrorBody = Refused\n"),
     ] {
       let text = try #require(written[file])
       #expect(text.contains(want), "\(file) is\n\(text)")
@@ -1646,18 +1636,18 @@ struct GenerateTests {
       @JvmInline
       @Serializable
       public value class Provider(public val rawValue: String) {
-        public companion object {
-          /** The default. */
-          public val google: Provider = Provider("google")
-          /** The default. */
-          public val apple: Provider = Provider("apple")
-          public val line: Provider = Provider("LINE Login")
-          public val default: Provider = Provider("none yet")
-          public val `in`: Provider = Provider("in")
+          public companion object {
+              /** The default. */
+              public val google: Provider = Provider("google")
+              /** The default. */
+              public val apple: Provider = Provider("apple")
+              public val line: Provider = Provider("LINE Login")
+              public val default: Provider = Provider("none yet")
+              public val `in`: Provider = Provider("in")
 
-          /** Every constant above, in the schema's order. */
-          public val known: List<Provider> = listOf(google, apple, line, default, `in`)
-        }
+              /** Every constant above, in the schema's order. */
+              public val known: List<Provider> = listOf(google, apple, line, default, `in`)
+          }
       }
 
       """
@@ -1839,16 +1829,6 @@ struct GenerateTests {
     let server = try #require(written[serverFile])
     #expect(!server.contains("JSONEncoder"), "\(serverFile) is\n\(server)")
     #expect(server.contains("try APIWire.encoder.encode(output)"), "\(serverFile) is\n\(server)")
-  }
-
-  @Test func anErrorBodyNamedAsAKotlinTypeParameterIsReadByItsOwnSerializer() throws {
-    let source = "struct O: Error { var code: String }\nenum Put: SignedIn \(emptyTypes)"
-    let written = try generate(withKotlin(), schema: ["A.swift": source], errorBody: false)
-    let kotlin = try #require(written[kotlinFile])
-    #expect(
-      kotlin.contains("\nprivate val apiErrorBodySerializer = O.serializer()\n"),
-      "the Kotlin file is\n\(kotlin)")
-    #expect(kotlin.components(separatedBy: "O.serializer()").count == 2)
   }
 
   @Test func theGeneratedFilesHoldTheVersionAsEveryPathsPrefix() throws {
@@ -2043,14 +2023,14 @@ struct GenerateTests {
       """,
       """
       public object Put {
-        /** What Put takes. */
-        @Serializable
-        public data class Input(
-            /** The one put. */
-            @SerialName("note") public val note: Note,
+          /** What Put takes. */
+          @Serializable
+          public data class Input(
+              /** The one put. */
+              @SerialName("note") public val note: Note,
 
       """,
-      "  /** What Put answers. */\n  @Serializable\n  public data class Output(",
+      "    /** What Put answers. */\n    @Serializable\n    public data class Output(",
       "/** A document. */\n@Serializable\npublic data class Page(",
       "/** A refused call. */\n@Serializable\npublic data class Refused(",
       "\n/**\n * Puts it.\n * Twice is once.\n */\npublic suspend fun ApiSignedInTransport.put(",
@@ -2258,10 +2238,10 @@ struct GenerateTests {
       /** Who proves it. */
       @Serializable(with = Credential.ApiCases::class)
       public sealed interface Credential {
-        /** Google's. */
-        public data class google(public val value: GoogleLogin) : Credential
+          /** Google's. */
+          public data class google(public val value: GoogleLogin) : Credential
 
-        public data class `in`(public val value: AppleLogin) : Credential
+          public data class `in`(public val value: AppleLogin) : Credential
 
       """
     #expect(kotlin.contains(type), "the Kotlin file has no\n\(type)in\n\(kotlin)")
@@ -2448,25 +2428,6 @@ struct GenerateTests {
       refusal(of: withKotlin(), schema: ["A.swift": source("Either?")], errorBody: true)
         .contains("with no list between, and a Swift struct cannot hold itself; hold it in a list"))
     _ = try generate(withKotlin(), schema: ["A.swift": source("[Either]")])
-  }
-
-  /// Of an API with no number, no true or false and no time, nothing but the enum asks for the code that reads it.
-  @Test func anAPIWhoseOnlyReaderIsAnEnumOfStructsHasWhatItNeedsAndNoMore() throws {
-    let source =
-      "enum Either { case a(A) }\nstruct A { var id: String }\nenum Put: SignedIn { struct Input { var either: Either }; struct Output {} }"
-    let kotlin = try #require(try generate(withKotlin(), schema: ["A.swift": source])[kotlinFile])
-    for want in [
-      "descriptors.SerialDescriptor", "descriptors.buildClassSerialDescriptor",
-      "encoding.CompositeDecoder", "encoding.Decoder", "encoding.Encoder",
-      "encoding.decodeStructure", "encoding.encodeStructure", "json.JsonDecoder",
-      "json.JsonElement", "json.JsonPrimitive",
-    ] {
-      #expect(kotlin.contains("\nimport kotlinx.serialization.\(want)\n"), "\(want)")
-    }
-    #expect(kotlin.contains("Decoder.literal("))
-    for unused in ["PrimitiveKind", "API_NUMBER", "whole("] {
-      #expect(!kotlin.contains(unused), "\(unused)")
-    }
   }
 
   /// The enum beside it may hold B, whatever the fault of the file that would declare it.

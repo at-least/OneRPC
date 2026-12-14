@@ -17,7 +17,13 @@ val app by sourceSets.creating { kotlin.srcDir("src/main/kotlin") }
 
 configurations[app.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 
-tasks.test { dependsOn(app.classesTaskName) }
+// Runtime.kt, written into every Kotlin file as it is, with the smallest API's part below it: an API that lacks a shape
+// leaves a private part of it uncalled, which this build, taking warnings as errors, shows warns of nothing
+val runtime by sourceSets.creating
+
+configurations[runtime.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+
+tasks.test { dependsOn(app.classesTaskName, runtime.classesTaskName) }
 
 kotlin {
     jvmToolchain(21)

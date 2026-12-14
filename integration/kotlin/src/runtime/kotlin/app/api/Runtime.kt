@@ -1,0 +1,307 @@
+@file:Suppress("REDUNDANT_VISIBILITY_MODIFIER")
+@file:OptIn(kotlin.time.ExperimentalTime::class)
+
+package app.api
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.encoding.CompositeDecoder
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.encoding.decodeStructure
+import kotlinx.serialization.encoding.encodeStructure
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * The one Json of the wire format: a key it does not know is skipped, a missing or null key is null
+ * for a nullable field and refused for any other, and a null writes no key.
+ */
+public val ApiJson: Json = Json { ignoreUnknownKeys = true }
+
+/**
+ * A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest.
+ */
+public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
+
+    override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
+        val milliseconds = value.toEpochMilliseconds()
+        val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= 500_000
+        encoder.encodeLong(if (pastTheHalf) milliseconds + 1 else milliseconds)
+    }
+
+    override fun deserialize(decoder: Decoder): kotlin.time.Instant {
+        return kotlin.time.Instant.fromEpochMilliseconds(decoder.literal { whole(it) })
+    }
+}
+
+private object ApiLongSerializer : KSerializer<Long> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ApiLong", PrimitiveKind.LONG)
+
+    override fun serialize(encoder: Encoder, value: Long) {
+        encoder.encodeLong(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Long = decoder.literal { whole(it) }
+}
+
+private object ApiDoubleSerializer : KSerializer<Double> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ApiDouble", PrimitiveKind.DOUBLE)
+
+    override fun serialize(encoder: Encoder, value: Double) {
+        encoder.encodeDouble(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Double = decoder.literal {
+        it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf(Double::isFinite)
+    }
+}
+
+private object ApiBooleanSerializer : KSerializer<Boolean> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ApiBoolean", PrimitiveKind.BOOLEAN)
+
+    override fun serialize(encoder: Encoder, value: Boolean) {
+        encoder.encodeBoolean(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Boolean = decoder.literal {
+        it.toBooleanStrictOrNull()
+    }
+}
+
+/**
+ * What [value] makes of a JSON number, true or false. One in quotes is a string and refused, as
+ * Swift refuses it, though kotlinx.serialization's own decodeLong, decodeDouble and decodeBoolean
+ * take it.
+ */
+private fun <T : Any> Decoder.literal(value: (text: String) -> T?): T {
+    val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
+    val read = element?.takeUnless { it.isString }?.content?.let(value)
+    if (read != null) return read
+    // refuses what follows the value, in a message with the value's path, which a message from here
+    // has not
+    decodeLong()
+    throw IllegalArgumentException("not the number, true or false that goes here")
+}
+
+/** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
+private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
+
+/** 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. */
+private fun whole(text: String): Long? =
+    try {
+        text.takeIf(API_NUMBER::matches)?.toBigDecimalOrNull()?.longValueExact()
+    } catch (expected: ArithmeticException) {
+        null
+    }
+
+public enum class ApiVerb {
+    GET,
+    POST,
+}
+
+/**
+ * One request of the API: [name] is its method's, and [body] is the JSON a POST carries, null for a
+ * GET.
+ */
+public data class ApiRequest(
+    public val verb: ApiVerb,
+    public val name: String,
+    public val body: String?,
+) {
+    /** Relative to the server's base URL. */
+    public val path: String
+        get() = API_PATH_PREFIX + name
+
+    /** Its body's length alone, as the body may hold a token. */
+    override fun toString(): String = "ApiRequest($verb $path, ${body?.length ?: 0} characters)"
+}
+
+/** What the server answered, whatever its status. */
+public data class ApiResponse(public val status: Int, public val body: String) {
+    /** Its body's length alone, as the body may hold a token. */
+    override fun toString(): String = "ApiResponse($status, ${body.length} characters)"
+}
+
+/**
+ * Sends one request, its verb, path and body, and returns the answer, whatever the status; send
+ * throws when it has no answer to return. Its requests are the Get and SignedOut methods', called
+ * before sign-in: they take no token.
+ */
+public fun interface ApiSignedOutTransport {
+    public suspend fun send(request: ApiRequest): ApiResponse
+}
+
+/**
+ * Sends one request, its verb, path and body, and returns the answer, whatever the status; send
+ * throws when it has no answer to return. Its requests are the SignedIn methods': each carries what
+ * tells the server who calls.
+ */
+public fun interface ApiSignedInTransport {
+    public suspend fun send(request: ApiRequest): ApiResponse
+}
+
+/** What a method's client function throws, besides what send threw. */
+public sealed class ApiCallException(message: String) : Exception(message)
+
+/** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
+public class ApiUnwritableInput(public val method: String) :
+    ApiCallException("$method's input is not written as JSON: a Double in it is no number")
+
+/**
+ * The server answered with another status than 200 and the schema's error body. The message quotes
+ * nothing of [error], which may hold a phone or an email.
+ */
+public class ApiRefused(
+    public val method: String,
+    public val status: Int,
+    public val error: ApiErrorBody,
+) : ApiCallException("$method was answered $status")
+
+/**
+ * The body is not JSON of what its status says it holds: a 200's the method's output, another's the
+ * error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], or the body
+ * itself. Whatever its status, a 200 too, the method is not known to have run: a proxy may have
+ * answered for the server. The message quotes nothing of the body, which may hold a token.
+ */
+public class ApiUnreadableAnswer(
+    public val method: String,
+    public val response: ApiResponse,
+    public val place: String,
+) : ApiCallException("$method's answer of status ${response.status} is not read at $place")
+
+private val apiErrorBodySerializer = ApiErrorBody.serializer()
+
+private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
+    if (response.status != 200) {
+        throw ApiRefused(method, response.status, read(response, method, apiErrorBodySerializer))
+    }
+    return read(response, method, serializer)
+}
+
+private fun <T> read(response: ApiResponse, method: String, serializer: KSerializer<T>): T =
+    try {
+        ApiJson.decodeFromString(serializer, response.body)
+    } catch (e: IllegalArgumentException) {
+        throw ApiUnreadableAnswer(method, response, place(e, serializer))
+    }
+
+/**
+ * The decoder's message quotes the body, so it is no cause, and of the path in it only the schema's
+ * own names and the indices are taken: a value can hold a text that looks like a path.
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): String {
+    var rest =
+        e.message.orEmpty().substringBefore("\nJSON input:").substringAfterLast("at path: $", "")
+    var type = serializer.descriptor
+    var place = ""
+    while (rest.isNotEmpty()) {
+        val index = "^\\[[0-9]+]".toRegex().find(rest)?.value
+        val isList = type.kind == kotlinx.serialization.descriptors.StructureKind.LIST
+        val names = (0 until type.elementsCount).map { type.getElementName(it) }
+        val name = names.filter { rest.startsWith(".$it") }.maxByOrNull { it.length }
+        val key = if (isList) index else name?.let { ".$it" }
+        if (key == null) break
+        place += key
+        rest = rest.removePrefix(key)
+        type = type.getElementDescriptor(if (isList) 0 else names.indexOf(name))
+    }
+    // the path of a missing key is its holder's
+    val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
+    if (missing != null) place += ".$missing"
+    return place.removePrefix(".").ifEmpty { "the body" }
+}
+
+private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
+    try {
+        ApiJson.encodeToString(serializer, input)
+    } catch (expected: IllegalArgumentException) {
+        // no cause: an older kotlinx.serialization quotes the input in its message
+        throw ApiUnwritableInput(method)
+    }
+
+/** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
+@Serializable private data object ApiNothing
+
+// OneRPC writes what is above into every Kotlin file as it is, with the file's package, and for a
+// library internal in place of each top-level public. Below is what it writes for the schema of
+// kotlinStubSchema in Tests/OneRPCTests/IntegrationTests.swift, which ONERPC_UPDATE=1 swift test
+// writes here: one method, one enum of structs and the error body, so that each part above is
+// called.
+
+/** What every method's path starts with, relative to the server's base URL. */
+private const val API_PATH_PREFIX = "v1/"
+
+public typealias ApiErrorBody = StubError
+
+@Serializable
+public data class StubError(
+    @SerialName("code") public val code: String,
+)
+
+@Serializable(with = StubCase.ApiCases::class)
+public sealed interface StubCase {
+    public data class error(public val value: StubError) : StubCase
+
+    /** Reads and writes an object of one key, its case's name; one with none of them or two is refused. */
+    public object ApiCases : KSerializer<StubCase> {
+        override val descriptor: SerialDescriptor =
+            buildClassSerialDescriptor("StubCase") {
+                element("error", StubError.serializer().descriptor)
+            }
+
+        override fun serialize(encoder: Encoder, value: StubCase) {
+            encoder.encodeStructure(descriptor) {
+                when (value) {
+                    is StubCase.error -> encodeSerializableElement(descriptor, 0, StubError.serializer(), value.value)
+                }
+            }
+        }
+
+        override fun deserialize(decoder: Decoder): StubCase =
+            decoder.decodeStructure(descriptor) {
+                var read: StubCase? = null
+                var first = CompositeDecoder.DECODE_DONE
+                var hasAnother = false
+                while (true) {
+                    val index = decodeElementIndex(descriptor)
+                    if (index == CompositeDecoder.DECODE_DONE) break
+                    if (read == null) {
+                        first = index
+                        read =
+                            when (index) {
+                                else -> StubCase.error(decodeSerializableElement(descriptor, 0, StubError.serializer()))
+                            }
+                    } else {
+                        // a key written twice is read at its first, as Swift reads it
+                        decodeSerializableElement(descriptor, index, JsonElement.serializer())
+                        hasAnother = hasAnother || index != first
+                    }
+                }
+                read?.takeUnless { hasAnother } ?: decoder.literal { null }
+            }
+    }
+}
+
+public object Ping {
+    @Serializable
+    public data class Output(
+        @SerialName("stub") public val stub: StubCase,
+    )
+}
+
+public suspend fun ApiSignedOutTransport.ping(): Ping.Output =
+    answer(send(ApiRequest(ApiVerb.GET, "Ping", null)), "Ping", Ping.Output.serializer())

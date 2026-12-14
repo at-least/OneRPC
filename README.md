@@ -511,8 +511,9 @@ the server may have run the method; `.refused` for an answer of another status t
 schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what its status says it holds,
 its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput` for an input JSON cannot
 hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a value JSON cannot hold`,
-the same on Linux and the Mac. In Kotlin a function throws `ApiRefused`, `ApiUnreadableAnswer` or
-`ApiUnwritableInput`, each an `ApiCallException`, and what `send` threw as it is.
+the same on Linux and the Mac. In Kotlin a function throws `ApiRefused`, whose `error` is an
+`ApiErrorBody`, the schema's error body by a name of its own, `ApiUnreadableAnswer` or `ApiUnwritableInput`, each an
+`ApiCallException`, and what `send` threw as it is.
 
 An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
 a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
@@ -649,8 +650,8 @@ A time is a field of type `Date?`, the one form for it: `Date`, `[Date]`, `Date?
 
 On the wire it is the whole number of milliseconds since 1970 in UTC, `1796976000123`, which JavaScript's
 `Date.getTime()` gives and `new Date(ms)` takes; no time is no key, and `null` is read as no time too. The apps hold a
-Swift `Date?` and a Kotlin `kotlin.time.Instant?`, `nil` and `null` for no time or a missing key. A Kotlin file that
-holds a time starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
+Swift `Date?` and a Kotlin `kotlin.time.Instant?`, `nil` and `null` for no time or a missing key. Every Kotlin file
+starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
 The generated types read and write the number themselves, so the client's and the server's coders need no date
 strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
 A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
@@ -675,7 +676,11 @@ client.
 What every API file and every server file ends with, the same whatever the schema, is Swift compiled in this
 package: `Sources/Runtime/API/Runtime.swift` and `Sources/Runtime/Server/Runtime.swift`, each a target of its own
 (`Stub.swift` beside the first stands for a schema's part), laid out by `Sources/Runtime/.swift-format`.
-`Sources/OneRPC/Runtime.generated.swift` holds their text, which the writers append.
+What every Kotlin file holds above the schema's part is Kotlin compiled in this repository too:
+`integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt`, the source set `runtime` of `integration/kotlin`, laid out
+by ktfmt's kotlinlang style as every Kotlin file is, with the smallest schema's part below the line that says so, so that each
+of its parts is called. A file takes its package and, for a library, `internal` in place of each top-level `public`.
+`Sources/OneRPC/Runtime.generated.swift` holds the text of both, which the writers put in each file.
 
 `swift test` fails while `Runtime.generated.swift` or a generated file under `integration/` is stale, and
 `ONERPC_UPDATE=1 swift test` rewrites them; after a change of the runtime it runs twice, as the module that writes

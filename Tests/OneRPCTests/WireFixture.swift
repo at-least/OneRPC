@@ -563,59 +563,59 @@ struct WireFixture {
        * the names and types are the schema's.
        */
       class ApiWireTest {
-        private val samples: JsonObject =
-            ApiJson.parseToJsonElement(File("../../\#(Self.fixtureFile)").readText()).jsonObject
+          private val samples: JsonObject =
+              ApiJson.parseToJsonElement(File("../../\#(Self.fixtureFile)").readText()).jsonObject
 
-        /** The sample of the wire type called name in the fixture file. */
-        private fun sample(name: String): JsonElement = samples.getValue(name)
+          /** The sample of the wire type called name in the fixture file. */
+          private fun sample(name: String): JsonElement = samples.getValue(name)
 
-        /** The sample decoded with serializer and encoded back. */
-        private fun <T> roundTripped(serializer: KSerializer<T>, sample: JsonElement): JsonElement =
-            ApiJson.encodeToJsonElement(serializer, ApiJson.decodeFromJsonElement(serializer, sample))
+          /** The sample decoded with serializer and encoded back. */
+          private fun <T> roundTripped(serializer: KSerializer<T>, sample: JsonElement): JsonElement =
+              ApiJson.encodeToJsonElement(serializer, ApiJson.decodeFromJsonElement(serializer, sample))
 
-        private fun <T> decoded(serializer: KSerializer<T>, json: String): T =
-            ApiJson.decodeFromString(serializer, json)
+          private fun <T> decoded(serializer: KSerializer<T>, json: String): T =
+              ApiJson.decodeFromString(serializer, json)
 
-        private fun each(vararg texts: String, read: (json: String) -> Unit) = texts.forEach(read)
+          private fun each(vararg texts: String, read: (json: String) -> Unit) = texts.forEach(read)
 
-        @Test
-        fun everyTypeRoundTripsItsSample() {
+          @Test
+          fun everyTypeRoundTripsItsSample() {
 
       """#
     for structure in structures {
       let name = Self.quoted("\(structure.name)")
       out +=
-        "    assertEquals(\(name), sample(\(name)), roundTripped(\(structure.name).serializer(), sample(\(name))))\n"
+        "        assertEquals(\(name), sample(\(name)), roundTripped(\(structure.name).serializer(), sample(\(name))))\n"
     }
-    out += "    assertEquals(\(structures.count), samples.size)\n  }\n"
+    out += "        assertEquals(\(structures.count), samples.size)\n    }\n"
     out += """
 
-        /** An optional key that is missing or null is null, and a key this build does not know is skipped. */
-        @Test
-        fun everyTypeReadsAMissingOrNullOptionalAsNullAndSkipsAnUnknownKey() {
+          /** An optional key that is missing or null is null, and a key this build does not know is skipped. */
+          @Test
+          fun everyTypeReadsAMissingOrNullOptionalAsNullAndSkipsAnUnknownKey() {
 
       """
     for structure in structures {
       let name = structure.name
       let initial = try kotlinBuilt(structure)
       let texts = try jsonWithNoOptional(structure).map(Self.quoted).joined(separator: ", ")
-      out += "    each(\(texts)) { json ->\n"
+      out += "        each(\(texts)) { json ->\n"
       out +=
-        "      assertEquals(\"\(name) from $json\", \(initial), decoded(\(name).serializer(), json))\n    }\n"
+        "            assertEquals(\"\(name) from $json\", \(initial), decoded(\(name).serializer(), json))\n        }\n"
     }
     out += """
-        }
+          }
 
-        /** A key of a field that is not optional is refused when it is missing and when it is null. */
-        @Test
-        fun noTypeIsReadWithoutAFieldThatIsNotOptional() {
+          /** A key of a field that is not optional is refused when it is missing and when it is null. */
+          @Test
+          fun noTypeIsReadWithoutAFieldThatIsNotOptional() {
 
       """
     for structure in structures where structure.fields.contains(where: { !$0.type.isOptional }) {
       let texts = try jsonLackingOne(structure).map(Self.quoted)
-      out += "    each(\(texts.joined(separator: ", "))) { json ->\n"
+      out += "        each(\(texts.joined(separator: ", "))) { json ->\n"
       out +=
-        "      assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n    }\n"
+        "            assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n        }\n"
     }
     let (keyed, int) = try field(.value(.int))
     let (zero, one) = (try kotlinBuilt(keyed), try kotlinBuilt(keyed, setting: [int.name: "1L"]))
@@ -623,15 +623,15 @@ struct WireFixture {
     let (weighed, double) = try field(.value(.double))
     let (marked, bool) = try field(.value(.bool))
     let refused = { (structure: Structure, texts: [String]) in
-      "    each(\(texts.map(Self.quoted).joined(separator: ", "))) { json ->\n"
-        + "      assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n    }\n"
+      "        each(\(texts.map(Self.quoted).joined(separator: ", "))) { json ->\n"
+        + "            assertThrows(json, IllegalArgumentException::class.java) { decoded(\(structure.name).serializer(), json) }\n        }\n"
     }
     out += """
-        }
+          }
 
-        /** A number, true or false in quotes is a string, in a list and an optional too. */
-        @Test
-        fun noTypeIsReadWithANumberOrABooleanInQuotes() {
+          /** A number, true or false in quotes is a string, in a list and an optional too. */
+          @Test
+          fun noTypeIsReadWithANumberOrABooleanInQuotes() {
 
       """
     for structure in structures {
@@ -639,11 +639,11 @@ struct WireFixture {
       if !texts.isEmpty { out += refused(structure, texts) }
     }
     out += """
-        }
+          }
 
-        /** One JSON number has many spellings, and each is read as it; Swift's test has the same lists. */
-        @Test
-        fun aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() {
+          /** One JSON number has many spellings, and each is read as it; Swift's test has the same lists. */
+          @Test
+          fun aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() {
 
       """
     for (structure, field, read) in [
@@ -654,9 +654,9 @@ struct WireFixture {
         Self.quoted(try json(structure, setting: [field.jsonName: $0]))
       }
       let want = try kotlinBuilt(structure, setting: [field.name: read])
-      out += "    each(\(texts.joined(separator: ", "))) { json ->\n"
+      out += "        each(\(texts.joined(separator: ", "))) { json ->\n"
       out +=
-        "      assertEquals(json, \(want), decoded(\(structure.name).serializer(), json))\n    }\n"
+        "            assertEquals(json, \(want), decoded(\(structure.name).serializer(), json))\n        }\n"
     }
     for (structure, field, wrong) in [
       (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noWholes),
@@ -666,15 +666,15 @@ struct WireFixture {
         structure, try wrong.map { try json(structure, setting: [field.jsonName: $0]) })
     }
     out += #"""
-        }
+          }
 
-        /** The constructor takes each field that is not optional, and what it builds is a map key. */
-        @Test
-        fun aTypeIsBuiltWithEachArgumentThatIsNotOptionalAndIsAKey() {
-          val keys = mapOf(\#(zero) to "none", \#(one) to "one")
-          assertEquals("one", keys[\#(one)])
-          assertEquals("none", keys[\#(zero)])
-        }
+          /** The constructor takes each field that is not optional, and what it builds is a map key. */
+          @Test
+          fun aTypeIsBuiltWithEachArgumentThatIsNotOptionalAndIsAKey() {
+              val keys = mapOf(\#(zero) to "none", \#(one) to "one")
+              assertEquals("one", keys[\#(one)])
+              assertEquals("none", keys[\#(zero)])
+          }
 
       """#
     let (type, name, key, made) = (timed.name, time.name, time.jsonName, Self.madeSecond)
@@ -684,105 +684,105 @@ struct WireFixture {
     }
     out += #"""
 
-        /**
-         * A time the app made, finer than a millisecond, is written as the nearest millisecond since 1970,
-         * as Swift writes it, and read back as that millisecond; a text, of digits too, and a number with a
-         * fraction are refused, not read as none.
-         */
-        @Test
-        fun aTimeIsWrittenAsTheNearestMillisecondAndATextIsRefused() {
-          val made = \#(try at("123_400_000"))
-          val written = ApiJson.encodeToJsonElement(\#(type).serializer(), made).jsonObject
-          assertEquals(JsonPrimitive(\#(made)123L), written["\#(key)"])
-          assertEquals(Instant.fromEpochMilliseconds(\#(made)123L), ApiJson.decodeFromJsonElement(\#(type).serializer(), written).\#(name))
-          for ((nanoseconds, milliseconds) in listOf(123_500_000 to \#(made)124L, 999_600_000 to \#(made + 1)000L)) {
-            val pastTheHalf = \#(try at("nanoseconds"))
-            assertEquals(
-                JsonPrimitive(milliseconds),
-                ApiJson.encodeToJsonElement(\#(type).serializer(), pastTheHalf).jsonObject["\#(key)"])
-          }
-          for (text in listOf("\"tomorrow\"", "\"\#(made)123\"", "\#(made)123.5")) {
-            assertThrows(text, IllegalArgumentException::class.java) { decoded(\#(type).serializer(), \#(Self.quoted(try json(timed, setting: [key: "$text"])))) }
-          }
-        }
-
-        /** No time is no key, as in Swift. */
-        @Test
-        fun noTimeIsWrittenAsNoKey() {
-          val written = ApiJson.encodeToJsonElement(\#(type).serializer(), \#(try kotlinBuilt(timed))).jsonObject
-          assertNull(written["\#(key)"])
-        }
-
-        /** A document is read from the bytes its Swift server writes, where no value is no key. */
-        @Test
-        fun aDocumentIsReadFromTheBytesSwiftWrites() {
-          val catalog =
-              Catalog(
-                  updated = Instant.fromEpochMilliseconds(1796976001456L),
-                  title = "rock/live",
-                  cover = null,
-                  albums =
-                      listOf(
-                          Album(title = "AC/DC", rating = 4.1, isrc = "TWA471200001", isReissue = true, released = Instant.fromEpochMilliseconds(1796976000123L)),
-                          Album(title = "", rating = 0.1, isrc = null, isReissue = false, released = null),
-                      ),
-              )
-          assertEquals(catalog, decoded(Catalog.serializer(), \#(Self.quoted(Self.documentJSON))))
-        }
-
-        /**
-         * An enum of structs is an object of one key, its case's name, with the struct under it; a key that is
-         * no case's is skipped as in a class, and is no case.
-         */
-        @Test
-        fun anEnumOfStructsIsReadAndWrittenByItsCasesName() {
-          val board = Board(first = Attachment.link(Link(url = "u")), all = emptyList(), slots = emptyList())
-          each(\#(Self.linked.map(Self.quoted).joined(separator: ", "))) { json ->
-            assertEquals(json, board, decoded(Board.serializer(), json))
-          }
-          assertEquals(ApiJson.parseToJsonElement(\#(Self.quoted(Self.linked[0]))), ApiJson.parseToJsonElement(ApiJson.encodeToString(Board.serializer(), board)))
-          each(\#(Self.noAttachments.map(Self.quoted).joined(separator: ", "))) { json ->
-            assertThrows(json, IllegalArgumentException::class.java) { decoded(Board.serializer(), json) }
-          }
-          val photo = decoded(Board.serializer(), \#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first
-          val taken =
-              when (photo) {
-                is Attachment.photo -> photo.value.taken
-                is Attachment.link, is Attachment.shelves, is Attachment.`in`, is Attachment.init, is Attachment.`val`,
-                is Attachment.hashValue, is Attachment.serializer, is Attachment.descriptor, is Attachment.value,
-                is Attachment.encode -> null
+          /**
+           * A time the app made, finer than a millisecond, is written as the nearest millisecond since 1970,
+           * as Swift writes it, and read back as that millisecond; a text, of digits too, and a number with a
+           * fraction are refused, not read as none.
+           */
+          @Test
+          fun aTimeIsWrittenAsTheNearestMillisecondAndATextIsRefused() {
+              val made = \#(try at("123_400_000"))
+              val written = ApiJson.encodeToJsonElement(\#(type).serializer(), made).jsonObject
+              assertEquals(JsonPrimitive(\#(made)123L), written["\#(key)"])
+              assertEquals(Instant.fromEpochMilliseconds(\#(made)123L), ApiJson.decodeFromJsonElement(\#(type).serializer(), written).\#(name))
+              for ((nanoseconds, milliseconds) in listOf(123_500_000 to \#(made)124L, 999_600_000 to \#(made + 1)000L)) {
+                  val pastTheHalf = \#(try at("nanoseconds"))
+                  assertEquals(
+                      JsonPrimitive(milliseconds),
+                      ApiJson.encodeToJsonElement(\#(type).serializer(), pastTheHalf).jsonObject["\#(key)"])
               }
-          assertEquals(Instant.fromEpochSeconds(2L), taken)
-        }
-
-        /**
-         * A string of an enum of known values is the constant of a value this build knows; one it does not know
-         * is kept and written back as it came.
-         */
-        @Test
-        fun aKnownValueIsItsConstantAndAnUnknownOneIsKept() {
-          val json = """{"app":"Paper 筆記","others":["notes","web"],"last":"desk","reason":{"word":"default"}}"""
-          val known = Origin(app = NoteApp.paper, others = listOf(NoteApp.notes, NoteApp.web), last = NoteApp.desk, reason = Reason(word = Word.default))
-          assertEquals(known, decoded(Origin.serializer(), json))
-          assertEquals(json, ApiJson.encodeToString(Origin.serializer(), known))
-          val later = """{"app":"slate","others":["notes","slate"],"last":"slate","reason":{"word":"slate"}}"""
-          val read = decoded(Origin.serializer(), later)
-          val app =
-              when (read.app) {
-                NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk -> "known"
-                else -> read.app.rawValue
+              for (text in listOf("\"tomorrow\"", "\"\#(made)123\"", "\#(made)123.5")) {
+                  assertThrows(text, IllegalArgumentException::class.java) { decoded(\#(type).serializer(), \#(Self.quoted(try json(timed, setting: [key: "$text"])))) }
               }
-          assertEquals("slate", app)
-          assertEquals(later, ApiJson.encodeToString(Origin.serializer(), read))
-          val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer, Word.listOf)
-          val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf")
-          assertEquals(names, words.map { it.rawValue })
-          assertEquals(words, Word.known)
-          assertEquals(listOf(NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk), NoteApp.known)
-          for (wrong in listOf("""{"app":1,"others":[],"reason":{"word":""}}""", """{"app":"notes","others":[null],"reason":{"word":""}}""")) {
-            assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
           }
-        }
+
+          /** No time is no key, as in Swift. */
+          @Test
+          fun noTimeIsWrittenAsNoKey() {
+              val written = ApiJson.encodeToJsonElement(\#(type).serializer(), \#(try kotlinBuilt(timed))).jsonObject
+              assertNull(written["\#(key)"])
+          }
+
+          /** A document is read from the bytes its Swift server writes, where no value is no key. */
+          @Test
+          fun aDocumentIsReadFromTheBytesSwiftWrites() {
+              val catalog =
+                  Catalog(
+                      updated = Instant.fromEpochMilliseconds(1796976001456L),
+                      title = "rock/live",
+                      cover = null,
+                      albums =
+                          listOf(
+                              Album(title = "AC/DC", rating = 4.1, isrc = "TWA471200001", isReissue = true, released = Instant.fromEpochMilliseconds(1796976000123L)),
+                              Album(title = "", rating = 0.1, isrc = null, isReissue = false, released = null),
+                          ),
+                  )
+              assertEquals(catalog, decoded(Catalog.serializer(), \#(Self.quoted(Self.documentJSON))))
+          }
+
+          /**
+           * An enum of structs is an object of one key, its case's name, with the struct under it; a key that is
+           * no case's is skipped as in a class, and is no case.
+           */
+          @Test
+          fun anEnumOfStructsIsReadAndWrittenByItsCasesName() {
+              val board = Board(first = Attachment.link(Link(url = "u")), all = emptyList(), slots = emptyList())
+              each(\#(Self.linked.map(Self.quoted).joined(separator: ", "))) { json ->
+                  assertEquals(json, board, decoded(Board.serializer(), json))
+              }
+              assertEquals(ApiJson.parseToJsonElement(\#(Self.quoted(Self.linked[0]))), ApiJson.parseToJsonElement(ApiJson.encodeToString(Board.serializer(), board)))
+              each(\#(Self.noAttachments.map(Self.quoted).joined(separator: ", "))) { json ->
+                  assertThrows(json, IllegalArgumentException::class.java) { decoded(Board.serializer(), json) }
+              }
+              val photo = decoded(Board.serializer(), \#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first
+              val taken =
+                  when (photo) {
+                      is Attachment.photo -> photo.value.taken
+                      is Attachment.link, is Attachment.shelves, is Attachment.`in`, is Attachment.init, is Attachment.`val`,
+                      is Attachment.hashValue, is Attachment.serializer, is Attachment.descriptor, is Attachment.value,
+                      is Attachment.encode -> null
+                  }
+              assertEquals(Instant.fromEpochSeconds(2L), taken)
+          }
+
+          /**
+           * A string of an enum of known values is the constant of a value this build knows; one it does not know
+           * is kept and written back as it came.
+           */
+          @Test
+          fun aKnownValueIsItsConstantAndAnUnknownOneIsKept() {
+              val json = """{"app":"Paper 筆記","others":["notes","web"],"last":"desk","reason":{"word":"default"}}"""
+              val known = Origin(app = NoteApp.paper, others = listOf(NoteApp.notes, NoteApp.web), last = NoteApp.desk, reason = Reason(word = Word.default))
+              assertEquals(known, decoded(Origin.serializer(), json))
+              assertEquals(json, ApiJson.encodeToString(Origin.serializer(), known))
+              val later = """{"app":"slate","others":["notes","slate"],"last":"slate","reason":{"word":"slate"}}"""
+              val read = decoded(Origin.serializer(), later)
+              val app =
+                  when (read.app) {
+                      NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk -> "known"
+                      else -> read.app.rawValue
+                  }
+              assertEquals("slate", app)
+              assertEquals(later, ApiJson.encodeToString(Origin.serializer(), read))
+              val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer, Word.listOf)
+              val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf")
+              assertEquals(names, words.map { it.rawValue })
+              assertEquals(words, Word.known)
+              assertEquals(listOf(NoteApp.notes, NoteApp.paper, NoteApp.web, NoteApp.desk), NoteApp.known)
+              for (wrong in listOf("""{"app":1,"others":[],"reason":{"word":""}}""", """{"app":"notes","others":[null],"reason":{"word":""}}""")) {
+                  assertThrows(wrong, IllegalArgumentException::class.java) { decoded(Origin.serializer(), wrong) }
+              }
+          }
       }
 
       """#
