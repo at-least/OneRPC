@@ -12,9 +12,8 @@ func targets(of api: String) -> [Target] {
   ]
 }
 
-let apis = [
-  "GetsAlone", "SignedInAlone", "SignedOutAlone", "GetAndSignedIn", "SignedOutAndSignedIn",
-]
+// each has no method of a kind the other has, and TwoVersions answers both as one server's two versions
+let apis = ["GetsAlone", "SignedInAlone"]
 
 let package = Package(
   name: "Reduced",
@@ -22,7 +21,7 @@ let package = Package(
   targets: apis.flatMap(targets) + [
     .target(
       name: "TwoVersions",
-      dependencies: ["GetAndSignedIn", "SignedOutAndSignedIn"].flatMap { api in
+      dependencies: apis.flatMap { api in
         [.target(name: api + "API"), .target(name: api + "Server")]
       },
       swiftSettings: strict),

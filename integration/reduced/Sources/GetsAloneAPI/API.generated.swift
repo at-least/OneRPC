@@ -40,7 +40,7 @@ public enum API {
     }
 
     /// What every method's path starts with, relative to the server's base URL.
-    public static let pathPrefix = ""
+    public static let pathPrefix = "v1/"
 }
 
 /// One request of the API: name is its method's, the path after API.pathPrefix.
@@ -129,6 +129,17 @@ extension APISignedOutTransport {
     public func listNotes() async throws(APICallError<Failure>) -> API.ListNotes.Output {
         try await APICallError.answer(to: .get(name: "ListNotes"), send: send)
     }
+}
+
+/// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
+/// has no answer to return. Its requests are the SignedIn methods': each carries what tells the server who calls.
+public protocol APISignedInTransport: Sendable {
+    associatedtype Failure: Error
+
+    func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+}
+
+extension APISignedInTransport {
 }
 
 // on the error type: its Failure is send's, and APICallError.answer is no method of the schema's own name

@@ -71,47 +71,25 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
 
 
     """
-  var generics: [String] = []
-  var handlers: [String] = []
-  if !signedOut.isEmpty {
-    out += """
-      /// The methods a caller has before it signs in.
-      public protocol APISignedOutHandler: Sendable {
-          /// What a method throws: an APIFailure, answered as its status and body.
-          associatedtype Failure: APIFailure
-
-      \(signedOut)}
+  out += """
+    /// The methods a caller has before it signs in. An API with none has it too, empty, so a server's call of
+    /// apiAnswer is the same whatever kinds of method the API has.
+    public protocol APISignedOutHandler: Sendable {
+        /// What a method throws: an APIFailure, answered as its status and body.
+        associatedtype Failure: APIFailure
+    \(signedOut.isEmpty ? "" : "\n" + signedOut)}
 
 
-      """
-    generics.append("SignedOut: APISignedOutHandler")
-    handlers.append("signedOut: SignedOut")
-  }
-  if !signedIn.isEmpty {
-    out += """
-      /// The methods of a signed-in caller, each given who calls.
-      public protocol APISignedInHandler: Sendable {
-          /// Who calls, as the server knows them.
-          associatedtype Identity: Sendable
-          /// What a method throws: an APIFailure, answered as its status and body.
-          associatedtype Failure: APIFailure
-
-      \(signedIn)}
+    /// The methods of a signed-in caller, each given who calls. An API with none has it too, empty.
+    public protocol APISignedInHandler: Sendable {
+        /// Who calls, as the server knows them.
+        associatedtype Identity: Sendable
+        /// What a method throws: an APIFailure, answered as its status and body.
+        associatedtype Failure: APIFailure
+    \(signedIn.isEmpty ? "" : "\n" + signedIn)}
 
 
-      """
-    generics.append("SignedIn: APISignedInHandler")
-    handlers.append("signedIn: SignedIn")
-    handlers.append(
-      "signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>"
-    )
-    // without it the closure is sent off the caller's actor, and one that reads the actor's state does not compile
-    handlers.append("isolation: isolated (any Actor)? = #isolation")
-  }
-  let failure = signedIn.isEmpty ? "SignedOut.Failure" : "SignedIn.Failure"
-  let oneFailure =
-    signedOut.isEmpty || signedIn.isEmpty ? "" : " where SignedOut.Failure == SignedIn.Failure"
-  let hasPost = methods.contains { if case .get = $0.call { false } else { true } }
+    """
   let takesNothing = methods.contains {
     switch $0.call {
     case .signedOut(nil), .signedIn(nil): true
@@ -192,7 +170,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
         public enum Outcome: Sendable {
             /// The handler's output of this method, answered 200.
             case output(method: String)
-            /// What the method's handler\(signedIn.isEmpty ? "" : " or signedInCall") threw, answered 500 when its status is 200.
+            /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
             case failed(method: String, Failure)
             /// A request apiAnswer answered itself.
             case unanswered(APIUnanswered)
@@ -206,11 +184,18 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
     /// path below the server's base URL, with the slash before it and without the query: "/" + API.pathPrefix and a
     /// method's name. The answer is 200 and the JSON of the method's output, its keys sorted, from the handler the
     /// request names; the status and the JSON of the body of what was thrown; or, for a request it answers itself, an
-    /// APIUnanswered's status and the JSON of Failure.body(of:).\(signedIn.isEmpty ? "" : "\n///\n/// signedInCall stands around each call of a signed-in method, and is called for no other: it finds who calls, or\n/// throws, and returns what call, the rest of it from reading the input on, answers:\n/// { call throws(Failure) in await call(try await userID()) }.")
-    public func apiAnswer<\(generics.joined(separator: ", "))>(
-        verb: String, path: String, body: Data, \(handlers.joined(separator: ", "))
-    ) async -> APIAnswer<\(failure)>\(oneFailure) {
-        typealias Failed = APIAnswerError<\(failure)>
+    /// APIUnanswered's status and the JSON of Failure.body(of:).
+    ///
+    /// signedInCall stands around each call of a signed-in method, and is called for no other: it finds who calls, or
+    /// throws, and returns what call, the rest of it from reading the input on, answers:
+    /// { call throws(Failure) in await call(try await userID()) }. It runs on the caller's actor, so it may read
+    /// what that actor holds.
+    public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandler>(
+        verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
+        isolation: isolated (any Actor)? = #isolation,
+        signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>
+    ) async -> APIAnswer<SignedIn.Failure> where SignedOut.Failure == SignedIn.Failure {
+        typealias Failed = APIAnswerError<SignedIn.Failure>
         do throws(Failed) {
             let prefix = "/" + API.pathPrefix
             switch path.hasPrefix(prefix) ? path.dropFirst(prefix.count) : "" {
@@ -246,7 +231,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
             }
         }
 
-    \(hasPost ? serverInput : "")    static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
+    \(serverInput)    static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
             do {
                 return try JSONEncoder.wire.encode(output)
             } catch {
@@ -257,7 +242,7 @@ func serverText(_ schema: Schema, apiModule: String, schemaFolder: String) -> St
 
     \(swiftEncoder)
     """
-  return out + "\n" + swiftWhyUnwritten + (hasPost ? "\n" + swiftWhyUnread : "")
+  return out + "\n" + swiftWhyUnwritten + "\n" + swiftWhyUnread
 }
 
 private let serverInput = #"""

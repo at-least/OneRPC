@@ -6,12 +6,22 @@
 public import Foundation
 public import GetsAloneAPI
 
-/// The methods a caller has before it signs in.
+/// The methods a caller has before it signs in. An API with none has it too, empty, so a server's call of
+/// apiAnswer is the same whatever kinds of method the API has.
 public protocol APISignedOutHandler: Sendable {
     /// What a method throws: an APIFailure, answered as its status and body.
     associatedtype Failure: APIFailure
 
     func listNotes() async throws(Failure) -> API.ListNotes.Output
+}
+
+
+/// The methods of a signed-in caller, each given who calls. An API with none has it too, empty.
+public protocol APISignedInHandler: Sendable {
+    /// Who calls, as the server knows them.
+    associatedtype Identity: Sendable
+    /// What a method throws: an APIFailure, answered as its status and body.
+    associatedtype Failure: APIFailure
 }
 
 /// A request apiAnswer answers itself, with neither a handler's output nor what one threw, and why.
@@ -87,7 +97,7 @@ public struct APIAnswer<Failure: APIFailure>: Sendable {
     public enum Outcome: Sendable {
         /// The handler's output of this method, answered 200.
         case output(method: String)
-        /// What the method's handler threw, answered 500 when its status is 200.
+        /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
         case failed(method: String, Failure)
         /// A request apiAnswer answered itself.
         case unanswered(APIUnanswered)
@@ -102,10 +112,17 @@ extension APIAnswer.Outcome: Equatable where Failure: Equatable {}
 /// method's name. The answer is 200 and the JSON of the method's output, its keys sorted, from the handler the
 /// request names; the status and the JSON of the body of what was thrown; or, for a request it answers itself, an
 /// APIUnanswered's status and the JSON of Failure.body(of:).
-public func apiAnswer<SignedOut: APISignedOutHandler>(
-    verb: String, path: String, body: Data, signedOut: SignedOut
-) async -> APIAnswer<SignedOut.Failure> {
-    typealias Failed = APIAnswerError<SignedOut.Failure>
+///
+/// signedInCall stands around each call of a signed-in method, and is called for no other: it finds who calls, or
+/// throws, and returns what call, the rest of it from reading the input on, answers:
+/// { call throws(Failure) in await call(try await userID()) }. It runs on the caller's actor, so it may read
+/// what that actor holds.
+public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandler>(
+    verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
+    isolation: isolated (any Actor)? = #isolation,
+    signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>
+) async -> APIAnswer<SignedIn.Failure> where SignedOut.Failure == SignedIn.Failure {
+    typealias Failed = APIAnswerError<SignedIn.Failure>
     do throws(Failed) {
         let prefix = "/" + API.pathPrefix
         switch path.hasPrefix(prefix) ? path.dropFirst(prefix.count) : "" {
@@ -144,6 +161,14 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
     static func allow(_ allowed: APIVerb, sent verb: String, to method: String) throws(Self) {
         if verb != allowed.rawValue {
             throw .unanswered(.wrongVerb(method: method, allowed: allowed))
+        }
+    }
+
+    static func input<Input: Decodable>(_ body: Data, of method: String) throws(Self) -> Input {
+        do {
+            return try JSONDecoder().decode(Input.self, from: body)
+        } catch {
+            throw .unanswered(.unreadableInput(method: method, why: error.whyUnread))
         }
     }
 
@@ -188,5 +213,37 @@ extension Error {
     fileprivate var whyUnwritten: String {
         guard case .invalidValue(_, let context) = self as? EncodingError else { return "a value JSON cannot hold" }
         return "\(context.codingPath.place): a value JSON cannot hold"
+    }
+}
+
+extension Error {
+    /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
+    /// which may be a secret.
+    fileprivate var whyUnread: String {
+        guard let error = self as? DecodingError else { return "\(self)" }
+        func kind(_ type: Any.Type) -> String {
+            switch type {
+            case is String.Type: "a string"
+            case is Bool.Type: "true or false"
+            case is any Numeric.Type: "a number"
+            case is [Any].Type: "an array"
+            default: "an object"
+            }
+        }
+        switch error {
+        case .valueNotFound(let type, let context):
+            return "\(context.codingPath.place): expected \(kind(type)), found null"
+        case .typeMismatch(let type, let context):
+            return "\(context.codingPath.place): expected \(kind(type))"
+        // a decoder may give a number of the wrong size or a fraction this error, with no path
+        case .dataCorrupted(let context) where context.codingPath.isEmpty:
+            return "the body is not JSON, or holds a number its field cannot"
+        case .dataCorrupted(let context):
+            return "\(context.codingPath.place): a value the field cannot hold"
+        case .keyNotFound(let key, let context):
+            return "\((context.codingPath + [key]).place): missing"
+        @unknown default:
+            return "\(error)"
+        }
     }
 }

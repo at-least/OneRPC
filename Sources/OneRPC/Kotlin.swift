@@ -191,17 +191,10 @@ func kotlinText(
   }
   let answersNothing = methods.contains { $0.output == nil }
   var transports = ""
-  // one for each kind of caller, as the Swift client has
-  for (name, what, has) in [
-    (
-      "ApiSignedOutTransport",
-      signedOutRequests, methods.contains { !$0.isSignedIn }
-    ),
-    (
-      "ApiSignedInTransport",
-      signedInRequests, methods.contains(where: \.isSignedIn)
-    ),
-  ] where has {
+  // one for each kind of caller, as the Swift client has, an API with no method of a kind too
+  for (name, what) in [
+    ("ApiSignedOutTransport", signedOutRequests), ("ApiSignedInTransport", signedInRequests),
+  ] {
     transports += """
       /**
        * Sends one request, its verb, path and body, and returns the answer, whatever the status;

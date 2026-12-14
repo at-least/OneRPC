@@ -13,7 +13,7 @@ wire_tests=11
 client_tests=12
 kotlin_client_tests=13
 server_tests=27
-two_versions_tests=2
+two_versions_tests=3
 kotlin_reports=TEST-app.api
 server_tests_file=Tests/ServerTests/APIServerTests.swift
 
@@ -71,10 +71,10 @@ swift_result() {
 reduced_result() {
   local step=$1 build_output=$2 build_status=$3
   if [ "$build_status" = 0 ] && grep -Eq "Test run with $two_versions_tests tests in 1 suite passed" "$build_output"; then
-    result "$step" passed "each API with fewer kinds of method builds with its handlers, a call of apiAnswer and a transport of each kind it has with a call of each, and one module answers two versions" "${4:-}"
+    result "$step" passed "each API that lacks a kind of method builds with an empty handler and transport of it, and one module answers two versions" "${4:-}"
   else
     swift_why "$build_output"
-    result "$step" failed "integration/reduced did not build: an API with fewer kinds of method has a server file its handlers or its call of apiAnswer do not fit, or one module does not answer two versions" "${4:-}"
+    result "$step" failed "integration/reduced did not build: an API that lacks a kind of method has a file its empty handler, its call of apiAnswer or its transport does not fit, or one module does not answer two versions" "${4:-}"
   fi
 }
 

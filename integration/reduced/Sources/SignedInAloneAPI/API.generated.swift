@@ -54,7 +54,7 @@ public enum API {
     }
 
     /// What every method's path starts with, relative to the server's base URL.
-    public static let pathPrefix = ""
+    public static let pathPrefix = "v2/"
 }
 
 /// One request of the API: name is its method's, the path after API.pathPrefix.
@@ -129,6 +129,17 @@ extension APICallError: CustomStringConvertible {
         case .unreadableAnswer(let method, let response, let why): "\(method)'s answer of status \(response.status) is not read: \(why)"
         }
     }
+}
+
+/// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
+/// has no answer to return. Its requests are the Get and SignedOut methods', called before sign-in: they take no token.
+public protocol APISignedOutTransport: Sendable {
+    associatedtype Failure: Error
+
+    func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+}
+
+extension APISignedOutTransport {
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it

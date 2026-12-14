@@ -6,7 +6,8 @@
 public import App
 public import Foundation
 
-/// The methods a caller has before it signs in.
+/// The methods a caller has before it signs in. An API with none has it too, empty, so a server's call of
+/// apiAnswer is the same whatever kinds of method the API has.
 public protocol APISignedOutHandler: Sendable {
     /// What a method throws: an APIFailure, answered as its status and body.
     associatedtype Failure: APIFailure
@@ -20,7 +21,8 @@ public protocol APISignedOutHandler: Sendable {
     func `is`(_ input: API.Is.Input) async throws(Failure)
 }
 
-/// The methods of a signed-in caller, each given who calls.
+
+/// The methods of a signed-in caller, each given who calls. An API with none has it too, empty.
 public protocol APISignedInHandler: Sendable {
     /// Who calls, as the server knows them.
     associatedtype Identity: Sendable
@@ -125,9 +127,12 @@ extension APIAnswer.Outcome: Equatable where Failure: Equatable {}
 ///
 /// signedInCall stands around each call of a signed-in method, and is called for no other: it finds who calls, or
 /// throws, and returns what call, the rest of it from reading the input on, answers:
-/// { call throws(Failure) in await call(try await userID()) }.
+/// { call throws(Failure) in await call(try await userID()) }. It runs on the caller's actor, so it may read
+/// what that actor holds.
 public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandler>(
-    verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn, signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>, isolation: isolated (any Actor)? = #isolation
+    verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
+    isolation: isolated (any Actor)? = #isolation,
+    signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>
 ) async -> APIAnswer<SignedIn.Failure> where SignedOut.Failure == SignedIn.Failure {
     typealias Failed = APIAnswerError<SignedIn.Failure>
     do throws(Failed) {

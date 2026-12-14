@@ -1,8 +1,8 @@
 import Foundation
-import GetAndSignedInAPI
-import GetAndSignedInServer
+import GetsAloneAPI
+import GetsAloneServer
 
-/// The older version, whose file names its own types as they are.
+/// The older version, which has no signed-in method: its handler of them is empty and its closure never called.
 enum V1 {
   static func answer(verb: String, path: String, body: Data, caller: String) async -> APIResponse {
     await apiAnswer(
@@ -23,15 +23,25 @@ enum V1 {
 
   struct SignedOut: APISignedOutHandler {
     func listNotes() async throws(Refused) -> API.ListNotes.Output {
-      API.ListNotes.Output(notes: [])
+      API.ListNotes.Output(notes: ["older"])
     }
   }
 
   struct SignedIn: APISignedInHandler {
-    func putNote(_ input: API.PutNote.Input, as identity: String) async throws(Refused)
-      -> API.PutNote.Output
-    {
-      API.PutNote.Output(notes: ["older " + input.note])
+    typealias Identity = String
+    typealias Failure = Refused
+  }
+
+  /// Both transports, the signed-in one with no method to call.
+  struct Loopback: APISignedOutTransport, APISignedInTransport {
+    func send(_ request: APIRequest) async -> APIResponse {
+      await V1.answer(
+        verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+        caller: "ann")
     }
+  }
+
+  static func called() async throws(APICallError<Never>) -> API.ListNotes.Output {
+    try await Loopback().listNotes()
   }
 }

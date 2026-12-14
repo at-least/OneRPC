@@ -30,18 +30,11 @@ func internalKotlin() -> Config {
   return config
 }
 
-let reducedAPIs = [
-  "GetsAlone", "SignedInAlone", "SignedOutAlone", "GetAndSignedIn", "SignedOutAndSignedIn",
-]
+let reducedAPIs = ["GetsAlone", "SignedInAlone"]
 
 func reduced(_ name: String) -> Config {
-  // the two that TwoVersions answers side by side have the prefixes of two versions
-  let prefix =
-    switch name {
-    case "GetAndSignedIn": "v1/"
-    case "SignedOutAndSignedIn": "v2/"
-    default: ""
-    }
+  // TwoVersions answers both side by side, as the prefixes of two versions
+  let prefix = name == "GetsAlone" ? "v1/" : "v2/"
   return Config(
     pathPrefix: prefix, schemaFolder: "Tests/OneRPCTests/ReducedFixtures/\(name)/",
     swiftFolder: "integration/reduced/Sources/\(name)API/", kotlin: nil,
@@ -179,7 +172,7 @@ struct IntegrationTests {
     }
   }
 
-  @Test func integrationReducedBuildsEachReducedAPIWithHandlersWrittenByHand() throws {
+  @Test func integrationReducedBuildsEachReducedAPI() throws {
     let folder = root.appending(path: "integration/reduced/")
     let package = try String(contentsOf: folder.appending(path: "Package.swift"), encoding: .utf8)
     let list = package.components(separatedBy: "\nlet apis = [").dropFirst().first?
@@ -191,13 +184,6 @@ struct IntegrationTests {
       apis == reducedAPIs,
       "integration/reduced/Package.swift's apis is not reducedAPIs, each name between quotes: \(reducedAPIs)"
     )
-    for name in reducedAPIs {
-      let handlers = "Sources/\(name)Server/Handlers.swift"
-      #expect(
-        FileManager.default.fileExists(atPath: folder.appending(path: handlers).path),
-        "integration/reduced has no \(handlers), the handlers and the call of apiAnswer that build with \(name)'s files"
-      )
-    }
   }
 
   @Test func everyTypesSampleSetsEachFieldToAValueOfItsOwn() throws {
@@ -557,6 +543,10 @@ struct IntegrationTests {
     (
       "kotlin_client_tests", "integration/kotlin/src/test/kotlin/app/api/ApiClientTest.kt",
       "\n    @Test\n"
+    ),
+    (
+      "two_versions_tests", "integration/reduced/Tests/TwoVersionsTests/TwoVersionsTests.swift",
+      "\n  @Test"
     ),
   ])
   func integrationShCountsTheTestsOfEachFileWrittenByHand(

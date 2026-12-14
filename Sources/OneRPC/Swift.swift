@@ -491,22 +491,14 @@ private func client(methods: [Method], errorBody: String) -> String {
   if methods.contains(where: { $0.output == nil }) {
     out += nothingType(readAs: "the answer of a method with no output")
   }
-  let signedOut = methods.filter { !$0.isSignedIn }
-  let signedIn = methods.filter(\.isSignedIn)
-  if !signedOut.isEmpty {
-    out += transport(
-      "APISignedOutTransport",
-      comment:
-        "Its requests are the Get and SignedOut methods', called before sign-in: they take no token.",
-      methods: signedOut)
-  }
-  if !signedIn.isEmpty {
-    out += transport(
-      "APISignedInTransport",
-      comment:
-        "Its requests are the SignedIn methods': each carries what tells the server who calls.",
-      methods: signedIn)
-  }
+  out += transport(
+    "APISignedOutTransport",
+    comment: signedOutRequests,
+    methods: methods.filter { !$0.isSignedIn })
+  out += transport(
+    "APISignedInTransport",
+    comment: signedInRequests,
+    methods: methods.filter(\.isSignedIn))
   return out + clientAnswer(errorBody: errorBody) + swiftEncoder + "\n" + swiftWhyUnwritten + "\n"
     + swiftWhyUnread
 }

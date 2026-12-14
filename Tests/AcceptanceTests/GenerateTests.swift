@@ -211,7 +211,7 @@ struct GenerateTests {
 
   /// Code that holds a transport of one kind has no function of the other's methods, and send knows from its
   /// protocol whether to send a token.
-  @Test func eachKindOfCallerHasATransportOfItsOwnAndAKindWithNoMethodHasNone() throws {
+  @Test func eachKindOfCallerHasATransportOfItsOwnAndAKindWithNoMethodHasAnEmptyOne() throws {
     let config = withKotlin()
     let signedIn = "enum PutNote: SignedIn \(heldTypes)\n"
     let signedOut = "enum ListShelves: Get { struct Output { var id: String } }\n"
@@ -227,11 +227,46 @@ struct GenerateTests {
     #expect(swift.contains("public protocol APISignedInTransport: Sendable {\n"))
     #expect(kotlin.contains("public fun interface ApiSignedOutTransport {\n"))
     #expect(kotlin.contains("public fun interface ApiSignedInTransport {\n"))
-    for (schema, absent) in [(signedIn, "SignedOutTransport"), (signedOut, "SignedInTransport")] {
+    // so an app's transport is written the same whatever kinds of method the API has
+    for (schema, empty) in [(signedIn, "SignedOut"), (signedOut, "SignedIn")] {
       let written = try generate(config, schema: ["A.swift": schema])
-      for file in [apiFile, kotlinFile] {
-        #expect(try #require(written[file]).contains(absent) == false, "\(file) of \(schema)")
-      }
+      #expect(
+        try #require(written[apiFile]).contains("extension API\(empty)Transport {\n}\n"),
+        "the Swift file of \(schema)")
+      #expect(
+        try #require(written[kotlinFile]).contains("public fun interface Api\(empty)Transport {\n"),
+        "the Kotlin file of \(schema)")
+    }
+  }
+
+  /// A server's handlers and its call of apiAnswer are written the same whatever kinds of method the API has.
+  @Test func aServerOfAnAPIWithNoMethodOfAKindHasAnEmptyHandlerOfItAndTheSameApiAnswer() throws {
+    var config = withKotlin()
+    config.server = Server(folder: "Sources/Server/", apiModule: "API")
+    let signedIn = "enum PutNote: SignedIn \(heldTypes)\n"
+    let signedOut = "enum ListShelves: Get { struct Output { var id: String } }\n"
+    let apiAnswer = """
+      public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandler>(
+          verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
+          isolation: isolated (any Actor)? = #isolation,
+          signedInCall:
+      """
+    for (schema, empty) in [
+      (
+        signedIn,
+        "public protocol APISignedOutHandler: Sendable {\n    /// What a method throws: an APIFailure, answered as its status and body.\n    associatedtype Failure: APIFailure\n}\n"
+      ),
+      (
+        signedOut,
+        "    associatedtype Identity: Sendable\n    /// What a method throws: an APIFailure, answered as its status and body.\n    associatedtype Failure: APIFailure\n}\n"
+      ),
+    ] {
+      let server = try #require(try generate(config, schema: ["A.swift": schema])[serverFile])
+      #expect(
+        server.contains(empty), "the server's file of \(schema) has no\n\(empty)in\n\(server)")
+      #expect(
+        server.contains(apiAnswer),
+        "the server's file of \(schema) has no\n\(apiAnswer)in\n\(server)")
     }
   }
 
@@ -362,7 +397,7 @@ struct GenerateTests {
       config, schema: ["A.swift": "enum Put: SignedIn \(heldTypes)"])
     let server = try #require(written[serverFile])
     for want in [
-      "signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>,",
+      "signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>\n",
       "    fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {\n",
       """
               case "Put":

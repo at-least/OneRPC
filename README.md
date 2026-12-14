@@ -452,7 +452,8 @@ version's type into the other's, names each with its module, `APIv1.API.Note`. A
 
 Each method is a function on a transport of its kind of caller, as the server's handlers are split:
 `APISignedOutTransport` holds the `Get` and `SignedOut` methods, `APISignedInTransport` the `SignedIn` ones (in Kotlin,
-`ApiSignedOutTransport` and `ApiSignedInTransport`), and an API with no method of a kind has no transport of it. The
+`ApiSignedOutTransport` and `ApiSignedInTransport`), and an API with no method of a kind has that transport all the
+same, with no function, so an app's transports are written the same whatever kinds of method the API has. The
 app implements each with `send` alone: it sends the request's verb, path and body and returns the status and body the
 server answered, whatever the status. Code that holds no signed-in transport, a screen before sign-in, has no
 signed-in method to call, and each `send` knows from its protocol alone whether to send a token: the signed-out one
@@ -538,7 +539,9 @@ protocols and for the `signedInCall` closure. It is an `APIFailure`: it gives th
 schema's error body, of the response it is answered as, and the body of a request `apiAnswer` answers itself. A method
 whose `Input` has no field has a function that takes no input (a signed-in one, who calls alone:
 `func signOut(as identity: Identity)`), and one whose `Output` has no field has a function that returns nothing. An API
-with no method of one kind has no protocol of that kind. The file imports Foundation and `apiModule` alone.
+with no method of one kind has that protocol all the same, empty, and the server's handler of it names its types
+alone, an empty signed-out one `typealias Failure = Refused` and an empty signed-in one `Identity` too
+(`typealias Identity = UserID`): the server's call of `apiAnswer` is the same whatever kinds of method the API has. The file imports Foundation and `apiModule` alone.
 
 ```swift
 enum Refused: APIFailure {
@@ -582,8 +585,8 @@ read and bounded; `apiAnswer` finds the method from them. With them it takes the
 `call`, the rest of the call: it finds who calls, or throws when nobody is signed in, and returns what `call` answers
 for them. `call` reads the input, runs the handler and writes the output, so what the closure sets around it (a
 task-local the log reads) holds for all three. An `APIAnswer` is made by `apiAnswer` alone, so a closure has no other
-answer to return. `apiAnswer` starts no task of its own, and when the API has a signed-in method it runs on the
-caller's actor, so the closure may read what that actor holds, and set a variable of the function around it.
+answer to return. `apiAnswer` starts no task of its own, and runs on the caller's actor, so the closure may read what
+that actor holds, and set a variable of the function around it.
 
 A request the server refuses before it calls `apiAnswer` (a body over the server's bound) is answered with a failure's
 `response`: `Refused.bodyTooLarge.response` is the `APIResponse` `apiAnswer` gives for that failure thrown, its status
@@ -659,13 +662,12 @@ files and the server's, a sample of every type in `wire.json`, and each app's wi
 server tests beside them are written by hand. Each number's sample is one a narrower reader changes (an odd `Int` or
 `Int64` above 2^53, a `Double` a third past an integer, a time off the whole second).
 
-The server's file changes shape with the API: it declares a handler protocol only for a kind of method the API has,
-and `apiAnswer` takes `signedInCall` and runs on the caller's actor only when a method is signed-in. The integration
-schema has every kind, so `integration/reduced` holds the files of five APIs that have fewer, each from a schema
-under `Tests/OneRPCTests/ReducedFixtures/` (gets alone, signed-in posts alone, signed-out posts alone, a get with
-signed-in posts, signed-out with signed-in posts), and beside each server file a `Handlers.swift` written by hand:
-the handlers, a call of `apiAnswer`, and a transport of each kind the API has with a call of each. Its `TwoVersions`
-answers two of them side by side, as a server of two versions does.
+The generated files have the same shape whatever kinds of method the API has: both transports, both handler
+protocols and the same `apiAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs,
+each from a schema under `Tests/OneRPCTests/ReducedFixtures/`, one with a get alone and one with a signed-in post
+alone, built with no upcoming feature; its `TwoVersions`, written by hand, answers both side by side as a server of
+two versions does, with an empty handler for the kind each lacks, and calls each version's method through its
+client.
 
 `swift test` fails while a generated file under `integration/` is stale, and `ONERPC_UPDATE=1 swift test` rewrites
 them.
@@ -696,7 +698,8 @@ the others and are printed last, with the seconds the Mac measured:
 - swift (missing conformance): on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;
 - swift (reduced APIs, Linux), swift (reduced APIs, Darwin): `swift test` in `integration/reduced`, every warning
-  an error, on Linux and on the Mac: each API builds, and one module answers the paths of two versions;
+  an error, on Linux and on the Mac: an API that lacks a kind of method builds with an empty handler and transport of
+  it, and one module answers the paths of two versions;
 - readme: on Linux, the package this README tells a consumer to write, made of its own code blocks: each block
   whose first line is `// <path>.swift`, `Package.swift` with its dependency pointed at this checkout, and the commands
   block, run as it is written. It passes when `swift run generate` wrote the files and the package's one test

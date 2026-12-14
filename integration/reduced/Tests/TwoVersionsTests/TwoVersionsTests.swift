@@ -1,18 +1,19 @@
 import Foundation
 import Testing
-import TwoVersions
+
+@testable import TwoVersions
 
 struct TwoVersionsTests {
   @Test(arguments: [
-    ("/v1/PutNote", #"{"note":"a"}"#, 200, #"{"notes":["older a"]}"#),
-    ("/v2/PutNote", #"{"note":"a"}"#, 200, #"{"notes":["newer a"]}"#),
-    ("/v2/SignIn", #"{"name":"ann"}"#, 200, #"{"token":"ann"}"#),
-    ("/v1/SignIn", #"{"name":"ann"}"#, 404, #"{"code":"unanswered"}"#),
+    ("GET", "/v1/ListNotes", "", 200, #"{"notes":["older"]}"#),
+    ("POST", "/v2/PutNote", #"{"note":"a"}"#, 200, #"{"notes":["ann's newer a"]}"#),
+    ("POST", "/v1/PutNote", #"{"note":"a"}"#, 404, #"{"code":"unanswered"}"#),
+    ("GET", "/v2/ListNotes", "", 404, #"{"code":"unanswered"}"#),
   ])
   func aPathIsAnsweredByTheVersionWhosePrefixItHas(
-    path: String, body: String, status: Int, want: String
+    verb: String, path: String, body: String, status: Int, want: String
   ) async throws {
-    let answer = try #require(await answer(verb: "POST", path: path, body: Data(body.utf8)))
+    let answer = try #require(await answer(verb: verb, path: path, body: Data(body.utf8)))
     #expect(answer.status == status)
     #expect(String(decoding: answer.body, as: UTF8.self) == want)
   }
@@ -20,5 +21,10 @@ struct TwoVersionsTests {
   @Test func aPathOfNeitherVersionIsAnsweredByNone() async {
     let answer = await answer(verb: "POST", path: "/v3/PutNote", body: Data())
     #expect(answer == nil)
+  }
+
+  @Test func eachVersionsClientCallsItsMethodThroughTheServer() async throws {
+    #expect(try await V1.called().notes == ["older"])
+    #expect(try await V2.called().notes == ["ann's newer milk"])
   }
 }
