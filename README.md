@@ -734,8 +734,10 @@ It first checks that the Mac answers ssh, and fails at once when it does not. Th
 ending it: `format`, swift-format's lint with `.swift-format` (`scripts/swift-format.sh format` rewrites the files it
 names); `acceptance`, no `@testable` in `Tests/AcceptanceTests`; `build`, with every warning an error; and
 `kotlin-lint`, `scripts/kotlin-lint.sh lint`: ktfmt's check of the layout of the Kotlin written by hand
-(`scripts/kotlin-lint.sh format` rewrites it) and detekt with `integration/kotlin/detekt.yml` on that and on the
-generated Kotlin, its jars fetched once, into `~/.cache/onerpc-gate`.
+and of Runtime.kt's runtime (`scripts/kotlin-lint.sh format` rewrites them), and detekt on that and on the generated
+Kotlin with `integration/kotlin/detekt.yml`, every Kotlin project's (`~/dotfiles/claude/skills/style/detekt.yml`,
+which the step compares it with), and this project's own `detekt-local.yml`; its jars are fetched once, into
+`~/.cache/onerpc-gate`.
 
 Then its test steps, both run whatever the first gives: `test`, `swift test`, of which a failure prints the failing
 tests' lines alone; and `apps`, `./integration.sh` with its steps' lines. It prints each step with its seconds, and

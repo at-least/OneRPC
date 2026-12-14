@@ -537,7 +537,7 @@ struct IntegrationTests {
       "assertEquals(later, ApiJson.encodeToString(Origin.serializer(), read))",
       "assertEquals(catalog, decoded(Catalog.serializer(), \(JSON.string(WireFixture.documentJSON).compact)))",
     ] {
-      #expect(kotlin.contains(line), "ApiWireTest.kt has no \(line)")
+      #expect(kotlin.contains(line), "ApiWireTest.generated.kt has no \(line)")
     }
     for text in [swift, kotlin] {
       let helpers = text.components(separatedBy: "@Test")[0]
@@ -644,7 +644,7 @@ struct IntegrationTests {
       "APIWireTests.swift has \(swiftTests) tests: integration.sh's wire_tests is that number")
     #expect(
       kotlinTests == swiftTests,
-      "ApiWireTest.kt has \(kotlinTests) tests and APIWireTests.swift \(swiftTests): integration.sh has one wire_tests for both"
+      "ApiWireTest.generated.kt has \(kotlinTests) tests and APIWireTests.swift \(swiftTests): integration.sh has one wire_tests for both"
     )
     #expect(
       swift.components(separatedBy: "\nstruct ").count - 1 == 1,

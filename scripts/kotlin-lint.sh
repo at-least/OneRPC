@@ -68,6 +68,13 @@ if ! ktfmt --dry-run --set-exit-if-changed; then
   exit 1
 fi
 
+# detekt.yml is every Kotlin project's, kept in the Kotlin style's folder; this project's own rules are detekt-local.yml
+shared=$HOME/dotfiles/claude/skills/style/detekt.yml
+if ! cmp -s detekt.yml "$shared"; then
+  echo "kotlin-lint: integration/kotlin/detekt.yml is not $shared: copy that file over it, and put a rule of this project's own in detekt-local.yml" >&2
+  exit 1
+fi
+
 fetch detekt-cli-1.23.8-all.jar \
   https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar \
   2ce2ff952e150baf28a29cda70a363b0340b3e81a55f43e51ec5edffc3d066c1
@@ -98,7 +105,7 @@ fetch junit-$junit.jar $maven/junit/junit/$junit/junit-$junit.jar \
 jdk=$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")
 detekt() { # source folder
   java -jar "$tools/detekt-cli-1.23.8-all.jar" --input "$1" \
-    --config detekt.yml --build-upon-default-config \
+    --config detekt.yml,detekt-local.yml --build-upon-default-config \
     --classpath "$tools/kotlin-stdlib-2.0.21.jar:$tools/kotlinx-serialization-core-jvm-$serialization.jar:$tools/kotlinx-serialization-json-jvm-$serialization.jar:$tools/junit-$junit.jar" \
     --jdk-home "$jdk" --jvm-target 21
 }
