@@ -1,19 +1,20 @@
 /// Every switch over it names each case, with no default, so the compiler asks about a case added later.
 enum FieldType: Equatable {
   case time
+  case optionalTime
   case value(Wire)
 
   fileprivate var heldOutsideLists: String? {
     switch self {
-    case .time: nil
+    case .time, .optionalTime: nil
     case .value(let value): value.heldOutsideLists
     }
   }
 
   var isOptional: Bool {
     switch self {
-    case .time, .value(.optional): true
-    case .value(.string), .value(.bool), .value(.int), .value(.int64), .value(.double),
+    case .optionalTime, .value(.optional): true
+    case .time, .value(.string), .value(.bool), .value(.int), .value(.int64), .value(.double),
       .value(.structure), .value(.known), .value(.choice), .value(.list):
       false
     }
@@ -56,7 +57,7 @@ struct Structure: Equatable {
   let comment: [String]
   let fields: [Field]
 
-  var hasTime: Bool { fields.contains { $0.type == .time } }
+  var hasTime: Bool { fields.contains { $0.type == .time || $0.type == .optionalTime } }
 }
 
 /// The type of a field that is one of these strings today and may be another tomorrow.
@@ -777,15 +778,16 @@ private struct Walk {
         ))
       return nil
     }
-    if written == .optional(.date) {
-      return .time
+    switch written {
+    case .date: return .time
+    case .optional(.date): return .optionalTime
+    default:
+      return wire(
+        written,
+        at: Place(
+          file: declaration.file, line: property.line, field: field, typeText: property.typeText)
+      ).map { .value($0) }
     }
-    return wire(
-      written,
-      at: Place(
-        file: declaration.file, line: property.line, field: field, typeText: property.typeText,
-        isTop: true)
-    ).map { .value($0) }
   }
 
   private struct Place {
@@ -793,12 +795,9 @@ private struct Walk {
     let line: Int
     let field: String
     let typeText: String
-    var isTop: Bool
   }
 
   private mutating func wire(_ written: WrittenType, at place: Place) -> Wire? {
-    var inside = place
-    inside.isTop = false
     func fault(_ text: String) -> Fault {
       Fault("\(place.field) has type \(place.typeText)\(text)", file: place.file, line: place.line)
     }
@@ -808,8 +807,8 @@ private struct Walk {
     case .int: return .int
     case .int64: return .int64
     case .double: return .double
-    case .list(let inner): return wire(inner, at: inside).map { .list($0) }
-    case .optional(let inner): return wire(inner, at: inside).map { .optional($0) }
+    case .list(let inner): return wire(inner, at: place).map { .list($0) }
+    case .optional(let inner): return wire(inner, at: place).map { .optional($0) }
     case .named(let name):
       if let held = declared[.shared(name)] {
         switch held.kind {
@@ -833,9 +832,7 @@ private struct Walk {
     case .date:
       faults.append(
         fault(
-          place.isTop
-            ? "; a time is a field of type Date?, nil for no time"
-            : ", a list of times, which the apps cannot read; write a list of a schema struct that holds the Date?"
+          ", a list of times, which the apps cannot read; write a list of a schema struct that holds the Date"
         ))
       return nil
     }
@@ -845,5 +842,5 @@ private struct Walk {
     ", a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level"
 
   private let typeRule =
-    "a field's type is String, Bool, Int, Int64, Double, Date?, T?, [T], a schema struct, an enum of known values, enum Name: String { case a, b }, or an enum of structs, \(choiceWritten(for: "Name"))"
+    "a field's type is String, Bool, Int, Int64, Double, Date, T?, [T], a schema struct, an enum of known values, enum Name: String { case a, b }, or an enum of structs, \(choiceWritten(for: "Name"))"
 }

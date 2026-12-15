@@ -71,7 +71,7 @@ struct WireFixture {
 
   func sample(_ type: FieldType, path: String, count: inout Int) throws -> JSON {
     switch type {
-    case .time:
+    case .time, .optionalTime:
       count += 1
       return .integer(Self.sampleTime(count))
     case .value(let value): return try sample(value, path: path, count: &count)
@@ -159,14 +159,14 @@ struct WireFixture {
     switch type {
     case .value(.string), .value(.known): "\"\""
     case .value(.bool): "false"
-    case .value(.int), .value(.int64), .value(.double): "0"
+    case .value(.int), .value(.int64), .value(.double), .time: "0"
     case .value(.list): "[]"
     case .value(.structure(let name)): try json(structure(named: .shared(name)))
     case .value(.choice(let name)):
       try choice(named: name).cases.first.map {
         "{\"\($0.name)\":\(try json(structure(named: .shared($0.structure))))}"
       }
-    case .value(.optional), .time: nil
+    case .value(.optional), .optionalTime: nil
     }
   }
 
@@ -199,7 +199,7 @@ struct WireFixture {
 
   private func quotedLiteral(_ type: FieldType) -> String? {
     switch type {
-    case .time: "\"1\""
+    case .time, .optionalTime: "\"1\""
     case .value(let value): quotedLiteral(value)
     }
   }
@@ -253,7 +253,8 @@ struct WireFixture {
         case .value(.bool): "false"
         case .value(.int), .value(.int64), .value(.double): "0"
         case .value(.list): "[]"
-        case .value(.optional), .time: nil
+        case .time: "Date(timeIntervalSince1970: 0)"
+        case .value(.optional), .optionalTime: nil
         case .value(.structure(let name)): try swiftBuilt(try self.structure(named: .shared(name)))
         case .value(.known(let name)): "API.\(name)(rawValue: \"\")"
         case .value(.choice(let name)):
@@ -281,7 +282,8 @@ struct WireFixture {
         case .value(.int), .value(.int64): "0L"
         case .value(.double): "0.0"
         case .value(.list): "emptyList()"
-        case .value(.optional), .time: nil
+        case .time: "Instant.fromEpochMilliseconds(0L)"
+        case .value(.optional), .optionalTime: nil
         case .value(.structure(let name)): try kotlinBuilt(try self.structure(named: .shared(name)))
         case .value(.known(let name)): "\(name)(\"\")"
         case .value(.choice(let name)):
@@ -388,7 +390,8 @@ struct WireFixture {
         "            #expect(throws: DecodingError.self, \"\(structure.name) from \\(json)\") { try decoded(API.\(structure.name).self, json) }\n        }\n"
     }
     let (keyed, int) = try field(.value(.int))
-    let (timed, time) = try field(.time)
+    let (timed, time) = try field(.optionalTime)
+    let (dated, date) = try field(.time)
     let (weighed, double) = try field(.value(.double))
     let (marked, bool) = try field(.value(.bool))
     out += """
@@ -415,6 +418,7 @@ struct WireFixture {
     for (structure, field, read, spellings) in [
       (keyed, int, "5", Self.spellingsOfFive), (weighed, double, "5", Self.spellingsOfFive),
       (timed, time, "Date(timeIntervalSince1970: 0.005)", Self.spellingsOfFive),
+      (dated, date, "Date(timeIntervalSince1970: 0.005)", Self.spellingsOfFive),
       (keyed, int, "9007199254740993", Self.spellingsOfOddLarge),
     ] {
       let texts = try spellings.map {
@@ -426,7 +430,7 @@ struct WireFixture {
     }
     for (structure, field, wrong) in [
       (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noWholes),
-      (marked, bool, Self.noBools),
+      (dated, date, Self.noWholes), (marked, bool, Self.noBools),
     ] {
       let texts = try wrong.map {
         Self.swiftRawString(try json(structure, setting: [field.jsonName: $0]))
@@ -486,7 +490,7 @@ struct WireFixture {
           }
 
           /// A document is written as the same bytes on each machine, read back by a
-          /// plain decoder, and refused when it holds a Double that is no number.
+          /// plain decoder, and refused when it holds a Double or a time that is no number.
           @Test func aDocumentIsWrittenAsTheseBytesAndReadBack() throws {
               var catalog = API.Catalog(
                   updated: Date(timeIntervalSince1970: 1796976001.456), title: "rock/live",
@@ -498,6 +502,8 @@ struct WireFixture {
               #expect(try String(decoding: catalog.json(), as: UTF8.self) == json)
               #expect(try decoded(API.Catalog.self, json) == catalog)
               catalog.albums[0].rating = .nan
+              #expect(throws: EncodingError.self) { try catalog.json() }
+              catalog = API.Catalog(updated: Date(timeIntervalSince1970: .nan), title: "", albums: [])
               #expect(throws: EncodingError.self) { try catalog.json() }
           }
 
@@ -629,7 +635,8 @@ struct WireFixture {
     }
     let (keyed, int) = try field(.value(.int))
     let (zero, one) = (try kotlinBuilt(keyed), try kotlinBuilt(keyed, setting: [int.name: "1L"]))
-    let (timed, time) = try field(.time)
+    let (timed, time) = try field(.optionalTime)
+    let (dated, date) = try field(.time)
     let (weighed, double) = try field(.value(.double))
     let (marked, bool) = try field(.value(.bool))
     let refused = { (structure: Structure, texts: [String]) in
@@ -659,6 +666,7 @@ struct WireFixture {
     for (structure, field, read, spellings) in [
       (keyed, int, "5L", Self.spellingsOfFive), (weighed, double, "5.0", Self.spellingsOfFive),
       (timed, time, "Instant.fromEpochMilliseconds(5L)", Self.spellingsOfFive),
+      (dated, date, "Instant.fromEpochMilliseconds(5L)", Self.spellingsOfFive),
       (keyed, int, "9007199254740993L", Self.spellingsOfOddLarge),
     ] {
       let texts = try spellings.map {
@@ -671,7 +679,7 @@ struct WireFixture {
     }
     for (structure, field, wrong) in [
       (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noWholes),
-      (marked, bool, Self.noBools),
+      (dated, date, Self.noWholes), (marked, bool, Self.noBools),
     ] {
       out += refused(
         structure, try wrong.map { try json(structure, setting: [field.jsonName: $0]) })

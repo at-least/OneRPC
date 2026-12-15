@@ -5,7 +5,7 @@ import Testing
 private let record = "Schema/v1/API.released.txt"
 
 private func config(version: String = "v1") -> Config {
-  Config(version: version, module: "API", kotlin: nil, server: false)
+  Config(version: version, module: "API", kotlin: nil, server: nil)
 }
 
 private let notes = """
@@ -109,6 +109,10 @@ struct ReleaseTests {
     (
       "var top: Note?", "var top: Note", 11,
       "Catalog.top is Note and is released as Note?; put it back"
+    ),
+    (
+      "var due: Date?", "var due: Date", 4,
+      "Note.due: at is Date and is released as Date?; put it back"
     ),
     (
       "\"due: at\"", "\"due\"", 2,

@@ -201,7 +201,7 @@ struct Extra {}
 // and the other with no regard to case.
 /// The shop's albums.
 struct Catalog: Document {
-  var updated: Date?
+  var updated: Date
   var title: String
   var cover: Album?
   var albums: [Album]

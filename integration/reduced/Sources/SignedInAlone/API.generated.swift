@@ -275,22 +275,30 @@ public enum APIWire {
 }
 
 extension KeyedDecodingContainer {
-  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is no time.
-  fileprivate func time(forKey key: Key) throws -> Date? {
-    guard let milliseconds = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
-    return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is refused.
+  fileprivate func time(forKey key: Key) throws -> Date {
+    Date(timeIntervalSince1970: Double(try decode(Int64.self, forKey: key)) / 1000)
+  }
+
+  /// The same, a missing or null key being no time.
+  fileprivate func timeIfPresent(forKey key: Key) throws -> Date? {
+    let isPresent = try contains(key) && !decodeNil(forKey: key)
+    return isPresent ? try time(forKey: key) : nil
   }
 }
 
 extension KeyedEncodingContainer {
-  /// A time to its nearest millisecond; no time writes no key, and a time that is no number of milliseconds
-  /// (infinite, not a number) is refused.
-  fileprivate mutating func encode(time: Date?, forKey key: Key) throws {
-    guard let time else { return }
+  /// A time to its nearest millisecond; one that is no number of milliseconds (infinite, not a number) is refused.
+  fileprivate mutating func encode(time: Date, forKey key: Key) throws {
     guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
       throw EncodingError.invalidValue(
         time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
     }
     try encode(milliseconds, forKey: key)
+  }
+
+  /// The same, no time writing no key.
+  fileprivate mutating func encodeIfPresent(time: Date?, forKey key: Key) throws {
+    if let time { try encode(time: time, forKey: key) }
   }
 }

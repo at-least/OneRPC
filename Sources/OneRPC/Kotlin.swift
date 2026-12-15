@@ -1,7 +1,8 @@
 private func kotlinType(_ type: FieldType) -> String {
   switch type {
   // in full: a schema struct may be named Instant
-  case .time: "kotlin.time.Instant?"
+  case .time: "kotlin.time.Instant"
+  case .optionalTime: "kotlin.time.Instant?"
   case .value(let value): kotlinType(value)
   }
 }
@@ -32,7 +33,7 @@ private func kotlinReader(_ type: Wire) -> String {
 
 private func kotlinReader(_ type: FieldType) -> String {
   switch type {
-  case .time: "@Serializable(with = ApiTimeSerializer::class) "
+  case .time, .optionalTime: "@Serializable(with = ApiTimeSerializer::class) "
   case .value(let value): kotlinReader(value)
   }
 }

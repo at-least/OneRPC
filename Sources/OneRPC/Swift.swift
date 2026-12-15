@@ -11,7 +11,8 @@ private func escaped(_ name: String, isEscaped: Bool) -> String {
 
 private func swiftType(_ type: FieldType) -> String {
   switch type {
-  case .time: "Foundation.Date?"
+  case .time: "Foundation.Date"
+  case .optionalTime: "Foundation.Date?"
   case .value(let value): swiftType(value)
   }
 }
@@ -222,6 +223,9 @@ private func timeCoding(of structure: Structure) -> String {
     case .time:
       read += "    self.\(name) = try c.time(forKey: .\(name))\n"
       written += "    try c.encode(time: self.\(name), forKey: .\(name))\n"
+    case .optionalTime:
+      read += "    self.\(name) = try c.timeIfPresent(forKey: .\(name))\n"
+      written += "    try c.encodeIfPresent(time: self.\(name), forKey: .\(name))\n"
     case .value(.optional(let inner)):
       read +=
         "    self.\(name) = try c.decodeIfPresent(\(swiftType(inner, structPrefix: "API.")).self, forKey: .\(name))\n"

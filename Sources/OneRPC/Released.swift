@@ -78,7 +78,8 @@ private func wireLines(of schema: Schema, pathPrefix: String) -> [WireLine] {
 
 private func wireText(_ type: FieldType) -> String {
   switch type {
-  case .time: "Date?"
+  case .time: "Date"
+  case .optionalTime: "Date?"
   case .value(let value): wireText(value)
   }
 }

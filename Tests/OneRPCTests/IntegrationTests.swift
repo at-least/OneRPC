@@ -19,7 +19,8 @@ private let serverFile = "integration/swift/Sources/AppServer/API.server.generat
 func integration() -> Config {
   Config(
     version: "v1", module: "App",
-    kotlin: Kotlin(sourceRoot: "../kotlin/src/main/kotlin/", package: kotlinPackage), server: true)
+    kotlin: Kotlin(sourceRoot: "../kotlin/src/main/kotlin/", package: kotlinPackage),
+    server: Server(sourceRoot: "Sources/"))
 }
 
 /// What generate writes for config with folder of this repository as its root, by each file's path from here.
@@ -48,7 +49,9 @@ let reducedAPIs = ["SignedOutAlone", "SignedInAlone"]
 
 /// Two versions of one package, which TwoVersions answers side by side.
 func reduced(_ name: String) -> Config {
-  Config(version: name == "SignedOutAlone" ? "v1" : "v2", module: name, kotlin: nil, server: true)
+  Config(
+    version: name == "SignedOutAlone" ? "v1" : "v2", module: name, kotlin: nil,
+    server: Server(sourceRoot: "Sources/"))
 }
 
 let runtimeFile = "Sources/OneRPC/Runtime.generated.swift"
@@ -205,6 +208,7 @@ private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws 
   var leaf: Wire
   switch type {
   case .time: return "time"
+  case .optionalTime: return "?time"
   case .value(let value): leaf = value
   }
   while true {
@@ -240,7 +244,7 @@ private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws 
 extension FieldType {
   fileprivate var structure: String? {
     switch self {
-    case .time: nil
+    case .time, .optionalTime: nil
     case .value(let value): value.structure
     }
   }
@@ -404,7 +408,7 @@ struct IntegrationTests {
         "Int", "Int?", "[Int]", "[Int]?", "[Int?]", "[[Int]]", "[Int?]?",
         "Int64", "Int64?", "[Int64]", "[Int64]?", "[Int64?]", "[[Int64]]", "[Int64?]?",
         "Double", "Double?", "[Double]", "[Double]?", "[Double?]", "[[Double]]", "[Double?]?",
-        "Date?",
+        "Date", "Date?",
         "Note", "Note?", "[Note]", "[Note]?", "[Note?]", "[[Note]]", "[Note?]?",
         "Extra", "Extra?", "[Extra]", "[Extra]?", "[Extra?]", "[[Extra]]", "[Extra?]?",
         "NoteApp", "NoteApp?", "[NoteApp]", "[NoteApp]?", "[NoteApp?]", "[[NoteApp]]",
@@ -418,7 +422,7 @@ struct IntegrationTests {
       })
     #expect(
       required.isSuperset(of: [
-        "string", "bool", "int", "int64", "double", "known value", "[]string", "struct",
+        "string", "bool", "int", "int64", "double", "time", "known value", "[]string", "struct",
         "empty struct",
       ]), "no integration type has a field of each shape that is refused when its key is missing")
     let isNestedTwoDeep = try wire.structures.contains { outer in

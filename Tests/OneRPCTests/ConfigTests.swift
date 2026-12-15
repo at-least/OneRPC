@@ -5,7 +5,7 @@ import Testing
 private func config() -> Config {
   Config(
     version: "v1", module: "API", kotlin: Kotlin(sourceRoot: "android/", package: "app.api"),
-    server: true)
+    server: Server(sourceRoot: "Sources/"))
 }
 
 private let packageRule =
@@ -18,7 +18,7 @@ private let moduleWrite =
   "write the module that compiles API.generated.swift, \"API\", at Sources/API/"
 
 struct ConfigTests {
-  @Test func everyPathFollowsFromTheVersionAndTheModule() throws {
+  @Test func theFilesPathsFollowFromTheVersionTheModuleAndTheSourceRoots() throws {
     let checked = try checked(config())
     #expect(checked.pathPrefix == "v1/")
     #expect(checked.schemaFolder == "Schema/v1/")
@@ -30,7 +30,7 @@ struct ConfigTests {
 
   @Test func noServerWritesNoServerFile() throws {
     var config = config()
-    config.server = false
+    config.server = nil
     #expect(try checked(config).server == nil)
   }
 
@@ -95,15 +95,34 @@ struct ConfigTests {
       try checked(config).kotlin?.path == "../android/app/src/main/java/app/api/Api.generated.kt")
   }
 
+  @Test func theServersFileIsInAModuleOfThePackageItsSourceRootNames() throws {
+    var config = config()
+    config.server = Server(sourceRoot: "../../server/Sources/")
+    #expect(
+      try checked(config).server?.path
+        == "../../server/Sources/APIServer/API.server.generated.swift")
+  }
+
+  @Test func aServerSourceRootThatIsNoFolderIsRefused() {
+    var config = config()
+    config.server = Server(sourceRoot: "Sources")
+    #expect(
+      faults(of: config) == [
+        "server.sourceRoot \"Sources\" does not end in /; write the folder of the server package's modules, \"Sources/\""
+      ])
+  }
+
   @Test func eachValuesFaultIsToldInTheOrderTheConfigDeclaresThem() {
     let config = Config(
-      version: "", module: "", kotlin: Kotlin(sourceRoot: "", package: ""), server: true)
+      version: "", module: "", kotlin: Kotlin(sourceRoot: "", package: ""),
+      server: Server(sourceRoot: ""))
     #expect(
       faults(of: config) == [
         "version \"\" \(versionRule)",
         "module \"\" is not a module's name, a letter then letters, digits and _; \(moduleWrite)",
         "kotlin.sourceRoot is \"\"; write the Kotlin source root, \"android/app/src/main/java/\"",
         "kotlin.package is \"\"; write the package Api.generated.kt declares, \"app.api\"",
+        "server.sourceRoot is \"\"; write the folder of the server package's modules, \"Sources/\"",
       ])
   }
 }

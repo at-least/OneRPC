@@ -69,8 +69,9 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
         $0.package, $0.visibility
       )
     },
-    server: config.server
-      ? ("Sources/\(config.module)Server/" + serverFileName, config.module) : nil)
+    server: config.server.map {
+      ($0.sourceRoot + "\(config.module)Server/" + serverFileName, config.module)
+    })
 }
 
 /// Each value's first fault, in the order the Config declares them.
@@ -78,8 +79,17 @@ func faults(of config: Config) -> [String] {
   let slots: [String?] = [
     versionFault(config.version),
     moduleFault(config.module),
-    config.kotlin.flatMap { sourceRootFault($0.sourceRoot) },
+    config.kotlin.flatMap {
+      sourceRootFault(
+        $0.sourceRoot, of: "kotlin", write: "the Kotlin source root, \"android/app/src/main/java/\""
+      )
+    },
     config.kotlin.flatMap { packageFault($0.package) },
+    config.server.flatMap {
+      sourceRootFault(
+        $0.sourceRoot, of: "server",
+        write: "the folder of the server package's modules, \"Sources/\"")
+    },
   ]
   return slots.compactMap { $0 }
 }
@@ -110,13 +120,12 @@ private func moduleFault(_ module: String) -> String? {
 }
 
 /// A folder relative to the root, which it may leave: ../android/app/src/main/java/.
-private func sourceRootFault(_ written: String) -> String? {
-  let write = "write the Kotlin source root, \"android/app/src/main/java/\""
+private func sourceRootFault(_ written: String, of side: String, write: String) -> String? {
   if written.isEmpty {
-    return "kotlin.sourceRoot is \"\"; \(write)"
+    return "\(side).sourceRoot is \"\"; write \(write)"
   }
   return written.hasSuffix("/")
-    ? nil : "kotlin.sourceRoot \"\(written)\" does not end in /; \(write)"
+    ? nil : "\(side).sourceRoot \"\(written)\" does not end in /; write \(write)"
 }
 
 private func packageFault(_ package: String) -> String? {

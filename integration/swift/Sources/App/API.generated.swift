@@ -304,13 +304,13 @@ public enum API {
 
   /// The shop's albums.
   public struct Catalog: Codable, Hashable, Sendable {
-    public var updated: Foundation.Date?
+    public var updated: Foundation.Date
     public var title: String
     public var cover: Album?
     public var albums: [Album]
 
     public init(
-      updated: Foundation.Date? = nil,
+      updated: Foundation.Date,
       title: String,
       cover: Album? = nil,
       albums: [Album]
@@ -601,7 +601,7 @@ extension API.Note {
     self.words = try c.decode(Int.self, forKey: .words)
     self.views = try c.decodeIfPresent(Int.self, forKey: .views)
     self.marks = try c.decode([Int].self, forKey: .marks)
-    self.due = try c.time(forKey: .due)
+    self.due = try c.timeIfPresent(forKey: .due)
     self.origin = try c.decodeIfPresent(API.Origin.self, forKey: .origin)
   }
 
@@ -621,7 +621,7 @@ extension API.Note {
     try c.encode(self.words, forKey: .words)
     try c.encodeIfPresent(self.views, forKey: .views)
     try c.encode(self.marks, forKey: .marks)
-    try c.encode(time: self.due, forKey: .due)
+    try c.encodeIfPresent(time: self.due, forKey: .due)
     try c.encodeIfPresent(self.origin, forKey: .origin)
   }
 }
@@ -630,13 +630,13 @@ extension API.Photo {
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     self.width = try c.decode(Int.self, forKey: .width)
-    self.taken = try c.time(forKey: .taken)
+    self.taken = try c.timeIfPresent(forKey: .taken)
   }
 
   public func encode(to encoder: any Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     try c.encode(self.width, forKey: .width)
-    try c.encode(time: self.taken, forKey: .taken)
+    try c.encodeIfPresent(time: self.taken, forKey: .taken)
   }
 }
 
@@ -652,7 +652,7 @@ extension API.Shelf {
     self.rows = try c.decode([[API.Note]].self, forKey: .rows)
     self.slots = try c.decode([API.Note?].self, forKey: .slots)
     self.labels = try c.decodeIfPresent([String].self, forKey: .labels)
-    self.opened = try c.time(forKey: .opened)
+    self.opened = try c.timeIfPresent(forKey: .opened)
     self.aliases = try c.decodeIfPresent([String?].self, forKey: .aliases)
     self.attachment = try c.decodeIfPresent(API.Attachment.self, forKey: .attachment)
   }
@@ -668,7 +668,7 @@ extension API.Shelf {
     try c.encode(self.rows, forKey: .rows)
     try c.encode(self.slots, forKey: .slots)
     try c.encodeIfPresent(self.labels, forKey: .labels)
-    try c.encode(time: self.opened, forKey: .opened)
+    try c.encodeIfPresent(time: self.opened, forKey: .opened)
     try c.encodeIfPresent(self.aliases, forKey: .aliases)
     try c.encodeIfPresent(self.attachment, forKey: .attachment)
   }
@@ -681,7 +681,7 @@ extension API.Album {
     self.rating = try c.decode(Double.self, forKey: .rating)
     self.isrc = try c.decodeIfPresent(String.self, forKey: .isrc)
     self.isReissue = try c.decode(Bool.self, forKey: .isReissue)
-    self.released = try c.time(forKey: .released)
+    self.released = try c.timeIfPresent(forKey: .released)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -690,7 +690,7 @@ extension API.Album {
     try c.encode(self.rating, forKey: .rating)
     try c.encodeIfPresent(self.isrc, forKey: .isrc)
     try c.encode(self.isReissue, forKey: .isReissue)
-    try c.encode(time: self.released, forKey: .released)
+    try c.encodeIfPresent(time: self.released, forKey: .released)
   }
 }
 
@@ -1028,22 +1028,30 @@ public enum APIWire {
 }
 
 extension KeyedDecodingContainer {
-  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is no time.
-  fileprivate func time(forKey key: Key) throws -> Date? {
-    guard let milliseconds = try decodeIfPresent(Int64.self, forKey: key) else { return nil }
-    return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is refused.
+  fileprivate func time(forKey key: Key) throws -> Date {
+    Date(timeIntervalSince1970: Double(try decode(Int64.self, forKey: key)) / 1000)
+  }
+
+  /// The same, a missing or null key being no time.
+  fileprivate func timeIfPresent(forKey key: Key) throws -> Date? {
+    let isPresent = try contains(key) && !decodeNil(forKey: key)
+    return isPresent ? try time(forKey: key) : nil
   }
 }
 
 extension KeyedEncodingContainer {
-  /// A time to its nearest millisecond; no time writes no key, and a time that is no number of milliseconds
-  /// (infinite, not a number) is refused.
-  fileprivate mutating func encode(time: Date?, forKey key: Key) throws {
-    guard let time else { return }
+  /// A time to its nearest millisecond; one that is no number of milliseconds (infinite, not a number) is refused.
+  fileprivate mutating func encode(time: Date, forKey key: Key) throws {
     guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
       throw EncodingError.invalidValue(
         time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
     }
     try encode(milliseconds, forKey: key)
+  }
+
+  /// The same, no time writing no key.
+  fileprivate mutating func encodeIfPresent(time: Date?, forKey key: Key) throws {
+    if let time { try encode(time: time, forKey: key) }
   }
 }

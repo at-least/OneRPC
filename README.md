@@ -7,8 +7,8 @@ asked, the Kotlin file of an Android app and the Swift file of the server's hand
 types with their JSON names and one client function per method; the server's holds one function per method for the
 server to write, so a method the server does not handle does not compile. A body without a field of the schema is not
 read, in either direction, unless the field is written `T?` ([Required](#required)). The Swift types are public,
-`Codable`, `Hashable` and `Sendable`, with a public memberwise init that takes each field, an optional one (`T?`,
-`Date?`) defaulting to nil: a field added to the schema is an argument every place that builds the type gives. Every
+`Codable`, `Hashable` and `Sendable`, with a public memberwise init that takes each field, an optional one (`T?`)
+defaulting to nil: a field added to the schema is an argument every place that builds the type gives. Every
 declaration of the Kotlin file writes its visibility, `public` or, for a library's own use, `internal`, so an Android
 library module built with `explicitApi()` takes it, and an app module with extra warnings as errors does too.
 The Swift files compile in a target with warnings as errors, strict memory safety and the upcoming features
@@ -104,7 +104,7 @@ generated files where an agent reads it. The schema's text is the whole comment 
 
 A field is written `var name: Type`, where the name begins with no capital letter and no digit, is letters, digits and `_`, and is not
 `self` or `hashValue` (a JSON name of another spelling is a case's raw value in `CodingKeys`), and the type is `String`, `Bool`, `Int`, `Int64`
-(Kotlin `Long` for both; 64 bits on every server and phone these run on), `Double`, `Date?`, `T?` (never `T??`), `[T]`,
+(Kotlin `Long` for both; 64 bits on every server and phone these run on), `Double`, `Date`, `T?` (never `T??`), `[T]`,
 a schema struct, an enum of known values or an enum of structs, each found by its own name, which begins with a capital
 letter. A schema struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field.
 A field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
@@ -129,7 +129,7 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 - The error body and each document have a field that is no `T?`, which `generate` sees to, so `{}` is neither.
 - That a key is there says nothing of its value: `""` is read, and a server that takes no empty name checks it.
 - One element of a list that lacks a field makes the whole body unread.
-- A time is `Date?` alone ([Time](#time)), nil when its key is missing.
+- A time is as any other field: `Date` is always there, and `Date?` is nil when its key is missing ([Time](#time)).
 - A number, `true` or `false` in quotes is a string, and a body with one where a number or a `Bool` goes is not read. A
   number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`. Both read it as
   Foundation does, by way of a `Double`, so one nearer to 5 than a `Double` can tell is 5, and a `Double` takes no
@@ -308,7 +308,7 @@ of its own (a file that cannot be read or written throws Foundation's own error)
 order, and with one the schema is not read; else the schema's by file path then line, each with the way to write it:
 
 ```
-OneRPC: Schema/v1/Notes.swift:6: Note.due has type Date; a time is a field of type Date?, nil for no time
+OneRPC: Schema/v1/Notes.swift:6: Note.due has type Date??, an optional of an optional, which JSON cannot tell from an optional; write Date?
 OneRPC: Schema/v1/Notes.swift:11: Body is declared inside PutNote.Input; declare it at the top level
 ```
 
@@ -323,7 +323,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.14.3"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.15.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -340,7 +340,7 @@ import OneRPC
 func config() -> Config {
   Config(
     version: "v1", module: "API",
-    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"), server: false)
+    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"), server: nil)
 }
 
 /// The package's folder. A function: a global of main.swift is not initialized when the test imports it.
@@ -423,7 +423,8 @@ for version in ["v1", "v2"] {
   try write(
     Config(
       version: version, module: "API" + version,
-      kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api." + version), server: true),
+      kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api." + version),
+      server: Server(sourceRoot: "Sources/")),
     root: root())
 }
 ```
@@ -434,16 +435,20 @@ version's type into the other's, names each with its module, `APIv1.API.Note`. A
 
 ## Config
 
-A `Config` names the API's version and its module; every path follows from them, relative to the root given, so a
-project that uses OneRPC is laid out the one way:
+A `Config` names the API's version and its module, which give the paths of the schema and of `API.generated.swift`
+under the root given, and the source roots the Kotlin file and the server's go under:
 
 - `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is `Schema/v1/`, read with its
   subfolders, and every method's path starts with `v1/`, which the Swift file holds as `API.pathPrefix`.
 - `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
   reserves: `Sources/API/API.generated.swift` for `"API"`.
-- `server`: `true` writes the server's handlers to `Sources/APIServer/API.server.generated.swift`, a module of its
-  own that imports `API`; `false` writes no server file. Both modules are targets of the one package at root, so a
-  package whose API module apps take (an SDK) lists the server's target in no product an app takes.
+- `server`: `Server(sourceRoot:)`, the folder of the server package's modules, which ends in `/` and may leave root;
+  the handlers are `Sources/APIServer/API.server.generated.swift` for `"Sources/"`, a module of its own that imports
+  `API`. A package whose API module apps take (an SDK) holds none of the server: its server is a package of its own,
+  `"../server/Sources/"`, which depends on it. `server: nil` writes no server file.
+  The `generate` executable of such a project is in a package the SDK does not name, with `root()` the SDK's folder; if
+  that package depends on the SDK, `Sources/API` needs one Swift file before the first run, as SwiftPM refuses a product
+  whose target is empty.
 - `kotlin`: `Kotlin(sourceRoot:package:)`, the Kotlin source root folder, which ends in `/` and may leave root
   (`../android/app/src/main/java/`), and the package the file declares (`app.api`); the file is `Api.generated.kt`
   under the package's folders, `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin
@@ -652,11 +657,13 @@ null`, so a handler gets no input with a value the caller did not send. What the
 
 ## Time
 
-A time is a field of type `Date?`, the one form for it: `Date`, `[Date]`, `Date??` and `Foundation.Date?` are refused.
+A time is a field of type `Date`, or `Date?` for one that may be none. `[Date]` is refused, a list of a struct that holds
+the `Date` being its one form, and so are `Date??` and `Foundation.Date`.
 
 On the wire it is the whole number of milliseconds since 1970 in UTC, `1796976000123`, which JavaScript's
-`Date.getTime()` gives and `new Date(ms)` takes; no time is no key, and `null` is read as no time too. The apps hold a
-Swift `Date?` and a Kotlin `kotlin.time.Instant?`, `nil` and `null` for no time or a missing key. Every Kotlin file
+`Date.getTime()` gives and `new Date(ms)` takes. The apps hold a Swift `Date` and a Kotlin `kotlin.time.Instant`. A
+`Date?` with no time writes no key, and a missing key and `null` are read as no time; a body that lacks a `Date` is not
+read. Every Kotlin file
 starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
 The generated types read and write the number themselves, so the client's and the server's coders need no date
 strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.

@@ -369,16 +369,13 @@ struct StructuresTests {
     }
   }
 
-  @Test func aDateThatIsNoOptionalIsRefusedByWhereItStands() {
+  @Test func aListOfTimesIsRefused() {
     let source = "\(errorBody)\nenum P: Get { struct Output { var t: Date; var ts: [Date] } }"
     #expect(
       throws: Refusal([
         Fault(
-          "P.Output.t has type Date; a time is a field of type Date?, nil for no time", file: file,
-          line: 2),
-        Fault(
-          "P.Output.ts has type [Date], a list of times, which the apps cannot read; write a list of a schema struct that holds the Date?",
-          file: file, line: 2),
+          "P.Output.ts has type [Date], a list of times, which the apps cannot read; write a list of a schema struct that holds the Date",
+          file: file, line: 2)
       ])
     ) {
       _ = try schema(source)

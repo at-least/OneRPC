@@ -86,8 +86,8 @@ struct APIWireTests {
         for json in [#"{"title":"","rating":0,"isReissue":false}"#, #"{"title":"","rating":0,"isrc":null,"isReissue":false,"released":null}"#, #"{"zz_key_this_build_does_not_know":1,"title":"","rating":0,"isReissue":false}"#] {
             try #expect(Set([decoded(API.Album.self, json)]) == [API.Album(title: "", rating: 0, isReissue: false)], "Album from \(json)")
         }
-        for json in [#"{"title":"","albums":[]}"#, #"{"updated":null,"title":"","cover":null,"albums":[]}"#, #"{"zz_key_this_build_does_not_know":1,"title":"","albums":[]}"#] {
-            try #expect(Set([decoded(API.Catalog.self, json)]) == [API.Catalog(title: "", albums: [])], "Catalog from \(json)")
+        for json in [#"{"updated":0,"title":"","albums":[]}"#, #"{"updated":0,"title":"","cover":null,"albums":[]}"#, #"{"zz_key_this_build_does_not_know":1,"updated":0,"title":"","albums":[]}"#] {
+            try #expect(Set([decoded(API.Catalog.self, json)]) == [API.Catalog(updated: Date(timeIntervalSince1970: 0), title: "", albums: [])], "Catalog from \(json)")
         }
         for json in [#"{"first":{"link":{"url":""}},"all":[],"slots":[]}"#, #"{"first":{"link":{"url":""}},"all":[],"last":null,"slots":[]}"#, #"{"zz_key_this_build_does_not_know":1,"first":{"link":{"url":""}},"all":[],"slots":[]}"#] {
             try #expect(Set([decoded(API.Board.self, json)]) == [API.Board(first: API.Attachment.link(API.Link(url: "")), all: [], slots: [])], "Board from \(json)")
@@ -147,7 +147,7 @@ struct APIWireTests {
         for json in [#"{"rating":0,"isReissue":false}"#, #"{"title":null,"rating":0,"isReissue":false}"#, #"{"title":"","isReissue":false}"#, #"{"title":"","rating":null,"isReissue":false}"#, #"{"title":"","rating":0}"#, #"{"title":"","rating":0,"isReissue":null}"#] {
             #expect(throws: DecodingError.self, "Album from \(json)") { try decoded(API.Album.self, json) }
         }
-        for json in [#"{"albums":[]}"#, #"{"title":null,"albums":[]}"#, #"{"title":""}"#, #"{"title":"","albums":null}"#] {
+        for json in [#"{"title":"","albums":[]}"#, #"{"updated":null,"title":"","albums":[]}"#, #"{"updated":0,"albums":[]}"#, #"{"updated":0,"title":null,"albums":[]}"#, #"{"updated":0,"title":""}"#, #"{"updated":0,"title":"","albums":null}"#] {
             #expect(throws: DecodingError.self, "Catalog from \(json)") { try decoded(API.Catalog.self, json) }
         }
         for json in [#"{"all":[],"slots":[]}"#, #"{"first":null,"all":[],"slots":[]}"#, #"{"first":{"link":{"url":""}},"slots":[]}"#, #"{"first":{"link":{"url":""}},"all":null,"slots":[]}"#, #"{"first":{"link":{"url":""}},"all":[]}"#, #"{"first":{"link":{"url":""}},"all":[],"slots":null}"#] {
@@ -215,6 +215,9 @@ struct APIWireTests {
         for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5.0}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5e0}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":50e-1}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":0.5E+1}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5.0000000000000001}"#] {
             #expect(try decoded(API.Note.self, json).due == Date(timeIntervalSince1970: 0.005), "\(json)")
         }
+        for json in [#"{"updated":5,"title":"","albums":[]}"#, #"{"updated":5.0,"title":"","albums":[]}"#, #"{"updated":5e0,"title":"","albums":[]}"#, #"{"updated":50e-1,"title":"","albums":[]}"#, #"{"updated":0.5E+1,"title":"","albums":[]}"#, #"{"updated":5.0000000000000001,"title":"","albums":[]}"#] {
+            #expect(try decoded(API.Catalog.self, json).updated == Date(timeIntervalSince1970: 0.005), "\(json)")
+        }
         for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":9007199254740993,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":9007199254740993.0,"marks":[]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":9.007199254740993e15,"marks":[]}"#] {
             #expect(try decoded(API.Note.self, json).words == 9007199254740993, "\(json)")
         }
@@ -226,6 +229,9 @@ struct APIWireTests {
         }
         for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5.5}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":"5"}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":true}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":[5]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":{}}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":1e19}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":05}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":+5}"#] {
             #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Note.self, json) }
+        }
+        for json in [#"{"updated":5.5,"title":"","albums":[]}"#, #"{"updated":"5","title":"","albums":[]}"#, #"{"updated":true,"title":"","albums":[]}"#, #"{"updated":[5],"title":"","albums":[]}"#, #"{"updated":{},"title":"","albums":[]}"#, #"{"updated":1e19,"title":"","albums":[]}"#, #"{"updated":05,"title":"","albums":[]}"#, #"{"updated":+5,"title":"","albums":[]}"#] {
+            #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Catalog.self, json) }
         }
         for json in [#"{"id":"","body":"","pinned":"true","tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":1,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":0,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":[true],"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":TRUE,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":yes,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#] {
             #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Note.self, json) }
@@ -271,7 +277,7 @@ struct APIWireTests {
     }
 
     /// A document is written as the same bytes on each machine, read back by a
-    /// plain decoder, and refused when it holds a Double that is no number.
+    /// plain decoder, and refused when it holds a Double or a time that is no number.
     @Test func aDocumentIsWrittenAsTheseBytesAndReadBack() throws {
         var catalog = API.Catalog(
             updated: Date(timeIntervalSince1970: 1796976001.456), title: "rock/live",
@@ -283,6 +289,8 @@ struct APIWireTests {
         #expect(try String(decoding: catalog.json(), as: UTF8.self) == json)
         #expect(try decoded(API.Catalog.self, json) == catalog)
         catalog.albums[0].rating = .nan
+        #expect(throws: EncodingError.self) { try catalog.json() }
+        catalog = API.Catalog(updated: Date(timeIntervalSince1970: .nan), title: "", albums: [])
         #expect(throws: EncodingError.self) { try catalog.json() }
     }
 

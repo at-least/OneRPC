@@ -365,7 +365,7 @@ internal data class Album(
 /** The shop's albums. */
 @Serializable
 internal data class Catalog(
-    @SerialName("updated") @Serializable(with = ApiTimeSerializer::class) public val updated: kotlin.time.Instant? = null,
+    @SerialName("updated") @Serializable(with = ApiTimeSerializer::class) public val updated: kotlin.time.Instant,
     @SerialName("title") public val title: String,
     @SerialName("cover") public val cover: Album? = null,
     @SerialName("albums") public val albums: List<Album>,
