@@ -488,7 +488,7 @@ struct APIServerTests {
     let answer = await answerToPutNote(onShelf: "holds no number")
     #expect(answer.response == APIResponse(status: 500, body: Data("{}".utf8)))
     #expect(answer.outcome == .failed(method: "PutNote", .holdsNoNumber))
-    #expect(answer.unwritableErrorBody == "retryAfter: a value JSON cannot hold")
+    #expect(answer.unwritableErrorBody == "retryAfter: a value the field cannot hold")
   }
 
   @Test func aFailuresResponseIsTheOneItIsAnsweredWithWhenThrown() {
@@ -534,7 +534,7 @@ struct APIServerTests {
       Issue.record("the outcome is \(answer.outcome)")
       return
     }
-    #expect(why == "shelves[0].weight: a value JSON cannot hold")
+    #expect(why == "shelves[0].weight: a value the field cannot hold")
     #expect(answer.unwritableErrorBody == nil)
   }
 
@@ -542,7 +542,7 @@ struct APIServerTests {
     let answer = await answered(to: .get(name: "HoldsNoNumber"))
     #expect(answer.response == APIResponse(status: 500, body: Data("{}".utf8)))
     #expect(answer.outcome == .unanswered(.noSuchMethod(path: "/v1/HoldsNoNumber")))
-    #expect(answer.unwritableErrorBody == "retryAfter: a value JSON cannot hold")
+    #expect(answer.unwritableErrorBody == "retryAfter: a value the field cannot hold")
   }
 }
 

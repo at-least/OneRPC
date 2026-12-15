@@ -94,7 +94,7 @@ let takenNames: Set<String> = [
   "CodingKey", "Decoder", "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type",
   "Protocol",
   "Boolean", "Long", "List", "Json", "KSerializer", "SerialName", "Serializable",
-  "SerialDescriptor", "PrimitiveSerialDescriptor", "PrimitiveKind", "API_NUMBER",
+  "SerialDescriptor", "PrimitiveSerialDescriptor", "PrimitiveKind", "API_NUMBER", "API_TIMES",
   "ArithmeticException", "Any", "JsonDecoder",
   "JsonPrimitive",
   "ApiJson",

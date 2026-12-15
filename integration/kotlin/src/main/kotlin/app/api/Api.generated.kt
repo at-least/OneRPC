@@ -34,6 +34,7 @@ public val ApiJson: Json = Json { ignoreUnknownKeys = true }
 
 /**
  * A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest.
+ * One outside [API_TIMES] is refused, read and written.
  */
 public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
     override val descriptor: SerialDescriptor =
@@ -42,11 +43,15 @@ public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
     override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
         val milliseconds = value.toEpochMilliseconds()
         val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= 500_000
-        encoder.encodeLong(if (pastTheHalf) milliseconds + 1 else milliseconds)
+        val nearest = if (pastTheHalf) milliseconds + 1 else milliseconds
+        require(nearest in API_TIMES) { "a time is outside the years 1 to 9999" }
+        encoder.encodeLong(nearest)
     }
 
     override fun deserialize(decoder: Decoder): kotlin.time.Instant {
-        return kotlin.time.Instant.fromEpochMilliseconds(decoder.literal { whole(it) })
+        return kotlin.time.Instant.fromEpochMilliseconds(
+            decoder.literal { text -> whole(text)?.takeIf { it in API_TIMES } },
+        )
     }
 }
 
@@ -128,6 +133,12 @@ private fun whole(text: String): Long? {
     }
 }
 
+/**
+ * The milliseconds since 1970 of the years 1 to 9999 in UTC, which a time is in, as in Swift: a
+ * server that counts a Long's largest in microseconds stops at it.
+ */
+private val API_TIMES = -62_135_596_800_000L..253_402_300_799_999L
+
 public enum class ApiVerb {
     GET,
     POST,
@@ -177,9 +188,14 @@ public fun interface ApiSignedInTransport {
 /** What a method's client function throws, besides what send threw. */
 public sealed class ApiCallException(message: String) : Exception(message)
 
-/** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
+/**
+ * The input is one JSON cannot hold (a Double that is no number, a time outside the years 1 to
+ * 9999); nothing was sent.
+ */
 public class ApiUnwritableInput(public val method: String) :
-    ApiCallException("$method's input is not written as JSON: a Double in it is no number")
+    ApiCallException(
+        "$method's input is not written as JSON: a Double in it is no number, or a time is outside the years 1 to 9999",
+    )
 
 /**
  * The server answered with another status than 200 and the schema's error body. The message quotes

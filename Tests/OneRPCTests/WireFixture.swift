@@ -65,6 +65,30 @@ struct WireFixture {
   static let documentJSON =
     #"{"albums":[{"isReissue":true,"isrc":"TWA471200001","rating":4.1,"released":1796976000123,"title":"AC/DC"},{"isReissue":false,"rating":0.1,"title":""}],"title":"rock/live","updated":1796976001456}"#
 
+  /// The first and the last time the API holds.
+  static let (firstTime, lastTime): (Int64, Int64) = (-62_135_596_800_000, 253_402_300_799_999)
+
+  /// What each language writes of one album, a pair a row: each app's test writes its own text and reads the other's.
+  /// They differ in the keys' order and a Double's spelling alone. The title holds each character JSON escapes, and
+  /// some that a writer may.
+  static let writtenAlbums: [(swift: String, kotlin: String)] = {
+    let title =
+      #"\u0001\b\t\n\f\r\u001f\"/\\<&>'"# + "\u{85}\u{e9}e\u{301}\u{2028}\u{feff}\u{1f600}$"
+    let rows: [(swift: String, kotlin: String, released: Int64)] = [
+      ("-0", "-0.0", firstTime), ("1", "1.0", lastTime), ("10000000", "1.0E7", -1),
+      ("1e+16", "1.0E16", 0), ("1e-05", "1.0E-5", 1),
+      ("0.3333333333333333", "0.3333333333333333", 999),
+      ("1.7976931348623157e+308", "1.7976931348623157E308", underItsMillisecond),
+      ("0.30000000000000004", "0.30000000000000004", madeSecond * 1000 + 1),
+    ]
+    return rows.map { row in
+      (
+        #"{"isReissue":true,"rating":\#(row.swift),"released":\#(row.released),"title":"\#(title)"}"#,
+        #"{"title":"\#(title)","rating":\#(row.kotlin),"isReissue":true,"released":\#(row.released)}"#
+      )
+    }
+  }()
+
   static func sampleTime(_ count: Int) -> Int64 {
     (1_796_977_049 + Int64(count) * 7919) * 1000 + 1 + Int64(count % 999)
   }
@@ -223,6 +247,9 @@ struct WireFixture {
     "9007199254740993", "9007199254740993.0", "9.007199254740993e15",
   ]
   private static let noWholes = ["5.5", "\"5\"", "true", "[5]", "{}", "1e19", "05", "+5"]
+  /// No whole number, and each time one past what the API holds.
+  private static let noTimes =
+    noWholes + [firstTime - 1, lastTime + 1, .min, .max].map { String($0) }
   private static let noDoubles = [
     "\"5\"", "true", "[5]", "{}", "1e999", "5f", "NaN", ".5", "5.", "1e-400",
   ]
@@ -429,8 +456,8 @@ struct WireFixture {
         "            #expect(try decoded(API.\(structure.name).self, json).\(field.name) == \(read), \"\\(json)\")\n        }\n"
     }
     for (structure, field, wrong) in [
-      (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noWholes),
-      (dated, date, Self.noWholes), (marked, bool, Self.noBools),
+      (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noTimes),
+      (dated, date, Self.noTimes), (marked, bool, Self.noBools),
     ] {
       let texts = try wrong.map {
         Self.swiftRawString(try json(structure, setting: [field.jsonName: $0]))
@@ -464,7 +491,7 @@ struct WireFixture {
           /// A time the app made, finer than a millisecond, is written as the
           /// nearest millisecond since 1970 and read back as that millisecond, by a coder
           /// of the app's own (a cache on disk), whatever its date strategy; a text
-          /// or a time that is no number is refused, not read or written as none.
+          /// or a time outside the years 1 to 9999 is refused, not read or written as none.
           @Test func aTimeIsWrittenAsTheNearestMillisecondAndATextIsRefused() throws {
               let encoder = JSONEncoder()
               encoder.dateEncodingStrategy = .iso8601
@@ -478,7 +505,9 @@ struct WireFixture {
               #expect(String(decoding: pastTheHalf, as: UTF8.self).contains(#""\#(key)":\#(made)124"#))
               // a Date holds this one a hair under its millisecond: a writer that drops the fraction writes ...819
               #expect(try roundTripped(API.\#(type).self, \#(Self.swiftRawString(try json(timed, setting: [key: String(under)])))).contains(#""\#(key)":\#(under)"#))
-              #expect(throws: EncodingError.self) { try encoder.encode(\#(try at(".infinity"))) }
+              for seconds in [.infinity, \#(Self.firstTime / 1000).0 - 1, \#(Self.lastTime / 1000).0 + 1] {
+                  #expect(throws: EncodingError.self, "\(seconds)") { try encoder.encode(\#(try at("seconds"))) }
+              }
               for text in [#""tomorrow""#, #""\#(made)123""#] {
                   #expect(throws: DecodingError.self, "\(text)") { try decoder.decode(API.\#(type).self, from: Data(\#(Self.swiftRawString(try json(timed, setting: [key: "\\#(text)"]))).utf8)) }
               }
@@ -490,7 +519,8 @@ struct WireFixture {
           }
 
           /// A document is written as the same bytes on each machine, read back by a
-          /// plain decoder, and refused when it holds a Double or a time that is no number.
+          /// plain decoder, and refused when it holds a Double that is no number or a time
+          /// outside the years 1 to 9999.
           @Test func aDocumentIsWrittenAsTheseBytesAndReadBack() throws {
               var catalog = API.Catalog(
                   updated: Date(timeIntervalSince1970: 1796976001.456), title: "rock/live",
@@ -505,6 +535,16 @@ struct WireFixture {
               #expect(throws: EncodingError.self) { try catalog.json() }
               catalog = API.Catalog(updated: Date(timeIntervalSince1970: .nan), title: "", albums: [])
               #expect(throws: EncodingError.self) { try catalog.json() }
+          }
+
+          /// What Kotlin writes is read as the value it wrote, and written as Swift writes
+          /// it; Kotlin's test holds that these are the texts it writes.
+          @Test func whatKotlinWritesIsReadAsTheSameValue() throws {
+              for (own, kotlins) in [\#(Self.writtenAlbums.map { "(\(Self.swiftRawString($0.swift)), \(Self.swiftRawString($0.kotlin)))" }.joined(separator: ", "))] {
+                  for json in [own, kotlins] {
+                      #expect(try String(decoding: APIWire.encoder.encode(decoded(API.Album.self, json)), as: UTF8.self) == own, "\(json)")
+                  }
+              }
           }
 
           /// An enum of structs is an object of one key, its case's name, with the struct
@@ -678,8 +718,8 @@ struct WireFixture {
         "            assertEquals(json, \(want), decoded(serializer<\(structure.name)>(), json))\n        }\n"
     }
     for (structure, field, wrong) in [
-      (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noWholes),
-      (dated, date, Self.noWholes), (marked, bool, Self.noBools),
+      (keyed, int, Self.noWholes), (weighed, double, Self.noDoubles), (timed, time, Self.noTimes),
+      (dated, date, Self.noTimes), (marked, bool, Self.noBools),
     ] {
       out += refused(
         structure, try wrong.map { try json(structure, setting: [field.jsonName: $0]) })
@@ -720,6 +760,9 @@ struct WireFixture {
                       JsonPrimitive(milliseconds),
                       ApiJson.encodeToJsonElement(serializer<\#(type)>(), pastTheHalf).jsonObject["\#(key)"])
               }
+              for (time in listOf(Instant.fromEpochMilliseconds(\#(Self.firstTime - 1)L), Instant.fromEpochMilliseconds(\#(Self.lastTime + 1)L), Instant.DISTANT_FUTURE)) {
+                  assertThrows("$time", IllegalArgumentException::class.java) { ApiJson.encodeToString(serializer<\#(type)>(), \#(try kotlinBuilt(timed, setting: [name: "time"]))) }
+              }
               for (text in listOf("\"tomorrow\"", "\"\#(made)123\"", "\#(made)123.5")) {
                   assertThrows(text, IllegalArgumentException::class.java) { decoded(serializer<\#(type)>(), \#(Self.quoted(try json(timed, setting: [key: "$text"])))) }
               }
@@ -747,6 +790,19 @@ struct WireFixture {
                           ),
                   )
               assertEquals(catalog, decoded(serializer<Catalog>(), \#(Self.quoted(Self.documentJSON))))
+          }
+
+          /**
+           * What Swift writes is read as the value it wrote, and written as Kotlin writes it; Swift's test holds
+           * that these are the texts it writes.
+           */
+          @Test
+          fun whatSwiftWritesIsReadAsTheSameValue() {
+              for ((own, swifts) in listOf(\#(Self.writtenAlbums.map { "\(Self.quoted($0.kotlin).replacing("$", with: "\\$")) to \(Self.quoted($0.swift).replacing("$", with: "\\$"))" }.joined(separator: ", ")))) {
+                  for (json in listOf(own, swifts)) {
+                      assertEquals(json, own, ApiJson.encodeToString(serializer<Album>(), decoded(serializer<Album>(), json)))
+                  }
+              }
           }
 
           /**

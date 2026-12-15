@@ -516,7 +516,7 @@ struct IntegrationTests {
       "decoder.dateDecodingStrategy = .iso8601",
       "encoder.dateEncodingStrategy = .iso8601",
       ##"#expect(try !String(decoding: encoder.encode(\##(note)), as: UTF8.self).contains(#""due""#))"##,
-      "#expect(throws: EncodingError.self) { try encoder.encode(\(due(".infinity"))) }",
+      "for seconds in [.infinity, -62135596800.0 - 1, 253402300799.0 + 1] {",
       ##"for text in [#""tomorrow""#, #""1796976000123""#] {"##,
       "#expect(try String(decoding: catalog.json(), as: UTF8.self) == json)",
       "#expect(try decoded(API.Catalog.self, json) == catalog)",

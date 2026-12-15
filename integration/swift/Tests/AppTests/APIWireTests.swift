@@ -227,10 +227,10 @@ struct APIWireTests {
         for json in [#"{"name":"","notes":[],"weight":"5","heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":true,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":[5],"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":{},"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":1e999,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":5f,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":NaN,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":.5,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":5.,"heights":[],"rows":[],"slots":[]}"#, #"{"name":"","notes":[],"weight":1e-400,"heights":[],"rows":[],"slots":[]}"#] {
             #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Shelf.self, json) }
         }
-        for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5.5}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":"5"}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":true}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":[5]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":{}}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":1e19}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":05}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":+5}"#] {
+        for json in [#"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":5.5}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":"5"}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":true}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":[5]}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":{}}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":1e19}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":05}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":+5}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":-62135596800001}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":253402300800000}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":-9223372036854775808}"#, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":9223372036854775807}"#] {
             #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Note.self, json) }
         }
-        for json in [#"{"updated":5.5,"title":"","albums":[]}"#, #"{"updated":"5","title":"","albums":[]}"#, #"{"updated":true,"title":"","albums":[]}"#, #"{"updated":[5],"title":"","albums":[]}"#, #"{"updated":{},"title":"","albums":[]}"#, #"{"updated":1e19,"title":"","albums":[]}"#, #"{"updated":05,"title":"","albums":[]}"#, #"{"updated":+5,"title":"","albums":[]}"#] {
+        for json in [#"{"updated":5.5,"title":"","albums":[]}"#, #"{"updated":"5","title":"","albums":[]}"#, #"{"updated":true,"title":"","albums":[]}"#, #"{"updated":[5],"title":"","albums":[]}"#, #"{"updated":{},"title":"","albums":[]}"#, #"{"updated":1e19,"title":"","albums":[]}"#, #"{"updated":05,"title":"","albums":[]}"#, #"{"updated":+5,"title":"","albums":[]}"#, #"{"updated":-62135596800001,"title":"","albums":[]}"#, #"{"updated":253402300800000,"title":"","albums":[]}"#, #"{"updated":-9223372036854775808,"title":"","albums":[]}"#, #"{"updated":9223372036854775807,"title":"","albums":[]}"#] {
             #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Catalog.self, json) }
         }
         for json in [#"{"id":"","body":"","pinned":"true","tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":1,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":0,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":[true],"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":TRUE,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#, #"{"id":"","body":"","pinned":yes,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[]}"#] {
@@ -251,7 +251,7 @@ struct APIWireTests {
     /// A time the app made, finer than a millisecond, is written as the
     /// nearest millisecond since 1970 and read back as that millisecond, by a coder
     /// of the app's own (a cache on disk), whatever its date strategy; a text
-    /// or a time that is no number is refused, not read or written as none.
+    /// or a time outside the years 1 to 9999 is refused, not read or written as none.
     @Test func aTimeIsWrittenAsTheNearestMillisecondAndATextIsRefused() throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -265,7 +265,9 @@ struct APIWireTests {
         #expect(String(decoding: pastTheHalf, as: UTF8.self).contains(#""due":1796976000124"#))
         // a Date holds this one a hair under its millisecond: a writer that drops the fraction writes ...819
         #expect(try roundTripped(API.Note.self, #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":71269749820}"#).contains(#""due":71269749820"#))
-        #expect(throws: EncodingError.self) { try encoder.encode(API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: Date(timeIntervalSince1970: .infinity))) }
+        for seconds in [.infinity, -62135596800.0 - 1, 253402300799.0 + 1] {
+            #expect(throws: EncodingError.self, "\(seconds)") { try encoder.encode(API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: Date(timeIntervalSince1970: seconds))) }
+        }
         for text in [#""tomorrow""#, #""1796976000123""#] {
             #expect(throws: DecodingError.self, "\(text)") { try decoder.decode(API.Note.self, from: Data(##"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":0,"marks":[],"due":\#(text)}"##.utf8)) }
         }
@@ -277,7 +279,8 @@ struct APIWireTests {
     }
 
     /// A document is written as the same bytes on each machine, read back by a
-    /// plain decoder, and refused when it holds a Double or a time that is no number.
+    /// plain decoder, and refused when it holds a Double that is no number or a time
+    /// outside the years 1 to 9999.
     @Test func aDocumentIsWrittenAsTheseBytesAndReadBack() throws {
         var catalog = API.Catalog(
             updated: Date(timeIntervalSince1970: 1796976001.456), title: "rock/live",
@@ -292,6 +295,16 @@ struct APIWireTests {
         #expect(throws: EncodingError.self) { try catalog.json() }
         catalog = API.Catalog(updated: Date(timeIntervalSince1970: .nan), title: "", albums: [])
         #expect(throws: EncodingError.self) { try catalog.json() }
+    }
+
+    /// What Kotlin writes is read as the value it wrote, and written as Swift writes
+    /// it; Kotlin's test holds that these are the texts it writes.
+    @Test func whatKotlinWritesIsReadAsTheSameValue() throws {
+        for (own, kotlins) in [(#"{"isReissue":true,"rating":-0,"released":-62135596800000,"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$"}"#, #"{"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$","rating":-0.0,"isReissue":true,"released":-62135596800000}"#), (#"{"isReissue":true,"rating":1,"released":253402300799999,"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$"}"#, #"{"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$","rating":1.0,"isReissue":true,"released":253402300799999}"#), (#"{"isReissue":true,"rating":10000000,"released":-1,"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$"}"#, #"{"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$","rating":1.0E7,"isReissue":true,"released":-1}"#), (#"{"isReissue":true,"rating":1e+16,"released":0,"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$"}"#, #"{"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$","rating":1.0E16,"isReissue":true,"released":0}"#), (#"{"isReissue":true,"rating":1e-05,"released":1,"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$"}"#, #"{"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$","rating":1.0E-5,"isReissue":true,"released":1}"#), (#"{"isReissue":true,"rating":0.3333333333333333,"released":999,"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$"}"#, #"{"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$","rating":0.3333333333333333,"isReissue":true,"released":999}"#), (#"{"isReissue":true,"rating":1.7976931348623157e+308,"released":71269749820,"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$"}"#, #"{"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$","rating":1.7976931348623157E308,"isReissue":true,"released":71269749820}"#), (#"{"isReissue":true,"rating":0.30000000000000004,"released":1796976000001,"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$"}"#, #"{"title":"\u0001\b\t\n\f\r\u001f\"/\\<&>'éé ﻿😀$","rating":0.30000000000000004,"isReissue":true,"released":1796976000001}"#)] {
+            for json in [own, kotlins] {
+                #expect(try String(decoding: APIWire.encoder.encode(decoded(API.Album.self, json)), as: UTF8.self) == own, "\(json)")
+            }
+        }
     }
 
     /// An enum of structs is an object of one key, its case's name, with the struct

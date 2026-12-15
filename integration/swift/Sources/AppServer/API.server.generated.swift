@@ -145,7 +145,8 @@ public enum APIUnanswered: Hashable, Sendable {
   case wrongVerb(method: String, allowed: APIVerb)
   /// The body is not the method's input as JSON.
   case unreadableInput(method: String, why: String)
-  /// The handler's output is one JSON cannot hold (a Double that is no number): the server's fault.
+  /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years 1 to 9999): the
+  /// server's fault.
   case unwritableOutput(method: String, why: String)
 
   /// The status apiAnswer answers it with.

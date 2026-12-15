@@ -50,7 +50,8 @@ public struct APIResponse: Hashable, Sendable {
 
 /// Everything a method's client function throws.
 public enum APICallError<Failure: Error>: Error {
-  /// The input is one JSON cannot hold (a Double that is no number); nothing was sent.
+  /// The input is one JSON cannot hold (a Double that is no number, a time outside the years 1 to 9999); nothing was
+  /// sent.
   case unwritableInput(method: String, why: String)
   /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
   case sendFailed(method: String, failure: Failure)
@@ -156,13 +157,17 @@ public enum APIWire {
     }
   }
 
-  /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no
+  /// The milliseconds since 1970 of the years 1 to 9999 in UTC, which a time is in. An Int64 holds some 292 million
+  /// years, and a server that counts one in microseconds, or takes its Date back to an Int64, stops at the largest.
+  fileprivate static let times: ClosedRange<Int64> = -62_135_596_800_000...253_402_300_799_999
+
+  /// Why a value is not written as JSON, by its place: note.marks[1]: a value the field cannot hold. It quotes no
   /// value, which may be a secret.
   public static func whyUnwritten(_ error: any Error) -> String {
     guard case .invalidValue(_, let context) = error as? EncodingError else {
-      return "a value JSON cannot hold"
+      return "a value the field cannot hold"
     }
-    return "\(place(context.codingPath)): a value JSON cannot hold"
+    return "\(place(context.codingPath)): a value the field cannot hold"
   }
 
   /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
@@ -211,9 +216,15 @@ public enum APIWire {
 }
 
 extension KeyedDecodingContainer {
-  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is refused.
+  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is refused, and so is one
+  /// outside APIWire.times.
   fileprivate func time(forKey key: Key) throws -> Date {
-    Date(timeIntervalSince1970: Double(try decode(Int64.self, forKey: key)) / 1000)
+    let milliseconds = try decode(Int64.self, forKey: key)
+    guard APIWire.times.contains(milliseconds) else {
+      throw DecodingError.dataCorruptedError(
+        forKey: key, in: self, debugDescription: "outside the years 1 to 9999")
+    }
+    return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
   }
 
   /// The same, a missing or null key being no time.
@@ -224,11 +235,14 @@ extension KeyedDecodingContainer {
 }
 
 extension KeyedEncodingContainer {
-  /// A time to its nearest millisecond; one that is no number of milliseconds (infinite, not a number) is refused.
+  /// A time to its nearest millisecond; one outside APIWire.times, or no number, is refused.
   fileprivate mutating func encode(time: Date, forKey key: Key) throws {
-    guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
+    guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()),
+      APIWire.times.contains(milliseconds)
+    else {
       throw EncodingError.invalidValue(
-        time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
+        time, .init(codingPath: codingPath + [key], debugDescription: "outside the years 1 to 9999")
+      )
     }
     try encode(milliseconds, forKey: key)
   }
@@ -251,7 +265,8 @@ public enum APIUnanswered: Hashable, Sendable {
   case wrongVerb(method: String, allowed: APIVerb)
   /// The body is not the method's input as JSON.
   case unreadableInput(method: String, why: String)
-  /// The handler's output is one JSON cannot hold (a Double that is no number): the server's fault.
+  /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years 1 to 9999): the
+  /// server's fault.
   case unwritableOutput(method: String, why: String)
 
   /// The status apiAnswer answers it with.
@@ -407,6 +422,7 @@ public val ApiJson: Json = Json { ignoreUnknownKeys = true }
 
 /**
  * A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest.
+ * One outside [API_TIMES] is refused, read and written.
  */
 public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
     override val descriptor: SerialDescriptor =
@@ -415,11 +431,15 @@ public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
     override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
         val milliseconds = value.toEpochMilliseconds()
         val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= 500_000
-        encoder.encodeLong(if (pastTheHalf) milliseconds + 1 else milliseconds)
+        val nearest = if (pastTheHalf) milliseconds + 1 else milliseconds
+        require(nearest in API_TIMES) { "a time is outside the years 1 to 9999" }
+        encoder.encodeLong(nearest)
     }
 
     override fun deserialize(decoder: Decoder): kotlin.time.Instant {
-        return kotlin.time.Instant.fromEpochMilliseconds(decoder.literal { whole(it) })
+        return kotlin.time.Instant.fromEpochMilliseconds(
+            decoder.literal { text -> whole(text)?.takeIf { it in API_TIMES } },
+        )
     }
 }
 
@@ -501,6 +521,12 @@ private fun whole(text: String): Long? {
     }
 }
 
+/**
+ * The milliseconds since 1970 of the years 1 to 9999 in UTC, which a time is in, as in Swift: a
+ * server that counts a Long's largest in microseconds stops at it.
+ */
+private val API_TIMES = -62_135_596_800_000L..253_402_300_799_999L
+
 public enum class ApiVerb {
     GET,
     POST,
@@ -550,9 +576,14 @@ public fun interface ApiSignedInTransport {
 /** What a method's client function throws, besides what send threw. */
 public sealed class ApiCallException(message: String) : Exception(message)
 
-/** The input is one JSON cannot hold (a Double that is no number); nothing was sent. */
+/**
+ * The input is one JSON cannot hold (a Double that is no number, a time outside the years 1 to
+ * 9999); nothing was sent.
+ */
 public class ApiUnwritableInput(public val method: String) :
-    ApiCallException("$method's input is not written as JSON: a Double in it is no number")
+    ApiCallException(
+        "$method's input is not written as JSON: a Double in it is no number, or a time is outside the years 1 to 9999",
+    )
 
 /**
  * The server answered with another status than 200 and the schema's error body. The message quotes

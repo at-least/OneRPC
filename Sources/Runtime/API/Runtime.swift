@@ -48,7 +48,8 @@ public struct APIResponse: Hashable, Sendable {
 
 /// Everything a method's client function throws.
 public enum APICallError<Failure: Error>: Error {
-  /// The input is one JSON cannot hold (a Double that is no number); nothing was sent.
+  /// The input is one JSON cannot hold (a Double that is no number, a time outside the years 1 to 9999); nothing was
+  /// sent.
   case unwritableInput(method: String, why: String)
   /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
   case sendFailed(method: String, failure: Failure)
@@ -154,13 +155,17 @@ public enum APIWire {
     }
   }
 
-  /// Why a value is not written as JSON, by its place: note.marks[1]: a value JSON cannot hold. It quotes no
+  /// The milliseconds since 1970 of the years 1 to 9999 in UTC, which a time is in. An Int64 holds some 292 million
+  /// years, and a server that counts one in microseconds, or takes its Date back to an Int64, stops at the largest.
+  fileprivate static let times: ClosedRange<Int64> = -62_135_596_800_000...253_402_300_799_999
+
+  /// Why a value is not written as JSON, by its place: note.marks[1]: a value the field cannot hold. It quotes no
   /// value, which may be a secret.
   public static func whyUnwritten(_ error: any Error) -> String {
     guard case .invalidValue(_, let context) = error as? EncodingError else {
-      return "a value JSON cannot hold"
+      return "a value the field cannot hold"
     }
-    return "\(place(context.codingPath)): a value JSON cannot hold"
+    return "\(place(context.codingPath)): a value the field cannot hold"
   }
 
   /// Why a body is not read, by its place: note.tags[1]: expected a string. It quotes no value of the body,
@@ -209,9 +214,15 @@ public enum APIWire {
 }
 
 extension KeyedDecodingContainer {
-  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is refused.
+  /// A time as the server writes it, the milliseconds since 1970; a missing or null key is refused, and so is one
+  /// outside APIWire.times.
   fileprivate func time(forKey key: Key) throws -> Date {
-    Date(timeIntervalSince1970: Double(try decode(Int64.self, forKey: key)) / 1000)
+    let milliseconds = try decode(Int64.self, forKey: key)
+    guard APIWire.times.contains(milliseconds) else {
+      throw DecodingError.dataCorruptedError(
+        forKey: key, in: self, debugDescription: "outside the years 1 to 9999")
+    }
+    return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
   }
 
   /// The same, a missing or null key being no time.
@@ -222,11 +233,14 @@ extension KeyedDecodingContainer {
 }
 
 extension KeyedEncodingContainer {
-  /// A time to its nearest millisecond; one that is no number of milliseconds (infinite, not a number) is refused.
+  /// A time to its nearest millisecond; one outside APIWire.times, or no number, is refused.
   fileprivate mutating func encode(time: Date, forKey key: Key) throws {
-    guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()) else {
+    guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()),
+      APIWire.times.contains(milliseconds)
+    else {
       throw EncodingError.invalidValue(
-        time, .init(codingPath: codingPath + [key], debugDescription: "no time the API holds"))
+        time, .init(codingPath: codingPath + [key], debugDescription: "outside the years 1 to 9999")
+      )
     }
     try encode(milliseconds, forKey: key)
   }

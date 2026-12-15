@@ -282,7 +282,7 @@ struct APIClientTests {
       Issue.record("putNote sent a time that is no number and read \(output)")
     } catch .unwritableInput(let method, let why) {
       #expect(method == "PutNote")
-      #expect(why == "note.due: a value JSON cannot hold")
+      #expect(why == "note.due: a value the field cannot hold")
     } catch {
       Issue.record("putNote threw \(error), not unwritableInput")
     }

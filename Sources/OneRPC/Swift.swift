@@ -81,7 +81,8 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     out += """
       extension API.\(document) {
         /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
-        /// EncodingError for a value JSON cannot hold, a Double or a time that is no number.
+        /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
+        /// the years 1 to 9999.
         public func json() throws -> Foundation.Data {
           try APIWire.encoder.encode(self)
         }

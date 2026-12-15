@@ -239,13 +239,19 @@ class ApiClientTest {
 
     @Test
     fun anInputJsonCannotHoldIsThrownAndNothingIsSent() {
-        val heavy = PutDraft.Input(note = note("912345678"), weight = Double.NaN)
-        val thrown =
-            assertThrows(ApiUnwritableInput::class.java) {
-                result { transport(200, "{}").putDraft(heavy) }
-            }
-        assertEquals("PutDraft", thrown.method)
-        assertFalse(printed(thrown), printed(thrown).contains("912345678"))
+        val endless = note("912345678").copy(due = kotlin.time.Instant.DISTANT_FUTURE)
+        for (input in
+            listOf(
+                PutDraft.Input(note = note("912345678"), weight = Double.NaN),
+                PutDraft.Input(note = endless, weight = 1.0),
+            )) {
+            val thrown =
+                assertThrows(ApiUnwritableInput::class.java) {
+                    result { transport(200, "{}").putDraft(input) }
+                }
+            assertEquals("PutDraft", thrown.method)
+            assertFalse(printed(thrown), printed(thrown).contains("912345678"))
+        }
         assertEquals(emptyList<ApiRequest>(), sent)
     }
 

@@ -281,7 +281,7 @@ struct Album {
 
 Its Swift type alone has `json()`, in `API.generated.swift`, so a job that links no handler writes it. It gives the
 same bytes for the same value each time, the keys sorted and `/` as it is, and throws an `EncodingError` for a value
-JSON cannot hold, a `Double` or a time that is no number. The name the document is stored under and its md5 are the
+JSON cannot hold, a `Double` that is no number or a time outside the years 1 to 9999. The name the document is stored under and its md5 are the
 server's business. No field of a document is named `json`: the function has the name.
 
 ```swift
@@ -323,7 +323,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.15.0"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.16.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -521,7 +521,7 @@ being what `send` throws, each case with the method's name: `.sendFailed` with w
 the server may have run the method; `.refused` for an answer of another status than 200, with the status and the
 schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what its status says it holds,
 its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput` for an input JSON cannot
-hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a value JSON cannot hold`,
+hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a value the field cannot hold`,
 the same on Linux and the Mac. In Kotlin a function throws `ApiRefused`, whose `error` is an
 `ApiErrorBody`, the schema's error body by a name of its own, `ApiUnreadableAnswer` or `ApiUnwritableInput`, each an
 `ApiCallException`, and what `send` threw as it is.
@@ -646,10 +646,10 @@ for which the answer's `allowedVerb` is what the server sends as the `Allow` hea
 object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, `an array`, `an object`), `note.tags[1]:
 expected a string, found null`, and `the body is not JSON, or holds a number its field cannot`, two things
 Foundation's decoder tells apart by no place (a fraction for an `Int`, a number past `Int64`); `.unwritableOutput`, an
-output JSON cannot hold, a `Double` that is no number (500), its `why` naming the place the same way and quoting no
-value: `shelves[0].weight: a value JSON cannot hold`. An error body JSON cannot hold is answered 500 with `{}`, under
-the outcome it was the body of, and `unwritableErrorBody` says why in the same words, `retryAfter: a value JSON cannot
-hold`; it is nil for every other answer.
+output JSON cannot hold, a `Double` that is no number or a time outside the years 1 to 9999 (500), its `why` naming the place the same way and quoting no
+value: `shelves[0].weight: a value the field cannot hold`. An error body JSON cannot hold is answered 500 with `{}`, under
+the outcome it was the body of, and `unwritableErrorBody` says why in the same words, `retryAfter: a value the field
+cannot hold`; it is nil for every other answer.
 
 A missing or null key of a field that is no `T?` is `.unreadableInput`, `id: missing` or `id: expected a string, found
 null`, so a handler gets no input with a value the caller did not send. What the value may be (a name that is not
@@ -663,12 +663,15 @@ the `Date` being its one form, and so are `Date??` and `Foundation.Date`.
 On the wire it is the whole number of milliseconds since 1970 in UTC, `1796976000123`, which JavaScript's
 `Date.getTime()` gives and `new Date(ms)` takes. The apps hold a Swift `Date` and a Kotlin `kotlin.time.Instant`. A
 `Date?` with no time writes no key, and a missing key and `null` are read as no time; a body that lacks a `Date` is not
-read. Every Kotlin file
-starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
+read. A time is in the years 1 to 9999 in UTC: both refuse to read or write one outside them, as an `Int64` holds far
+more and a server that counts its time in microseconds, or takes its `Date` back to an `Int64`, stops at it. Every
+Kotlin file starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
 The generated types read and write the number themselves, so the client's and the server's coders need no date
 strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
 A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
-under some whole milliseconds, so dropping what is finer would write the millisecond before.
+under some whole milliseconds, so dropping what is finer would write the millisecond before. So a time the app made is
+not equal to the same time read back, and one it compares later is the one the server answered. A calendar day
+(`2026-12-15`) is no time: it is a `String` the handler checks.
 
 ## Tests
 
@@ -711,7 +714,8 @@ that starts with `@Test` in a Kotlin test file:
   refuses one of another field, each in turn, and a number, `true` or `false` in quotes, reads a number in each of its
   JSON spellings, the same list in both apps, skips a key it does not know, is built by its memberwise init, each
   argument that is not optional given, as a dictionary key apart from one of another `Int`, and writes a time the app
-  made as the nearest millisecond, refuses a text where a time goes and writes no time as no key; a document is
+  made as the nearest millisecond, refuses a text where a time goes and a time outside the years 1 to 9999, and writes no time as no key; what each
+  app writes of one list of albums is the text the other's test reads to the same value; a document is
   written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes
   too; a known value is its constant and in its type's `known`, and one this build does not know is kept and written
   back; an enum of structs is the one case its key names, the same list of bodies read and refused in both apps.
