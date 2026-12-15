@@ -99,12 +99,6 @@ let takenNames: Set<String> = [
   "Record", "RawValue", "API",
   // the JVM class of Api.generated.kt's functions, which the file's own name gives
   "Api_generatedKt",
-  // what OneRPC's own names were until 0.19.0, each refused where it is used until 0.20.0, and what refuses them
-  "APIRequest", "APIVerb", "APIResponse", "APISignedOutTransport", "APISignedInTransport",
-  "APIWire", "APICallError", "APIErrorBody", "ApiTimeSerializer", "ApiVerb", "ApiRequest",
-  "ApiResponse", "ApiSignedOutTransport", "ApiSignedInTransport", "ApiCallException",
-  "ApiUnwritableInput", "ApiRefused", "ApiUnreadableAnswer", "ApiErrorBody", "ApiJson",
-  "Deprecated", "DeprecationLevel", "ReplaceWith",
 ]
 
 /// Whether a name is one OneRPC keeps for the generated files: each that begins with its own, in capitals or not, used

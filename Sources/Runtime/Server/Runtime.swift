@@ -129,14 +129,3 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     }
   }
 }
-
-// The names these had until 0.19.0: each is refused where it is used, with the name to write, and goes with 0.20.0.
-
-@available(*, unavailable, renamed: "OneRPCUnanswered")
-public typealias APIUnanswered = OneRPCUnanswered
-
-@available(*, unavailable, renamed: "OneRPCFailure")
-public typealias APIFailure = OneRPCFailure
-
-@available(*, unavailable, renamed: "OneRPCAnswer")
-public typealias APIAnswer<Failure: OneRPCFailure> = OneRPCAnswer<Failure>

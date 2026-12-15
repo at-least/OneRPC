@@ -36,19 +36,6 @@ public protocol OneRPCSignedInHandler: Sendable {
   func whoAmI(as identity: Identity) async throws(Failure) -> API.WhoAmI.Output
 }
 
-@available(*, unavailable, renamed: "OneRPCSignedOutHandler")
-public typealias APISignedOutHandler = OneRPCSignedOutHandler
-
-@available(*, unavailable, renamed: "OneRPCSignedInHandler")
-public typealias APISignedInHandler = OneRPCSignedInHandler
-
-@available(*, unavailable, renamed: "oneRPCAnswer")
-public func apiAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSignedInHandler>(
-  verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
-  isolation: isolated (any Actor)? = #isolation,
-  signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> OneRPCAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> OneRPCAnswer<SignedIn.Failure>
-) async -> OneRPCAnswer<SignedIn.Failure> { fatalError("apiAnswer is oneRPCAnswer") }
-
 /// The answer to one HTTP request, whatever comes of it. verb is the request's method as it was sent, and path its
 /// path below the server's base URL, with the slash before it and without the query: "/" + API.pathPrefix and a
 /// method's name. The answer is 200 and the JSON of the method's output, its keys sorted, from the handler the
@@ -278,14 +265,3 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     }
   }
 }
-
-// The names these had until 0.19.0: each is refused where it is used, with the name to write, and goes with 0.20.0.
-
-@available(*, unavailable, renamed: "OneRPCUnanswered")
-public typealias APIUnanswered = OneRPCUnanswered
-
-@available(*, unavailable, renamed: "OneRPCFailure")
-public typealias APIFailure = OneRPCFailure
-
-@available(*, unavailable, renamed: "OneRPCAnswer")
-public typealias APIAnswer<Failure: OneRPCFailure> = OneRPCAnswer<Failure>

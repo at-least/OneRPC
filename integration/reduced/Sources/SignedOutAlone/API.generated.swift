@@ -76,9 +76,6 @@ public enum API: Sendable {
 /// The schema's error body: the body of each answer of another status than 200.
 public typealias OneRPCErrorBody = API.ErrorBody
 
-@available(*, unavailable, renamed: "OneRPCErrorBody")
-public typealias APIErrorBody = OneRPCErrorBody
-
 extension OneRPCSignedOutTransport {
   public func listNotes() async throws(OneRPCCallError<Failure>) -> API.ListNotes.Output {
     try await OneRPCCallError.answer(to: .get(name: "ListNotes"), send: send)
@@ -355,26 +352,3 @@ extension KeyedEncodingContainer {
     if let time { try encode(time: time, forKey: key) }
   }
 }
-
-// The names these had until 0.19.0: each is refused where it is used, with the name to write, and goes with 0.20.0.
-
-@available(*, unavailable, renamed: "OneRPCRequest")
-public typealias APIRequest = OneRPCRequest
-
-@available(*, unavailable, renamed: "OneRPCVerb")
-public typealias APIVerb = OneRPCVerb
-
-@available(*, unavailable, renamed: "OneRPCResponse")
-public typealias APIResponse = OneRPCResponse
-
-@available(*, unavailable, renamed: "OneRPCSignedOutTransport")
-public typealias APISignedOutTransport = OneRPCSignedOutTransport
-
-@available(*, unavailable, renamed: "OneRPCSignedInTransport")
-public typealias APISignedInTransport = OneRPCSignedInTransport
-
-@available(*, unavailable, renamed: "OneRPCWire")
-public typealias APIWire = OneRPCWire
-
-@available(*, unavailable, renamed: "OneRPCCallError")
-public typealias APICallError<Failure: Error> = OneRPCCallError<Failure>

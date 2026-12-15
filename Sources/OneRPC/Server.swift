@@ -90,19 +90,6 @@ func serverText(_ schema: Schema, module: String, schemaFolder: String) -> Strin
 
     """
   out += """
-    @available(*, unavailable, renamed: "OneRPCSignedOutHandler")
-    public typealias APISignedOutHandler = OneRPCSignedOutHandler
-
-    @available(*, unavailable, renamed: "OneRPCSignedInHandler")
-    public typealias APISignedInHandler = OneRPCSignedInHandler
-
-    @available(*, unavailable, renamed: "oneRPCAnswer")
-    public func apiAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSignedInHandler>(
-      verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
-      isolation: isolated (any Actor)? = #isolation,
-      signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> OneRPCAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> OneRPCAnswer<SignedIn.Failure>
-    ) async -> OneRPCAnswer<SignedIn.Failure> { fatalError("apiAnswer is oneRPCAnswer") }
-
     /// The answer to one HTTP request, whatever comes of it. verb is the request's method as it was sent, and path its
     /// path below the server's base URL, with the slash before it and without the query: "/" + API.pathPrefix and a
     /// method's name. The answer is 200 and the JSON of the method's output, its keys sorted, from the handler the

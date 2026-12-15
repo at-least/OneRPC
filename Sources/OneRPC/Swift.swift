@@ -71,9 +71,6 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     /// The schema's error body: the body of each answer of another status than 200.
     public typealias OneRPCErrorBody = API.\(schema.errorBody)
 
-    @available(*, unavailable, renamed: "OneRPCErrorBody")
-    public typealias APIErrorBody = OneRPCErrorBody
-
 
     """
   for structure in structures where structure.hasTime {

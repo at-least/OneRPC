@@ -269,29 +269,6 @@ extension KeyedEncodingContainer {
   }
 }
 
-// The names these had until 0.19.0: each is refused where it is used, with the name to write, and goes with 0.20.0.
-
-@available(*, unavailable, renamed: "OneRPCRequest")
-public typealias APIRequest = OneRPCRequest
-
-@available(*, unavailable, renamed: "OneRPCVerb")
-public typealias APIVerb = OneRPCVerb
-
-@available(*, unavailable, renamed: "OneRPCResponse")
-public typealias APIResponse = OneRPCResponse
-
-@available(*, unavailable, renamed: "OneRPCSignedOutTransport")
-public typealias APISignedOutTransport = OneRPCSignedOutTransport
-
-@available(*, unavailable, renamed: "OneRPCSignedInTransport")
-public typealias APISignedInTransport = OneRPCSignedInTransport
-
-@available(*, unavailable, renamed: "OneRPCWire")
-public typealias APIWire = OneRPCWire
-
-@available(*, unavailable, renamed: "OneRPCCallError")
-public typealias APICallError<Failure: Error> = OneRPCCallError<Failure>
-
 """#
 
 /// Sources/Runtime/Server/Runtime.swift, after its imports.
@@ -424,17 +401,6 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     }
   }
 }
-
-// The names these had until 0.19.0: each is refused where it is used, with the name to write, and goes with 0.20.0.
-
-@available(*, unavailable, renamed: "OneRPCUnanswered")
-public typealias APIUnanswered = OneRPCUnanswered
-
-@available(*, unavailable, renamed: "OneRPCFailure")
-public typealias APIFailure = OneRPCFailure
-
-@available(*, unavailable, renamed: "OneRPCAnswer")
-public typealias APIAnswer<Failure: OneRPCFailure> = OneRPCAnswer<Failure>
 
 """#
 
@@ -744,70 +710,6 @@ private fun <I> body(input: I, method: String, serializer: KSerializer<I>): Stri
 
 /** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
 @Serializable private data object OneRPCNothing
-
-// The names these had until 0.19.0: each is refused where it is used,
-// with the name to write, and goes with 0.20.0.
-
-@Deprecated(
-    "Write OneRPCTimeSerializer.",
-    ReplaceWith("OneRPCTimeSerializer"),
-    DeprecationLevel.ERROR,
-)
-public typealias ApiTimeSerializer = OneRPCTimeSerializer
-
-@Deprecated("Write OneRPCVerb.", ReplaceWith("OneRPCVerb"), DeprecationLevel.ERROR)
-public typealias ApiVerb = OneRPCVerb
-
-@Deprecated("Write OneRPCRequest.", ReplaceWith("OneRPCRequest"), DeprecationLevel.ERROR)
-public typealias ApiRequest = OneRPCRequest
-
-@Deprecated("Write OneRPCResponse.", ReplaceWith("OneRPCResponse"), DeprecationLevel.ERROR)
-public typealias ApiResponse = OneRPCResponse
-
-@Deprecated(
-    "Write OneRPCSignedOutTransport.",
-    ReplaceWith("OneRPCSignedOutTransport"),
-    DeprecationLevel.ERROR,
-)
-public typealias ApiSignedOutTransport = OneRPCSignedOutTransport
-
-@Deprecated(
-    "Write OneRPCSignedInTransport.",
-    ReplaceWith("OneRPCSignedInTransport"),
-    DeprecationLevel.ERROR,
-)
-public typealias ApiSignedInTransport = OneRPCSignedInTransport
-
-@Deprecated(
-    "Write OneRPCCallException.",
-    ReplaceWith("OneRPCCallException"),
-    DeprecationLevel.ERROR,
-)
-public typealias ApiCallException = OneRPCCallException
-
-@Deprecated(
-    "Write OneRPCUnwritableInput.",
-    ReplaceWith("OneRPCUnwritableInput"),
-    DeprecationLevel.ERROR,
-)
-public typealias ApiUnwritableInput = OneRPCUnwritableInput
-
-@Deprecated("Write OneRPCRefused.", ReplaceWith("OneRPCRefused"), DeprecationLevel.ERROR)
-public typealias ApiRefused = OneRPCRefused
-
-@Deprecated(
-    "Write OneRPCUnreadableAnswer.",
-    ReplaceWith("OneRPCUnreadableAnswer"),
-    DeprecationLevel.ERROR,
-)
-public typealias ApiUnreadableAnswer = OneRPCUnreadableAnswer
-
-@Deprecated("Write OneRPCErrorBody.", ReplaceWith("OneRPCErrorBody"), DeprecationLevel.ERROR)
-public typealias ApiErrorBody = OneRPCErrorBody
-
-@Deprecated("Write OneRPCJson.", ReplaceWith("OneRPCJson"), DeprecationLevel.ERROR)
-public val ApiJson: Json
-    get() = OneRPCJson
 """#
 
 /// integration/typescript/src/Runtime.ts, above the schema's part.
