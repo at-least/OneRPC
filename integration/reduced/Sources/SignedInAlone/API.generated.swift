@@ -114,8 +114,8 @@ public struct OneRPCResponse: Hashable, Sendable {
 
 /// Why a body does not fit the schema. Neither part quotes a value of the body, which may be a secret.
 public struct OneRPCMisfit: Hashable, Sendable {
-  /// The field, by the body's JSON keys: note.tags[1]. Nil when it is the body itself, or Foundation's decoder does not
-  /// say which field: the body is not JSON, or a number is a fraction or past what its field holds.
+  /// The field, by the body's JSON keys: note.tags[1]. Nil when it is the body itself, and when no field is known: the
+  /// body is not JSON, a number is a fraction or past what its field holds, or the error is none of a coder's.
   public let place: String?
   /// What is wrong there, with no place in it: expected a string.
   public let problem: String
@@ -256,7 +256,7 @@ public enum OneRPCWire: Sendable {
   /// Why a value is not written as JSON.
   public static func whyUnwritten(_ error: any Error) -> OneRPCMisfit {
     guard case .invalidValue(_, let context) = error as? EncodingError else {
-      return OneRPCMisfit(place: nil, problem: "a value the field cannot hold")
+      return OneRPCMisfit(place: nil, problem: "not written, by \(unprinted(error))")
     }
     let problem =
       context.debugDescription == timeOutside ? timeOutside : "a value the field cannot hold"
@@ -274,8 +274,7 @@ public enum OneRPCWire: Sendable {
       default: "an object"
       }
     }
-    // an error of another kind is not printed, as it may quote the body
-    let unknown = OneRPCMisfit(place: nil, problem: "not read, by an error OneRPC does not know")
+    let unknown = OneRPCMisfit(place: nil, problem: "not read, by \(unprinted(error))")
     guard let error = error as? DecodingError else { return unknown }
     switch error {
     case .valueNotFound(let type, let context):
@@ -296,6 +295,11 @@ public enum OneRPCWire: Sendable {
     @unknown default:
       return unknown
     }
+  }
+
+  /// An error of no kind a coder is known to throw, by its type alone.
+  private static func unprinted(_ error: any Error) -> String {
+    "an error of type \(type(of: error)), not printed as it may quote the body"
   }
 
   /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or nil for the body itself.

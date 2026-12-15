@@ -346,7 +346,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.20.0"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.20.1"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -495,14 +495,14 @@ transport all the same, with no function, so an app's transports are written the
 has. The app implements each with `send` alone: it sends the request's verb, path and body and returns the status and
 body the server answered, whatever the status. Code that holds no signed-in transport, a screen before sign-in, has no
 signed-in method to call, and each `send` knows from its protocol alone whether to send a token: the signed-out one
-sends none, the signed-in one always does. Code signed in that calls a signed-out method holds a transport of each.
-The function writes its input and reads its output itself, so the wire format is no coder of the app's. The file also
+sends none, the signed-in one always does. Code signed in that calls a signed-out method holds a transport of each. The
+function writes its input and reads its output itself, so the wire format is no coder of the app's. The file also
 declares `OneRPCErrorBody`, the schema's error body by a name of its own, and `OneRPCWire`, the encoder, what makes a
-`OneRPCMisfit` of an error of reading or writing a body and `Nothing`, what a body with no field is read as, which the server's file uses too.
-`OneRPCWire.encoder` writes what the wire tests hold, so a project may store its own JSON with it, and a change of how
-it writes is a change of the wire. A method whose `Input` has no field has a function that takes no input, `ping()`,
-and posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any JSON object as its
-answer. No type is generated for either.
+`OneRPCMisfit` of an error of reading or writing a body and `Nothing`, what a body with no field is read as, which the
+server's file uses too. `OneRPCWire.encoder` writes what the wire tests hold, so a project may store its own JSON with
+it, and a change of how it writes is a change of the wire. A method whose `Input` has no field has a function that takes
+no input, `ping()`, and posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any
+JSON object as its answer. No type is generated for either.
 
 A Kotlin client function suspends in `send` alone, starts no thread and needs no coroutine library. With a `send` that
 blocks and never suspends, a call made by the standard library's `startCoroutine` with an `EmptyCoroutineContext` has
@@ -676,8 +676,8 @@ the years -9999 to 9999 (500), its `why` a `OneRPCMisfit` too. An error body JSO
 
 A `OneRPCMisfit` says why a body does not fit the schema, in two parts that quote no value of the body. Its `place` is
 the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body names the field
-fills it with `why.place`. Its `problem` is what is wrong there: `missing`, `expected a number` (or `a string`, `true or
-false`, `an array`, `an object`), `expected a string, found null`, `a value the field cannot hold`. Printed, it is both,
+fills it with `why.place`. Its `problem` is what is wrong there, for example `missing`, `expected a string, found null`
+or, for a time, `expected a time as the milliseconds since 1970, in the years -9999 to 9999`. Printed, it is both,
 `note.marks[1]: expected a number`. `place` is nil, and printed `the body`, for a fault of the body itself, `the body:
 expected an object`, and where Foundation's decoder gives no place: `the body: not JSON, or a number its field cannot
 hold`, which is also a fraction for an `Int` and a number past `Int64`.
@@ -742,9 +742,10 @@ export async function keep(note: Note, token: string): Promise<string> {
 - An enum of structs is a union by `kind`, its struct in `value`: `{ kind: "apple", value: { … } }`. A `switch` over
   `kind` in a function that returns a value for each does not compile when the schema gains a case.
 - A client's function throws `OneRPCRefused`, its `error` the schema's error body, `OneRPCUnreadableAnswer` or
-  `OneRPCUnwritableInput`, each a `OneRPCCallError`, the last two with the `why` of [Client](#client), and what `send`
-  threw as it is. Printed or given to `JSON.stringify`, none shows the answer's body or the error body, which may hold
-  a token or a phone; nor does a request its body.
+  `OneRPCUnwritableInput`, each a `OneRPCCallError`, the last two with a `why`, one text of the place and what is wrong
+  there, `note.due: a time outside the years -9999 to 9999`, and what `send` threw as it is. Printed or given to
+  `JSON.stringify`, none shows the answer's body or the error body, which may hold a token or a phone; nor does a
+  request its body.
 - `OneRPCJson` reads and writes each struct and each method's input and output as text, for a document or a cache of
   the app's own: `OneRPCJson.Catalog.read(text)`, `OneRPCJson.Note.write(note)`,
   `OneRPCJson.PutNote.Input.write(input)`. They throw `OneRPCWireError`. `JSON.stringify` of a value is not the API's

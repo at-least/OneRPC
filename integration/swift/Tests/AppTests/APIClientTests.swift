@@ -247,12 +247,16 @@ struct APIClientTests {
     ) { try await Transport(status: 200, body: body).listShelves() }
   }
 
-  /// A project gives whyUnread what its own reading of a document threw, which may quote the document.
-  @Test func anErrorThatIsNoDecodingErrorIsNotPrinted() {
+  /// A project gives these what its own reading or writing of a document threw, which may quote the document.
+  @Test func anErrorOfNoCoderIsNotPrinted() {
     struct Quoting: Error { let body = "912345678" }
+    let unprinted = "by an error of type Quoting, not printed as it may quote the body"
     #expect(
       OneRPCWire.whyUnread(Quoting())
-        == OneRPCMisfit(place: nil, problem: "not read, by an error OneRPC does not know"))
+        == OneRPCMisfit(place: nil, problem: "not read, \(unprinted)"))
+    #expect(
+      OneRPCWire.whyUnwritten(Quoting())
+        == OneRPCMisfit(place: nil, problem: "not written, \(unprinted)"))
   }
 
   @Test func whatSendThrowsIsThrownAsSendFailed() async {
