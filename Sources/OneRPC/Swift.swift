@@ -45,7 +45,7 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     /// The wire types of \(schemaFolder). An app type that needs another shape
     /// converts from these. A missing or null key is nil for an optional field and is
     /// refused for any other.
-    public enum API {
+    public enum API: Sendable {
 
     """
   for structure in schema.shared {
@@ -59,7 +59,9 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
   }
   for method in schema.methods where !method.structures.isEmpty {
     let declarations = method.structures.map { declaration(of: $0, indent: "    ") }
-    out += "  public enum \(method.name) {\n" + declarations.joined(separator: "\n") + "  }\n\n"
+    out +=
+      "  public enum \(method.name): Sendable {\n" + declarations.joined(separator: "\n")
+      + "  }\n\n"
   }
   out += """
       /// What every method's path starts with, relative to the server's base URL.

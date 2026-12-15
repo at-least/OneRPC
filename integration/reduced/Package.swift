@@ -8,10 +8,13 @@ let strict: [SwiftSetting] = [
   .strictMemorySafety(),
 ]
 
+// a library that holds the generated files says of each public type whether it is Sendable, and cannot edit them
+let library: [SwiftSetting] = strict + [.treatWarning("ExplicitSendable", as: .error)]
+
 func targets(of api: String) -> [Target] {
   [
-    .target(name: api, swiftSettings: strict),
-    .target(name: api + "Server", dependencies: [.target(name: api)], swiftSettings: strict),
+    .target(name: api, swiftSettings: library),
+    .target(name: api + "Server", dependencies: [.target(name: api)], swiftSettings: library),
   ]
 }
 

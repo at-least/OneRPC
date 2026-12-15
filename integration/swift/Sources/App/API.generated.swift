@@ -8,7 +8,7 @@ public import Foundation
 /// The wire types of Schema/v1/. An app type that needs another shape
 /// converts from these. A missing or null key is nil for an optional field and is
 /// refused for any other.
-public enum API {
+public enum API: Sendable {
   public struct Reason: Codable, Hashable, Sendable {
     public var word: Word
 
@@ -1037,7 +1037,7 @@ public enum API {
     case valueOf(Extra)
   }
 
-  public enum PutNote {
+  public enum PutNote: Sendable {
     /// What the app holds of the note.
     public struct Input: Codable, Hashable, Sendable {
       public var note: Note
@@ -1074,7 +1074,7 @@ public enum API {
     }
   }
 
-  public enum PutDraft {
+  public enum PutDraft: Sendable {
     public struct Input: Codable, Hashable, Sendable {
       public var note: Note
       public var weight: Double
@@ -1112,7 +1112,7 @@ public enum API {
     }
   }
 
-  public enum ListShelves {
+  public enum ListShelves: Sendable {
     public struct Output: Codable, Hashable, Sendable {
       public var shelves: [Shelf]
       public var urlPath: String
@@ -1144,7 +1144,7 @@ public enum API {
     }
   }
 
-  public enum Is {
+  public enum Is: Sendable {
     public struct Input: Codable, Hashable, Sendable {
       public var `default`: String
       public var val: String
@@ -1168,7 +1168,7 @@ public enum API {
     }
   }
 
-  public enum DropNote {
+  public enum DropNote: Sendable {
     public struct Input: Codable, Hashable, Sendable {
       public var id: String
 
@@ -1184,7 +1184,7 @@ public enum API {
     }
   }
 
-  public enum WhoAmI {
+  public enum WhoAmI: Sendable {
     public struct Output: Codable, Hashable, Sendable {
       public var name: String
 
@@ -1633,7 +1633,7 @@ extension OneRPCCallError {
 }
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
-public enum OneRPCWire {
+public enum OneRPCWire: Sendable {
   /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
   /// writes it.
   public static var encoder: JSONEncoder {

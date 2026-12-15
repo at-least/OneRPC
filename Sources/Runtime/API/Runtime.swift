@@ -138,7 +138,7 @@ extension OneRPCCallError {
 }
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
-public enum OneRPCWire {
+public enum OneRPCWire: Sendable {
   /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
   /// writes it.
   public static var encoder: JSONEncoder {

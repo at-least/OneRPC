@@ -12,8 +12,9 @@ read, in either direction, unless the field is written `T?` ([Required](#require
 defaulting to nil: a field added to the schema is an argument every place that builds the type gives. Every
 declaration of the Kotlin file writes its visibility, `public` or, for a library's own use, `internal`, so an Android
 library module built with `explicitApi()` takes it, and an app module with extra warnings as errors does too.
-The Swift files compile in a target with warnings as errors, strict memory safety and the upcoming features
-`ExistentialAny`, `MemberImportVisibility` and `InternalImportsByDefault`, and in a target with none of them.
+The Swift files compile in a target with warnings as errors, strict memory safety, a library's
+`.treatWarning("ExplicitSendable", as: .error)` and the upcoming features `ExistentialAny`, `MemberImportVisibility` and
+`InternalImportsByDefault`, and in a target with none of them.
 
 The schema is plain Swift in a folder no target compiles, which `OneRPC` reads as syntax. A method is an enum that
 says who calls it and holds what it takes and what it answers; a struct two methods share is declared beside them, and
@@ -345,7 +346,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.19.0"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.19.1"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),

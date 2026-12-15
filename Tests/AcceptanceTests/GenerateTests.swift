@@ -322,8 +322,8 @@ struct GenerateTests {
         }
 
       """,
-      "  public enum Drop {\n    public struct Input: Codable, Hashable, Sendable {\n",
-      "  public enum Next {\n    public struct Output: Codable, Hashable, Sendable {\n",
+      "  public enum Drop: Sendable {\n    public struct Input: Codable, Hashable, Sendable {\n",
+      "  public enum Next: Sendable {\n    public struct Output: Codable, Hashable, Sendable {\n",
     ]
     let kotlin = [
       """
@@ -845,7 +845,8 @@ struct GenerateTests {
     let kotlin = try #require(written[kotlinFile])
     let server = try #require(written[serverFile])
     let inSwift = [
-      "public struct Note:", "public enum Mid_2 {", "public enum Zed {", "public enum Alpha {",
+      "public struct Note:", "public enum Mid_2: Sendable {", "public enum Zed: Sendable {",
+      "public enum Alpha: Sendable {",
     ].map { swift.range(of: $0)?.lowerBound }
     #expect(inSwift.compactMap(\.self).count == 4, "the Swift file is\n\(swift)")
     #expect(inSwift.compactMap(\.self) == inSwift.compactMap(\.self).sorted())
@@ -1464,7 +1465,7 @@ struct GenerateTests {
     let swift = try #require(written[apiFile])
     let kotlin = try #require(written[kotlinFile])
     let nested = """
-        public enum PutNote {
+        public enum PutNote: Sendable {
           public struct Input: Codable, Hashable, Sendable {
             public var note: Note
 
@@ -1665,7 +1666,7 @@ struct GenerateTests {
     let method = "enum \(name): SignedIn \(heldTypes)"
     let ofMethod = try #require(
       generate(withKotlin(), schema: ["A.swift": page + method])[apiFile])
-    #expect(ofMethod.contains("  public enum \(name) {\n"))
+    #expect(ofMethod.contains("  public enum \(name): Sendable {\n"))
     for swift in [ofStruct, ofMethod] {
       #expect(swift.contains("extension API.Page {\n  /// The document as JSON"))
     }
@@ -2086,7 +2087,7 @@ struct GenerateTests {
 
       """,
       """
-        public enum Put {
+        public enum Put: Sendable {
           /// What Put takes.
           public struct Input: Codable, Hashable, Sendable {
             /// The one put.

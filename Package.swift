@@ -8,6 +8,9 @@ let strict: [SwiftSetting] = [
   .strictMemorySafety(),
 ]
 
+// a library says of each public type whether it is Sendable, as what uses it cannot write that for it
+let library: [SwiftSetting] = strict + [.treatWarning("ExplicitSendable", as: .error)]
+
 let package = Package(
   name: "OneRPC",
   platforms: [.macOS(.v13)],
@@ -26,13 +29,13 @@ let package = Package(
         .product(name: "SwiftParserDiagnostics", package: "swift-syntax"),
         .product(name: "SwiftSyntax", package: "swift-syntax"),
       ],
-      swiftSettings: strict),
+      swiftSettings: library),
     // what OneRPC writes into every API file and every server file, compiled here as code: Runtime.generated.swift
     // holds their text
-    .target(name: "APIRuntime", path: "Sources/Runtime/API", swiftSettings: strict),
+    .target(name: "APIRuntime", path: "Sources/Runtime/API", swiftSettings: library),
     .target(
       name: "ServerRuntime", dependencies: ["APIRuntime"], path: "Sources/Runtime/Server",
-      swiftSettings: strict),
+      swiftSettings: library),
     .testTarget(
       name: "OneRPCTests",
       dependencies: [

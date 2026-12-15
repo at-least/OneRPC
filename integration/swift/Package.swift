@@ -9,12 +9,15 @@ let strict: [SwiftSetting] = [
   .strictMemorySafety(),
 ]
 
+// a library that holds the generated files says of each public type whether it is Sendable, and cannot edit them
+let library: [SwiftSetting] = strict + [.treatWarning("ExplicitSendable", as: .error)]
+
 let package = Package(
   name: "App",
   platforms: [.macOS(.v14)],
   targets: [
-    .target(name: "App", swiftSettings: strict),
-    .target(name: "AppServer", dependencies: ["App"], swiftSettings: strict),
+    .target(name: "App", swiftSettings: library),
+    .target(name: "AppServer", dependencies: ["App"], swiftSettings: library),
     .testTarget(name: "AppTests", dependencies: ["App"], swiftSettings: strict),
     .testTarget(name: "ServerTests", dependencies: ["App", "AppServer"], swiftSettings: strict),
   ]

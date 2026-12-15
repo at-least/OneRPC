@@ -8,7 +8,7 @@ public import Foundation
 /// The wire types of Schema/v2/. An app type that needs another shape
 /// converts from these. A missing or null key is nil for an optional field and is
 /// refused for any other.
-public enum API {
+public enum API: Sendable {
   public struct ErrorBody: Codable, Hashable, Sendable {
     public var code: String
 
@@ -23,7 +23,7 @@ public enum API {
     }
   }
 
-  public enum PutNote {
+  public enum PutNote: Sendable {
     public struct Input: Codable, Hashable, Sendable {
       public var note: String
 
@@ -207,7 +207,7 @@ extension OneRPCCallError {
 }
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
-public enum OneRPCWire {
+public enum OneRPCWire: Sendable {
   /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
   /// writes it.
   public static var encoder: JSONEncoder {
