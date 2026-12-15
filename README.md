@@ -867,7 +867,7 @@ A Mac ssh does not reach, or one with no `swift`, fails the Mac's steps with tha
 
 ```
 gate test <mac-ssh-host>          # before each commit
-gate test --all <mac-ssh-host>    # after several commits, and before a tag
+gate test --all <mac-ssh-host>    # before a tag; between tags a timer runs it on main
 ```
 
 From Linux alone, by `gate`, OneGate's command. `gate format` lays out the files as OneGate's standard has them, which
