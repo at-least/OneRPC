@@ -182,7 +182,14 @@ class ApiClientTest {
     @Test
     fun a200WithNoTimeWhereATimeGoesIsThrownAsUnreadableWithItsPlaceAndQuotesNothingOfIt() {
         for (time in
-            listOf("\"912345678\"", "912345678.5", "{\"a\":912345678}", "[912345678]", "true")) {
+            listOf(
+                "\"912345678\"",
+                "912345678.5",
+                "91234567800000000000",
+                "{\"a\":912345678}",
+                "[912345678]",
+                "true",
+            )) {
             val answer = """{"shelves":[{"opened":$time}]}"""
             val thrown =
                 assertThrows(answer, ApiUnreadableAnswer::class.java) {
@@ -192,7 +199,7 @@ class ApiClientTest {
             assertEquals("shelves[0].opened", thrown.place)
             assertEquals(
                 "ListShelves's answer of status 200 is not read at shelves[0].opened: " +
-                    "expected a time as 2026-12-15T09:25:43.123Z, in UTC and the years 1 to 9999",
+                    "expected a time as the milliseconds since 1970, in the years -9999 to 9999",
                 thrown.message,
             )
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))

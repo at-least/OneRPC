@@ -82,7 +82,7 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
       extension API.\(document) {
         /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
         /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
-        /// the years 1 to 9999.
+        /// the years -9999 to 9999.
         public func json() throws -> Foundation.Data {
           try APIWire.encoder.encode(self)
         }
@@ -212,7 +212,7 @@ private func choiceCoding(of choice: Choice) -> String {
     """
 }
 
-/// A time is its one text, whatever the coder's own date strategy; a type with none is coded by
+/// A time is its milliseconds since 1970, whatever the coder's own date strategy; a type with none is coded by
 /// the conformance Swift writes, which refuses a missing or null key of a field that is not optional.
 private func timeCoding(of structure: Structure) -> String {
   var read = ""

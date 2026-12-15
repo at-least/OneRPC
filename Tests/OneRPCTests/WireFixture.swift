@@ -62,45 +62,35 @@ struct WireFixture {
 
   /// The fixture's Catalog as its server writes it, which each app's test reads: a nil has no key.
   static let documentJSON =
-    #"{"albums":[{"isReissue":true,"isrc":"TWA471200001","rating":4.1,"released":"2026-12-11T08:00:00.123Z","title":"AC/DC"},{"isReissue":false,"rating":0.1,"title":""}],"title":"rock/live","updated":"2026-12-11T08:00:01.456Z"}"#
+    #"{"albums":[{"isReissue":true,"isrc":"TWA471200001","rating":4.1,"released":1796976000123,"title":"AC/DC"},{"isReissue":false,"rating":0.1,"title":""}],"title":"rock/live","updated":1796976001456}"#
 
-  /// Times and the milliseconds since 1970 they are, by another program's calendar: the first and the last the API
-  /// holds, and days beside a leap day, one that is none, and 1970. Both apps' tests read and write each.
-  static let times: [(text: String, milliseconds: Int64)] = [
-    ("0001-01-01T00:00:00.000Z", -62_135_596_800_000),
-    ("0004-02-29T12:00:00.001Z", -62_035_847_999_999),
-    ("1500-03-01T00:00:00.000Z", -14_826_672_000_000),
-    ("1582-10-10T00:00:00.000Z", -12_219_724_800_000),
-    ("1900-02-28T23:59:59.999Z", -2_203_891_200_001),
-    ("1969-12-31T23:59:59.999Z", -1),
-    ("1970-01-01T00:00:00.000Z", 0),
+  /// The first time of the year -9999 and the last of 9999.
+  private static let (firstTime, lastTime): (Int64, Int64) =
+    (-377_705_116_800_000, 253_402_300_799_999)
+
+  /// Both apps' tests read and write each of these times: the first and the last the API holds, and some before 1970,
+  /// before the year 1 and beside them.
+  static let times: [Int64] = [
+    firstTime,
+    // 1 June of 500 BC
+    -77_901_091_200_000,
+    // Swift's Date.distantPast
+    -62_135_769_600_000,
+    // the last of the year 0 and the first of 1
+    -62_135_596_800_001, -62_135_596_800_000,
+    -1, 0, 1,
     // a Date holds this one a hair under its millisecond
-    ("1972-04-04T21:09:09.820Z", 71_269_749_820),
-    ("2000-02-29T00:00:00.000Z", 951_782_400_000),
-    ("2026-12-15T09:25:43.123Z", 1_797_326_743_123),
-    ("2100-03-01T00:00:00.000Z", 4_107_542_400_000),
-    ("9999-12-31T23:59:59.999Z", 253_402_300_799_999),
+    71_269_749_820,
+    1_797_326_743_123,
+    // Swift's Date.distantFuture
+    64_092_211_200_000,
+    lastTime,
   ]
 
-  /// Near a time and none, the same list for each app.
+  /// No whole number, a time as a text, and each time one past what the API holds: the same list for each app.
   private static let noTimes =
-    [
-      "1797326743123", "1797326743", "1797326743123.5", "true", "[]", "{}",
-    ]
-    + [
-      "", "tomorrow", "1797326743123", "2026-12-15", "2026-12-15T09:25:43Z",
-      "2026-12-15T09:25:43.12Z",
-      "2026-12-15T09:25:43.123456Z", "2026-12-15T09:25:43.123", "2026-12-15T09:25:43.123+00:00",
-      "2026-12-15T17:25:43.123+08:00", "2026-12-15t09:25:43.123z", "2026-12-15 09:25:43.123Z",
-      " 2026-12-15T09:25:43.123Z", "2026-12-15T09:25:43.123Z ", "2026-12-15T09:25:43,123Z",
-      "2026-02-29T00:00:00.000Z", "2100-02-29T00:00:00.000Z", "2026-04-31T00:00:00.000Z",
-      "2026-13-01T00:00:00.000Z", "2026-00-01T00:00:00.000Z", "2026-12-00T00:00:00.000Z",
-      "2026-12-15T24:00:00.000Z", "2026-12-15T09:60:43.123Z", "2016-12-31T23:59:60.000Z",
-      "0000-12-31T23:59:59.999Z", "-001-01-01T00:00:00.000Z", "+10000-01-01T00:00:00.000Z",
-      // past the last time in 24 bytes, where a year would have five digits
-      "9999-12-31T23:59:60.000Z", ":000-01-01T00:00:00.000Z",
-      "2026-12-1/T09:25:43.123Z", "２026-12-15T09:25:43.1Z", "2026-12-15T09:25:4é.12Z",
-    ].map { quoted($0) }
+    noWholes + ["1797326743123.5", "\"1797326743123\"", "\"2026-12-15T09:25:43.123Z\""]
+    + [firstTime - 1, lastTime + 1, .min, .max].map { String($0) }
 
   /// What each language writes of one album, a pair a row: each app's test writes its own text and reads the other's.
   /// They differ in the keys' order and a Double's spelling alone. The title holds each character JSON escapes, and
@@ -118,23 +108,21 @@ struct WireFixture {
     precondition(doubles.count == times.count, "an album holds one of each")
     return zip(doubles, times).map { row, time in
       (
-        #"{"isReissue":true,"rating":\#(row.swift),"released":"\#(time.text)","title":"\#(title)"}"#,
-        #"{"title":"\#(title)","rating":\#(row.kotlin),"isReissue":true,"released":"\#(time.text)"}"#
+        #"{"isReissue":true,"rating":\#(row.swift),"released":\#(time),"title":"\#(title)"}"#,
+        #"{"title":"\#(title)","rating":\#(row.kotlin),"isReissue":true,"released":\#(time)}"#
       )
     }
   }()
 
-  static func sampleTime(_ count: Int) -> String {
-    let second = Date(timeIntervalSince1970: Double(1_796_977_049 + count * 7919))
-    let fraction = String(1000 + 1 + count % 999).dropFirst()
-    return second.formatted(.iso8601).dropLast() + ".\(fraction)Z"
+  static func sampleTime(_ count: Int) -> Int64 {
+    (1_796_977_049 + Int64(count) * 7919) * 1000 + 1 + Int64(count % 999)
   }
 
   func sample(_ type: FieldType, path: String, count: inout Int) throws -> JSON {
     switch type {
     case .time, .optionalTime:
       count += 1
-      return .string(Self.sampleTime(count))
+      return .integer(Self.sampleTime(count))
     case .value(let value): return try sample(value, path: path, count: &count)
     }
   }
@@ -220,8 +208,7 @@ struct WireFixture {
     switch type {
     case .value(.string), .value(.known): "\"\""
     case .value(.bool): "false"
-    case .value(.int), .value(.int64), .value(.double): "0"
-    case .time: "\"1970-01-01T00:00:00.000Z\""
+    case .value(.int), .value(.int64), .value(.double), .time: "0"
     case .value(.list): "[]"
     case .value(.structure(let name)): try json(structure(named: .shared(name)))
     case .value(.choice(let name)):
@@ -261,7 +248,7 @@ struct WireFixture {
 
   private func quotedLiteral(_ type: FieldType) -> String? {
     switch type {
-    case .time, .optionalTime: nil
+    case .time, .optionalTime: "\"1\""
     case .value(let value): quotedLiteral(value)
     }
   }
@@ -473,13 +460,15 @@ struct WireFixture {
     out += """
           }
 
-          /// One JSON number has many spellings, and each is read as it; a time has one. Kotlin's
-          /// test has the same lists.
-          @Test func aNumberIsReadInEachOfItsSpellingsAndATimeInItsOne() throws {
+          /// One JSON number has many spellings, and each is read as it; Kotlin's test has the
+          /// same lists.
+          @Test func aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() throws {
 
       """
     for (structure, field, read, spellings) in [
       (keyed, int, "5", Self.spellingsOfFive), (weighed, double, "5", Self.spellingsOfFive),
+      (timed, time, "Date(timeIntervalSince1970: 0.005)", Self.spellingsOfFive),
+      (dated, date, "Date(timeIntervalSince1970: 0.005)", Self.spellingsOfFive),
       (keyed, int, "9007199254740993", Self.spellingsOfOddLarge),
     ] {
       let texts = try spellings.map {
@@ -525,25 +514,32 @@ struct WireFixture {
           /// A time the app made, finer than a millisecond, is written as the
           /// nearest millisecond and read back as that millisecond, by a coder of the
           /// app's own (a cache on disk), whatever its date strategy; a time outside
-          /// the years 1 to 9999 is refused, not written as none.
-          @Test func aTimeIsWrittenAsTheNearestMillisecondInItsOneText() throws {
+          /// the years -9999 to 9999 is refused, not written as none.
+          @Test func aTimeIsWrittenAsTheNearestMillisecondSince1970() throws {
               let encoder = JSONEncoder()
-              encoder.dateEncodingStrategy = .millisecondsSince1970
+              encoder.dateEncodingStrategy = .iso8601
+              // the time is then never the last key, so a comma ends it
+              encoder.outputFormatting = .sortedKeys
               let decoder = JSONDecoder()
-              decoder.dateDecodingStrategy = .millisecondsSince1970
+              decoder.dateDecodingStrategy = .iso8601
               let made = \#(try at("\(made).1234"))
               let written = try encoder.encode(made)
-              #expect(String(decoding: written, as: UTF8.self).contains(#""\#(key)":"2026-12-11T08:00:00.123Z""#))
+              #expect(String(decoding: written, as: UTF8.self).contains(#""\#(key)":\#(made)123,"#))
               #expect(try decoder.decode(API.\#(type).self, from: written).\#(name) == Date(timeIntervalSince1970: \#(made).123))
               let pastTheHalf = try encoder.encode(\#(try at("\(made).1236")))
-              #expect(String(decoding: pastTheHalf, as: UTF8.self).contains(#""\#(key)":"2026-12-11T08:00:00.124Z""#))
-              for (text, milliseconds) in [\#(Self.times.map { "(\(Self.quoted($0.text)), \($0.milliseconds))" }.joined(separator: ", "))] as [(String, Int64)] {
-                  let json = \#(Self.swiftRawString(try json(timed, setting: [key: "\"TIME\""]))).replacing("TIME", with: text)
-                  let read = try decoded(API.\#(type).self, json)
-                  #expect(read.\#(name) == Date(timeIntervalSince1970: Double(milliseconds) / 1000), "\(text)")
-                  #expect(try roundTripped(API.\#(type).self, json).contains("\"\#(key)\":\"\(text)\""), "\(text)")
+              #expect(String(decoding: pastTheHalf, as: UTF8.self).contains(#""\#(key)":\#(made)124,"#))
+              // before 1970, the half goes away from it in Kotlin too
+              for (seconds, milliseconds) in [(-0.0625, -63), (-0.0624, -62), (-0.0626, -63)] {
+                  let before = try encoder.encode(\#(try at("seconds")))
+                  #expect(String(decoding: before, as: UTF8.self).contains("\"\#(key)\":\(milliseconds),"), "\(seconds)")
               }
-              for seconds in [.infinity, -62135596801, 253402300800] {
+              for milliseconds in [\#(Self.times.map { String($0) }.joined(separator: ", "))] as [Int64] {
+                  let json = \#(Self.swiftRawString(try json(timed, setting: [key: "TIME"]))).replacing("TIME", with: "\(milliseconds)")
+                  let read = try decoded(API.\#(type).self, json)
+                  #expect(read.\#(name) == Date(timeIntervalSince1970: Double(milliseconds) / 1000), "\(milliseconds)")
+                  #expect(try roundTripped(API.\#(type).self, json).contains("\"\#(key)\":\(milliseconds),"), "\(milliseconds)")
+              }
+              for seconds in [.infinity, -377705116801, 253402300800] {
                   #expect(throws: EncodingError.self, "\(seconds)") { try encoder.encode(\#(try at("seconds"))) }
               }
           }
@@ -555,7 +551,7 @@ struct WireFixture {
 
           /// A document is written as the same bytes on each machine, read back by a
           /// plain decoder, and refused when it holds a Double that is no number or a time
-          /// outside the years 1 to 9999.
+          /// outside the years -9999 to 9999.
           @Test func aDocumentIsWrittenAsTheseBytesAndReadBack() throws {
               var catalog = API.Catalog(
                   updated: Date(timeIntervalSince1970: 1796976001.456), title: "rock/live",
@@ -570,7 +566,7 @@ struct WireFixture {
                   _ = try decoded(API.Catalog.self, #"{"updated":null,"title":"","albums":[]}"#)
                   Issue.record("a catalog was read with no time")
               } catch {
-                  #expect(APIWire.whyUnread(error) == "updated: expected a time as 2026-12-15T09:25:43.123Z, in UTC and the years 1 to 9999")
+                  #expect(APIWire.whyUnread(error) == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999")
               }
               catalog.albums[0].rating = .nan
               #expect(throws: EncodingError.self) { try catalog.json() }
@@ -599,7 +595,7 @@ struct WireFixture {
               for json in [\#(Self.noAttachments.map(Self.swiftRawString).joined(separator: ", "))] {
                   #expect(throws: DecodingError.self, "\(json)") { try decoded(API.Board.self, json) }
               }
-              let photo = try decoded(API.Board.self, \#(Self.swiftRawString(Self.board(#"{"photo":{"width":1,"taken":"1970-01-01T00:00:02.000Z"}}"#)))).first
+              let photo = try decoded(API.Board.self, \#(Self.swiftRawString(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first
               let taken = switch photo {
               case .link, .shelves, .in, .`init`, .val, .hashValue, .serializer, .descriptor, .value, .encode: Date?.none
               case .photo(let photo): photo.taken
@@ -739,16 +735,15 @@ struct WireFixture {
     out += """
           }
 
-          /**
-           * One JSON number has many spellings, and each is read as it; a time has one. Swift's test has the
-           * same lists.
-           */
+          /** One JSON number has many spellings, and each is read as it; Swift's test has the same lists. */
           @Test
-          fun aNumberIsReadInEachOfItsSpellingsAndATimeInItsOne() {
+          fun aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() {
 
       """
     for (structure, field, read, spellings) in [
       (keyed, int, "5L", Self.spellingsOfFive), (weighed, double, "5.0", Self.spellingsOfFive),
+      (timed, time, "Instant.fromEpochMilliseconds(5L)", Self.spellingsOfFive),
+      (dated, date, "Instant.fromEpochMilliseconds(5L)", Self.spellingsOfFive),
       (keyed, int, "9007199254740993L", Self.spellingsOfOddLarge),
     ] {
       let texts = try spellings.map {
@@ -787,28 +782,32 @@ struct WireFixture {
 
           /**
            * A time the app made, finer than a millisecond, is written as the nearest millisecond, as Swift
-           * writes it, and read back as that millisecond; one outside the years 1 to 9999 is refused.
+           * writes it, and read back as that millisecond; one outside the years -9999 to 9999 is refused.
            */
           @Test
-          fun aTimeIsWrittenAsTheNearestMillisecondInItsOneText() {
+          fun aTimeIsWrittenAsTheNearestMillisecondSince1970() {
               val made = \#(try at("123_400_000"))
               val written = ApiJson.encodeToJsonElement(serializer<\#(type)>(), made).jsonObject
-              assertEquals(JsonPrimitive("2026-12-11T08:00:00.123Z"), written["\#(key)"])
+              assertEquals(JsonPrimitive(\#(made)123L), written["\#(key)"])
               assertEquals(Instant.fromEpochMilliseconds(\#(made)123L), ApiJson.decodeFromJsonElement(serializer<\#(type)>(), written).\#(name))
-              for ((nanoseconds, text) in listOf(123_500_000 to "2026-12-11T08:00:00.124Z", 999_600_000 to "2026-12-11T08:00:01.000Z")) {
+              for ((nanoseconds, milliseconds) in listOf(123_500_000 to \#(made)124L, 999_600_000 to \#(made + 1)000L)) {
                   val pastTheHalf = \#(try at("nanoseconds"))
                   assertEquals(
-                      JsonPrimitive(text),
+                      JsonPrimitive(milliseconds),
                       ApiJson.encodeToJsonElement(serializer<\#(type)>(), pastTheHalf).jsonObject["\#(key)"])
               }
-              for (time in listOf(Instant.fromEpochMilliseconds(-62135596800001L), Instant.fromEpochMilliseconds(253402300800000L), Instant.DISTANT_FUTURE)) {
+              for (time in listOf(Instant.fromEpochMilliseconds(-377705116800001L), Instant.fromEpochMilliseconds(253402300800000L), Instant.DISTANT_FUTURE)) {
                   assertThrows("$time", IllegalArgumentException::class.java) { ApiJson.encodeToString(serializer<\#(type)>(), \#(try kotlinBuilt(timed, setting: [name: "time"]))) }
               }
-              for ((text, milliseconds) in listOf(\#(Self.times.map { "\(Self.quoted($0.text)) to \($0.milliseconds)L" }.joined(separator: ", ")))) {
-                  val json = \#(Self.quoted(try json(timed, setting: [key: "\"$text\""])))
-                  val read = decoded(serializer<\#(type)>(), json)
-                  assertEquals(text, Instant.fromEpochMilliseconds(milliseconds), read.\#(name))
-                  assertEquals(JsonPrimitive(text), ApiJson.encodeToJsonElement(serializer<\#(type)>(), read).jsonObject["\#(key)"])
+              // before 1970, the half goes away from it in Swift too
+              for ((nanoseconds, milliseconds) in listOf(937_500_000 to -63L, 937_600_000 to -62L, 937_400_000 to -63L)) {
+                  val before = \#(try kotlinBuilt(timed, setting: [name: "Instant.fromEpochSeconds(-1L, nanoseconds)"]))
+                  assertEquals(JsonPrimitive(milliseconds), ApiJson.encodeToJsonElement(serializer<\#(type)>(), before).jsonObject["\#(key)"])
+              }
+              for (milliseconds in listOf(\#(Self.times.map { "\($0)L" }.joined(separator: ", ")))) {
+                  val read = decoded(serializer<\#(type)>(), \#(Self.quoted(try json(timed, setting: [key: "$milliseconds"]))))
+                  assertEquals(Instant.fromEpochMilliseconds(milliseconds), read.\#(name))
+                  assertEquals(JsonPrimitive(milliseconds), ApiJson.encodeToJsonElement(serializer<\#(type)>(), read).jsonObject["\#(key)"])
               }
           }
 
@@ -834,11 +833,11 @@ struct WireFixture {
                           ),
                   )
               assertEquals(catalog, decoded(serializer<Catalog>(), \#(Self.quoted(Self.documentJSON))))
-              each("null", "1797326743123", "\"tomorrow at path: \$.title\"") { time ->
+              each("null", "\"2026-12-15T09:25:43.123Z\"", "\"tomorrow at path: \$.title\"") { time ->
                   val thrown = assertThrows(time, IllegalArgumentException::class.java) {
                       decoded(serializer<Catalog>(), """{"updated":$time,"title":"","albums":[]}""")
                   }
-                  assertEquals("expected a time as 2026-12-15T09:25:43.123Z, in UTC and the years 1 to 9999 at path: $.updated", thrown.message)
+                  assertEquals("expected a time as the milliseconds since 1970, in the years -9999 to 9999 at path: $.updated", thrown.message)
               }
           }
 
@@ -869,7 +868,7 @@ struct WireFixture {
               each(\#(Self.noAttachments.map(Self.quoted).joined(separator: ", "))) { json ->
                   assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<Board>(), json) }
               }
-              val photo = decoded(serializer<Board>(), \#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":"1970-01-01T00:00:02.000Z"}}"#)))).first
+              val photo = decoded(serializer<Board>(), \#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first
               val taken =
                   when (photo) {
                       is Attachment.photo -> photo.value.taken

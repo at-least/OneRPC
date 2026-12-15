@@ -353,11 +353,11 @@ struct IntegrationTests {
       #expect(Int64(Double(whole)) != whole, "the Int64 sample \(whole) survives a Double")
       count = after
       let sampled = try wire.sample(.time, path: "x", count: &count)
-      guard case .string(let time) = sampled else {
-        Issue.record("a time's sample after \(after) is \(sampled.compact), and it is a string")
+      guard case .integer(let time) = sampled else {
+        Issue.record("a time's sample after \(after) is \(sampled.compact), and it is an integer")
         return
       }
-      #expect(!time.hasSuffix(".000Z"), "the time sample \(time) is on a whole second")
+      #expect(time % 1000 != 0, "the time sample \(time) is on a whole second")
       count = after
       let double = try wire.sample(.value(.double), path: "x", count: &count)
       guard case .double(let fraction) = double else {
@@ -509,13 +509,13 @@ struct IntegrationTests {
       ##"#"{"code":"","message":"","retryAfter":null}"#"##,
       #"let keys = [\#(note): "none", \#(one): "one"]"#,
       "let made = \(due("1796976000.1234"))",
-      ##"#expect(String(decoding: written, as: UTF8.self).contains(#""due":"2026-12-11T08:00:00.123Z""#))"##,
+      ##"#expect(String(decoding: written, as: UTF8.self).contains(#""due":1796976000123,"#))"##,
       "#expect(try decoder.decode(API.Note.self, from: written).due == Date(timeIntervalSince1970: 1796976000.123))",
-      #"#expect(try roundTripped(API.Note.self, json).contains("\"due\":\"\(text)\""), "\(text)")"#,
-      "decoder.dateDecodingStrategy = .millisecondsSince1970",
-      "encoder.dateEncodingStrategy = .millisecondsSince1970",
+      #"#expect(try roundTripped(API.Note.self, json).contains("\"due\":\(milliseconds),"), "\(milliseconds)")"#,
+      "decoder.dateDecodingStrategy = .iso8601",
+      "encoder.dateEncodingStrategy = .iso8601",
       ##"#expect(try !String(decoding: encoder.encode(\##(note)), as: UTF8.self).contains(#""due""#))"##,
-      "for seconds in [.infinity, -62135596801, 253402300800] {",
+      "for seconds in [.infinity, -377705116801, 253402300800] {",
       "#expect(try String(decoding: catalog.json(), as: UTF8.self) == json)",
       "#expect(try decoded(API.Catalog.self, json) == catalog)",
       "#expect(throws: EncodingError.self) { try catalog.json() }",
@@ -534,9 +534,9 @@ struct IntegrationTests {
       #"assertNull(written["due"])"#,
       #"val keys = mapOf(\#(kotlinNote) to "none", \#(kotlinOne) to "one")"#,
       "val made = \(kotlinNote.dropLast()), due = Instant.fromEpochSeconds(1796976000L, 123_400_000))",
-      #"assertEquals(JsonPrimitive("2026-12-11T08:00:00.123Z"), written["due"])"#,
+      #"assertEquals(JsonPrimitive(1796976000123L), written["due"])"#,
       "assertEquals(Instant.fromEpochMilliseconds(1796976000123L), ApiJson.decodeFromJsonElement(serializer<Note>(), written).due)",
-      "assertEquals(text, Instant.fromEpochMilliseconds(milliseconds), read.due)",
+      "assertEquals(Instant.fromEpochMilliseconds(milliseconds), read.due)",
       "assertEquals(later, ApiJson.encodeToString(serializer<Origin>(), read))",
       "assertEquals(catalog, decoded(serializer<Catalog>(), \(JSON.string(WireFixture.documentJSON).compact)))",
     ] {

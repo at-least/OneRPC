@@ -3,7 +3,7 @@
     "isReissue": true,
     "isrc": "Album.isrc",
     "rating": 3.3333333333333335,
-    "released": "2026-12-11T23:41:22.008Z",
+    "released": 1797032482008,
     "title": "Album.title"
   },
   "Board": {
@@ -15,7 +15,7 @@
       },
       {
         "photo": {
-          "taken": "2026-12-11T23:41:22.008Z",
+          "taken": 1797032482008,
           "width": 9007199254741005
         }
       },
@@ -41,7 +41,7 @@
               "notes": [
                 {
                   "body": "Board.all.shelves.shelves[0].notes[0].body",
-                  "due": "2026-12-14T13:16:54.036Z",
+                  "due": 1797254214036,
                   "edits": [
                     9007199254741039
                   ],
@@ -75,13 +75,13 @@
                   "words": 9007199254741053
                 }
               ],
-              "opened": "2026-12-25T17:38:52.158Z",
+              "opened": 1798220332158,
               "rating": 81.33333333333333,
               "rows": [
                 [
                   {
                     "body": "Board.all.shelves.shelves[0].rows[0][0].body",
-                    "due": "2026-12-21T08:03:40.110Z",
+                    "due": 1797840220110,
                     "edits": [
                       9007199254741187
                     ],
@@ -119,7 +119,7 @@
               "slots": [
                 {
                   "body": "Board.all.shelves.shelves[0].slots[0].body",
-                  "due": "2026-12-24T13:03:05.145Z",
+                  "due": 1798117385145,
                   "edits": [
                     9007199254741257
                   ],
@@ -155,7 +155,7 @@
               ],
               "top": {
                 "body": "Board.all.shelves.shelves[0].top.body",
-                "due": "2026-12-17T16:04:20.070Z",
+                "due": 1797523460070,
                 "edits": [
                   9007199254741107
                 ],
@@ -242,7 +242,7 @@
         "isReissue": true,
         "isrc": "Catalog.albums[0].isrc",
         "rating": 15.333333333333334,
-        "released": "2026-12-13T02:05:10.020Z",
+        "released": 1797127510020,
         "title": "Catalog.albums[0].title"
       }
     ],
@@ -250,11 +250,11 @@
       "isReissue": true,
       "isrc": "Catalog.cover.isrc",
       "rating": 7.333333333333333,
-      "released": "2026-12-12T08:29:18.012Z",
+      "released": 1797064158012,
       "title": "Catalog.cover.title"
     },
     "title": "Catalog.title",
-    "updated": "2026-12-11T12:41:27.003Z"
+    "updated": 1796992887003
   },
   "Clipping": {
     "shelves": [
@@ -277,7 +277,7 @@
         "notes": [
           {
             "body": "Clipping.shelves[0].notes[0].body",
-            "due": "2026-12-14T00:05:00.030Z",
+            "due": 1797206700030,
             "edits": [
               9007199254741027
             ],
@@ -311,13 +311,13 @@
             "words": 9007199254741041
           }
         ],
-        "opened": "2026-12-25T04:26:58.152Z",
+        "opened": 1798172818152,
         "rating": 75.33333333333333,
         "rows": [
           [
             {
               "body": "Clipping.shelves[0].rows[0][0].body",
-              "due": "2026-12-20T18:51:46.104Z",
+              "due": 1797792706104,
               "edits": [
                 9007199254741175
               ],
@@ -355,7 +355,7 @@
         "slots": [
           {
             "body": "Clipping.shelves[0].slots[0].body",
-            "due": "2026-12-23T23:51:11.139Z",
+            "due": 1798069871139,
             "edits": [
               9007199254741245
             ],
@@ -391,7 +391,7 @@
         ],
         "top": {
           "body": "Clipping.shelves[0].top.body",
-          "due": "2026-12-17T02:52:26.064Z",
+          "due": 1797475946064,
           "edits": [
             9007199254741095
           ],
@@ -471,7 +471,7 @@
         "notes": [
           {
             "body": "ListShelves.Output.shelves[0].notes[0].body",
-            "due": "2026-12-14T00:05:00.030Z",
+            "due": 1797206700030,
             "edits": [
               9007199254741027
             ],
@@ -505,13 +505,13 @@
             "words": 9007199254741041
           }
         ],
-        "opened": "2026-12-25T04:26:58.152Z",
+        "opened": 1798172818152,
         "rating": 75.33333333333333,
         "rows": [
           [
             {
               "body": "ListShelves.Output.shelves[0].rows[0][0].body",
-              "due": "2026-12-20T18:51:46.104Z",
+              "due": 1797792706104,
               "edits": [
                 9007199254741175
               ],
@@ -549,7 +549,7 @@
         "slots": [
           {
             "body": "ListShelves.Output.shelves[0].slots[0].body",
-            "due": "2026-12-23T23:51:11.139Z",
+            "due": 1798069871139,
             "edits": [
               9007199254741245
             ],
@@ -585,7 +585,7 @@
         ],
         "top": {
           "body": "ListShelves.Output.shelves[0].top.body",
-          "due": "2026-12-17T02:52:26.064Z",
+          "due": 1797475946064,
           "edits": [
             9007199254741095
           ],
@@ -625,7 +625,7 @@
   },
   "Note": {
     "body": "Note.body",
-    "due": "2026-12-13T13:05:05.025Z",
+    "due": 1797167105025,
     "edits": [
       9007199254741017
     ],
@@ -669,7 +669,7 @@
     }
   },
   "Photo": {
-    "taken": "2026-12-11T14:53:26.004Z",
+    "taken": 1797000806004,
     "width": 9007199254740997
   },
   "PutDraft.Input": {
@@ -680,7 +680,7 @@
     },
     "note": {
       "body": "PutDraft.Input.note.body",
-      "due": "2026-12-13T15:17:04.026Z",
+      "due": 1797175024026,
       "edits": [
         9007199254741019
       ],
@@ -735,7 +735,7 @@
       "notes": [
         {
           "body": "PutDraft.Output.shelf.notes[0].body",
-          "due": "2026-12-13T21:53:01.029Z",
+          "due": 1797198781029,
           "edits": [
             9007199254741025
           ],
@@ -769,13 +769,13 @@
           "words": 9007199254741039
         }
       ],
-      "opened": "2026-12-25T02:14:59.151Z",
+      "opened": 1798164899151,
       "rating": 74.33333333333333,
       "rows": [
         [
           {
             "body": "PutDraft.Output.shelf.rows[0][0].body",
-            "due": "2026-12-20T16:39:47.103Z",
+            "due": 1797784787103,
             "edits": [
               9007199254741173
             ],
@@ -813,7 +813,7 @@
       "slots": [
         {
           "body": "PutDraft.Output.shelf.slots[0].body",
-          "due": "2026-12-23T21:39:12.138Z",
+          "due": 1798061952138,
           "edits": [
             9007199254741243
           ],
@@ -849,7 +849,7 @@
       ],
       "top": {
         "body": "PutDraft.Output.shelf.top.body",
-        "due": "2026-12-17T00:40:27.063Z",
+        "due": 1797468027063,
         "edits": [
           9007199254741093
         ],
@@ -888,7 +888,7 @@
   "PutNote.Input": {
     "note": {
       "body": "PutNote.Input.note.body",
-      "due": "2026-12-13T15:17:04.026Z",
+      "due": 1797175024026,
       "edits": [
         9007199254741019
       ],
@@ -943,7 +943,7 @@
       "notes": [
         {
           "body": "PutNote.Output.shelf.notes[0].body",
-          "due": "2026-12-13T21:53:01.029Z",
+          "due": 1797198781029,
           "edits": [
             9007199254741025
           ],
@@ -977,13 +977,13 @@
           "words": 9007199254741039
         }
       ],
-      "opened": "2026-12-25T02:14:59.151Z",
+      "opened": 1798164899151,
       "rating": 74.33333333333333,
       "rows": [
         [
           {
             "body": "PutNote.Output.shelf.rows[0][0].body",
-            "due": "2026-12-20T16:39:47.103Z",
+            "due": 1797784787103,
             "edits": [
               9007199254741173
             ],
@@ -1021,7 +1021,7 @@
       "slots": [
         {
           "body": "PutNote.Output.shelf.slots[0].body",
-          "due": "2026-12-23T21:39:12.138Z",
+          "due": 1798061952138,
           "edits": [
             9007199254741243
           ],
@@ -1057,7 +1057,7 @@
       ],
       "top": {
         "body": "PutNote.Output.shelf.top.body",
-        "due": "2026-12-17T00:40:27.063Z",
+        "due": 1797468027063,
         "edits": [
           9007199254741093
         ],
@@ -1115,7 +1115,7 @@
     "notes": [
       {
         "body": "Shelf.notes[0].body",
-        "due": "2026-12-13T19:41:02.028Z",
+        "due": 1797190862028,
         "edits": [
           9007199254741023
         ],
@@ -1149,13 +1149,13 @@
         "words": 9007199254741037
       }
     ],
-    "opened": "2026-12-25T00:03:00.150Z",
+    "opened": 1798156980150,
     "rating": 73.33333333333333,
     "rows": [
       [
         {
           "body": "Shelf.rows[0][0].body",
-          "due": "2026-12-20T14:27:48.102Z",
+          "due": 1797776868102,
           "edits": [
             9007199254741171
           ],
@@ -1193,7 +1193,7 @@
     "slots": [
       {
         "body": "Shelf.slots[0].body",
-        "due": "2026-12-23T19:27:13.137Z",
+        "due": 1798054033137,
         "edits": [
           9007199254741241
         ],
@@ -1229,7 +1229,7 @@
     ],
     "top": {
       "body": "Shelf.top.body",
-      "due": "2026-12-16T22:28:28.062Z",
+      "due": 1797460108062,
       "edits": [
         9007199254741091
       ],

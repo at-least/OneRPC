@@ -196,7 +196,7 @@ struct APIClientTests {
     ),
     (
       output(shelves: "[\(shelfJSON(["opened": #""912345678""#]))]"),
-      "shelves[0].opened: expected a time as 2026-12-15T09:25:43.123Z, in UTC and the years 1 to 9999"
+      "shelves[0].opened: expected a time as the milliseconds since 1970, in the years -9999 to 9999"
     ),
     (
       output(shelves: "[\(shelfJSON(["attachment": #"{"912345678":{"url":"912345678"}}"#]))]"),
@@ -224,6 +224,20 @@ struct APIClientTests {
     } catch {
       Issue.record("listShelves threw \(error), not unreadableAnswer")
     }
+  }
+
+  @Test(arguments: [
+    "912345678.5", "91234567800000000000", #"{"a":912345678}"#, "[912345678]", "true",
+  ])
+  func a200WithNoTimeWhereATimeGoesIsThrownWithItsPlaceAndWhatGoesThere(time: String) async {
+    let body = output(shelves: "[\(shelfJSON(["opened": time]))]")
+    await #expect(
+      throws: APICallError<Offline>.unreadableAnswer(
+        method: "ListShelves", response: APIResponse(status: 200, body: Data(body.utf8)),
+        why:
+          "shelves[0].opened: expected a time as the milliseconds since 1970, in the years -9999 to 9999"
+      )
+    ) { try await Transport(status: 200, body: body).listShelves() }
   }
 
   @Test func whatSendThrowsIsThrownAsSendFailed() async {
@@ -282,7 +296,7 @@ struct APIClientTests {
       Issue.record("putNote sent a time that is no number and read \(output)")
     } catch .unwritableInput(let method, let why) {
       #expect(method == "PutNote")
-      #expect(why == "note.due: a time outside the years 1 to 9999")
+      #expect(why == "note.due: a time outside the years -9999 to 9999")
     } catch {
       Issue.record("putNote threw \(error), not unwritableInput")
     }

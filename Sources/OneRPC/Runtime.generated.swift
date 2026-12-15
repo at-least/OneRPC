@@ -50,7 +50,7 @@ public struct APIResponse: Hashable, Sendable {
 
 /// Everything a method's client function throws.
 public enum APICallError<Failure: Error>: Error {
-  /// The input is one JSON cannot hold (a Double that is no number, a time outside the years 1 to 9999); nothing was
+  /// The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999); nothing was
   /// sent.
   case unwritableInput(method: String, why: String)
   /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
@@ -157,57 +157,16 @@ public enum APIWire {
     }
   }
 
-  /// The milliseconds since 1970 of the years 1 to 9999 in UTC, which a time is in: its text has four digits of a year,
-  /// and a server that counts it in microseconds, or takes its Date back to an Int64, has room for it.
-  fileprivate static let times: ClosedRange<Int64> = -62_135_596_800_000...253_402_300_799_999
-
-  /// A time of times as its one text, 2026-12-15T09:25:43.123Z: in UTC, to the millisecond. The calendar is counted
-  /// here, as Foundation's differs between the versions of the systems the apps run on.
-  fileprivate static func timeText(_ milliseconds: Int64) -> String {
-    func digits(_ number: Int64, _ count: Int) -> String {
-      let text = String(number)
-      return String(repeating: "0", count: count - text.count) + text
-    }
-    let dayLength: Int64 = 86_400_000
-    // from 0000-03-01, so that a leap day ends its year; an era is the 400 years the calendar repeats by
-    let sinceMarch = milliseconds + 719_468 * dayLength
-    let (days, rest) = (sinceMarch / dayLength, sinceMarch % dayLength)
-    let (era, day) = (days / 146_097, days % 146_097)
-    let yearOfEra = (day - day / 1460 + day / 36_524 - day / 146_096) / 365
-    let dayOfYear = day - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-    let monthFromMarch = (5 * dayOfYear + 2) / 153
-    let month = monthFromMarch < 10 ? monthFromMarch + 3 : monthFromMarch - 9
-    let year = era * 400 + yearOfEra + (month <= 2 ? 1 : 0)
-    let dayOfMonth = dayOfYear - (153 * monthFromMarch + 2) / 5 + 1
-    let date = "\(digits(year, 4))-\(digits(month, 2))-\(digits(dayOfMonth, 2))"
-    let clock =
-      "\(digits(rest / 3_600_000, 2)):\(digits(rest / 60_000 % 60, 2)):\(digits(rest / 1000 % 60, 2))"
-    return "\(date)T\(clock).\(digits(rest % 1000, 3))Z"
-  }
-
-  /// The time a text is, and nil for one timeText does not write: another zone, no milliseconds, a 30 February.
-  fileprivate static func time(_ text: String) -> Int64? {
-    // before the copy: a body may hold a text as long as the server's bound
-    guard text.utf8.count == 24 else { return nil }
-    let bytes = text.utf8.map { Int64($0) - 48 }
-    func number(_ place: Range<Int>) -> Int64 { bytes[place].reduce(0) { $0 * 10 + $1 } }
-    let month = number(5..<7)
-    let year = number(0..<4) - (month <= 2 ? 1 : 0)
-    let monthFromMarch = month > 2 ? month - 3 : month + 9
-    let days =
-      365 * year + year / 4 - year / 100 + year / 400 + (153 * monthFromMarch + 2) / 5
-      + number(8..<10) - 1 - 719_468
-    let minutes = (days * 24 + number(11..<13)) * 60 + number(14..<16)
-    let milliseconds = (minutes * 60 + number(17..<19)) * 1000 + number(20..<23)
-    return times.contains(milliseconds) && timeText(milliseconds) == text ? milliseconds : nil
-  }
+  /// The milliseconds since 1970 of the years -9999 to 9999 in UTC, which a time is in: a Date gives back
+  /// each of them, and a server that counts it in microseconds, or takes its Date back to an Int64, has room for it.
+  fileprivate static let times: ClosedRange<Int64> = -377_705_116_800_000...253_402_300_799_999
 
   /// What whyUnread says of a value that is no time.
   fileprivate static let notATime =
-    "expected a time as 2026-12-15T09:25:43.123Z, in UTC and the years 1 to 9999"
+    "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
 
-  /// What whyUnwritten says of a Date that timeText has no text for.
-  fileprivate static let timeOutside = "a time outside the years 1 to 9999"
+  /// What whyUnwritten says of a Date outside times.
+  fileprivate static let timeOutside = "a time outside the years -9999 to 9999"
 
   /// Why a value is not written as JSON, by its place: note.marks[1]: a value the field cannot hold. It quotes no
   /// value, which may be a secret.
@@ -268,17 +227,17 @@ public enum APIWire {
 }
 
 extension KeyedDecodingContainer {
-  /// A time, its text read by APIWire.time; a missing or null key is refused.
+  /// A time of APIWire.times; a missing or null key is refused.
   fileprivate func time(forKey key: Key) throws -> Date {
     let refusal = DecodingError.dataCorruptedError(
       forKey: key, in: self, debugDescription: APIWire.notATime)
-    let text: String
-    do { text = try decode(String.self, forKey: key) } catch DecodingError.typeMismatch,
-      DecodingError.valueNotFound
-    {
+    let milliseconds: Int64
+    do { milliseconds = try decode(Int64.self, forKey: key) } catch {
+      // a fraction, or a number no Int64 holds, is an error of Foundation's own, not a DecodingError
+      if case DecodingError.keyNotFound = error { throw error }
       throw refusal
     }
-    guard let milliseconds = APIWire.time(text) else { throw refusal }
+    guard APIWire.times.contains(milliseconds) else { throw refusal }
     return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
   }
 
@@ -299,7 +258,7 @@ extension KeyedEncodingContainer {
         time, .init(codingPath: codingPath + [key], debugDescription: APIWire.timeOutside)
       )
     }
-    try encode(APIWire.timeText(milliseconds), forKey: key)
+    try encode(milliseconds, forKey: key)
   }
 
   /// The same, no time writing no key.
@@ -320,7 +279,7 @@ public enum APIUnanswered: Hashable, Sendable {
   case wrongVerb(method: String, allowed: APIVerb)
   /// The body is not the method's input as JSON.
   case unreadableInput(method: String, why: String)
-  /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years 1 to 9999): the
+  /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999): the
   /// server's fault.
   case unwritableOutput(method: String, why: String)
 
@@ -476,42 +435,27 @@ import kotlinx.serialization.serializer
 public val ApiJson: Json = Json { ignoreUnknownKeys = true }
 
 /**
- * A time as its one text, 2026-12-15T09:25:43.123Z: in UTC, to the millisecond, a finer time
- * written as the nearest. Another text is refused, and so is a time outside [API_TIMES].
+ * A time as the milliseconds since 1970, a finer time written as the nearest. One outside
+ * [API_TIMES] is refused, read and written.
  */
 public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.STRING)
+        PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
 
     override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
         val milliseconds = value.toEpochMilliseconds()
-        val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= 500_000
+        // a half goes away from 1970, as Swift rounds it
+        val half = if (milliseconds < 0) 500_001 else 500_000
+        val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= half
         val nearest = if (pastTheHalf) milliseconds + 1 else milliseconds
-        require(nearest in API_TIMES) { "a time is outside the years 1 to 9999" }
-        encoder.encodeString(text(nearest))
+        require(nearest in API_TIMES) { "a time is outside the years -9999 to 9999" }
+        encoder.encodeLong(nearest)
     }
 
     override fun deserialize(decoder: Decoder): kotlin.time.Instant =
-        decoder.literal(isTime = true) { written ->
-            instant(written)?.takeIf {
-                val milliseconds = it.toEpochMilliseconds()
-                milliseconds in API_TIMES && text(milliseconds) == written
-            }
-        }
-
-    /** An Instant writes a fraction of no, three, six or nine digits: of a whole second, none. */
-    private fun text(milliseconds: Long): String {
-        val second = kotlin.time.Instant.fromEpochSeconds(milliseconds.floorDiv(1000L))
-        val fraction = milliseconds.mod(1000L).toString().padStart(3, '0')
-        return second.toString().removeSuffix("Z") + ".${fraction}Z"
-    }
-
-    private fun instant(text: String): kotlin.time.Instant? =
-        try {
-            kotlin.time.Instant.parse(text)
-        } catch (expected: IllegalArgumentException) {
-            null
-        }
+        kotlin.time.Instant.fromEpochMilliseconds(
+            decoder.literal(API_NOT_A_TIME) { text -> whole(text)?.takeIf { it in API_TIMES } },
+        )
 }
 
 private object ApiLongSerializer : KSerializer<Long> {
@@ -557,18 +501,18 @@ private object ApiBooleanSerializer : KSerializer<Boolean> {
 }
 
 /**
- * What [value] makes of a JSON number, true or false, or, where [isTime], of a string. A number in
- * quotes is a string and refused, as Swift refuses it, though kotlinx.serialization's own
- * decodeLong, decodeDouble and decodeBoolean take it.
+ * What [value] makes of a JSON number, true or false, refused in the words of [refusal] where it
+ * has some. A number in quotes is a string and refused, as Swift refuses it, though
+ * kotlinx.serialization's own decodeLong, decodeDouble and decodeBoolean take it.
  */
 private fun <T : Any> Decoder.literal(
-    isTime: Boolean = false,
+    refusal: String? = null,
     value: (text: String) -> T?,
 ): T {
     val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
-    val read = element?.takeIf { it.isString == isTime }?.content?.let(value)
+    val read = element?.takeUnless { it.isString }?.content?.let(value)
     if (read != null) return read
-    require(!isTime) { API_NOT_A_TIME + pathOfTheValueRead() }
+    require(refusal == null) { refusal + pathOfTheValueRead() }
     // refuses what follows the value, in a message with the value's path, which a message from here
     // has not
     decodeLong()
@@ -589,7 +533,7 @@ private fun Decoder.pathOfTheValueRead(): String =
 
 /** What a value that is no time is told. */
 private const val API_NOT_A_TIME =
-    "expected a time as 2026-12-15T09:25:43.123Z, in UTC and the years 1 to 9999"
+    "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
 
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
 private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
@@ -613,10 +557,10 @@ private fun whole(text: String): Long? {
 }
 
 /**
- * The milliseconds since 1970 of the years 1 to 9999 in UTC, which a time is in, as in Swift: its
- * text has four digits of a year.
+ * The milliseconds since 1970 of the years -9999 to 9999 in UTC, which a time is in, as in Swift: a
+ * server that counts them in microseconds in a Long has room for it.
  */
-private val API_TIMES = -62_135_596_800_000L..253_402_300_799_999L
+private val API_TIMES = -377_705_116_800_000L..253_402_300_799_999L
 
 public enum class ApiVerb {
     GET,
@@ -668,12 +612,12 @@ public fun interface ApiSignedInTransport {
 public sealed class ApiCallException(message: String) : Exception(message)
 
 /**
- * The input is one JSON cannot hold (a Double that is no number, a time outside the years 1 to
+ * The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to
  * 9999); nothing was sent.
  */
 public class ApiUnwritableInput(public val method: String) :
     ApiCallException(
-        "$method's input is not written as JSON: a Double in it is no number, or a time is outside the years 1 to 9999",
+        "$method's input is not written as JSON: a Double in it is no number, or a time is outside the years -9999 to 9999",
     )
 
 /**
