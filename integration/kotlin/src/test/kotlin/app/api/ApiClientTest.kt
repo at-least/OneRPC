@@ -149,21 +149,24 @@ class ApiClientTest {
     fun aJsonObjectWithoutAFieldThatIsNotOptionalIsThrownAsUnreadable() {
         val answers =
             listOf(
-                OneRPCResponse(401, "{}") to "code",
-                OneRPCResponse(502, """{"message":"bad gateway"}""") to "code",
-                OneRPCResponse(401, """{"code":null}""") to "code",
-                OneRPCResponse(200, "{}") to "shelves",
-                OneRPCResponse(200, """{"message":"sign in"}""") to "shelves",
+                OneRPCResponse(401, "{}") to OneRPCMisfit("code", "missing"),
+                OneRPCResponse(502, """{"message":"bad gateway"}""") to
+                    OneRPCMisfit("code", "missing"),
+                OneRPCResponse(401, """{"code":null}""") to
+                    OneRPCMisfit("code", "not JSON of what goes there"),
+                OneRPCResponse(200, "{}") to OneRPCMisfit("shelves", "missing"),
+                OneRPCResponse(200, """{"message":"sign in"}""") to
+                    OneRPCMisfit("shelves", "missing"),
                 OneRPCResponse(200, answerHolding("""[$noteJson,{"origin":{}}]""")) to
-                    "shelves[0].notes[1].origin.app",
+                    OneRPCMisfit("shelves[0].notes[1].origin.app", "missing"),
             )
-        for ((answer, place) in answers) {
+        for ((answer, why) in answers) {
             val thrown =
                 assertThrows(answer.body, OneRPCUnreadableAnswer::class.java) {
                     result { transport(answer.status, answer.body).listShelves() }
                 }
             assertEquals(answer, thrown.response)
-            assertEquals(place, thrown.place)
+            assertEquals(why, thrown.why)
         }
     }
 
@@ -176,6 +179,7 @@ class ApiClientTest {
                 }
             assertEquals("ListShelves", thrown.method)
             assertEquals(OneRPCResponse(502, body), thrown.response)
+            assertEquals(OneRPCMisfit(null, "not JSON of what goes there"), thrown.why)
         }
     }
 
@@ -196,9 +200,9 @@ class ApiClientTest {
                     result { transport(200, answer).listShelves() }
                 }
             assertEquals(OneRPCResponse(200, answer), thrown.response)
-            assertEquals("shelves[0].opened", thrown.place)
+            assertEquals("shelves[0].opened", thrown.why.place)
             assertEquals(
-                "ListShelves's answer of status 200 is not read at shelves[0].opened: " +
+                "ListShelves's answer of status 200 is not read: shelves[0].opened: " +
                     "expected a time as the milliseconds since 1970, in the years -9999 to 9999",
                 thrown.message,
             )
@@ -213,13 +217,13 @@ class ApiClientTest {
     fun a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndQuotesNothingOfIt() {
         val bodies =
             listOf(
-                "912345678, a proxy's page" to "the body",
-                """["912345678"]""" to "the body",
+                "912345678, a proxy's page" to null,
+                """["912345678"]""" to null,
                 """{"url_path":"912345678",""" to "url_path",
                 """{"shelves":[{"weight":"at path: ${'$'}912345678\nJSON input:"}]}""" to
                     "shelves[0].weight",
                 """{"shelves":[{"weight":"912345678\nJSON input:"}]}""" to "shelves[0].weight",
-                """{"shelves":[{"weight":"912345678" 912345678}]}""" to "the body",
+                """{"shelves":[{"weight":"912345678" 912345678}]}""" to null,
                 """{"shelves":[{"heights":[1,"912345678"]}]}""" to "shelves[0].heights[1]",
                 """{"url_path":{"912345678":1}}""" to "url_path",
                 """{"shelves":[{"attachment":{"912345678":{"url":"912345678"}}}]}""" to
@@ -243,8 +247,11 @@ class ApiClientTest {
                 }
             assertEquals("ListShelves", thrown.method)
             assertEquals(OneRPCResponse(200, body), thrown.response)
-            assertEquals(place, thrown.place)
-            assertEquals("ListShelves's answer of status 200 is not read at $place", thrown.message)
+            assertEquals(place, thrown.why.place)
+            assertEquals(
+                "ListShelves's answer of status 200 is not read: ${thrown.why}",
+                thrown.message,
+            )
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }

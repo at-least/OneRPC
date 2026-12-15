@@ -141,7 +141,7 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 
 - So what another machine answers (a proxy's 200 with `{}`, a captive portal's 401 with `{"message": …}`) is neither
   an output nor a refusal. A client function throws `.unreadableAnswer`, its `why` `account: missing` (in Kotlin
-  `OneRPCUnreadableAnswer`, its `place` `account`), with the status on its `response`; `oneRPCAnswer` answers such an
+  `OneRPCUnreadableAnswer`, the same `why`), with the status on its `response`; `oneRPCAnswer` answers such an
   input as `.unreadableInput`.
 - A method with no output has no field to miss: any JSON object is its answer, a proxy's `{}` too. Where the app acts
   on the answer (deletes what it sent), the method has an output with a field the server always sends, as the sent
@@ -346,7 +346,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.20.1"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.21.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -543,23 +543,25 @@ let notes = try await Guest(server: server).listNotes()
 let output = try await Session(server: server, token: token).putNote(API.PutNote.Input(note: note))
 ```
 
-`send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log; its cases, `.get(name:)`
-and `.post(name:body:)`, are what a server gives `oneRPCAnswer`. A function throws `OneRPCCallError<Failure>`, `Failure`
+`send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log; its cases, `.get(name:)` and
+`.post(name:body:)`, are what a server gives `oneRPCAnswer`. A function throws `OneRPCCallError<Failure>`, `Failure`
 being what `send` throws, each case with the method's name: `.sendFailed` with what `send` threw, a timeout after the
 request reached the server too, so the server may have run the method; `.refused` for an answer of another status than
 200, with the status and the schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what
 its status says it holds; and `.unwritableInput` for an input JSON cannot hold, before anything is sent. The `why` of
 these two is a `OneRPCMisfit`, the server's too ([Server](#server)), and prints as `note.due: a time outside the years
--9999 to 9999`, the same on Linux and the Mac. In Kotlin a function throws `OneRPCRefused`, whose
-`error` is a `OneRPCErrorBody`, the schema's error body by a name of its own, `OneRPCUnreadableAnswer` or
-`OneRPCUnwritableInput`, each a `OneRPCCallException`, and what `send` threw as it is.
+-9999 to 9999`, the same on Linux and the Mac. In Kotlin a function throws `OneRPCRefused`, whose `error` is a
+`OneRPCErrorBody`, the schema's error body by a name of its own, `OneRPCUnreadableAnswer` or `OneRPCUnwritableInput`,
+each a `OneRPCCallException`, and what `send` threw as it is.
 
-An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
-a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
-string`), and `OneRPCUnreadableAnswer`'s `place` is that place, or `the body`, and its `expected` what goes there,
-where it is a time. The body itself is the error's `response`, for the app to read; a `OneRPCResponse` and Kotlin's
-`OneRPCRequest` and `OneRPCResponse` print its length alone. A refusal prints its method and status alone (`PutNote
-was answered 409`): an app that logs why writes the field it wants of the error's `error`, its `code`.
+An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of a
+body that is not read, nor of an input: the `why` of `.unreadableAnswer`, and of Kotlin's `OneRPCUnreadableAnswer`, is a
+`OneRPCMisfit` (`shelves[0].name: expected a string`). In Kotlin its `place` is null for the body itself and where its
+syntax is wrong, and its `problem` is `missing`, what a time is, or `not JSON of what goes there`, as Kotlin's decoder
+tells the rest apart only in a message that quotes the body. The body itself is the error's `response`, for the app to
+read; a `OneRPCResponse` and Kotlin's `OneRPCRequest` and `OneRPCResponse` print its length alone. A refusal prints its
+method and status alone (`PutNote was answered 409`): an app that logs why writes the field it wants of the error's
+`error`, its `code`.
 
 ```swift
 do {
