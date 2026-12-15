@@ -23,7 +23,7 @@ let apis = ["SignedOutAlone", "SignedInAlone"]
 
 let package = Package(
   name: "Reduced",
-  platforms: [.macOS(.v14)],
+  platforms: [.macOS(.v15)],
   targets: apis.flatMap(targets) + [
     .target(
       name: "TwoVersions",

@@ -14,7 +14,7 @@ let library: [SwiftSetting] = strict + [.treatWarning("ExplicitSendable", as: .e
 
 let package = Package(
   name: "App",
-  platforms: [.macOS(.v14)],
+  platforms: [.macOS(.v15)],
   targets: [
     .target(name: "App", swiftSettings: library),
     .target(name: "AppServer", dependencies: ["App"], swiftSettings: library),

@@ -13,7 +13,7 @@ let library: [SwiftSetting] = strict + [.treatWarning("ExplicitSendable", as: .e
 
 let package = Package(
   name: "OneRPC",
-  platforms: [.macOS(.v13)],
+  platforms: [.macOS(.v15)],
   products: [
     .library(name: "OneRPC", targets: ["OneRPC"])
   ],
