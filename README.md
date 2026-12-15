@@ -882,6 +882,6 @@ OneGate's detekt, by the configuration OneGate holds, which leaves the generated
 hand, Runtime.kt whole included, each source set as Gradle compiles it, refusing a run that left a type unresolved; it
 must report a planted `println` and platform type, and the jars of its classpath are fetched once into
 `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which fails when no test ran. Then
-the part `apps`, the steps above, each run whatever the one before gave. The last line is `gate: every part passed` or
-names each step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it checks `integration/` and never
-rewrites it.
+the part `apps`, the steps above, each run whatever the one before gave. The last line says that every part passed, and
+which steps were skipped, or names each step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it
+checks `integration/` and never rewrites it.
