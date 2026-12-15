@@ -196,7 +196,7 @@ struct APIClientTests {
     ),
     (
       output(shelves: "[\(shelfJSON(["opened": #""912345678""#]))]"),
-      "shelves[0].opened: expected a number"
+      "shelves[0].opened: expected a time as 2026-12-15T09:25:43.123Z, in UTC and the years 1 to 9999"
     ),
     (
       output(shelves: "[\(shelfJSON(["attachment": #"{"912345678":{"url":"912345678"}}"#]))]"),
@@ -282,7 +282,7 @@ struct APIClientTests {
       Issue.record("putNote sent a time that is no number and read \(output)")
     } catch .unwritableInput(let method, let why) {
       #expect(method == "PutNote")
-      #expect(why == "note.due: a value the field cannot hold")
+      #expect(why == "note.due: a time outside the years 1 to 9999")
     } catch {
       Issue.record("putNote threw \(error), not unwritableInput")
     }

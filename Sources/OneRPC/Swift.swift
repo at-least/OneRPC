@@ -212,7 +212,7 @@ private func choiceCoding(of choice: Choice) -> String {
     """
 }
 
-/// A time is the whole number of milliseconds, whatever the coder's own date strategy; a type with none is coded by
+/// A time is its one text, whatever the coder's own date strategy; a type with none is coded by
 /// the conformance Swift writes, which refuses a missing or null key of a field that is not optional.
 private func timeCoding(of structure: Structure) -> String {
   var read = ""

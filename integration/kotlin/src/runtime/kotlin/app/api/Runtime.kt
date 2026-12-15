@@ -28,26 +28,42 @@ import kotlinx.serialization.serializer
 public val ApiJson: Json = Json { ignoreUnknownKeys = true }
 
 /**
- * A time as the server writes it: the milliseconds since 1970, a finer time written as the nearest.
- * One outside [API_TIMES] is refused, read and written.
+ * A time as its one text, 2026-12-15T09:25:43.123Z: in UTC, to the millisecond, a finer time
+ * written as the nearest. Another text is refused, and so is a time outside [API_TIMES].
  */
 public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
+        PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.STRING)
 
     override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
         val milliseconds = value.toEpochMilliseconds()
         val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= 500_000
         val nearest = if (pastTheHalf) milliseconds + 1 else milliseconds
         require(nearest in API_TIMES) { "a time is outside the years 1 to 9999" }
-        encoder.encodeLong(nearest)
+        encoder.encodeString(text(nearest))
     }
 
-    override fun deserialize(decoder: Decoder): kotlin.time.Instant {
-        return kotlin.time.Instant.fromEpochMilliseconds(
-            decoder.literal { text -> whole(text)?.takeIf { it in API_TIMES } },
-        )
+    override fun deserialize(decoder: Decoder): kotlin.time.Instant =
+        decoder.literal(isTime = true) { written ->
+            instant(written)?.takeIf {
+                val milliseconds = it.toEpochMilliseconds()
+                milliseconds in API_TIMES && text(milliseconds) == written
+            }
+        }
+
+    /** An Instant writes a fraction of no, three, six or nine digits: of a whole second, none. */
+    private fun text(milliseconds: Long): String {
+        val second = kotlin.time.Instant.fromEpochSeconds(milliseconds.floorDiv(1000L))
+        val fraction = milliseconds.mod(1000L).toString().padStart(3, '0')
+        return second.toString().removeSuffix("Z") + ".${fraction}Z"
     }
+
+    private fun instant(text: String): kotlin.time.Instant? =
+        try {
+            kotlin.time.Instant.parse(text)
+        } catch (expected: IllegalArgumentException) {
+            null
+        }
 }
 
 private object ApiLongSerializer : KSerializer<Long> {
@@ -93,19 +109,39 @@ private object ApiBooleanSerializer : KSerializer<Boolean> {
 }
 
 /**
- * What [value] makes of a JSON number, true or false. One in quotes is a string and refused, as
- * Swift refuses it, though kotlinx.serialization's own decodeLong, decodeDouble and decodeBoolean
- * take it.
+ * What [value] makes of a JSON number, true or false, or, where [isTime], of a string. A number in
+ * quotes is a string and refused, as Swift refuses it, though kotlinx.serialization's own
+ * decodeLong, decodeDouble and decodeBoolean take it.
  */
-private fun <T : Any> Decoder.literal(value: (text: String) -> T?): T {
+private fun <T : Any> Decoder.literal(
+    isTime: Boolean = false,
+    value: (text: String) -> T?,
+): T {
     val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
-    val read = element?.takeUnless { it.isString }?.content?.let(value)
+    val read = element?.takeIf { it.isString == isTime }?.content?.let(value)
     if (read != null) return read
+    require(!isTime) { API_NOT_A_TIME + pathOfTheValueRead() }
     // refuses what follows the value, in a message with the value's path, which a message from here
     // has not
     decodeLong()
     throw IllegalArgumentException("not the number, true or false that goes here")
 }
+
+/**
+ * " at path: $.updated", in the library's words, which [place] reads; nothing where it has none.
+ */
+private fun Decoder.pathOfTheValueRead(): String =
+    try {
+        decodeLong()
+        ""
+    } catch (expected: IllegalArgumentException) {
+        val message = expected.message.orEmpty().substringBefore("\nJSON input:")
+        message.lastIndexOf(" at path: $").takeIf { it >= 0 }?.let(message::substring).orEmpty()
+    }
+
+/** What a value that is no time is told. */
+private const val API_NOT_A_TIME =
+    "expected a time as 2026-12-15T09:25:43.123Z, in UTC and the years 1 to 9999"
 
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
 private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
@@ -129,8 +165,8 @@ private fun whole(text: String): Long? {
 }
 
 /**
- * The milliseconds since 1970 of the years 1 to 9999 in UTC, which a time is in, as in Swift: a
- * server that counts a Long's largest in microseconds stops at it.
+ * The milliseconds since 1970 of the years 1 to 9999 in UTC, which a time is in, as in Swift: its
+ * text has four digits of a year.
  */
 private val API_TIMES = -62_135_596_800_000L..253_402_300_799_999L
 
@@ -205,14 +241,20 @@ public class ApiRefused(
 /**
  * The body is not JSON of what its status says it holds: a 200's the method's output, another's the
  * error body. [place] is where reading stopped, by the body's JSON keys: note.tags[1], or the body
- * itself. Whatever its status, a 200 too, the method is not known to have run: a proxy may have
- * answered for the server. The message quotes nothing of the body, which may hold a token.
+ * itself, and [expected] what goes there, where it is a time. Whatever its status, a 200 too, the
+ * method is not known to have run: a proxy may have answered for the server. The message quotes
+ * nothing of the body, which may hold a token.
  */
 public class ApiUnreadableAnswer(
     public val method: String,
     public val response: ApiResponse,
     public val place: String,
-) : ApiCallException("$method's answer of status ${response.status} is not read at $place")
+    public val expected: String? = null,
+) :
+    ApiCallException(
+        "$method's answer of status ${response.status} is not read at $place" +
+            expected?.let { ": $it" }.orEmpty(),
+    )
 
 private val apiErrorBodySerializer = serializer<ApiErrorBody>()
 
@@ -227,7 +269,8 @@ private fun <T> read(response: ApiResponse, method: String, serializer: KSeriali
     try {
         ApiJson.decodeFromString(serializer, response.body)
     } catch (e: IllegalArgumentException) {
-        throw ApiUnreadableAnswer(method, response, place(e, serializer))
+        val expected = API_NOT_A_TIME.takeIf { e.message.orEmpty().startsWith(it) }
+        throw ApiUnreadableAnswer(method, response, place(e, serializer), expected)
     }
 
 /**

@@ -323,7 +323,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.16.0"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.17.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -521,14 +521,15 @@ being what `send` throws, each case with the method's name: `.sendFailed` with w
 the server may have run the method; `.refused` for an answer of another status than 200, with the status and the
 schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what its status says it holds,
 its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput` for an input JSON cannot
-hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a value the field cannot hold`,
+hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a time outside the years 1 to 9999`,
 the same on Linux and the Mac. In Kotlin a function throws `ApiRefused`, whose `error` is an
 `ApiErrorBody`, the schema's error body by a name of its own, `ApiUnreadableAnswer` or `ApiUnwritableInput`, each an
 `ApiCallException`, and what `send` threw as it is.
 
 An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
 a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
-string`), and `ApiUnreadableAnswer`'s `place` is that place, or `the body`. The body itself is the error's `response`,
+string`), and `ApiUnreadableAnswer`'s `place` is that place, or `the body`, and its `expected` what a
+time is written as, where one goes there. The body itself is the error's `response`,
 for the app to read; an `APIResponse` and Kotlin's `ApiRequest` and `ApiResponse` print its length alone. A refusal
 prints its method and status alone (`PutNote was answered 409`): an app that logs why writes the field it wants of the
 error's `error`, its `code`.
@@ -660,18 +661,27 @@ null`, so a handler gets no input with a value the caller did not send. What the
 A time is a field of type `Date`, or `Date?` for one that may be none. `[Date]` is refused, a list of a struct that holds
 the `Date` being its one form, and so are `Date??` and `Foundation.Date`.
 
-On the wire it is the whole number of milliseconds since 1970 in UTC, `1796976000123`, which JavaScript's
-`Date.getTime()` gives and `new Date(ms)` takes. The apps hold a Swift `Date` and a Kotlin `kotlin.time.Instant`. A
-`Date?` with no time writes no key, and a missing key and `null` are read as no time; a body that lacks a `Date` is not
-read. A time is in the years 1 to 9999 in UTC: both refuse to read or write one outside them, as an `Int64` holds far
-more and a server that counts its time in microseconds, or takes its `Date` back to an `Int64`, stops at it. Every
-Kotlin file starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
-The generated types read and write the number themselves, so the client's and the server's coders need no date
-strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
-A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
-under some whole milliseconds, so dropping what is finer would write the millisecond before. So a time the app made is
-not equal to the same time read back, and one it compares later is the one the server answered. A calendar day
-(`2026-12-15`) is no time: it is a `String` the handler checks.
+On the wire it is one text, `"2026-12-15T09:25:43.123Z"`: ISO 8601 in UTC, always 24 characters with three digits of
+milliseconds, as JavaScript's `Date.toISOString()` writes it. The apps hold a Swift `Date` and a Kotlin
+`kotlin.time.Instant`. A `Date?` with no time writes no key, and a missing key and `null` are read as no time; a body that
+lacks a `Date` is not read. Every Kotlin file starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app
+needs no opt-in of its own.
+
+- A time has the one spelling, so a wrong one is refused and not read as another time: a number, another zone
+  (`+08:00`), no milliseconds or six digits of them, a space for the `T`, a 30 February, 24 o'clock, a leap second. The
+  refusal shows the one to write, in Swift and in Kotlin: `note.due: expected a time as 2026-12-15T09:25:43.123Z, in
+  UTC and the years 1 to 9999`.
+- A time is in the years 1 to 9999: both refuse to read or write one outside them, so a server that counts it in
+  microseconds, or takes its `Date` back to an `Int64`, has room for each it is given.
+  `Date.distantPast`, two days before the year 1, and Kotlin's `DISTANT_PAST` and `DISTANT_FUTURE` are outside: no time
+  is nil.
+- The generated types read and write the text themselves, so the client's and the server's coders need no date strategy,
+  and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy. They count the
+  calendar themselves in Swift, the same on each version of each system.
+- A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
+  under some whole milliseconds, so dropping what is finer would write the millisecond before. So a time the app made is
+  not equal to the same time read back, and one it compares later is the one the server answered.
+- A calendar day (`2026-12-15`) is no time: it is a `String` the handler checks.
 
 ## Tests
 
@@ -679,7 +689,7 @@ The wire format (JSON names, missing and null keys, number precision, times) is 
 schema, `integration/swift/Schema/v1/Wire.swift`, whose fields hold every shape `generate` takes; a test fails when
 it takes a shape no such field holds. `integration/` holds what the module writes from it: the two generated API
 files and the server's, a sample of every type in `wire.json`, and each app's wire tests; the client tests and the
-server tests beside them are written by hand. Each number's sample is one a narrower reader changes (an odd `Int` or
+server tests beside them are written by hand. Each number's and each time's sample is one a narrower reader changes (an odd `Int` or
 `Int64` above 2^53, a `Double` a third past an integer, a time off the whole second).
 
 The generated files have the same shape whatever kinds of method the API has: both transports, both handler
@@ -714,7 +724,8 @@ that starts with `@Test` in a Kotlin test file:
   refuses one of another field, each in turn, and a number, `true` or `false` in quotes, reads a number in each of its
   JSON spellings, the same list in both apps, skips a key it does not know, is built by its memberwise init, each
   argument that is not optional given, as a dictionary key apart from one of another `Int`, and writes a time the app
-  made as the nearest millisecond, refuses a text where a time goes and a time outside the years 1 to 9999, and writes no time as no key; what each
+  made as the nearest millisecond, reads and writes a list of times as the one text of each, refuses a list of texts
+  near one, the same two lists in both apps, and a time outside the years 1 to 9999, and writes no time as no key; what each
   app writes of one list of albums is the text the other's test reads to the same value; a document is
   written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes
   too; a known value is its constant and in its type's `known`, and one this build does not know is kept and written

@@ -95,6 +95,7 @@ let takenNames: Set<String> = [
   "Protocol",
   "Boolean", "Long", "List", "Json", "KSerializer", "SerialName", "Serializable",
   "SerialDescriptor", "PrimitiveSerialDescriptor", "PrimitiveKind", "API_NUMBER", "API_TIMES",
+  "API_NOT_A_TIME",
   "ArithmeticException", "Any", "JsonDecoder",
   "JsonPrimitive",
   "ApiJson",
