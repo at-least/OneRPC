@@ -407,7 +407,7 @@ struct GenerateTests {
     let server = try #require(written[serverFile])
     for want in [
       "signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> OneRPCAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> OneRPCAnswer<SignedIn.Failure>\n",
-      "  fileprivate init(response: OneRPCResponse, outcome: Outcome, unwritableErrorBody: String?) {\n",
+      "  fileprivate init(response: OneRPCResponse, outcome: Outcome, unwritableErrorBody: OneRPCMisfit?) {\n",
       """
           case "Put":
             try Failed.allow(.post, sent: verb, to: "Put")

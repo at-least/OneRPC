@@ -346,7 +346,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.19.2"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.20.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -497,8 +497,8 @@ body the server answered, whatever the status. Code that holds no signed-in tran
 signed-in method to call, and each `send` knows from its protocol alone whether to send a token: the signed-out one
 sends none, the signed-in one always does. Code signed in that calls a signed-out method holds a transport of each.
 The function writes its input and reads its output itself, so the wire format is no coder of the app's. The file also
-declares `OneRPCErrorBody`, the schema's error body by a name of its own, and `OneRPCWire`, the encoder, the words of
-an unread or unwritten body and `Nothing`, what a body with no field is read as, which the server's file uses too.
+declares `OneRPCErrorBody`, the schema's error body by a name of its own, and `OneRPCWire`, the encoder, what makes a
+`OneRPCMisfit` of an error of reading or writing a body and `Nothing`, what a body with no field is read as, which the server's file uses too.
 `OneRPCWire.encoder` writes what the wire tests hold, so a project may store its own JSON with it, and a change of how
 it writes is a change of the wire. A method whose `Input` has no field has a function that takes no input, `ping()`,
 and posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any JSON object as its
@@ -548,9 +548,9 @@ and `.post(name:body:)`, are what a server gives `oneRPCAnswer`. A function thro
 being what `send` throws, each case with the method's name: `.sendFailed` with what `send` threw, a timeout after the
 request reached the server too, so the server may have run the method; `.refused` for an answer of another status than
 200, with the status and the schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what
-its status says it holds, its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput`
-for an input JSON cannot hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a
-time outside the years -9999 to 9999`, the same on Linux and the Mac. In Kotlin a function throws `OneRPCRefused`, whose
+its status says it holds; and `.unwritableInput` for an input JSON cannot hold, before anything is sent. The `why` of
+these two is a `OneRPCMisfit`, the server's too ([Server](#server)), and prints as `note.due: a time outside the years
+-9999 to 9999`, the same on Linux and the Mac. In Kotlin a function throws `OneRPCRefused`, whose
 `error` is a `OneRPCErrorBody`, the schema's error body by a name of its own, `OneRPCUnreadableAnswer` or
 `OneRPCUnwritableInput`, each a `OneRPCCallException`, and what `send` threw as it is.
 
@@ -670,14 +670,17 @@ answered as its `status` with its `body` as JSON; a 200 is an output's alone, so
 whatever its verb (404); `.wrongVerb`, a method sent with any verb but its own, a `HEAD` and an `OPTIONS` too (405),
 for which the answer's `allowedVerb` is what the server sends as the `Allow` header, and nil for every other answer;
 `.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400), its
-`why` naming the place by the input's JSON keys, an index in brackets, and quoting no value: `the body: expected an
-object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, `an array`, `an object`), `note.tags[1]:
-expected a string, found null`, and `the body is not JSON, or holds a number its field cannot`, two things
-Foundation's decoder tells apart by no place (a fraction for an `Int`, a number past `Int64`); `.unwritableOutput`, an
-output JSON cannot hold, a `Double` that is no number or a time outside the years -9999 to 9999 (500), its `why`
-naming the place the same way and quoting no value: `shelves[0].weight: a value the field cannot hold`. An error body
-JSON cannot hold is answered 500 with `{}`, under the outcome it was the body of, and `unwritableErrorBody` says why
-in the same words, `retryAfter: a value the field cannot hold`; it is nil for every other answer.
+`why` a `OneRPCMisfit`; `.unwritableOutput`, an output JSON cannot hold, a `Double` that is no number or a time outside
+the years -9999 to 9999 (500), its `why` a `OneRPCMisfit` too. An error body JSON cannot hold is answered 500 with
+`{}`, under the outcome it was the body of, and `unwritableErrorBody` is its `OneRPCMisfit`, nil for every other answer.
+
+A `OneRPCMisfit` says why a body does not fit the schema, in two parts that quote no value of the body. Its `place` is
+the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body names the field
+fills it with `why.place`. Its `problem` is what is wrong there: `missing`, `expected a number` (or `a string`, `true or
+false`, `an array`, `an object`), `expected a string, found null`, `a value the field cannot hold`. Printed, it is both,
+`note.marks[1]: expected a number`. `place` is nil, and printed `the body`, for a fault of the body itself, `the body:
+expected an object`, and where Foundation's decoder gives no place: `the body: not JSON, or a number its field cannot
+hold`, which is also a fraction for an `Int` and a number past `Int64`.
 
 A missing or null key of a field that is no `T?` is `.unreadableInput`, `id: missing` or `id: expected a string, found
 null`, so a handler gets no input with a value the caller did not send. What the value may be (a name that is not
@@ -834,7 +837,7 @@ that starts with `@Test` in a Kotlin test file and one that starts with `test("`
   of a body it did not read. The server tests: `oneRPCAnswer` answers each kind of method from its handler, one with no
   input or no output too, writes the same bytes each time, `/` as it is, answers each failure and each unanswered
   request with its status and error body and gives its outcome, a failure's own `response` the same, an unreadable
-  input's `why` naming its place, answers each client function given it as the transport, reaches no handler when the
+  input's `why` giving its place, answers each client function given it as the transport, reaches no handler when the
   closure throws, and runs the handler and refuses an input under the task-local the closure sets, who calls known
   after the answer for a signed-in call alone;
 - misused-transports: on Linux, a signed-in method called on a signed-out transport, and a signed-out

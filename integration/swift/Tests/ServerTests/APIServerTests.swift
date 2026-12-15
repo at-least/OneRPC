@@ -61,9 +61,10 @@ private enum Failure: OneRPCFailure {
     case .unreadableInput(let method, let why):
       errorBody(
         "unreadableInput",
-        message: why.isEmpty ? "" : method + (Log.caller.map { ", logged for " + $0 } ?? ""))
+        message: why.problem.isEmpty ? "" : method + (Log.caller.map { ", logged for " + $0 } ?? "")
+      )
     case .unwritableOutput(let method, let why):
-      errorBody("unwritableOutput", message: why.isEmpty ? "" : method)
+      errorBody("unwritableOutput", message: why.problem.isEmpty ? "" : method)
     }
   }
 }
@@ -328,10 +329,10 @@ struct APIServerTests {
   }
 
   @Test(arguments: [
-    ("no JSON", "the body is not JSON, or holds a number its field cannot"),
+    ("no JSON", "the body: not JSON, or a number its field cannot hold"),
     (
       input(note: noteJSON(["words": "1.5"])),
-      "the body is not JSON, or holds a number its field cannot"
+      "the body: not JSON, or a number its field cannot hold"
     ),
     ("[]", "the body: expected an object"),
     (input(note: "7"), "note: expected an object"),
@@ -356,28 +357,54 @@ struct APIServerTests {
       Issue.record("the outcome is \(answer.outcome)")
       return
     }
-    #expect(why == expected)
+    #expect(why.description == expected)
     #expect(answer.unwritableErrorBody == nil)
   }
 
   @Test(arguments: [
-    ("{}", "attachment: a value the field cannot hold"),
-    (#"{"slate":{"url":"u"}}"#, "attachment: a value the field cannot hold"),
+    ("{}", OneRPCMisfit(place: "attachment", problem: "a value the field cannot hold")),
     (
-      #"{"link":{"url":"u"},"photo":{"width":1}}"#, "attachment: a value the field cannot hold"
+      #"{"slate":{"url":"u"}}"#,
+      OneRPCMisfit(place: "attachment", problem: "a value the field cannot hold")
     ),
-    (#"{"link":{}}"#, "attachment.link.url: missing"),
+    (
+      #"{"link":{"url":"u"},"photo":{"width":1}}"#,
+      OneRPCMisfit(place: "attachment", problem: "a value the field cannot hold")
+    ),
+    (#"{"link":{}}"#, OneRPCMisfit(place: "attachment.link.url", problem: "missing")),
   ])
-  func anEnumOfStructsWithNotOneCaseIsAnswered400WithItsPlace(attachment: String, why: String) async
-  {
+  func anEnumOfStructsWithNotOneCaseIsAnswered400WithItsPlace(
+    attachment: String, why: OneRPCMisfit
+  ) async {
     let body = #"{"note":\#(noteJSON([:])),"weight":0,"attachment":\#(attachment)}"#
     let answer = await answered(to: .post(name: "PutDraft", body: Data(body.utf8)))
     #expect(answer.response.status == 400)
     #expect(answer.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
   }
 
-  @Test(arguments: [("{}", "id: missing"), (#"{"id":null}"#, "id: expected a string, found null")])
-  func anInputWithoutAFieldThatIsNotOptionalIsAnswered400(body: String, why: String) async {
+  /// A server names the field in its error body from place, with no reading of the text.
+  @Test(arguments: [
+    (input(note: noteJSON(["due": "253402300800000"])), "note.due"),
+    (input(note: noteJSON(["tags": #"["a",7]"#])), "note.tags[1]"),
+    (input(note: noteJSON(["origin": "{}"])), "note.origin.app"),
+    ("[]", nil), ("null", nil), ("no JSON", nil), (input(note: noteJSON(["words": "1.5"])), nil),
+  ])
+  func anUnreadableInputGivesItsFieldAloneAndNilWhereNoneIsKnown(
+    body: String, place: String?
+  ) async {
+    let answer = await answered(to: .post(name: "PutNote", body: Data(body.utf8)))
+    guard case .unanswered(.unreadableInput(_, let why)) = answer.outcome else {
+      Issue.record("the outcome is \(answer.outcome)")
+      return
+    }
+    #expect(why.place == place)
+  }
+
+  @Test(arguments: [
+    ("{}", OneRPCMisfit(place: "id", problem: "missing")),
+    (#"{"id":null}"#, OneRPCMisfit(place: "id", problem: "expected a string, found null")),
+  ])
+  func anInputWithoutAFieldThatIsNotOptionalIsAnswered400(body: String, why: OneRPCMisfit) async {
     let answer = await answered(to: .post(name: "DropNote", body: Data(body.utf8)))
     #expect(answer.response.status == 400)
     #expect(answer.outcome == .unanswered(.unreadableInput(method: "DropNote", why: why)))
@@ -492,7 +519,9 @@ struct APIServerTests {
     let answer = await answerToPutNote(onShelf: "holds no number")
     #expect(answer.response == OneRPCResponse(status: 500, body: Data("{}".utf8)))
     #expect(answer.outcome == .failed(method: "PutNote", .holdsNoNumber))
-    #expect(answer.unwritableErrorBody == "retryAfter: a value the field cannot hold")
+    #expect(
+      answer.unwritableErrorBody
+        == OneRPCMisfit(place: "retryAfter", problem: "a value the field cannot hold"))
   }
 
   @Test func aFailuresResponseIsTheOneItIsAnsweredWithWhenThrown() {
@@ -538,7 +567,7 @@ struct APIServerTests {
       Issue.record("the outcome is \(answer.outcome)")
       return
     }
-    #expect(why == "shelves[0].weight: a value the field cannot hold")
+    #expect(why.description == "shelves[0].weight: a value the field cannot hold")
     #expect(answer.unwritableErrorBody == nil)
   }
 
@@ -546,7 +575,9 @@ struct APIServerTests {
     let answer = await answered(to: .get(name: "HoldsNoNumber"))
     #expect(answer.response == OneRPCResponse(status: 500, body: Data("{}".utf8)))
     #expect(answer.outcome == .unanswered(.noSuchMethod(path: "/v1/HoldsNoNumber")))
-    #expect(answer.unwritableErrorBody == "retryAfter: a value the field cannot hold")
+    #expect(
+      answer.unwritableErrorBody
+        == OneRPCMisfit(place: "retryAfter", problem: "a value the field cannot hold"))
   }
 }
 

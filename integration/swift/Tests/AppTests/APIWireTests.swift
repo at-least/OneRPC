@@ -318,7 +318,7 @@ struct APIWireTests {
             _ = try decoded(API.Catalog.self, #"{"updated":null,"title":"","albums":[]}"#)
             Issue.record("a catalog was read with no time")
         } catch {
-            #expect(OneRPCWire.whyUnread(error) == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999")
+            #expect(OneRPCWire.whyUnread(error).description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999")
         }
         catalog.albums[0].rating = .nan
         #expect(throws: EncodingError.self) { try catalog.json() }

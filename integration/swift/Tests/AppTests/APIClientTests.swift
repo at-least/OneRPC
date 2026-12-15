@@ -122,11 +122,12 @@ struct APIClientTests {
     let printed: [(OneRPCCallError<Offline>, String)] = [
       (.refused(method: "Ping", status: 409, error: body), "Ping was answered 409"),
       (
-        .unreadableAnswer(method: "Ping", response: answered, why: "code: missing"),
+        .unreadableAnswer(
+          method: "Ping", response: answered, why: OneRPCMisfit(place: "code", problem: "missing")),
         "Ping's answer of status 200 is not read: code: missing"
       ),
       (
-        .unwritableInput(method: "Ping", why: "at: no number"),
+        .unwritableInput(method: "Ping", why: OneRPCMisfit(place: "at", problem: "no number")),
         "Ping's input is not written as JSON: at: no number"
       ),
       (.sendFailed(method: "Ping", failure: Offline()), "Ping got no answer: Offline()"),
@@ -141,17 +142,22 @@ struct APIClientTests {
 
   /// A proxy's 401 does not sign the user out, nor is its 200 an answer.
   @Test(arguments: [
-    (401, "{}", "code: missing"), (502, #"{"message":"bad gateway"}"#, "code: missing"),
-    (401, #"{"code":null}"#, "code: expected a string, found null"),
-    (200, "{}", "shelves: missing"), (200, #"{"message":"sign in"}"#, "shelves: missing"),
+    (401, "{}", OneRPCMisfit(place: "code", problem: "missing")),
+    (502, #"{"message":"bad gateway"}"#, OneRPCMisfit(place: "code", problem: "missing")),
+    (
+      401, #"{"code":null}"#,
+      OneRPCMisfit(place: "code", problem: "expected a string, found null")
+    ),
+    (200, "{}", OneRPCMisfit(place: "shelves", problem: "missing")),
+    (200, #"{"message":"sign in"}"#, OneRPCMisfit(place: "shelves", problem: "missing")),
     (
       200,
       output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON()),\(noteJSON(["origin": "{}"]))]"]))]"),
-      "shelves[0].notes[1].origin.app: missing"
+      OneRPCMisfit(place: "shelves[0].notes[1].origin.app", problem: "missing")
     ),
   ])
   func aJSONObjectWithoutAFieldThatIsNotOptionalIsThrownAsUnreadable(
-    status: Int, body: String, why: String
+    status: Int, body: String, why: OneRPCMisfit
   ) async {
     let transport = Transport(status: status, body: body)
     let answered = OneRPCResponse(status: status, body: Data(body.utf8))
@@ -173,7 +179,7 @@ struct APIClientTests {
     } catch .unreadableAnswer(let method, let response, let why) {
       #expect(method == "ListShelves")
       #expect(response == answered)
-      #expect(!why.isEmpty)
+      #expect(why.place == nil)
     } catch {
       Issue.record("listShelves threw \(error), not unreadableAnswer")
     }
@@ -181,11 +187,11 @@ struct APIClientTests {
 
   /// A token or a phone in an answer is not in the error an app logs.
   @Test(arguments: [
-    ("912345678, a proxy's page", "the body is not JSON, or holds a number its field cannot"),
-    (#"{"url_path":"912345678""#, "the body is not JSON, or holds a number its field cannot"),
+    ("912345678, a proxy's page", "the body: not JSON, or a number its field cannot hold"),
+    (#"{"url_path":"912345678""#, "the body: not JSON, or a number its field cannot hold"),
     (
       output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": "912345678.5"]))]"]))]"),
-      "the body is not JSON, or holds a number its field cannot"
+      "the body: not JSON, or a number its field cannot hold"
     ),
     (#"["912345678"]"#, "the body: expected an object"),
     (output(urlPath: #"{"912345678":1}"#), "url_path: expected a string"),
@@ -217,7 +223,7 @@ struct APIClientTests {
     } catch .unreadableAnswer(let method, let response, let why) {
       #expect(method == "ListShelves")
       #expect(response == OneRPCResponse(status: 200, body: Data(body.utf8)))
-      #expect(why == expected)
+      #expect(why.description == expected)
       let thrown = OneRPCCallError<Offline>.unreadableAnswer(
         method: method, response: response, why: why)
       #expect(!"\(thrown)\(String(reflecting: thrown))".contains("912345678"))
@@ -234,10 +240,19 @@ struct APIClientTests {
     await #expect(
       throws: OneRPCCallError<Offline>.unreadableAnswer(
         method: "ListShelves", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
-        why:
-          "shelves[0].opened: expected a time as the milliseconds since 1970, in the years -9999 to 9999"
+        why: OneRPCMisfit(
+          place: "shelves[0].opened",
+          problem: "expected a time as the milliseconds since 1970, in the years -9999 to 9999")
       )
     ) { try await Transport(status: 200, body: body).listShelves() }
+  }
+
+  /// A project gives whyUnread what its own reading of a document threw, which may quote the document.
+  @Test func anErrorThatIsNoDecodingErrorIsNotPrinted() {
+    struct Quoting: Error { let body = "912345678" }
+    #expect(
+      OneRPCWire.whyUnread(Quoting())
+        == OneRPCMisfit(place: nil, problem: "not read, by an error OneRPC does not know"))
   }
 
   @Test func whatSendThrowsIsThrownAsSendFailed() async {
@@ -296,7 +311,7 @@ struct APIClientTests {
       Issue.record("putNote sent a time that is no number and read \(output)")
     } catch .unwritableInput(let method, let why) {
       #expect(method == "PutNote")
-      #expect(why == "note.due: a time outside the years -9999 to 9999")
+      #expect(why.description == "note.due: a time outside the years -9999 to 9999")
     } catch {
       Issue.record("putNote threw \(error), not unwritableInput")
     }

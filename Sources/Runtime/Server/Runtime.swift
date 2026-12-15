@@ -7,11 +7,11 @@ public enum OneRPCUnanswered: Hashable, Sendable {
   case noSuchMethod(path: String)
   /// The method is sent with another verb than allowed, the one it has.
   case wrongVerb(method: String, allowed: OneRPCVerb)
-  /// The body is not the method's input as JSON.
-  case unreadableInput(method: String, why: String)
+  /// The body is not the method's input as JSON: why.place is the field, nil when there is none to name.
+  case unreadableInput(method: String, why: OneRPCMisfit)
   /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999): the
   /// server's fault.
-  case unwritableOutput(method: String, why: String)
+  case unwritableOutput(method: String, why: OneRPCMisfit)
 
   /// The status oneRPCAnswer answers it with.
   public var status: Int {
@@ -37,14 +37,14 @@ extension OneRPCFailure {
   /// The response oneRPCAnswer gives when this is thrown, for a request the server refuses before oneRPCAnswer is called.
   public var response: OneRPCResponse { written.response }
 
-  fileprivate var written: (response: OneRPCResponse, unwritableErrorBody: String?) {
+  fileprivate var written: (response: OneRPCResponse, unwritableErrorBody: OneRPCMisfit?) {
     writtenError(body, status: status == 200 ? 500 : status)
   }
 }
 
 /// 500 and {} for a body JSON cannot hold, and why.
 private func writtenError(_ body: OneRPCErrorBody, status: Int) -> (
-  response: OneRPCResponse, unwritableErrorBody: String?
+  response: OneRPCResponse, unwritableErrorBody: OneRPCMisfit?
 ) {
   do {
     return (OneRPCResponse(status: status, body: try OneRPCWire.encoder.encode(body)), nil)
@@ -59,10 +59,10 @@ public struct OneRPCAnswer<Failure: OneRPCFailure>: Sendable {
   public let response: OneRPCResponse
   public let outcome: Outcome
   /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
-  public let unwritableErrorBody: String?
+  public let unwritableErrorBody: OneRPCMisfit?
 
   // without it the server's module has Swift's own init, and an answer oneRPCAnswer never gave compiles there
-  fileprivate init(response: OneRPCResponse, outcome: Outcome, unwritableErrorBody: String?) {
+  fileprivate init(response: OneRPCResponse, outcome: Outcome, unwritableErrorBody: OneRPCMisfit?) {
     self.response = response
     self.outcome = outcome
     self.unwritableErrorBody = unwritableErrorBody
@@ -92,7 +92,7 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
   case failed(method: String, Failure)
 
   var answer: OneRPCAnswer<Failure> {
-    let written: (response: OneRPCResponse, unwritableErrorBody: String?)
+    let written: (response: OneRPCResponse, unwritableErrorBody: OneRPCMisfit?)
     let outcome: OneRPCAnswer<Failure>.Outcome
     switch self {
     case .unanswered(let unanswered):
