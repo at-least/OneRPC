@@ -9,4 +9,4 @@ public enum API {
   public static let pathPrefix = "v1/"
 }
 
-public typealias APIErrorBody = API.ErrorBody
+public typealias OneRPCErrorBody = API.ErrorBody

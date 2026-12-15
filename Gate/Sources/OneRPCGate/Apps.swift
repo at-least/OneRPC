@@ -165,7 +165,7 @@ extension Repository {
     } catch {
       throw Refused(
         "\(error)\nintegration/reduced: an API that lacks a kind of method has a file its empty "
-          + "handler, its call of apiAnswer or its transport does not fit, or one module does not answer two versions"
+          + "handler, its call of oneRPCAnswer or its transport does not fit, or one module does not answer two versions"
       )
     }
     return
@@ -181,12 +181,12 @@ extension Repository {
     import App
     import Foundation
 
-    private struct Guest: APISignedOutTransport {
-      func send(_ request: APIRequest) async -> APIResponse { APIResponse(status: 200, body: Data()) }
+    private struct Guest: OneRPCSignedOutTransport {
+      func send(_ request: OneRPCRequest) async -> OneRPCResponse { OneRPCResponse(status: 200, body: Data()) }
     }
 
-    private struct Session: APISignedInTransport {
-      func send(_ request: APIRequest) async -> APIResponse { APIResponse(status: 200, body: Data()) }
+    private struct Session: OneRPCSignedInTransport {
+      func send(_ request: OneRPCRequest) async -> OneRPCResponse { OneRPCResponse(status: 200, body: Data()) }
     }
 
     func misused() async throws {
@@ -229,9 +229,9 @@ extension Repository {
     try refusedBuild(
       app,
       saying: [
-        "does not conform to protocol 'APISignedOutHandler'",
-        "does not conform to protocol 'APISignedInHandler'",
-        "does not conform to protocol 'APIFailure'",
+        "does not conform to protocol 'OneRPCSignedOutHandler'",
+        "does not conform to protocol 'OneRPCSignedInHandler'",
+        "does not conform to protocol 'OneRPCFailure'",
       ],
       compiled: "handlers with no function for a method, and a failure with no body(of:), compiled")
     return

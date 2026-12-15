@@ -1205,7 +1205,10 @@ public enum API {
 }
 
 /// The schema's error body: the body of each answer of another status than 200.
-public typealias APIErrorBody = API.ErrorBody
+public typealias OneRPCErrorBody = API.ErrorBody
+
+@available(*, unavailable, renamed: "OneRPCErrorBody")
+public typealias APIErrorBody = OneRPCErrorBody
 
 extension API.Note {
   public init(from decoder: any Decoder) throws {
@@ -1424,7 +1427,7 @@ extension API.Catalog {
   /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
   /// the years -9999 to 9999.
   public func json() throws -> Foundation.Data {
-    try APIWire.encoder.encode(self)
+    try OneRPCWire.encoder.encode(self)
   }
 }
 
@@ -1433,7 +1436,7 @@ extension API.Board {
   /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
   /// the years -9999 to 9999.
   public func json() throws -> Foundation.Data {
-    try APIWire.encoder.encode(self)
+    try OneRPCWire.encoder.encode(self)
   }
 }
 
@@ -1442,7 +1445,7 @@ extension API.Words {
   /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
   /// the years -9999 to 9999.
   public func json() throws -> Foundation.Data {
-    try APIWire.encoder.encode(self)
+    try OneRPCWire.encoder.encode(self)
   }
 }
 
@@ -1451,53 +1454,53 @@ extension API.Inherited {
   /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
   /// the years -9999 to 9999.
   public func json() throws -> Foundation.Data {
-    try APIWire.encoder.encode(self)
+    try OneRPCWire.encoder.encode(self)
   }
 }
 
-extension APISignedOutTransport {
+extension OneRPCSignedOutTransport {
   /// Keeps nothing: the answer is the shelf the note would make.
   /// It is called before sign-in.
-  public func putDraft(_ input: API.PutDraft.Input) async throws(APICallError<Failure>) -> API.PutDraft.Output {
-    try await APICallError.answer(posting: input, to: "PutDraft", send: send)
+  public func putDraft(_ input: API.PutDraft.Input) async throws(OneRPCCallError<Failure>) -> API.PutDraft.Output {
+    try await OneRPCCallError.answer(posting: input, to: "PutDraft", send: send)
   }
 
   /// Every shelf, as old as the cache in front of the server.
-  public func listShelves() async throws(APICallError<Failure>) -> API.ListShelves.Output {
-    try await APICallError.answer(to: .get(name: "ListShelves"), send: send)
+  public func listShelves() async throws(OneRPCCallError<Failure>) -> API.ListShelves.Output {
+    try await OneRPCCallError.answer(to: .get(name: "ListShelves"), send: send)
   }
 
-  public func ping() async throws(APICallError<Failure>) {
-    let _: APIWire.Nothing = try await APICallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
+  public func ping() async throws(OneRPCCallError<Failure>) {
+    let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
   }
 
-  public func `is`(_ input: API.Is.Input) async throws(APICallError<Failure>) {
-    let _: APIWire.Nothing = try await APICallError.answer(posting: input, to: "Is", send: send)
+  public func `is`(_ input: API.Is.Input) async throws(OneRPCCallError<Failure>) {
+    let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(posting: input, to: "Is", send: send)
   }
 }
 
-extension APISignedInTransport {
+extension OneRPCSignedInTransport {
   /// Puts the note on the caller's shelf, over the one of the same id.
-  public func putNote(_ input: API.PutNote.Input) async throws(APICallError<Failure>) -> API.PutNote.Output {
-    try await APICallError.answer(posting: input, to: "PutNote", send: send)
+  public func putNote(_ input: API.PutNote.Input) async throws(OneRPCCallError<Failure>) -> API.PutNote.Output {
+    try await OneRPCCallError.answer(posting: input, to: "PutNote", send: send)
   }
 
   /// Answers nothing, and the same for a note that is not there.
-  public func dropNote(_ input: API.DropNote.Input) async throws(APICallError<Failure>) {
-    let _: APIWire.Nothing = try await APICallError.answer(posting: input, to: "DropNote", send: send)
+  public func dropNote(_ input: API.DropNote.Input) async throws(OneRPCCallError<Failure>) {
+    let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(posting: input, to: "DropNote", send: send)
   }
 
-  public func whoAmI() async throws(APICallError<Failure>) -> API.WhoAmI.Output {
-    try await APICallError.answer(to: .post(name: "WhoAmI", body: Data("{}".utf8)), send: send)
+  public func whoAmI() async throws(OneRPCCallError<Failure>) -> API.WhoAmI.Output {
+    try await OneRPCCallError.answer(to: .post(name: "WhoAmI", body: Data("{}".utf8)), send: send)
   }
 }
 
 /// One request of the API: name is its method's, the path after API.pathPrefix.
-public enum APIRequest: Hashable, Sendable {
+public enum OneRPCRequest: Hashable, Sendable {
   case get(name: String)
   case post(name: String, body: Data)
 
-  public var verb: APIVerb {
+  public var verb: OneRPCVerb {
     switch self {
     case .get: .get
     case .post: .post
@@ -1522,13 +1525,13 @@ public enum APIRequest: Hashable, Sendable {
   }
 }
 
-public enum APIVerb: String, Sendable {
+public enum OneRPCVerb: String, Sendable {
   case get = "GET"
   case post = "POST"
 }
 
-/// The status and body of one answer: what a transport returns and what apiAnswer gives the server to send.
-public struct APIResponse: Hashable, Sendable {
+/// The status and body of one answer: what a transport returns and what oneRPCAnswer gives the server to send.
+public struct OneRPCResponse: Hashable, Sendable {
   public var status: Int
   public var body: Data
 
@@ -1539,23 +1542,23 @@ public struct APIResponse: Hashable, Sendable {
 }
 
 /// Everything a method's client function throws.
-public enum APICallError<Failure: Error>: Error {
+public enum OneRPCCallError<Failure: Error>: Error {
   /// The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999); nothing was
   /// sent.
   case unwritableInput(method: String, why: String)
   /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
   case sendFailed(method: String, failure: Failure)
   /// The server answered with another status than 200 and the schema's error body.
-  case refused(method: String, status: Int, error: APIErrorBody)
+  case refused(method: String, status: Int, error: OneRPCErrorBody)
   /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
   /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
   /// why names the place and quotes nothing of the body, which may hold a token.
-  case unreadableAnswer(method: String, response: APIResponse, why: String)
+  case unreadableAnswer(method: String, response: OneRPCResponse, why: String)
 }
 
-extension APICallError: Equatable where Failure: Equatable {}
+extension OneRPCCallError: Equatable where Failure: Equatable {}
 
-extension APICallError: CustomStringConvertible {
+extension OneRPCCallError: CustomStringConvertible {
   /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
   public var description: String {
     switch self {
@@ -1571,33 +1574,33 @@ extension APICallError: CustomStringConvertible {
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the Get and SignedOut methods', called before sign-in: they take no
 /// token. An API with no such method has it too, with no function.
-public protocol APISignedOutTransport: Sendable {
+public protocol OneRPCSignedOutTransport: Sendable {
   associatedtype Failure: Error
 
-  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: OneRPCRequest) async throws(Failure) -> OneRPCResponse
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the SignedIn methods': each carries what tells the server who calls.
 /// An API with no such method has it too, with no function.
-public protocol APISignedInTransport: Sendable {
+public protocol OneRPCSignedInTransport: Sendable {
   associatedtype Failure: Error
 
-  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: OneRPCRequest) async throws(Failure) -> OneRPCResponse
 }
 
-// on the error type: its Failure is send's, and APICallError.answer is no method of the schema's own name
-extension APICallError {
+// on the error type: its Failure is send's, and OneRPCCallError.answer is no method of the schema's own name
+extension OneRPCCallError {
   /// What send answers to request, read as the method's output, or thrown.
   fileprivate static func answer<Output: Decodable & Sendable>(
-    to request: APIRequest, send: (APIRequest) async throws(Failure) -> APIResponse
+    to request: OneRPCRequest, send: (OneRPCRequest) async throws(Failure) -> OneRPCResponse
   ) async throws(Self) -> Output {
-    let response: APIResponse
+    let response: OneRPCResponse
     do { response = try await send(request) } catch {
       throw .sendFailed(method: request.name, failure: error)
     }
     guard response.status == 200 else {
-      let error: APIErrorBody = try read(response, of: request.name)
+      let error: OneRPCErrorBody = try read(response, of: request.name)
       throw .refused(method: request.name, status: response.status, error: error)
     }
     return try read(response, of: request.name)
@@ -1605,30 +1608,32 @@ extension APICallError {
 
   /// The same for a POST of input as its JSON; nothing is sent when it is none.
   fileprivate static func answer<Input: Encodable, Output: Decodable & Sendable>(
-    posting input: Input, to method: String, send: (APIRequest) async throws(Failure) -> APIResponse
+    posting input: Input, to method: String,
+    send: (OneRPCRequest) async throws(Failure) -> OneRPCResponse
   ) async throws(Self) -> Output {
     let body: Data
     do {
-      body = try APIWire.encoder.encode(input)
+      body = try OneRPCWire.encoder.encode(input)
     } catch {
-      throw .unwritableInput(method: method, why: APIWire.whyUnwritten(error))
+      throw .unwritableInput(method: method, why: OneRPCWire.whyUnwritten(error))
     }
     return try await answer(to: .post(name: method, body: body), send: send)
   }
 
-  private static func read<Body: Decodable>(_ response: APIResponse, of method: String) throws(Self)
+  private static func read<Body: Decodable>(_ response: OneRPCResponse, of method: String)
+    throws(Self)
     -> Body
   {
     do {
       return try JSONDecoder().decode(Body.self, from: response.body)
     } catch {
-      throw .unreadableAnswer(method: method, response: response, why: APIWire.whyUnread(error))
+      throw .unreadableAnswer(method: method, response: response, why: OneRPCWire.whyUnread(error))
     }
   }
 }
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
-public enum APIWire {
+public enum OneRPCWire {
   /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
   /// writes it.
   public static var encoder: JSONEncoder {
@@ -1717,17 +1722,17 @@ public enum APIWire {
 }
 
 extension KeyedDecodingContainer {
-  /// A time of APIWire.times; a missing or null key is refused.
+  /// A time of OneRPCWire.times; a missing or null key is refused.
   fileprivate func time(forKey key: Key) throws -> Date {
     let refusal = DecodingError.dataCorruptedError(
-      forKey: key, in: self, debugDescription: APIWire.notATime)
+      forKey: key, in: self, debugDescription: OneRPCWire.notATime)
     let milliseconds: Int64
     do { milliseconds = try decode(Int64.self, forKey: key) } catch {
       // a fraction, or a number no Int64 holds, is an error of Foundation's own, not a DecodingError
       if case DecodingError.keyNotFound = error { throw error }
       throw refusal
     }
-    guard APIWire.times.contains(milliseconds) else { throw refusal }
+    guard OneRPCWire.times.contains(milliseconds) else { throw refusal }
     return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
   }
 
@@ -1739,13 +1744,13 @@ extension KeyedDecodingContainer {
 }
 
 extension KeyedEncodingContainer {
-  /// A time to its nearest millisecond; one outside APIWire.times, or no number, is refused.
+  /// A time to its nearest millisecond; one outside OneRPCWire.times, or no number, is refused.
   fileprivate mutating func encode(time: Date, forKey key: Key) throws {
     guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()),
-      APIWire.times.contains(milliseconds)
+      OneRPCWire.times.contains(milliseconds)
     else {
       throw EncodingError.invalidValue(
-        time, .init(codingPath: codingPath + [key], debugDescription: APIWire.timeOutside)
+        time, .init(codingPath: codingPath + [key], debugDescription: OneRPCWire.timeOutside)
       )
     }
     try encode(milliseconds, forKey: key)
@@ -1756,3 +1761,26 @@ extension KeyedEncodingContainer {
     if let time { try encode(time: time, forKey: key) }
   }
 }
+
+// The names these had until 0.19.0: each is refused where it is used, with the name to write, and goes with 0.20.0.
+
+@available(*, unavailable, renamed: "OneRPCRequest")
+public typealias APIRequest = OneRPCRequest
+
+@available(*, unavailable, renamed: "OneRPCVerb")
+public typealias APIVerb = OneRPCVerb
+
+@available(*, unavailable, renamed: "OneRPCResponse")
+public typealias APIResponse = OneRPCResponse
+
+@available(*, unavailable, renamed: "OneRPCSignedOutTransport")
+public typealias APISignedOutTransport = OneRPCSignedOutTransport
+
+@available(*, unavailable, renamed: "OneRPCSignedInTransport")
+public typealias APISignedInTransport = OneRPCSignedInTransport
+
+@available(*, unavailable, renamed: "OneRPCWire")
+public typealias APIWire = OneRPCWire
+
+@available(*, unavailable, renamed: "OneRPCCallError")
+public typealias APICallError<Failure: Error> = OneRPCCallError<Failure>

@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
 import {
-  ApiCallError,
-  ApiRefused,
-  ApiRequest,
-  type ApiSend,
-  ApiSignedInClient,
-  ApiSignedOutClient,
-  ApiUnreadableAnswer,
-  ApiUnwritableInput,
-  ApiWireError,
   type Note,
+  OneRPCCallError,
+  OneRPCRefused,
+  OneRPCRequest,
+  type OneRPCSend,
+  OneRPCSignedInClient,
+  OneRPCSignedOutClient,
+  OneRPCUnreadableAnswer,
+  OneRPCUnwritableInput,
+  OneRPCWireError,
 } from "../src/API.generated.ts";
 
 const note: Note = {
@@ -32,7 +32,7 @@ const shelf = { name: "inbox", notes: [], weight: 0.5, heights: [], rows: [], sl
 const refusal = '{"code":"912345678","message":"call 912345678","retryAfter":1.5}';
 
 /** Answers each request with status and body, and keeps it in sent. */
-function answering(status: number, body: string, sent: ApiRequest[] = []): ApiSend {
+function answering(status: number, body: string, sent: OneRPCRequest[] = []): OneRPCSend {
   return async (request) => {
     sent.push(request);
     return Promise.resolve({ status, body });
@@ -62,9 +62,9 @@ function printed(error: Error): string {
 }
 
 test("aPostCarriesItsInputAndGivesItsOutput", async () => {
-  const sent: ApiRequest[] = [];
+  const sent: OneRPCRequest[] = [];
   const answer = JSON.stringify({ shelf });
-  const output = await new ApiSignedInClient(answering(200, answer, sent)).putNote({
+  const output = await new OneRPCSignedInClient(answering(200, answer, sent)).putNote({
     note,
     shelf: "inbox",
   });
@@ -76,9 +76,9 @@ test("aPostCarriesItsInputAndGivesItsOutput", async () => {
 });
 
 test("aGetCarriesNoBody", async () => {
-  const sent: ApiRequest[] = [];
+  const sent: OneRPCRequest[] = [];
   const answer = JSON.stringify({ shelves: [shelf], url_path: "u", marker: {}, markers: [{}] });
-  const output = await new ApiSignedOutClient(answering(200, answer, sent)).listShelves();
+  const output = await new OneRPCSignedOutClient(answering(200, answer, sent)).listShelves();
   assert.equal(output.urlPath, "u");
   assert.deepEqual(
     sent.map((request) => [request.verb, request.path, request.body]),
@@ -87,8 +87,8 @@ test("aGetCarriesNoBody", async () => {
 });
 
 test("aMethodWithNoInputSendsAnEmptyObjectAndOneWithNoOutputReadsAnyObject", async () => {
-  const sent: ApiRequest[] = [];
-  const client = new ApiSignedOutClient(answering(200, '{"more":1}', sent));
+  const sent: OneRPCRequest[] = [];
+  const client = new OneRPCSignedOutClient(answering(200, '{"more":1}', sent));
   await client.ping();
   await client.is({ default: "d", val: "v", class: "c" });
   assert.deepEqual(
@@ -99,15 +99,15 @@ test("aMethodWithNoInputSendsAnEmptyObjectAndOneWithNoOutputReadsAnyObject", asy
 
 test("anAnswerThatIsNoObjectIsNotReadForAMethodWithNoOutput", async () => {
   for (const body of ["", "[]", "null", "5"]) {
-    const call = new ApiSignedOutClient(answering(200, body)).ping();
-    assert.equal((await thrown(ApiUnreadableAnswer, call)).method, "Ping");
+    const call = new OneRPCSignedOutClient(answering(200, body)).ping();
+    assert.equal((await thrown(OneRPCUnreadableAnswer, call)).method, "Ping");
   }
 });
 
 test("anotherStatusThan200IsThrownAsTheErrorBody", async () => {
   for (const status of [204, 400, 401, 500]) {
-    const error = await thrown(ApiRefused, new ApiSignedInClient(answering(status, refusal)).whoAmI());
-    assert.ok(error instanceof ApiCallError);
+    const error = await thrown(OneRPCRefused, new OneRPCSignedInClient(answering(status, refusal)).whoAmI());
+    assert.ok(error instanceof OneRPCCallError);
     assert.deepEqual([error.method, error.status, error.error.retryAfter], ["WhoAmI", status, 1.5]);
     assert.equal(error.message, `WhoAmI was answered ${String(status)}`);
     assert.ok(!printed(error).includes("912345678"), printed(error));
@@ -140,7 +140,10 @@ test("anAnswerThatIsNotItsStatussIsThrownAsUnreadableWithItsPlaceAndPrintsNothin
     ],
   ];
   for (const [status, body, why] of answers) {
-    const error = await thrown(ApiUnreadableAnswer, new ApiSignedOutClient(answering(status, body)).listShelves());
+    const error = await thrown(
+      OneRPCUnreadableAnswer,
+      new OneRPCSignedOutClient(answering(status, body)).listShelves(),
+    );
     assert.equal(error.why, why);
     assert.equal(error.message, `ListShelves's answer of status ${String(status)} is not read: ${why}`);
     assert.deepEqual(error.response, { status, body });
@@ -149,10 +152,10 @@ test("anAnswerThatIsNotItsStatussIsThrownAsUnreadableWithItsPlaceAndPrintsNothin
 });
 
 test("anInputJSONCannotHoldIsThrownAndNothingIsSent", async () => {
-  const sent: ApiRequest[] = [];
+  const sent: OneRPCRequest[] = [];
   const error = await thrown(
-    ApiUnwritableInput,
-    new ApiSignedInClient(answering(200, "{}", sent)).putNote({
+    OneRPCUnwritableInput,
+    new OneRPCSignedInClient(answering(200, "{}", sent)).putNote({
       note: { ...note, due: new Date(NaN) },
       shelf: "912345678",
     }),
@@ -165,47 +168,47 @@ test("anInputJSONCannotHoldIsThrownAndNothingIsSent", async () => {
 
 // Swift does not read a body that holds half of a character, and half of an emoji is easily cut.
 test("aStringWithHalfOfACharacterIsNeitherSentNorRead", async () => {
-  const sent: ApiRequest[] = [];
+  const sent: OneRPCRequest[] = [];
   const half = "hi 😀".slice(0, 4);
-  const client = new ApiSignedInClient(answering(200, JSON.stringify({ name: half }), sent));
+  const client = new OneRPCSignedInClient(answering(200, JSON.stringify({ name: half }), sent));
   const unwritable = [
     [{ ...note, title: half }, "note.title"],
     [{ ...note, tags: ["😀", half] }, "note.tags[1]"],
     [{ ...note, origin: { app: { unknown: half }, others: [], reason: { word: "val" } } }, "note.origin.app"],
   ] as const;
   for (const [cut, place] of unwritable) {
-    const error = await thrown(ApiUnwritableInput, client.putNote({ note: cut, shelf: "" }));
+    const error = await thrown(OneRPCUnwritableInput, client.putNote({ note: cut, shelf: "" }));
     assert.equal(error.why, `${place}: a string with half of a character`);
   }
   assert.deepEqual(sent, []);
-  const error = await thrown(ApiUnreadableAnswer, client.whoAmI());
+  const error = await thrown(OneRPCUnreadableAnswer, client.whoAmI());
   assert.equal(error.why, "name: a string with half of a character");
 });
 
 test("eachErrorIsPrintedByItsName", () => {
   const response = { status: 200, body: "" };
   const errors = [
-    new ApiWireError("", "w"),
-    new ApiUnwritableInput("Ping", "w"),
-    new ApiRefused("Ping", 400, { code: "", message: "", retryAfter: 0 }),
-    new ApiUnreadableAnswer("Ping", response, "w"),
+    new OneRPCWireError("", "w"),
+    new OneRPCUnwritableInput("Ping", "w"),
+    new OneRPCRefused("Ping", 400, { code: "", message: "", retryAfter: 0 }),
+    new OneRPCUnreadableAnswer("Ping", response, "w"),
   ];
   assert.deepEqual(errors.map(String), [
-    "ApiWireError: the body: w",
-    "ApiUnwritableInput: Ping's input is not written: w",
-    "ApiRefused: Ping was answered 400",
-    "ApiUnreadableAnswer: Ping's answer of status 200 is not read: w",
+    "OneRPCWireError: the body: w",
+    "OneRPCUnwritableInput: Ping's input is not written: w",
+    "OneRPCRefused: Ping was answered 400",
+    "OneRPCUnreadableAnswer: Ping's answer of status 200 is not read: w",
   ]);
 });
 
 test("whatSendThrowsIsThrownAsItIs", async () => {
   const offline = new TypeError("fetch failed");
-  const error = await thrown(TypeError, new ApiSignedOutClient(async () => Promise.reject(offline)).ping());
+  const error = await thrown(TypeError, new OneRPCSignedOutClient(async () => Promise.reject(offline)).ping());
   assert.equal(error, offline);
 });
 
 test("aRequestPrintsNothingOfItsBody", () => {
-  const request = new ApiRequest("POST", "SignIn", '{"token":"912345678"}');
+  const request = new OneRPCRequest("POST", "SignIn", '{"token":"912345678"}');
   const texts = [inspect(request, { depth: null, showHidden: true }), JSON.stringify(request)];
   assert.ok(!texts.join("\n").includes("912345678"), texts.join("\n"));
 });

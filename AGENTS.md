@@ -12,7 +12,11 @@
 
 - A public name taken out or renamed, of the module or of what every generated file holds (`Sources/Runtime/`,
   `Runtime.kt`, `Runtime.ts`), stays for one minor version as a declaration that does not compile where it is used and
-  names what to write: `@available(*, unavailable, renamed: "APISignedInTransport")` in Swift, `@Deprecated("…",
-  ReplaceWith("…"), DeprecationLevel.ERROR)` in Kotlin, and in TypeScript `export declare const ApiSession: "renamed
-  ApiSignedInClient"`. The next minor version takes it out. Without it a project that moves up is told only that the
-  type is not found.
+  names what to write: `@available(*, unavailable, renamed: "OneRPCSignedInTransport")` in Swift, `@Deprecated("…",
+  ReplaceWith("…"), DeprecationLevel.ERROR)` in Kotlin, and in TypeScript the two lines below. The next minor version
+  takes it out. Without it a project that moves up is told only that the type is not found.
+
+  ```ts
+  export declare const OneRPCSession: new (renamed: "write OneRPCSignedInClient") => never;
+  export type OneRPCSession = "write OneRPCSignedInClient";
+  ```

@@ -572,14 +572,14 @@ struct IntegrationTests {
       #"assertEquals("Extra from $json", Extra, decoded(serializer<Extra>(), json))"#,
       #"assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(serializer<ErrorBody>(), json))"#,
       #"assertEquals("PutDraft.Input from $json", PutDraft.Input(note = \#(kotlinNote), weight = 0.0), decoded(serializer<PutDraft.Input>(), json))"#,
-      "val written = ApiJson.encodeToJsonElement(serializer<Note>(), \(kotlinNote)).jsonObject",
+      "val written = OneRPCJson.encodeToJsonElement(serializer<Note>(), \(kotlinNote)).jsonObject",
       #"assertNull(written["due"])"#,
       #"val keys = mapOf(\#(kotlinNote) to "none", \#(kotlinOne) to "one")"#,
       "val made = \(kotlinNote.dropLast()), due = Instant.fromEpochSeconds(1796976000L, 123_400_000))",
       #"assertEquals(JsonPrimitive(1796976000123L), written["due"])"#,
-      "assertEquals(Instant.fromEpochMilliseconds(1796976000123L), ApiJson.decodeFromJsonElement(serializer<Note>(), written).due)",
+      "assertEquals(Instant.fromEpochMilliseconds(1796976000123L), OneRPCJson.decodeFromJsonElement(serializer<Note>(), written).due)",
       "assertEquals(Instant.fromEpochMilliseconds(milliseconds), read.due)",
-      "assertEquals(later, ApiJson.encodeToString(serializer<Origin>(), read))",
+      "assertEquals(later, OneRPCJson.encodeToString(serializer<Origin>(), read))",
       "assertEquals(catalog, decoded(serializer<Catalog>(), \(JSON.string(WireFixture.documentJSON).compact)))",
     ] {
       #expect(kotlin.contains(line), "ApiWireTest.generated.kt has no \(line)")

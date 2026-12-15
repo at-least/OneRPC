@@ -569,7 +569,7 @@ struct WireFixture {
                   _ = try decoded(API.Catalog.self, #"{"updated":null,"title":"","albums":[]}"#)
                   Issue.record("a catalog was read with no time")
               } catch {
-                  #expect(APIWire.whyUnread(error) == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999")
+                  #expect(OneRPCWire.whyUnread(error) == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999")
               }
               catalog.albums[0].rating = .nan
               #expect(throws: EncodingError.self) { try catalog.json() }
@@ -582,7 +582,7 @@ struct WireFixture {
           @Test func whatTheOthersWriteIsReadAsTheSameValue() throws {
               for (own, kotlins, typeScripts) in [\#(Self.writtenAlbums.map { "(\(Self.swiftRawString($0.swift)), \(Self.swiftRawString($0.kotlin)), \(Self.swiftRawString($0.typeScript)))" }.joined(separator: ", "))] {
                   for json in [own, kotlins, typeScripts] {
-                      #expect(try String(decoding: APIWire.encoder.encode(decoded(API.Album.self, json)), as: UTF8.self) == own, "\(json)")
+                      #expect(try String(decoding: OneRPCWire.encoder.encode(decoded(API.Album.self, json)), as: UTF8.self) == own, "\(json)")
                   }
               }
           }
@@ -660,17 +660,17 @@ struct WireFixture {
        */
       class ApiWireTest {
           private val samples: JsonObject =
-              ApiJson.parseToJsonElement(File("../../\#(Self.fixtureFile)").readText()).jsonObject
+              OneRPCJson.parseToJsonElement(File("../../\#(Self.fixtureFile)").readText()).jsonObject
 
           /** The sample of the wire type called name in the fixture file. */
           private fun sample(name: String): JsonElement = samples.getValue(name)
 
           /** The sample decoded with serializer and encoded back. */
           private fun <T> roundTripped(serializer: KSerializer<T>, sample: JsonElement): JsonElement =
-              ApiJson.encodeToJsonElement(serializer, ApiJson.decodeFromJsonElement(serializer, sample))
+              OneRPCJson.encodeToJsonElement(serializer, OneRPCJson.decodeFromJsonElement(serializer, sample))
 
           private fun <T> decoded(serializer: KSerializer<T>, json: String): T =
-              ApiJson.decodeFromString(serializer, json)
+              OneRPCJson.decodeFromString(serializer, json)
 
           private fun each(vararg texts: String, read: (json: String) -> Unit) = texts.forEach(read)
 
@@ -790,34 +790,34 @@ struct WireFixture {
           @Test
           fun aTimeIsWrittenAsTheNearestMillisecondSince1970() {
               val made = \#(try at("123_400_000"))
-              val written = ApiJson.encodeToJsonElement(serializer<\#(type)>(), made).jsonObject
+              val written = OneRPCJson.encodeToJsonElement(serializer<\#(type)>(), made).jsonObject
               assertEquals(JsonPrimitive(\#(made)123L), written["\#(key)"])
-              assertEquals(Instant.fromEpochMilliseconds(\#(made)123L), ApiJson.decodeFromJsonElement(serializer<\#(type)>(), written).\#(name))
+              assertEquals(Instant.fromEpochMilliseconds(\#(made)123L), OneRPCJson.decodeFromJsonElement(serializer<\#(type)>(), written).\#(name))
               for ((nanoseconds, milliseconds) in listOf(123_500_000 to \#(made)124L, 999_600_000 to \#(made + 1)000L)) {
                   val pastTheHalf = \#(try at("nanoseconds"))
                   assertEquals(
                       JsonPrimitive(milliseconds),
-                      ApiJson.encodeToJsonElement(serializer<\#(type)>(), pastTheHalf).jsonObject["\#(key)"])
+                      OneRPCJson.encodeToJsonElement(serializer<\#(type)>(), pastTheHalf).jsonObject["\#(key)"])
               }
               for (time in listOf(Instant.fromEpochMilliseconds(-377705116800001L), Instant.fromEpochMilliseconds(253402300800000L), Instant.DISTANT_FUTURE)) {
-                  assertThrows("$time", IllegalArgumentException::class.java) { ApiJson.encodeToString(serializer<\#(type)>(), \#(try kotlinBuilt(timed, setting: [name: "time"]))) }
+                  assertThrows("$time", IllegalArgumentException::class.java) { OneRPCJson.encodeToString(serializer<\#(type)>(), \#(try kotlinBuilt(timed, setting: [name: "time"]))) }
               }
               // before 1970, the half goes away from it in Swift too
               for ((nanoseconds, milliseconds) in listOf(937_500_000 to -63L, 937_600_000 to -62L, 937_400_000 to -63L)) {
                   val before = \#(try kotlinBuilt(timed, setting: [name: "Instant.fromEpochSeconds(-1L, nanoseconds)"]))
-                  assertEquals(JsonPrimitive(milliseconds), ApiJson.encodeToJsonElement(serializer<\#(type)>(), before).jsonObject["\#(key)"])
+                  assertEquals(JsonPrimitive(milliseconds), OneRPCJson.encodeToJsonElement(serializer<\#(type)>(), before).jsonObject["\#(key)"])
               }
               for (milliseconds in listOf(\#(Self.times.map { "\($0)L" }.joined(separator: ", ")))) {
                   val read = decoded(serializer<\#(type)>(), \#(Self.quoted(try json(timed, setting: [key: "$milliseconds"]))))
                   assertEquals(Instant.fromEpochMilliseconds(milliseconds), read.\#(name))
-                  assertEquals(JsonPrimitive(milliseconds), ApiJson.encodeToJsonElement(serializer<\#(type)>(), read).jsonObject["\#(key)"])
+                  assertEquals(JsonPrimitive(milliseconds), OneRPCJson.encodeToJsonElement(serializer<\#(type)>(), read).jsonObject["\#(key)"])
               }
           }
 
           /** No time is no key, as in Swift. */
           @Test
           fun noTimeIsWrittenAsNoKey() {
-              val written = ApiJson.encodeToJsonElement(serializer<\#(type)>(), \#(try kotlinBuilt(timed))).jsonObject
+              val written = OneRPCJson.encodeToJsonElement(serializer<\#(type)>(), \#(try kotlinBuilt(timed))).jsonObject
               assertNull(written["\#(key)"])
           }
 
@@ -852,7 +852,7 @@ struct WireFixture {
           fun whatTheOthersWriteIsReadAsTheSameValue() {
               for ((own, swifts, typeScripts) in listOf(\#(Self.writtenAlbums.map { "Triple(\([$0.kotlin, $0.swift, $0.typeScript].map { Self.quoted($0).replacing("$", with: "\\$") }.joined(separator: ", ")))" }.joined(separator: ", ")))) {
                   for (json in listOf(own, swifts, typeScripts)) {
-                      assertEquals(json, own, ApiJson.encodeToString(serializer<Album>(), decoded(serializer<Album>(), json)))
+                      assertEquals(json, own, OneRPCJson.encodeToString(serializer<Album>(), decoded(serializer<Album>(), json)))
                   }
               }
           }
@@ -867,7 +867,7 @@ struct WireFixture {
               each(\#(Self.linked.map(Self.quoted).joined(separator: ", "))) { json ->
                   assertEquals(json, board, decoded(serializer<Board>(), json))
               }
-              assertEquals(ApiJson.parseToJsonElement(\#(Self.quoted(Self.linked[0]))), ApiJson.parseToJsonElement(ApiJson.encodeToString(serializer<Board>(), board)))
+              assertEquals(OneRPCJson.parseToJsonElement(\#(Self.quoted(Self.linked[0]))), OneRPCJson.parseToJsonElement(OneRPCJson.encodeToString(serializer<Board>(), board)))
               each(\#(Self.noAttachments.map(Self.quoted).joined(separator: ", "))) { json ->
                   assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<Board>(), json) }
               }
@@ -891,7 +891,7 @@ struct WireFixture {
               val json = """{"app":"Paper 筆記","others":["notes","web"],"last":"desk","reason":{"word":"default"}}"""
               val known = Origin(app = NoteApp.paper, others = listOf(NoteApp.notes, NoteApp.web), last = NoteApp.desk, reason = Reason(word = Word.default))
               assertEquals(known, decoded(serializer<Origin>(), json))
-              assertEquals(json, ApiJson.encodeToString(serializer<Origin>(), known))
+              assertEquals(json, OneRPCJson.encodeToString(serializer<Origin>(), known))
               val later = """{"app":"slate","others":["notes","slate"],"last":"slate","reason":{"word":"slate"}}"""
               val read = decoded(serializer<Origin>(), later)
               val app =
@@ -900,7 +900,7 @@ struct WireFixture {
                       else -> read.app.rawValue
                   }
               assertEquals("slate", app)
-              assertEquals(later, ApiJson.encodeToString(serializer<Origin>(), read))
+              assertEquals(later, OneRPCJson.encodeToString(serializer<Origin>(), read))
               val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer, Word.listOf)
               val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf")
               assertEquals(names, words.map { it.rawValue })

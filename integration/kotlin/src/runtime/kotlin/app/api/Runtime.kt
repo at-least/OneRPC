@@ -25,15 +25,15 @@ import kotlinx.serialization.serializer
  * The one Json of the wire format: a key it does not know is skipped, a missing or null key is null
  * for a nullable field and refused for any other, and a null writes no key.
  */
-public val ApiJson: Json = Json { ignoreUnknownKeys = true }
+public val OneRPCJson: Json = Json { ignoreUnknownKeys = true }
 
 /**
  * A time as the milliseconds since 1970, a finer time written as the nearest. One outside
- * [API_TIMES] is refused, read and written.
+ * [ONERPC_TIMES] is refused, read and written.
  */
-public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
+public object OneRPCTimeSerializer : KSerializer<kotlin.time.Instant> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
+        PrimitiveSerialDescriptor("OneRPCTime", PrimitiveKind.LONG)
 
     override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
         val milliseconds = value.toEpochMilliseconds()
@@ -41,19 +41,21 @@ public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
         val half = if (milliseconds < 0) 500_001 else 500_000
         val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= half
         val nearest = if (pastTheHalf) milliseconds + 1 else milliseconds
-        require(nearest in API_TIMES) { "a time is outside the years -9999 to 9999" }
+        require(nearest in ONERPC_TIMES) { "a time is outside the years -9999 to 9999" }
         encoder.encodeLong(nearest)
     }
 
     override fun deserialize(decoder: Decoder): kotlin.time.Instant =
         kotlin.time.Instant.fromEpochMilliseconds(
-            decoder.literal(API_NOT_A_TIME) { text -> whole(text)?.takeIf { it in API_TIMES } },
+            decoder.literal(ONERPC_NOT_A_TIME) { text ->
+                whole(text)?.takeIf { it in ONERPC_TIMES }
+            },
         )
 }
 
-private object ApiLongSerializer : KSerializer<Long> {
+private object OneRPCLongSerializer : KSerializer<Long> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiLong", PrimitiveKind.LONG)
+        PrimitiveSerialDescriptor("OneRPCLong", PrimitiveKind.LONG)
 
     override fun serialize(encoder: Encoder, value: Long) {
         encoder.encodeLong(value)
@@ -62,16 +64,16 @@ private object ApiLongSerializer : KSerializer<Long> {
     override fun deserialize(decoder: Decoder): Long = decoder.literal { whole(it) }
 }
 
-private object ApiDoubleSerializer : KSerializer<Double> {
+private object OneRPCDoubleSerializer : KSerializer<Double> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiDouble", PrimitiveKind.DOUBLE)
+        PrimitiveSerialDescriptor("OneRPCDouble", PrimitiveKind.DOUBLE)
 
     override fun serialize(encoder: Encoder, value: Double) {
         encoder.encodeDouble(value)
     }
 
     override fun deserialize(decoder: Decoder): Double = decoder.literal {
-        it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf { read ->
+        it.takeIf(ONERPC_NUMBER::matches)?.toDouble()?.takeIf { read ->
             read.isFinite() && (read != 0.0 || isZero(it))
         }
     }
@@ -80,9 +82,9 @@ private object ApiDoubleSerializer : KSerializer<Double> {
     private fun isZero(number: String) = number.takeWhile { it !in "eE" }.none { it in '1'..'9' }
 }
 
-private object ApiBooleanSerializer : KSerializer<Boolean> {
+private object OneRPCBooleanSerializer : KSerializer<Boolean> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiBoolean", PrimitiveKind.BOOLEAN)
+        PrimitiveSerialDescriptor("OneRPCBoolean", PrimitiveKind.BOOLEAN)
 
     override fun serialize(encoder: Encoder, value: Boolean) {
         encoder.encodeBoolean(value)
@@ -125,11 +127,11 @@ private fun Decoder.pathOfTheValueRead(): String =
     }
 
 /** What a value that is no time is told. */
-private const val API_NOT_A_TIME =
+private const val ONERPC_NOT_A_TIME =
     "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
 
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
-private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
+private val ONERPC_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
 
 /**
  * 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. Swift reads a
@@ -137,7 +139,7 @@ private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toReg
  * numbers, it reads the digits.
  */
 private fun whole(text: String): Long? {
-    val near = text.takeIf(API_NUMBER::matches)?.toDouble() ?: return null
+    val near = text.takeIf(ONERPC_NUMBER::matches)?.toDouble() ?: return null
     val twoTo53 = 9007199254740992.0
     if (near > -twoTo53 && near < twoTo53) {
         return near.toLong().takeIf { it.toDouble() == near }
@@ -153,9 +155,9 @@ private fun whole(text: String): Long? {
  * The milliseconds since 1970 of the years -9999 to 9999 in UTC, which a time is in, as in Swift: a
  * server that counts them in microseconds in a Long has room for it.
  */
-private val API_TIMES = -377_705_116_800_000L..253_402_300_799_999L
+private val ONERPC_TIMES = -377_705_116_800_000L..253_402_300_799_999L
 
-public enum class ApiVerb {
+public enum class OneRPCVerb {
     GET,
     POST,
 }
@@ -164,23 +166,23 @@ public enum class ApiVerb {
  * One request of the API: [name] is its method's, and [body] is the JSON a POST carries, null for a
  * GET.
  */
-public data class ApiRequest(
-    public val verb: ApiVerb,
+public data class OneRPCRequest(
+    public val verb: OneRPCVerb,
     public val name: String,
     public val body: String?,
 ) {
     /** Relative to the server's base URL. */
     public val path: String
-        get() = API_PATH_PREFIX + name
+        get() = ONERPC_PATH_PREFIX + name
 
     /** Its body's length alone, as the body may hold a token. */
-    override fun toString(): String = "ApiRequest($verb $path, ${body?.length ?: 0} characters)"
+    override fun toString(): String = "OneRPCRequest($verb $path, ${body?.length ?: 0} characters)"
 }
 
 /** What the server answered, whatever its status. */
-public data class ApiResponse(public val status: Int, public val body: String) {
+public data class OneRPCResponse(public val status: Int, public val body: String) {
     /** Its body's length alone, as the body may hold a token. */
-    override fun toString(): String = "ApiResponse($status, ${body.length} characters)"
+    override fun toString(): String = "OneRPCResponse($status, ${body.length} characters)"
 }
 
 /**
@@ -188,8 +190,8 @@ public data class ApiResponse(public val status: Int, public val body: String) {
  * throws when it has no answer to return. Its requests are the Get and SignedOut methods', called
  * before sign-in: they take no token.
  */
-public fun interface ApiSignedOutTransport {
-    public suspend fun send(request: ApiRequest): ApiResponse
+public fun interface OneRPCSignedOutTransport {
+    public suspend fun send(request: OneRPCRequest): OneRPCResponse
 }
 
 /**
@@ -197,19 +199,19 @@ public fun interface ApiSignedOutTransport {
  * throws when it has no answer to return. Its requests are the SignedIn methods': each carries what
  * tells the server who calls.
  */
-public fun interface ApiSignedInTransport {
-    public suspend fun send(request: ApiRequest): ApiResponse
+public fun interface OneRPCSignedInTransport {
+    public suspend fun send(request: OneRPCRequest): OneRPCResponse
 }
 
 /** What a method's client function throws, besides what send threw. */
-public sealed class ApiCallException(message: String) : Exception(message)
+public sealed class OneRPCCallException(message: String) : Exception(message)
 
 /**
  * The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to
  * 9999); nothing was sent.
  */
-public class ApiUnwritableInput(public val method: String) :
-    ApiCallException(
+public class OneRPCUnwritableInput(public val method: String) :
+    OneRPCCallException(
         "$method's input is not written as JSON: a Double in it is no number, or a time is outside the years -9999 to 9999",
     )
 
@@ -217,11 +219,11 @@ public class ApiUnwritableInput(public val method: String) :
  * The server answered with another status than 200 and the schema's error body. The message quotes
  * nothing of [error], which may hold a phone or an email.
  */
-public class ApiRefused(
+public class OneRPCRefused(
     public val method: String,
     public val status: Int,
-    public val error: ApiErrorBody,
-) : ApiCallException("$method was answered $status")
+    public val error: OneRPCErrorBody,
+) : OneRPCCallException("$method was answered $status")
 
 /**
  * The body is not JSON of what its status says it holds: a 200's the method's output, another's the
@@ -230,32 +232,36 @@ public class ApiRefused(
  * method is not known to have run: a proxy may have answered for the server. The message quotes
  * nothing of the body, which may hold a token.
  */
-public class ApiUnreadableAnswer(
+public class OneRPCUnreadableAnswer(
     public val method: String,
-    public val response: ApiResponse,
+    public val response: OneRPCResponse,
     public val place: String,
     public val expected: String? = null,
 ) :
-    ApiCallException(
+    OneRPCCallException(
         "$method's answer of status ${response.status} is not read at $place" +
             expected?.let { ": $it" }.orEmpty(),
     )
 
-private val apiErrorBodySerializer = serializer<ApiErrorBody>()
+private val oneRPCErrorBodySerializer = serializer<OneRPCErrorBody>()
 
-private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
+private fun <O> answer(response: OneRPCResponse, method: String, serializer: KSerializer<O>): O {
     if (response.status != 200) {
-        throw ApiRefused(method, response.status, read(response, method, apiErrorBodySerializer))
+        throw OneRPCRefused(
+            method,
+            response.status,
+            read(response, method, oneRPCErrorBodySerializer),
+        )
     }
     return read(response, method, serializer)
 }
 
-private fun <T> read(response: ApiResponse, method: String, serializer: KSerializer<T>): T =
+private fun <T> read(response: OneRPCResponse, method: String, serializer: KSerializer<T>): T =
     try {
-        ApiJson.decodeFromString(serializer, response.body)
+        OneRPCJson.decodeFromString(serializer, response.body)
     } catch (e: IllegalArgumentException) {
-        val expected = API_NOT_A_TIME.takeIf { e.message.orEmpty().startsWith(it) }
-        throw ApiUnreadableAnswer(method, response, place(e, serializer), expected)
+        val expected = ONERPC_NOT_A_TIME.takeIf { e.message.orEmpty().startsWith(it) }
+        throw OneRPCUnreadableAnswer(method, response, place(e, serializer), expected)
     }
 
 /**
@@ -287,14 +293,78 @@ private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): Stri
 
 private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
     try {
-        ApiJson.encodeToString(serializer, input)
+        OneRPCJson.encodeToString(serializer, input)
     } catch (expected: IllegalArgumentException) {
         // no cause: an older kotlinx.serialization quotes the input in its message
-        throw ApiUnwritableInput(method)
+        throw OneRPCUnwritableInput(method)
     }
 
 /** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
-@Serializable private data object ApiNothing
+@Serializable private data object OneRPCNothing
+
+// The names these had until 0.19.0: each is refused where it is used,
+// with the name to write, and goes with 0.20.0.
+
+@Deprecated(
+    "Write OneRPCTimeSerializer.",
+    ReplaceWith("OneRPCTimeSerializer"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiTimeSerializer = OneRPCTimeSerializer
+
+@Deprecated("Write OneRPCVerb.", ReplaceWith("OneRPCVerb"), DeprecationLevel.ERROR)
+public typealias ApiVerb = OneRPCVerb
+
+@Deprecated("Write OneRPCRequest.", ReplaceWith("OneRPCRequest"), DeprecationLevel.ERROR)
+public typealias ApiRequest = OneRPCRequest
+
+@Deprecated("Write OneRPCResponse.", ReplaceWith("OneRPCResponse"), DeprecationLevel.ERROR)
+public typealias ApiResponse = OneRPCResponse
+
+@Deprecated(
+    "Write OneRPCSignedOutTransport.",
+    ReplaceWith("OneRPCSignedOutTransport"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiSignedOutTransport = OneRPCSignedOutTransport
+
+@Deprecated(
+    "Write OneRPCSignedInTransport.",
+    ReplaceWith("OneRPCSignedInTransport"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiSignedInTransport = OneRPCSignedInTransport
+
+@Deprecated(
+    "Write OneRPCCallException.",
+    ReplaceWith("OneRPCCallException"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiCallException = OneRPCCallException
+
+@Deprecated(
+    "Write OneRPCUnwritableInput.",
+    ReplaceWith("OneRPCUnwritableInput"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiUnwritableInput = OneRPCUnwritableInput
+
+@Deprecated("Write OneRPCRefused.", ReplaceWith("OneRPCRefused"), DeprecationLevel.ERROR)
+public typealias ApiRefused = OneRPCRefused
+
+@Deprecated(
+    "Write OneRPCUnreadableAnswer.",
+    ReplaceWith("OneRPCUnreadableAnswer"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiUnreadableAnswer = OneRPCUnreadableAnswer
+
+@Deprecated("Write OneRPCErrorBody.", ReplaceWith("OneRPCErrorBody"), DeprecationLevel.ERROR)
+public typealias ApiErrorBody = OneRPCErrorBody
+
+@Deprecated("Write OneRPCJson.", ReplaceWith("OneRPCJson"), DeprecationLevel.ERROR)
+public val ApiJson: Json
+    get() = OneRPCJson
 
 // OneRPC writes what is above into every Kotlin file as it is, with the file's package, and for a
 // library internal in place of each top-level public. Below is what it writes for the schema of
@@ -303,23 +373,23 @@ private fun <I> body(input: I, method: String, serializer: KSerializer<I>): Stri
 // each part above is called.
 
 /** What every method's path starts with, relative to the server's base URL. */
-private const val API_PATH_PREFIX = "v1/"
+private const val ONERPC_PATH_PREFIX = "v1/"
 
-public typealias ApiErrorBody = E
+public typealias OneRPCErrorBody = E
 
 @Serializable
 public data class E(
     @SerialName("code") public val code: String,
 )
 
-@Serializable(with = C.ApiCases::class)
+@Serializable(with = C.OneRPCCases::class)
 public sealed interface C {
     public data class e(public val value: E) : C
 
     public data class f(public val value: E) : C
 
     /** An object of one key, its case's name; one with none of them or two is refused. */
-    public object ApiCases : KSerializer<C> {
+    public object OneRPCCases : KSerializer<C> {
         override val descriptor: SerialDescriptor =
             buildClassSerialDescriptor("C") {
                 element("e", serializer<E>().descriptor)
@@ -370,13 +440,13 @@ public object Ping {
     )
 }
 
-public suspend fun ApiSignedOutTransport.ping(): Ping.Output =
-    answer(send(ApiRequest(ApiVerb.GET, "Ping", null)), "Ping", serializer<Ping.Output>())
+public suspend fun OneRPCSignedOutTransport.ping(): Ping.Output =
+    answer(send(OneRPCRequest(OneRPCVerb.GET, "Ping", null)), "Ping", serializer<Ping.Output>())
 
-public suspend fun ApiSignedInTransport.pong() {
+public suspend fun OneRPCSignedInTransport.pong() {
     answer(
-        send(ApiRequest(ApiVerb.POST, "Pong", "{}")),
+        send(OneRPCRequest(OneRPCVerb.POST, "Pong", "{}")),
         "Pong",
-        serializer<ApiNothing>(),
+        serializer<OneRPCNothing>(),
     )
 }

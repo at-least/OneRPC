@@ -1,7 +1,14 @@
 // What does not compile: tsc refuses a line below @ts-expect-error that does. No test runs it.
-import type { ApiSignedInClient, ApiSignedOutClient, Attachment, Link, NoteApp, Photo } from "../src/API.generated.ts";
+import type {
+  Attachment,
+  Link,
+  NoteApp,
+  OneRPCSignedInClient,
+  OneRPCSignedOutClient,
+  Photo,
+} from "../src/API.generated.ts";
 
-export function misused(signedOut: ApiSignedOutClient, signedIn: ApiSignedInClient): void {
+export function misused(signedOut: OneRPCSignedOutClient, signedIn: OneRPCSignedInClient): void {
   // @ts-expect-error: a signed-in method called on a signed-out client
   void signedOut.whoAmI();
   // @ts-expect-error: a signed-out method called on a signed-in client

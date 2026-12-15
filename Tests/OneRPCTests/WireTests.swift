@@ -120,8 +120,8 @@ struct WireTests {
       "the generated files use these names, and a schema struct may take them: add each to takenNames in Wire.swift"
     )
     #expect(
-      takenNames.subtracting(used).sorted() == ["Companion", "Protocol", "Type"],
-      "takenNames holds names no template uses; beside Companion, which a Kotlin type has of its own, and Protocol and Type, Swift's own syntax, take each out of takenNames"
+      takenNames.subtracting(used).sorted() == ["Companion", "Protocol", "RawValue", "Type"],
+      "takenNames holds names no template uses; beside Companion, which a Kotlin type has of its own, RawValue, which a Swift type of known values has, and Protocol and Type, Swift's own syntax, take each out of takenNames"
     )
   }
 }

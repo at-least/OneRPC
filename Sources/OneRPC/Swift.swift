@@ -67,7 +67,10 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
     }
 
     /// The schema's error body: the body of each answer of another status than 200.
-    public typealias APIErrorBody = API.\(schema.errorBody)
+    public typealias OneRPCErrorBody = API.\(schema.errorBody)
+
+    @available(*, unavailable, renamed: "OneRPCErrorBody")
+    public typealias APIErrorBody = OneRPCErrorBody
 
 
     """
@@ -84,15 +87,15 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
         /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
         /// the years -9999 to 9999.
         public func json() throws -> Foundation.Data {
-          try APIWire.encoder.encode(self)
+          try OneRPCWire.encoder.encode(self)
         }
       }
 
 
       """
   }
-  out += transport("APISignedOutTransport", methods: schema.methods.filter { !$0.isSignedIn })
-  out += transport("APISignedInTransport", methods: schema.methods.filter(\.isSignedIn))
+  out += transport("OneRPCSignedOutTransport", methods: schema.methods.filter { !$0.isSignedIn })
+  out += transport("OneRPCSignedInTransport", methods: schema.methods.filter(\.isSignedIn))
   return out + apiRuntime
 }
 
@@ -275,11 +278,11 @@ private func transport(_ name: String, methods: [Method]) -> String {
         ("", "answer(to: .post(name: \"\(name)\", body: Data(\"{}\".utf8)), send: send)")
       }
     let (returned, read) =
-      method.output.map { (" -> API.\($0.name)", "") } ?? ("", "let _: APIWire.Nothing = ")
+      method.output.map { (" -> API.\($0.name)", "") } ?? ("", "let _: OneRPCWire.Nothing = ")
     out += swiftComment(method.comment, indent: "  ")
     out +=
-      "  public func \(function)(\(parameter)) async throws(APICallError<Failure>)\(returned) {\n"
-    out += "    \(read)try await APICallError.\(answer)\n  }\n"
+      "  public func \(function)(\(parameter)) async throws(OneRPCCallError<Failure>)\(returned) {\n"
+    out += "    \(read)try await OneRPCCallError.\(answer)\n  }\n"
   }
   return out + "}\n\n"
 }

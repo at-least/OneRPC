@@ -91,24 +91,24 @@ struct GenerateTests {
       try #require(post[apiFile]), try #require(get[apiFile])
     )
     let (kotlinPost, kotlinGet) = (try #require(post[kotlinFile]), try #require(get[kotlinFile]))
-    let thrown = "async throws(APICallError<Failure>)"
+    let thrown = "async throws(OneRPCCallError<Failure>)"
     let listByPost =
-      "  public func listShelves(_ input: API.ListShelves.Input) \(thrown) -> API.ListShelves.Output {\n    try await APICallError.answer(posting: input, to: \"ListShelves\", send: send)\n"
+      "  public func listShelves(_ input: API.ListShelves.Input) \(thrown) -> API.ListShelves.Output {\n    try await OneRPCCallError.answer(posting: input, to: \"ListShelves\", send: send)\n"
     let listByGet =
-      "  public func listShelves() \(thrown) -> API.ListShelves.Output {\n    try await APICallError.answer(to: .get(name: \"ListShelves\"), send: send)\n"
+      "  public func listShelves() \(thrown) -> API.ListShelves.Output {\n    try await OneRPCCallError.answer(to: .get(name: \"ListShelves\"), send: send)\n"
     let putByPost =
-      "  public func putNote(_ input: API.PutNote.Input) \(thrown) -> API.PutNote.Output {\n    try await APICallError.answer(posting: input, to: \"PutNote\", send: send)\n"
+      "  public func putNote(_ input: API.PutNote.Input) \(thrown) -> API.PutNote.Output {\n    try await OneRPCCallError.answer(posting: input, to: \"PutNote\", send: send)\n"
     #expect(swiftPost.contains(listByPost))
     #expect(swiftPost.contains(putByPost))
     #expect(swiftGet.contains(listByGet))
     #expect(swiftGet.contains(putByPost))
     #expect(
       kotlinPost.contains(
-        "suspend fun ApiSignedOutTransport.listShelves(input: ListShelves.Input): ListShelves.Output =\n    answer(\n        send(ApiRequest(ApiVerb.POST, \"ListShelves\", body(input, \"ListShelves\", serializer<ListShelves.Input>()))),\n        \"ListShelves\",\n        serializer<ListShelves.Output>(),\n    )\n"
+        "suspend fun OneRPCSignedOutTransport.listShelves(input: ListShelves.Input): ListShelves.Output =\n    answer(\n        send(OneRPCRequest(OneRPCVerb.POST, \"ListShelves\", body(input, \"ListShelves\", serializer<ListShelves.Input>()))),\n        \"ListShelves\",\n        serializer<ListShelves.Output>(),\n    )\n"
       ))
     #expect(
       kotlinGet.contains(
-        "suspend fun ApiSignedOutTransport.listShelves(): ListShelves.Output =\n    answer(send(ApiRequest(ApiVerb.GET, \"ListShelves\", null)), \"ListShelves\", serializer<ListShelves.Output>())\n"
+        "suspend fun OneRPCSignedOutTransport.listShelves(): ListShelves.Output =\n    answer(send(OneRPCRequest(OneRPCVerb.GET, \"ListShelves\", null)), \"ListShelves\", serializer<ListShelves.Output>())\n"
       ))
     #expect(!swiftGet.contains(listByPost))
   }
@@ -173,7 +173,7 @@ struct GenerateTests {
       "val l: Long,\n",
       "val d: Double,\n", "val t: kotlin.time.Instant? = null,\n",
       "val at: kotlin.time.Instant,\n", "val o: String? = null,\n",
-      "val list: List<@Serializable(with = ApiLongSerializer::class) Long>,\n", "val e: E,\n",
+      "val list: List<@Serializable(with = OneRPCLongSerializer::class) Long>,\n", "val e: E,\n",
       "val n: N,\n",
       "\n@file:OptIn(kotlin.time.ExperimentalTime::class)\n\npackage ",
     ] {
@@ -224,37 +224,38 @@ struct GenerateTests {
     let both = try generate(config, schema: ["A.swift": signedIn + signedOut])
     let swift = try #require(both[apiFile])
     let kotlin = try #require(both[kotlinFile])
-    #expect(swift.contains("extension APISignedOutTransport {\n  public func listShelves("))
-    #expect(swift.contains("extension APISignedInTransport {\n  public func putNote("))
-    #expect(kotlin.contains("suspend fun ApiSignedOutTransport.listShelves("))
-    #expect(kotlin.contains("suspend fun ApiSignedInTransport.putNote("))
+    #expect(swift.contains("extension OneRPCSignedOutTransport {\n  public func listShelves("))
+    #expect(swift.contains("extension OneRPCSignedInTransport {\n  public func putNote("))
+    #expect(kotlin.contains("suspend fun OneRPCSignedOutTransport.listShelves("))
+    #expect(kotlin.contains("suspend fun OneRPCSignedInTransport.putNote("))
     // neither inherits the other: a signed-out transport would have the signed-in functions too
-    #expect(swift.contains("public protocol APISignedOutTransport: Sendable {\n"))
-    #expect(swift.contains("public protocol APISignedInTransport: Sendable {\n"))
-    #expect(kotlin.contains("public fun interface ApiSignedOutTransport {\n"))
-    #expect(kotlin.contains("public fun interface ApiSignedInTransport {\n"))
+    #expect(swift.contains("public protocol OneRPCSignedOutTransport: Sendable {\n"))
+    #expect(swift.contains("public protocol OneRPCSignedInTransport: Sendable {\n"))
+    #expect(kotlin.contains("public fun interface OneRPCSignedOutTransport {\n"))
+    #expect(kotlin.contains("public fun interface OneRPCSignedInTransport {\n"))
     // so an app's transport is written the same whatever kinds of method the API has
     for (schema, empty) in [(signedIn, "SignedOut"), (signedOut, "SignedIn")] {
       let written = try generate(config, schema: ["A.swift": schema])
       let swift = try #require(written[apiFile])
       #expect(
-        swift.contains("public protocol API\(empty)Transport: Sendable {\n"),
+        swift.contains("public protocol OneRPC\(empty)Transport: Sendable {\n"),
         "the Swift file of \(schema)")
-      #expect(!swift.contains("extension API\(empty)Transport"), "the Swift file of \(schema)")
+      #expect(!swift.contains("extension OneRPC\(empty)Transport"), "the Swift file of \(schema)")
       #expect(
-        try #require(written[kotlinFile]).contains("public fun interface Api\(empty)Transport {\n"),
+        try #require(written[kotlinFile]).contains(
+          "public fun interface OneRPC\(empty)Transport {\n"),
         "the Kotlin file of \(schema)")
     }
   }
 
-  /// A server's handlers and its call of apiAnswer are written the same whatever kinds of method the API has.
-  @Test func aServerOfAnAPIWithNoMethodOfAKindHasAnEmptyHandlerOfItAndTheSameApiAnswer() throws {
+  /// A server's handlers and its call of oneRPCAnswer are written the same whatever kinds of method the API has.
+  @Test func aServerOfAnAPIWithNoMethodOfAKindHasAnEmptyHandlerOfItAndTheSameOneRPCAnswer() throws {
     var config = withKotlin()
     config.server = Server(sourceRoot: "Sources/")
     let signedIn = "enum PutNote: SignedIn \(heldTypes)\n"
     let signedOut = "enum ListShelves: Get { struct Output { var id: String } }\n"
-    let apiAnswer = """
-      public func apiAnswer<SignedOut: APISignedOutHandler, SignedIn: APISignedInHandler>(
+    let oneRPCAnswer = """
+      public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSignedInHandler>(
         verb: String, path: String, body: Data, signedOut: SignedOut, signedIn: SignedIn,
         isolation: isolated (any Actor)? = #isolation,
         signedInCall:
@@ -262,19 +263,19 @@ struct GenerateTests {
     for (schema, empty) in [
       (
         signedIn,
-        "public protocol APISignedOutHandler: Sendable {\n  /// What a method throws: an APIFailure, answered as its status and body.\n  associatedtype Failure: APIFailure\n}\n"
+        "public protocol OneRPCSignedOutHandler: Sendable {\n  /// What a method throws: a OneRPCFailure, answered as its status and body.\n  associatedtype Failure: OneRPCFailure\n}\n"
       ),
       (
         signedOut,
-        "  associatedtype Identity: Sendable\n  /// What a method throws: an APIFailure, answered as its status and body.\n  associatedtype Failure: APIFailure\n}\n"
+        "  associatedtype Identity: Sendable\n  /// What a method throws: a OneRPCFailure, answered as its status and body.\n  associatedtype Failure: OneRPCFailure\n}\n"
       ),
     ] {
       let server = try #require(try generate(config, schema: ["A.swift": schema])[serverFile])
       #expect(
         server.contains(empty), "the server's file of \(schema) has no\n\(empty)in\n\(server)")
       #expect(
-        server.contains(apiAnswer),
-        "the server's file of \(schema) has no\n\(apiAnswer)in\n\(server)")
+        server.contains(oneRPCAnswer),
+        "the server's file of \(schema) has no\n\(oneRPCAnswer)in\n\(server)")
     }
   }
 
@@ -289,35 +290,35 @@ struct GenerateTests {
       enum Wake: Get { struct Output {} }
       """
     let written = try generate(config, schema: ["A.swift": source])
-    let thrown = "async throws(APICallError<Failure>)"
+    let thrown = "async throws(OneRPCCallError<Failure>)"
     let swift = [
       """
         public func put(_ input: API.Put.Input) \(thrown) -> API.Put.Output {
-          try await APICallError.answer(posting: input, to: "Put", send: send)
+          try await OneRPCCallError.answer(posting: input, to: "Put", send: send)
         }
 
       """,
       """
         public func drop(_ input: API.Drop.Input) \(thrown) {
-          let _: APIWire.Nothing = try await APICallError.answer(posting: input, to: "Drop", send: send)
+          let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(posting: input, to: "Drop", send: send)
         }
 
       """,
       """
         public func next() \(thrown) -> API.Next.Output {
-          try await APICallError.answer(to: .post(name: "Next", body: Data("{}".utf8)), send: send)
+          try await OneRPCCallError.answer(to: .post(name: "Next", body: Data("{}".utf8)), send: send)
         }
 
       """,
       """
         public func ping() \(thrown) {
-          let _: APIWire.Nothing = try await APICallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
+          let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
         }
 
       """,
       """
         public func wake() \(thrown) {
-          let _: APIWire.Nothing = try await APICallError.answer(to: .get(name: "Wake"), send: send)
+          let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .get(name: "Wake"), send: send)
         }
 
       """,
@@ -326,46 +327,46 @@ struct GenerateTests {
     ]
     let kotlin = [
       """
-      suspend fun ApiSignedInTransport.put(input: Put.Input): Put.Output =
+      suspend fun OneRPCSignedInTransport.put(input: Put.Input): Put.Output =
           answer(
-              send(ApiRequest(ApiVerb.POST, "Put", body(input, "Put", serializer<Put.Input>()))),
+              send(OneRPCRequest(OneRPCVerb.POST, "Put", body(input, "Put", serializer<Put.Input>()))),
               "Put",
               serializer<Put.Output>(),
           )
 
       """,
       """
-      suspend fun ApiSignedInTransport.drop(input: Drop.Input) {
+      suspend fun OneRPCSignedInTransport.drop(input: Drop.Input) {
           answer(
-              send(ApiRequest(ApiVerb.POST, "Drop", body(input, "Drop", serializer<Drop.Input>()))),
+              send(OneRPCRequest(OneRPCVerb.POST, "Drop", body(input, "Drop", serializer<Drop.Input>()))),
               "Drop",
-              serializer<ApiNothing>(),
+              serializer<OneRPCNothing>(),
           )
       }
 
       """,
       """
-      suspend fun ApiSignedInTransport.next(): Next.Output =
+      suspend fun OneRPCSignedInTransport.next(): Next.Output =
           answer(
-              send(ApiRequest(ApiVerb.POST, "Next", "{}")),
+              send(OneRPCRequest(OneRPCVerb.POST, "Next", "{}")),
               "Next",
               serializer<Next.Output>(),
           )
 
       """,
       """
-      suspend fun ApiSignedOutTransport.ping() {
+      suspend fun OneRPCSignedOutTransport.ping() {
           answer(
-              send(ApiRequest(ApiVerb.POST, "Ping", "{}")),
+              send(OneRPCRequest(OneRPCVerb.POST, "Ping", "{}")),
               "Ping",
-              serializer<ApiNothing>(),
+              serializer<OneRPCNothing>(),
           )
       }
 
       """,
       """
-      suspend fun ApiSignedOutTransport.wake() {
-          answer(send(ApiRequest(ApiVerb.GET, "Wake", null)), "Wake", serializer<ApiNothing>())
+      suspend fun OneRPCSignedOutTransport.wake() {
+          answer(send(OneRPCRequest(OneRPCVerb.GET, "Wake", null)), "Wake", serializer<OneRPCNothing>())
       }
 
       """,
@@ -405,8 +406,8 @@ struct GenerateTests {
       config, schema: ["A.swift": "enum Put: SignedIn \(heldTypes)"])
     let server = try #require(written[serverFile])
     for want in [
-      "signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> APIAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> APIAnswer<SignedIn.Failure>\n",
-      "  fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {\n",
+      "signedInCall: (_ call: @Sendable (SignedIn.Identity) async -> OneRPCAnswer<SignedIn.Failure>) async throws(SignedIn.Failure) -> OneRPCAnswer<SignedIn.Failure>\n",
+      "  fileprivate init(response: OneRPCResponse, outcome: Outcome, unwritableErrorBody: String?) {\n",
       """
           case "Put":
             try Failed.allow(.post, sent: verb, to: "Put")
@@ -416,8 +417,8 @@ struct GenerateTests {
                   let input: API.Put.Input = try Failed.input(body, of: "Put")
                   let output: API.Put.Output
                   do throws(SignedIn.Failure) { output = try await signedIn.put(input, as: caller) } catch { throw .failed(method: "Put", error) }
-                  let response = APIResponse(status: 200, body: try Failed.output(output, of: "Put"))
-                  return APIAnswer(response: response, outcome: .output(method: "Put"), unwritableErrorBody: nil)
+                  let response = OneRPCResponse(status: 200, body: try Failed.output(output, of: "Put"))
+                  return OneRPCAnswer(response: response, outcome: .output(method: "Put"), unwritableErrorBody: nil)
                 } catch {
                   return error.answer
                 }
@@ -521,7 +522,7 @@ struct GenerateTests {
     let want = """
           @SerialName("createdAt") public val createdAt: String,
           @SerialName("urlPath") public val urlPath: String,
-          @SerialName("page_size") @Serializable(with = ApiLongSerializer::class) public val page_size: Long,
+          @SerialName("page_size") @Serializable(with = OneRPCLongSerializer::class) public val page_size: Long,
 
       """
     #expect(fields(of: "A", in: try #require(written[kotlinFile])) == want)
@@ -756,7 +757,7 @@ struct GenerateTests {
     let typeScript = try #require(written["web/src/API.generated.ts"])
     for text in [
       "/** A note, not *\\/ and /*, @ ts-ignore. */\nexport interface Note {\n  /** Its id. */\n  readonly id: string;\n  readonly due?: Date | undefined;\n}\n",
-      "/** Who wrote it. */\nexport type Writer =\n  /** A person. */\n  | \"person\"\n  | \"an agent\"\n  | ApiUnknown;\n",
+      "/** Who wrote it. */\nexport type Writer =\n  /** A person. */\n  | \"person\"\n  | \"an agent\"\n  | OneRPCUnknown;\n",
       "\n  /** Deletes it. */\n  async delete(input: Delete.Input): Promise<void> {\n",
     ] {
       #expect(typeScript.contains(text), "the TypeScript file has no \(text)")
@@ -913,7 +914,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var a: String; var __proto__: String }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.__proto__ is a property; every JavaScript object has a __proto__ of its own, so give it another name, and write its JSON name in CodingKeys (case name = \"__proto__\")"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.__proto__ begins with _, as the names JavaScript and OneRPC keep for members of their own do; begin it with a small letter, and write its JSON name in CodingKeys (case name = \"__proto__\")"
     ),
     (
       "struct A { var a: String; var toString: String? }",
@@ -941,7 +942,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var api: API }\nstruct API {}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:2: a schema struct is named API; the generated files' own names begin with API, so begin its name with another word"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:2: a schema struct is named API, a name the generated files use; give it another name"
     ),
     (
       "struct A { var tags: [String: [String]] }",
@@ -1176,8 +1177,8 @@ struct GenerateTests {
       "OneRPC: \(fixtureFolder)Wire/A.swift:4: A's CodingKeys declares case a here and at \(fixtureFolder)Wire/A.swift:5; take one out"
     ),
     (
-      "struct A { var prefix: API_PATH_PREFIX }\nstruct API_PATH_PREFIX {}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:2: a schema struct is named API_PATH_PREFIX; the generated files' own names begin with API, so begin its name with another word"
+      "struct A { var prefix: ONERPC_PATH_PREFIX }\nstruct ONERPC_PATH_PREFIX {}",
+      "OneRPC: \(fixtureFolder)Wire/A.swift:2: a schema struct is named ONERPC_PATH_PREFIX; the generated files' own names begin with OneRPC, so begin its name with another word"
     ),
     (
       "struct A { var prefix: pathPrefix }\nstruct pathPrefix {}",
@@ -1228,11 +1229,11 @@ struct GenerateTests {
     let kotlinText = try #require(written[kotlinFile])
     #expect(
       swiftText.contains(
-        "  public func \(swift)(_ input: API.\(method).Input) async throws(APICallError<Failure>) -> API.\(method).Output {\n    try await APICallError.answer(posting: input, to: \"\(method)\","
+        "  public func \(swift)(_ input: API.\(method).Input) async throws(OneRPCCallError<Failure>) -> API.\(method).Output {\n    try await OneRPCCallError.answer(posting: input, to: \"\(method)\","
       ))
     #expect(
       kotlinText.contains(
-        "suspend fun ApiSignedInTransport.\(kotlin)(input: \(method).Input): \(method).Output =\n    answer(\n"
+        "suspend fun OneRPCSignedInTransport.\(kotlin)(input: \(method).Input): \(method).Output =\n    answer(\n"
       )
     )
   }
@@ -1347,7 +1348,7 @@ struct GenerateTests {
     ),
     (
       "enum API: SignedIn \(emptyTypes)",
-      "OneRPC: \(fixtureFolder)A.swift:1: a method is named API; the generated files' own names begin with API, so begin its name with another word"
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named API, a name the generated files use; give it another name"
     ),
     (
       "enum `Self`: SignedIn \(emptyTypes)",
@@ -1402,6 +1403,14 @@ struct GenerateTests {
       "OneRPC: \(fixtureFolder)A.swift:1: a method is named Constructor; its function would be constructor, which every JavaScript object has for its own use, so give it another name"
     ),
     (
+      "enum Equals: SignedIn \(emptyTypes)",
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named Equals; its function would be equals, which every Kotlin object has, and a call of it sends nothing, so give it another name"
+    ),
+    (
+      "enum HashCode: SignedIn \(emptyTypes)",
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named HashCode; its function would be hashCode, which every Kotlin object has, and a call of it sends nothing, so give it another name"
+    ),
+    (
       "enum Then: SignedIn \(emptyTypes)",
       "OneRPC: \(fixtureFolder)A.swift:1: a method is named Then; its function would be then, which JavaScript calls where a client is awaited, so give it another name"
     ),
@@ -1410,8 +1419,8 @@ struct GenerateTests {
       "OneRPC: \(fixtureFolder)A.swift:1: a method is named ToJSON; its function would be toJSON, which JavaScript calls where a client is given to JSON.stringify, so give it another name"
     ),
     (
-      "enum ApiLater: SignedIn \(emptyTypes)",
-      "OneRPC: \(fixtureFolder)A.swift:1: a method is named ApiLater; the generated files' own names begin with Api, so begin its name with another word"
+      "enum OneRPCLater: SignedIn \(emptyTypes)",
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named OneRPCLater; the generated files' own names begin with OneRPC, so begin its name with another word"
     ),
     (
       "enum Café: SignedIn \(emptyTypes)",
@@ -1498,8 +1507,8 @@ struct GenerateTests {
     let source = "struct Refused: Error { var code: String }\nenum Put: SignedIn \(emptyTypes)"
     let written = try generate(config, schema: ["A.swift": source], errorBody: false)
     for (file, want) in [
-      (apiFile, "public typealias APIErrorBody = API.Refused\n"),
-      (kotlinFile, "\npublic typealias ApiErrorBody = Refused\n"),
+      (apiFile, "public typealias OneRPCErrorBody = API.Refused\n"),
+      (kotlinFile, "\npublic typealias OneRPCErrorBody = Refused\n"),
     ] {
       let text = try #require(written[file])
       #expect(text.contains(want), "\(file) is\n\(text)")
@@ -1617,7 +1626,7 @@ struct GenerateTests {
         /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
         /// the years -9999 to 9999.
         public func json() throws -> Foundation.Data {
-          try APIWire.encoder.encode(self)
+          try OneRPCWire.encoder.encode(self)
         }
       }
 
@@ -1913,7 +1922,7 @@ struct GenerateTests {
     #expect(swift.contains("outputFormatting = [.sortedKeys, .withoutEscapingSlashes]\n"))
     let server = try #require(written[serverFile])
     #expect(!server.contains("JSONEncoder"), "\(serverFile) is\n\(server)")
-    #expect(server.contains("try APIWire.encoder.encode(output)"), "\(serverFile) is\n\(server)")
+    #expect(server.contains("try OneRPCWire.encoder.encode(output)"), "\(serverFile) is\n\(server)")
   }
 
   @Test func theGeneratedFilesHoldTheVersionAsEveryPathsPrefix() throws {
@@ -1923,7 +1932,7 @@ struct GenerateTests {
         "public static let pathPrefix = \"v1/\"\n"))
     #expect(
       try #require(written[kotlinFile]).contains(
-        "\nprivate const val API_PATH_PREFIX = \"v1/\"\n"))
+        "\nprivate const val ONERPC_PATH_PREFIX = \"v1/\"\n"))
   }
 
   @Test func generateRefusesAPackageThatIsNoName() {
@@ -2118,9 +2127,9 @@ struct GenerateTests {
       "    /** What Put answers. */\n    @Serializable\n    public data class Output(",
       "/** A document. */\n@Serializable\npublic data class Page(",
       "/** A refused call. */\n@Serializable\npublic data class Refused(",
-      "\n/**\n * Puts it.\n * Twice is once.\n */\npublic suspend fun ApiSignedInTransport.put(",
-      "\n/** Lists them. */\npublic suspend fun ApiSignedOutTransport.listAll(",
-      "\n/** Tells it is there. */\npublic suspend fun ApiSignedOutTransport.ping(",
+      "\n/**\n * Puts it.\n * Twice is once.\n */\npublic suspend fun OneRPCSignedInTransport.put(",
+      "\n/** Lists them. */\npublic suspend fun OneRPCSignedOutTransport.listAll(",
+      "\n/** Tells it is there. */\npublic suspend fun OneRPCSignedOutTransport.ping(",
     ] {
       #expect(kotlin.contains(text), "the Kotlin file has no \(text)")
     }
@@ -2327,7 +2336,7 @@ struct GenerateTests {
     let kotlin = try #require(written[kotlinFile])
     let type = """
       /** Who proves it. */
-      @Serializable(with = Credential.ApiCases::class)
+      @Serializable(with = Credential.OneRPCCases::class)
       public sealed interface Credential {
           /** Google's. */
           public data class google(public val value: GoogleLogin) : Credential

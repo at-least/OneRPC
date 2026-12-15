@@ -53,7 +53,7 @@ struct WritersTests {
         methods: [method("Next", call: .signedOut(input: nil), answers: true)],
         errorBody: "Refused", documents: []), module: "API", schemaFolder: "Schema/")
     #expect(
-      server.contains("let _: APIWire.Nothing = try Failed.input(body, of: \"Next\")\n"),
+      server.contains("let _: OneRPCWire.Nothing = try Failed.input(body, of: \"Next\")\n"),
       "the server's file is\n\(server)")
   }
 
@@ -66,7 +66,7 @@ struct WritersTests {
     #expect(
       kotlin.contains(kotlinRuntimeHead + "\n\npackage app.api\n\n" + kotlinRuntime + "\n"),
       "the Kotlin file is\n\(kotlin)")
-    #expect(kotlin.contains("ApiTimeSerializer") && kotlin.contains("ApiNothing"))
+    #expect(kotlin.contains("OneRPCTimeSerializer") && kotlin.contains("OneRPCNothing"))
   }
 
   @Test func eachKotlinTransportSaysWhatItCarriesAsTheSwiftOneDoes() {

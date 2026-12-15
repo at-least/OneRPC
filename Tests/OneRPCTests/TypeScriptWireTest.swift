@@ -54,10 +54,10 @@ extension WireFixture {
       "[\(texts.map(Self.quoted).joined(separator: ", "))]"
     }
     let reads = { (structure: Structure, jsons: [String], value: String) in
-      "  reads(ApiJson.\(structure.name), \(texts(jsons)), \(value));\n"
+      "  reads(OneRPCJson.\(structure.name), \(texts(jsons)), \(value));\n"
     }
     let refuses = { (structure: Structure, jsons: [String]) in
-      "  refuses(ApiJson.\(structure.name), \(texts(jsons)));\n"
+      "  refuses(OneRPCJson.\(structure.name), \(texts(jsons)));\n"
     }
     var out = Self.header
     out += #"""
@@ -65,19 +65,19 @@ extension WireFixture {
       import assert from "node:assert/strict";
       import { test } from "node:test";
 
-      import { ApiJson, ApiWireError, NoteApp, Word } from "../src/API.generated.ts";
-      import type { Album, ApiType, Attachment } from "../src/API.generated.ts";
+      import { OneRPCJson, OneRPCWireError, NoteApp, Word } from "../src/API.generated.ts";
+      import type { Album, OneRPCType, Attachment } from "../src/API.generated.ts";
 
       /** Each text is read as value. */
-      function reads<T>(type: ApiType<T>, texts: readonly string[], value: T): void {
+      function reads<T>(type: OneRPCType<T>, texts: readonly string[], value: T): void {
         for (const json of texts) assert.equal(type.write(type.read(json)), type.write(value), json);
       }
 
-      function refuses<T>(type: ApiType<T>, texts: readonly string[]): void {
-        for (const json of texts) assert.throws(() => type.read(json), ApiWireError, json);
+      function refuses<T>(type: OneRPCType<T>, texts: readonly string[]): void {
+        for (const json of texts) assert.throws(() => type.read(json), OneRPCWireError, json);
       }
 
-      function roundTrips<T>(type: ApiType<T>, json: string): void {
+      function roundTrips<T>(type: OneRPCType<T>, json: string): void {
         assert.deepEqual(JSON.parse(type.write(type.read(json))), JSON.parse(json));
       }
 
@@ -87,7 +87,7 @@ extension WireFixture {
       """#
     for structure in structures {
       out +=
-        "  roundTrips(ApiJson.\(structure.name), \(Self.quoted(try sample(of: structure).safe.compact)));\n"
+        "  roundTrips(OneRPCJson.\(structure.name), \(Self.quoted(try sample(of: structure).safe.compact)));\n"
     }
     out += """
       });
@@ -163,23 +163,23 @@ extension WireFixture {
       // JavaScript's number does not tell the whole numbers past 2^53 - 1 apart, so one is refused and not read as another.
       test("aWholeNumberPastWhatANumberHoldsIsRefusedReadAndWritten", () => {
         for (const largest of [Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER]) {
-          const json = ApiJson.\#(keyed.name).write(\#(try aWhole("largest")));
-          assert.equal(ApiJson.\#(keyed.name).read(json).\#(int.name), largest);
+          const json = OneRPCJson.\#(keyed.name).write(\#(try aWhole("largest")));
+          assert.equal(OneRPCJson.\#(keyed.name).read(json).\#(int.name), largest);
         }
         const why = { message: "\#(int.jsonName): \#(refusedWhole)" };
         for (const json of [\#(try (Self.spellingsOfOddLarge + ["9007199254740992", "-9007199254740992", "9223372036854775807"]).map(whole).joined(separator: ", "))]) {
-          assert.throws(() => ApiJson.\#(keyed.name).read(json), why, json);
+          assert.throws(() => OneRPCJson.\#(keyed.name).read(json), why, json);
         }
         // a whole number has one zero, which JSON may write -0
-        assert.ok(Object.is(ApiJson.\#(keyed.name).read(\#(try whole("-0"))).\#(int.name), 0));
+        assert.ok(Object.is(OneRPCJson.\#(keyed.name).read(\#(try whole("-0"))).\#(int.name), 0));
         for (const past of [Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, 5.5, NaN, Infinity]) {
-          assert.throws(() => ApiJson.\#(keyed.name).write(\#(try aWhole("past"))), why, String(past));
+          assert.throws(() => OneRPCJson.\#(keyed.name).write(\#(try aWhole("past"))), why, String(past));
         }
       });
 
       test("aDoubleThatIsNoNumberIsNotWritten", () => {
         for (const none of [NaN, Infinity, -Infinity]) {
-          assert.throws(() => ApiJson.\#(weighed.name).write(\#(try typeScriptBuilt(weighed, setting: [double.name: "none"]))), {
+          assert.throws(() => OneRPCJson.\#(weighed.name).write(\#(try typeScriptBuilt(weighed, setting: [double.name: "none"]))), {
             message: "\#(double.jsonName): expected a number JSON can hold",
           });
         }
@@ -188,25 +188,25 @@ extension WireFixture {
       // JSON.parse tells neither of these, and no app or server of OneRPC's writes them: Swift and Kotlin refuse the
       // first, and read a key written twice at its first.
       test("aNumberTooSmallIsZeroAndAKeyWrittenTwiceIsReadAtItsLast", () => {
-        reads(ApiJson.\#(weighed.name), \#(texts([try json(weighed, setting: [double.jsonName: Self.tooSmall])])), \#(try typeScriptBuilt(weighed)));
+        reads(OneRPCJson.\#(weighed.name), \#(texts([try json(weighed, setting: [double.jsonName: Self.tooSmall])])), \#(try typeScriptBuilt(weighed)));
         const board = { first: { kind: "link", value: { url: "v" } }, all: [], slots: [] } as const;
-        reads(ApiJson.Board, \#(texts([Self.board(Self.repeated)])), board);
-        refuses(ApiJson.Board, \#(texts([Self.board(Self.repeatedWithNull)])));
+        reads(OneRPCJson.Board, \#(texts([Self.board(Self.repeated)])), board);
+        refuses(OneRPCJson.Board, \#(texts([Self.board(Self.repeatedWithNull)])));
       });
 
       // A Date of JavaScript's holds whole milliseconds, and may be none.
       test("aTimeIsReadAndWrittenAsTheMillisecondsSince1970", () => {
         for (const milliseconds of [\#(Self.times.map { String($0) }.joined(separator: ", "))]) {
-          const json = ApiJson.\#(timed.name).write(\#(try typeScriptBuilt(timed, setting: [time.name: "new Date(milliseconds)"])));
+          const json = OneRPCJson.\#(timed.name).write(\#(try typeScriptBuilt(timed, setting: [time.name: "new Date(milliseconds)"])));
           assert.ok(json.includes(`"\#(time.jsonName)":${String(milliseconds)}`), json);
-          assert.equal(ApiJson.\#(timed.name).read(json).\#(time.name)?.getTime(), milliseconds);
+          assert.equal(OneRPCJson.\#(timed.name).read(json).\#(time.name)?.getTime(), milliseconds);
         }
         for (const milliseconds of [-377705116800001, 253402300800000, 8.64e15, NaN]) {
-          assert.throws(() => ApiJson.\#(timed.name).write(\#(try typeScriptBuilt(timed, setting: [time.name: "new Date(milliseconds)"]))), {
+          assert.throws(() => OneRPCJson.\#(timed.name).write(\#(try typeScriptBuilt(timed, setting: [time.name: "new Date(milliseconds)"]))), {
             message: "\#(time.jsonName): a time outside the years -9999 to 9999",
           });
         }
-        assert.ok(!ApiJson.\#(timed.name).write(\#(try typeScriptBuilt(timed))).includes("\#(time.jsonName)"));
+        assert.ok(!OneRPCJson.\#(timed.name).write(\#(try typeScriptBuilt(timed))).includes("\#(time.jsonName)"));
       });
 
       // A document is read from the bytes its Swift server writes, where no value is no key.
@@ -216,13 +216,13 @@ extension WireFixture {
           { title: "", rating: 0.1, isReissue: false },
         ];
         const json = \#(Self.quoted(Self.documentJSON));
-        reads(ApiJson.Catalog, [json], { updated: new Date(1796976001456), title: "rock/live", albums });
-        const read = ApiJson.Catalog.read(json);
+        reads(OneRPCJson.Catalog, [json], { updated: new Date(1796976001456), title: "rock/live", albums });
+        const read = OneRPCJson.Catalog.read(json);
         assert.equal(read.updated.getTime(), 1796976001456);
         assert.equal(read.cover, undefined);
         assert.equal(read.albums[1]?.released, undefined);
         for (const time of ["null", "\"2026-12-15T09:25:43.123Z\"", "1796976001456.5"]) {
-          assert.throws(() => ApiJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`), {
+          assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`), {
             message: "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999",
           });
         }
@@ -232,7 +232,7 @@ extension WireFixture {
       test("whatTheOthersWriteIsReadAsTheSameValue", () => {
         for (const [own, swifts, kotlins] of [\#(Self.writtenAlbums.map { "[\([$0.typeScript, $0.swift, $0.kotlin].map(Self.quoted).joined(separator: ", "))]" }.joined(separator: ", "))] as const) {
           for (const json of [own, swifts, kotlins]) {
-            assert.equal(ApiJson.Album.write(ApiJson.Album.read(json)), own, json);
+            assert.equal(OneRPCJson.Album.write(OneRPCJson.Album.read(json)), own, json);
           }
         }
       });
@@ -241,10 +241,10 @@ extension WireFixture {
       // skipped as in a struct, and is no case.
       test("anEnumOfStructsIsReadAndWrittenByItsCasesName", () => {
         const board = { first: { kind: "link", value: { url: "u" } }, all: [], slots: [undefined] } as const;
-        assert.equal(ApiJson.Board.write(board), "{\"first\":{\"link\":{\"url\":\"u\"}},\"all\":[],\"slots\":[null]}");
-        reads(ApiJson.Board, \#(texts(Self.linked.filter { ![Self.board(Self.repeated), Self.board(Self.repeatedWithNull)].contains($0) })), { ...board, slots: [] });
-        refuses(ApiJson.Board, \#(texts(Self.noAttachments)));
-        const photo = ApiJson.Board.read(\#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first;
+        assert.equal(OneRPCJson.Board.write(board), "{\"first\":{\"link\":{\"url\":\"u\"}},\"all\":[],\"slots\":[null]}");
+        reads(OneRPCJson.Board, \#(texts(Self.linked.filter { ![Self.board(Self.repeated), Self.board(Self.repeatedWithNull)].contains($0) })), { ...board, slots: [] });
+        refuses(OneRPCJson.Board, \#(texts(Self.noAttachments)));
+        const photo = OneRPCJson.Board.read(\#(Self.quoted(Self.board(#"{"photo":{"width":1,"taken":2000}}"#)))).first;
         assert.equal(taken(photo)?.getTime(), 2000);
       });
 
@@ -267,23 +267,33 @@ extension WireFixture {
         }
       }
 
-      // An item never set is undefined, and a list says which of its items is not written.
+      // A list says which of its items is not written.
       test("aListIsWrittenItemByItem", () => {
         const board = { first: { kind: "link", value: { url: "" } }, all: [] } as const;
-        const json = ApiJson.Board.write({ ...board, slots: new Array<Attachment | undefined>(2) });
+        const json = OneRPCJson.Board.write({ ...board, slots: [undefined, undefined] });
         assert.equal(json, "{\"first\":{\"link\":{\"url\":\"\"}},\"all\":[],\"slots\":[null,null]}");
-        assert.deepEqual(ApiJson.Board.read(json).slots, [undefined, undefined]);
+        assert.deepEqual(OneRPCJson.Board.read(json).slots, [undefined, undefined]);
         const photo: Attachment = { kind: "photo", value: { width: 0.5 } };
-        assert.throws(() => ApiJson.Board.write({ ...board, slots: [undefined, photo] }), {
+        assert.throws(() => OneRPCJson.Board.write({ ...board, slots: [undefined, photo] }), {
           message: /^slots\[1\]\.photo\.width: expected a whole number/,
         });
+        const shelf = { name: "", notes: [], weight: 0, heights: [], rows: [], slots: [] };
+        const origin = { app: "web", others: [], reason: { word: "val" } } as const;
+        for (const [place, unset] of [
+          ["slots", (): string => OneRPCJson.Board.write({ ...board, slots: new Array<Attachment | undefined>(1) })],
+          ["all", (): string => OneRPCJson.Board.write({ ...board, all: new Array<Attachment>(1), slots: [] })],
+          ["labels", (): string => OneRPCJson.Shelf.write({ ...shelf, labels: new Array<string>(1) })],
+          ["others", (): string => OneRPCJson.Origin.write({ ...origin, others: new Array<NoteApp>(1) })],
+        ] as const) {
+          assert.throws(unset, { message: `${place}[0]: an item never set` });
+        }
       });
 
-      // Every object has these, so generate refuses a field and a method's function of one's name; as a JSON name and as
+      // Every object has these, and more that begin with _, so generate refuses a field and a method's function of one's name; as a JSON name and as
       // a case, one is a key of the body where the body itself holds it.
       test("theNamesEveryObjectHasAreTheOnesGenerateRefuses", () => {
         assert.deepEqual(
-          Object.getOwnPropertyNames(Object.prototype).sort(),
+          Object.getOwnPropertyNames(Object.prototype).filter((name) => !name.startsWith("_")).sort(),
           [\#(everyObjectsNames.sorted().map(Self.quoted).joined(separator: ", "))],
           "mend everyObjectsNames in Wire.swift",
         );
@@ -291,38 +301,38 @@ extension WireFixture {
 
       test("aKeyEveryObjectHasIsReadWhereTheBodyHoldsIt", () => {
         const json = "{\"toString\":\"t\",\"held\":{\"valueOf\":{}}}";
-        assert.deepEqual(ApiJson.Inherited.read(json), {
+        assert.deepEqual(OneRPCJson.Inherited.read(json), {
           text: "t",
           maker: undefined,
           held: { kind: "valueOf", value: {} },
           reserved: undefined,
         });
-        assert.throws(() => ApiJson.Inherited.read("{\"held\":{\"valueOf\":{}}}"), { message: "toString: missing" });
+        assert.throws(() => OneRPCJson.Inherited.read("{\"held\":{\"valueOf\":{}}}"), { message: "toString: missing" });
       });
 
       // A value this build does not know is kept and written back as it came.
       test("aKnownValueIsItsTextAndAnUnknownOneIsKept", () => {
         const json = "{\"app\":\"Paper 筆記\",\"others\":[\"notes\",\"web\"],\"last\":\"desk\",\"reason\":{\"word\":\"default\"}}";
-        assert.deepEqual(ApiJson.Origin.read(json), {
+        assert.deepEqual(OneRPCJson.Origin.read(json), {
           app: "Paper 筆記",
           others: ["notes", "web"],
           last: "desk",
           reason: { word: "default" },
         });
-        assert.equal(ApiJson.Origin.write(ApiJson.Origin.read(json)), json);
+        assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(json)), json);
         const later = "{\"app\":\"slate\",\"others\":[\"notes\",\"slate\"],\"last\":\"slate\",\"reason\":{\"word\":\"toString\"}}";
-        assert.deepEqual(ApiJson.Origin.read(later), {
+        assert.deepEqual(OneRPCJson.Origin.read(later), {
           app: { unknown: "slate" },
           others: ["notes", { unknown: "slate" }],
           last: { unknown: "slate" },
           reason: { word: { unknown: "toString" } },
         });
-        assert.equal(ApiJson.Origin.write(ApiJson.Origin.read(later)), later);
+        assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(later)), later);
         const quoted = "{\"app\":\"a\\\"b\\\\\",\"others\":[],\"reason\":{\"word\":\"\"}}";
-        assert.equal(ApiJson.Origin.write(ApiJson.Origin.read(quoted)), quoted);
+        assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(quoted)), quoted);
         assert.deepEqual(NoteApp.known, ["notes", "Paper 筆記", "web", "desk"]);
         assert.deepEqual(Word.known, ["default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf"]);
-        refuses(ApiJson.Origin, ["{\"app\":1,\"others\":[],\"reason\":{\"word\":\"\"}}", "{\"app\":\"notes\",\"others\":[null],\"reason\":{\"word\":\"\"}}"]);
+        refuses(OneRPCJson.Origin, ["{\"app\":1,\"others\":[],\"reason\":{\"word\":\"\"}}", "{\"app\":\"notes\",\"others\":[null],\"reason\":{\"word\":\"\"}}"]);
       });
 
       """#

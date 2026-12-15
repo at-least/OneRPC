@@ -96,21 +96,27 @@ let takenNames: Set<String> = [
   "JsonPrimitive", "IllegalArgumentException", "Exception", "Companion", "CompositeDecoder",
   "JsonElement", "DecodingError", "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET",
   "POST", "Input", "Output", "Array", "Error", "JSON", "Number", "Object", "Promise", "Readonly",
-  "Record",
+  "Record", "RawValue", "API",
+  // the JVM class of Api.generated.kt's functions, which the file's own name gives
+  "Api_generatedKt",
+  // what OneRPC's own names were until 0.19.0, each refused where it is used until 0.20.0, and what refuses them
+  "APIRequest", "APIVerb", "APIResponse", "APISignedOutTransport", "APISignedInTransport",
+  "APIWire", "APICallError", "APIErrorBody", "ApiTimeSerializer", "ApiVerb", "ApiRequest",
+  "ApiResponse", "ApiSignedOutTransport", "ApiSignedInTransport", "ApiCallException",
+  "ApiUnwritableInput", "ApiRefused", "ApiUnreadableAnswer", "ApiErrorBody", "ApiJson",
+  "Deprecated", "DeprecationLevel", "ReplaceWith",
 ]
 
-/// Whether a name is one OneRPC keeps for the generated files: Api or API alone, or before a capital letter, a digit or
-/// _. All are refused, used now or not, so that a name a later version adds meets none of a schema written before it.
+/// Whether a name is one OneRPC keeps for the generated files: each that begins with its own, in capitals or not, used
+/// now or not, so that a name a later version adds meets none of a schema written before it.
 func isOwnName(_ name: String) -> Bool {
-  guard name.hasPrefix("Api") || name.hasPrefix("API") else { return false }
-  return name.dropFirst(3).first.map { $0.isUppercase || $0.isNumber || $0 == "_" } ?? true
+  name.lowercased().hasPrefix("onerpc")
 }
 
-/// What every JavaScript object has: a field of one of these names that has no value is read as JavaScript's function,
+/// What every JavaScript object has, beside names that begin with _, which are no field's: a field of one of these names that has no value is read as JavaScript's function,
 /// and an object with a toString of its own that is no function throws where it is printed. The TypeScript wire test
 /// holds that these are the engine's.
 let everyObjectsNames: Set<String> = [
-  "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__", "__proto__",
   "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString",
   "toString", "valueOf",
 ]
@@ -426,7 +432,7 @@ private struct Walk {
         line: line)
     } else if isOwnName(name) {
       refuse(
-        "\(kind.words) is named \(name); the generated files' own names begin with \(name.prefix(3)), so begin its name with another word",
+        "\(kind.words) is named \(name); the generated files' own names begin with OneRPC, so begin its name with another word",
         file: file, line: line)
     } else if takenNames.contains(name) {
       refuse(
@@ -444,7 +450,7 @@ private struct Walk {
       refuse(
         "a method is named \(name); its name is its path, so it is ASCII letters, digits and _",
         file: file, line: line)
-    } else if kind == .method, let caller = javaScriptsCaller(of: lowercasingFirst(name)) {
+    } else if kind == .method, let caller = languagesCaller(of: lowercasingFirst(name)) {
       refuse(
         "a method is named \(name); its function would be \(lowercasingFirst(name)), which \(caller), so give it another name",
         file: file, line: line)
@@ -536,6 +542,10 @@ private struct Walk {
       if property.name.first?.isUppercase == true {
         refuse(
           "\(name).\(property.name) begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (case \(lowercasingFirst(property.name)) = \"\(property.name)\")",
+          file: file, line: property.line)
+      } else if property.name.hasPrefix("_") {
+        refuse(
+          "\(name).\(property.name) begins with _, as the names JavaScript and OneRPC keep for members of their own do; begin it with a small letter, and write its JSON name in CodingKeys (case name = \"\(property.name)\")",
           file: file, line: property.line)
       } else if !isNameInBothLanguages(property.name) {
         refuse(
@@ -679,9 +689,11 @@ private struct Walk {
       : nil
   }
 
-  /// What calls a function of this name of a TypeScript client with no one asking for the method.
-  private func javaScriptsCaller(of function: String) -> String? {
+  /// Why a function of this name is not the method's alone: the language calls it with no one asking, or calls another
+  /// one in its place.
+  private func languagesCaller(of function: String) -> String? {
     switch function {
+    case "equals", "hashCode": "every Kotlin object has, and a call of it sends nothing"
     case "then": "JavaScript calls where a client is awaited"
     case "toJSON": "JavaScript calls where a client is given to JSON.stringify"
     case _ where everyObjectsNames.contains(function): "every JavaScript object has for its own use"

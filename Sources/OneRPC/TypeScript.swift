@@ -70,13 +70,13 @@ func typeScriptSchema(_ schema: Schema, pathPrefix: String) -> String {
   var parts = [
     """
     /** What every method's path starts with, relative to the server's base URL. */
-    const API_PATH_PREFIX = "\(pathPrefix)";
+    const ONERPC_PATH_PREFIX = "\(pathPrefix)";
 
     """,
     """
-    export type ApiErrorBody = \(schema.errorBody);
+    export type OneRPCErrorBody = \(schema.errorBody);
 
-    function ApiErrorBody$read(json: unknown): ApiErrorBody {
+    function OneRPCErrorBody$read(json: unknown): OneRPCErrorBody {
       return \(schema.errorBody)$read(json);
     }
 
@@ -125,7 +125,7 @@ private func declaration(of known: KnownValues) -> String {
   }
   let values = known.values.map { "\"\($0.wireValue)\"" }.joined(separator: ", ")
   return out + """
-      | ApiUnknown;
+      | OneRPCUnknown;
 
     export const \(known.name) = {
       /** Every value above, in the schema's order. */
@@ -240,11 +240,11 @@ private func functions(of choice: Choice) -> [String] {
 
 private func types(of schema: Schema) -> String {
   func type(_ name: StructName) -> String {
-    "apiType<\(name)>(\(function(name, .read)), \(function(name, .write)))"
+    "oneRPCType<\(name)>(\(function(name, .read)), \(function(name, .write)))"
   }
   var out = """
-    /** Each type as JSON text, for a document, or a cache of the app's own: ApiJson.\(schema.errorBody).read(text). */
-    export const ApiJson = {
+    /** Each type as JSON text, for a document, or a cache of the app's own: OneRPCJson.\(schema.errorBody).read(text). */
+    export const OneRPCJson = {
 
     """
   out += schema.shared.map { "  \($0.name): \(type($0.name)),\n" }.joined()
@@ -260,11 +260,11 @@ private func client(of methods: [Method], isSignedIn: Bool) -> String {
   let (name, whose) =
     isSignedIn
     ? (
-      "ApiSignedInClient",
+      "OneRPCSignedInClient",
       "the SignedIn methods': each carries what tells the server who calls"
     )
     : (
-      "ApiSignedOutClient",
+      "OneRPCSignedOutClient",
       "the Get and SignedOut methods', called before sign-in: they take no token"
     )
   var out = """
@@ -277,12 +277,12 @@ private func client(of methods: [Method], isSignedIn: Bool) -> String {
     """
   guard !methods.isEmpty else {
     // a #send no method reads is an error under noUnusedLocals
-    return out + "  constructor(_send: ApiSend) {}\n}\n"
+    return out + "  constructor(_send: OneRPCSend) {}\n}\n"
   }
   out += """
-      readonly #send: ApiSend;
+      readonly #send: OneRPCSend;
 
-      constructor(send: ApiSend) {
+      constructor(send: OneRPCSend) {
         this.#send = send;
       }
 

@@ -5,26 +5,26 @@ import Testing
 private struct Offline: Error, Equatable {}
 
 private actor Sent {
-  var requests: [APIRequest] = []
+  var requests: [OneRPCRequest] = []
 
-  func add(_ request: APIRequest) {
+  func add(_ request: OneRPCRequest) {
     requests.append(request)
   }
 }
 
-private struct Transport: APISignedOutTransport, APISignedInTransport {
-  let answer: Result<APIResponse, Offline>
+private struct Transport: OneRPCSignedOutTransport, OneRPCSignedInTransport {
+  let answer: Result<OneRPCResponse, Offline>
   let sent = Sent()
 
   init(status: Int, body: String) {
-    answer = .success(APIResponse(status: status, body: Data(body.utf8)))
+    answer = .success(OneRPCResponse(status: status, body: Data(body.utf8)))
   }
 
   init(throwing error: Offline) {
     answer = .failure(error)
   }
 
-  func send(_ request: APIRequest) async throws(Offline) -> APIResponse {
+  func send(_ request: OneRPCRequest) async throws(Offline) -> OneRPCResponse {
     await sent.add(request)
     return try answer.get()
   }
@@ -110,7 +110,7 @@ struct APIClientTests {
     let transport = Transport(status: status, body: #"{"code":"gone","message":"","retryAfter":0}"#)
     let gone = API.ErrorBody(code: "gone", message: "", retryAfter: 0)
     await #expect(
-      throws: APICallError<Offline>.refused(method: "ListShelves", status: status, error: gone)
+      throws: OneRPCCallError<Offline>.refused(method: "ListShelves", status: status, error: gone)
     ) {
       try await transport.listShelves()
     }
@@ -118,8 +118,8 @@ struct APIClientTests {
 
   @Test func anErrorPrintsItsMethodAndStatusAndNoFieldOfTheErrorBody() {
     let body = API.ErrorBody(code: "912345678", message: "912345678", retryAfter: 0)
-    let answered = APIResponse(status: 200, body: Data("912345678".utf8))
-    let printed: [(APICallError<Offline>, String)] = [
+    let answered = OneRPCResponse(status: 200, body: Data("912345678".utf8))
+    let printed: [(OneRPCCallError<Offline>, String)] = [
       (.refused(method: "Ping", status: 409, error: body), "Ping was answered 409"),
       (
         .unreadableAnswer(method: "Ping", response: answered, why: "code: missing"),
@@ -154,9 +154,9 @@ struct APIClientTests {
     status: Int, body: String, why: String
   ) async {
     let transport = Transport(status: status, body: body)
-    let answered = APIResponse(status: status, body: Data(body.utf8))
+    let answered = OneRPCResponse(status: status, body: Data(body.utf8))
     await #expect(
-      throws: APICallError<Offline>.unreadableAnswer(
+      throws: OneRPCCallError<Offline>.unreadableAnswer(
         method: "ListShelves", response: answered, why: why)
     ) {
       try await transport.listShelves()
@@ -166,7 +166,7 @@ struct APIClientTests {
   @Test(arguments: ["a proxy's page", "", "[]", "7", "null", #""gone""#])
   func anotherStatusWhoseBodyIsNoJSONObjectIsThrownAsUnreadableWithTheAnswer(body: String) async {
     let transport = Transport(status: 502, body: body)
-    let answered = APIResponse(status: 502, body: Data(body.utf8))
+    let answered = OneRPCResponse(status: 502, body: Data(body.utf8))
     do {
       let output = try await transport.listShelves()
       Issue.record("listShelves read \(output) from a 502")
@@ -216,9 +216,9 @@ struct APIClientTests {
       Issue.record("listShelves read \(output) from \(body)")
     } catch .unreadableAnswer(let method, let response, let why) {
       #expect(method == "ListShelves")
-      #expect(response == APIResponse(status: 200, body: Data(body.utf8)))
+      #expect(response == OneRPCResponse(status: 200, body: Data(body.utf8)))
       #expect(why == expected)
-      let thrown = APICallError<Offline>.unreadableAnswer(
+      let thrown = OneRPCCallError<Offline>.unreadableAnswer(
         method: method, response: response, why: why)
       #expect(!"\(thrown)\(String(reflecting: thrown))".contains("912345678"))
     } catch {
@@ -232,8 +232,8 @@ struct APIClientTests {
   func a200WithNoTimeWhereATimeGoesIsThrownWithItsPlaceAndWhatGoesThere(time: String) async {
     let body = output(shelves: "[\(shelfJSON(["opened": time]))]")
     await #expect(
-      throws: APICallError<Offline>.unreadableAnswer(
-        method: "ListShelves", response: APIResponse(status: 200, body: Data(body.utf8)),
+      throws: OneRPCCallError<Offline>.unreadableAnswer(
+        method: "ListShelves", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
         why:
           "shelves[0].opened: expected a time as the milliseconds since 1970, in the years -9999 to 9999"
       )
@@ -243,7 +243,7 @@ struct APIClientTests {
   @Test func whatSendThrowsIsThrownAsSendFailed() async {
     let transport = Transport(throwing: Offline())
     await #expect(
-      throws: APICallError<Offline>.sendFailed(method: "ListShelves", failure: Offline())
+      throws: OneRPCCallError<Offline>.sendFailed(method: "ListShelves", failure: Offline())
     ) {
       try await transport.listShelves()
     }
@@ -281,7 +281,7 @@ struct APIClientTests {
     } catch .unreadableAnswer(let method, let response, _) {
       #expect(!isRead, "ping did not read \(body)")
       #expect(method == "Ping")
-      #expect(response == APIResponse(status: 200, body: Data(body.utf8)))
+      #expect(response == OneRPCResponse(status: 200, body: Data(body.utf8)))
     } catch {
       Issue.record("ping threw \(error), not unreadableAnswer")
     }

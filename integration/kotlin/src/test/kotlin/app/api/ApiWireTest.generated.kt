@@ -21,17 +21,17 @@ import org.junit.Test
  */
 class ApiWireTest {
     private val samples: JsonObject =
-        ApiJson.parseToJsonElement(File("../../integration/wire.json").readText()).jsonObject
+        OneRPCJson.parseToJsonElement(File("../../integration/wire.json").readText()).jsonObject
 
     /** The sample of the wire type called name in the fixture file. */
     private fun sample(name: String): JsonElement = samples.getValue(name)
 
     /** The sample decoded with serializer and encoded back. */
     private fun <T> roundTripped(serializer: KSerializer<T>, sample: JsonElement): JsonElement =
-        ApiJson.encodeToJsonElement(serializer, ApiJson.decodeFromJsonElement(serializer, sample))
+        OneRPCJson.encodeToJsonElement(serializer, OneRPCJson.decodeFromJsonElement(serializer, sample))
 
     private fun <T> decoded(serializer: KSerializer<T>, json: String): T =
-        ApiJson.decodeFromString(serializer, json)
+        OneRPCJson.decodeFromString(serializer, json)
 
     private fun each(vararg texts: String, read: (json: String) -> Unit) = texts.forEach(read)
 
@@ -277,34 +277,34 @@ class ApiWireTest {
     @Test
     fun aTimeIsWrittenAsTheNearestMillisecondSince1970() {
         val made = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList(), due = Instant.fromEpochSeconds(1796976000L, 123_400_000))
-        val written = ApiJson.encodeToJsonElement(serializer<Note>(), made).jsonObject
+        val written = OneRPCJson.encodeToJsonElement(serializer<Note>(), made).jsonObject
         assertEquals(JsonPrimitive(1796976000123L), written["due"])
-        assertEquals(Instant.fromEpochMilliseconds(1796976000123L), ApiJson.decodeFromJsonElement(serializer<Note>(), written).due)
+        assertEquals(Instant.fromEpochMilliseconds(1796976000123L), OneRPCJson.decodeFromJsonElement(serializer<Note>(), written).due)
         for ((nanoseconds, milliseconds) in listOf(123_500_000 to 1796976000124L, 999_600_000 to 1796976001000L)) {
             val pastTheHalf = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList(), due = Instant.fromEpochSeconds(1796976000L, nanoseconds))
             assertEquals(
                 JsonPrimitive(milliseconds),
-                ApiJson.encodeToJsonElement(serializer<Note>(), pastTheHalf).jsonObject["due"])
+                OneRPCJson.encodeToJsonElement(serializer<Note>(), pastTheHalf).jsonObject["due"])
         }
         for (time in listOf(Instant.fromEpochMilliseconds(-377705116800001L), Instant.fromEpochMilliseconds(253402300800000L), Instant.DISTANT_FUTURE)) {
-            assertThrows("$time", IllegalArgumentException::class.java) { ApiJson.encodeToString(serializer<Note>(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList(), due = time)) }
+            assertThrows("$time", IllegalArgumentException::class.java) { OneRPCJson.encodeToString(serializer<Note>(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList(), due = time)) }
         }
         // before 1970, the half goes away from it in Swift too
         for ((nanoseconds, milliseconds) in listOf(937_500_000 to -63L, 937_600_000 to -62L, 937_400_000 to -63L)) {
             val before = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList(), due = Instant.fromEpochSeconds(-1L, nanoseconds))
-            assertEquals(JsonPrimitive(milliseconds), ApiJson.encodeToJsonElement(serializer<Note>(), before).jsonObject["due"])
+            assertEquals(JsonPrimitive(milliseconds), OneRPCJson.encodeToJsonElement(serializer<Note>(), before).jsonObject["due"])
         }
         for (milliseconds in listOf(-377705116800000L, -77901091200000L, -62135769600000L, -62135596800001L, -62135596800000L, -1L, 0L, 1L, 71269749820L, 1797326743123L, 64092211200000L, 253402300799999L)) {
             val read = decoded(serializer<Note>(), "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[],\"due\":$milliseconds}")
             assertEquals(Instant.fromEpochMilliseconds(milliseconds), read.due)
-            assertEquals(JsonPrimitive(milliseconds), ApiJson.encodeToJsonElement(serializer<Note>(), read).jsonObject["due"])
+            assertEquals(JsonPrimitive(milliseconds), OneRPCJson.encodeToJsonElement(serializer<Note>(), read).jsonObject["due"])
         }
     }
 
     /** No time is no key, as in Swift. */
     @Test
     fun noTimeIsWrittenAsNoKey() {
-        val written = ApiJson.encodeToJsonElement(serializer<Note>(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList())).jsonObject
+        val written = OneRPCJson.encodeToJsonElement(serializer<Note>(), Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList())).jsonObject
         assertNull(written["due"])
     }
 
@@ -339,7 +339,7 @@ class ApiWireTest {
     fun whatTheOthersWriteIsReadAsTheSameValue() {
         for ((own, swifts, typeScripts) in listOf(Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":-0.0,\"isReissue\":true,\"released\":-377705116800000}", "{\"isReissue\":true,\"rating\":-0,\"released\":-377705116800000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":-0,\"isReissue\":true,\"released\":-377705116800000}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1.0,\"isReissue\":true,\"released\":-77901091200000}", "{\"isReissue\":true,\"rating\":1,\"released\":-77901091200000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1,\"isReissue\":true,\"released\":-77901091200000}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1.0E7,\"isReissue\":true,\"released\":-62135769600000}", "{\"isReissue\":true,\"rating\":10000000,\"released\":-62135769600000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":10000000,\"isReissue\":true,\"released\":-62135769600000}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1.0E16,\"isReissue\":true,\"released\":-62135596800001}", "{\"isReissue\":true,\"rating\":1e+16,\"released\":-62135596800001,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":10000000000000000,\"isReissue\":true,\"released\":-62135596800001}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1.0E-5,\"isReissue\":true,\"released\":-62135596800000}", "{\"isReissue\":true,\"rating\":1e-05,\"released\":-62135596800000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":0.00001,\"isReissue\":true,\"released\":-62135596800000}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":0.3333333333333333,\"isReissue\":true,\"released\":-1}", "{\"isReissue\":true,\"rating\":0.3333333333333333,\"released\":-1,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":0.3333333333333333,\"isReissue\":true,\"released\":-1}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1.7976931348623157E308,\"isReissue\":true,\"released\":0}", "{\"isReissue\":true,\"rating\":1.7976931348623157e+308,\"released\":0,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1.7976931348623157e+308,\"isReissue\":true,\"released\":0}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":0.30000000000000004,\"isReissue\":true,\"released\":1}", "{\"isReissue\":true,\"rating\":0.30000000000000004,\"released\":1,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":0.30000000000000004,\"isReissue\":true,\"released\":1}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":0.1,\"isReissue\":true,\"released\":71269749820}", "{\"isReissue\":true,\"rating\":0.1,\"released\":71269749820,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":0.1,\"isReissue\":true,\"released\":71269749820}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":100.0,\"isReissue\":true,\"released\":1797326743123}", "{\"isReissue\":true,\"rating\":100,\"released\":1797326743123,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":100,\"isReissue\":true,\"released\":1797326743123}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1.0E22,\"isReissue\":true,\"released\":64092211200000}", "{\"isReissue\":true,\"rating\":1e+22,\"released\":64092211200000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":1e+22,\"isReissue\":true,\"released\":64092211200000}"), Triple("{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":-2.5,\"isReissue\":true,\"released\":253402300799999}", "{\"isReissue\":true,\"rating\":-2.5,\"released\":253402300799999,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀\$\",\"rating\":-2.5,\"isReissue\":true,\"released\":253402300799999}"))) {
             for (json in listOf(own, swifts, typeScripts)) {
-                assertEquals(json, own, ApiJson.encodeToString(serializer<Album>(), decoded(serializer<Album>(), json)))
+                assertEquals(json, own, OneRPCJson.encodeToString(serializer<Album>(), decoded(serializer<Album>(), json)))
             }
         }
     }
@@ -354,7 +354,7 @@ class ApiWireTest {
         each("{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"slate\":{\"url\":\"v\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"slate\":null,\"link\":{\"url\":\"u\",\"title\":\"t\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"link\":{\"url\":\"v\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"link\":null},\"slots\":[]}") { json ->
             assertEquals(json, board, decoded(serializer<Board>(), json))
         }
-        assertEquals(ApiJson.parseToJsonElement("{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"}},\"slots\":[]}"), ApiJson.parseToJsonElement(ApiJson.encodeToString(serializer<Board>(), board)))
+        assertEquals(OneRPCJson.parseToJsonElement("{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"}},\"slots\":[]}"), OneRPCJson.parseToJsonElement(OneRPCJson.encodeToString(serializer<Board>(), board)))
         each("{\"all\":[],\"first\":{},\"slots\":[]}", "{\"all\":[],\"first\":null,\"slots\":[]}", "{\"all\":[],\"first\":[],\"slots\":[]}", "{\"all\":[],\"first\":5,\"slots\":[]}", "{\"all\":[],\"first\":\"link\",\"slots\":[]}", "{\"all\":[],\"first\":{\"slate\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":null},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":\"u\"},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{}},\"slots\":[]}", "{\"all\":[],\"first\":{\"Link\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":{\"width\":1}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":null},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":5},\"slots\":[]}", "{\"all\":[],\"first\":{\"photo\":{\"url\":\"u\"}},\"slots\":[]}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<Board>(), json) }
         }
@@ -378,7 +378,7 @@ class ApiWireTest {
         val json = """{"app":"Paper 筆記","others":["notes","web"],"last":"desk","reason":{"word":"default"}}"""
         val known = Origin(app = NoteApp.paper, others = listOf(NoteApp.notes, NoteApp.web), last = NoteApp.desk, reason = Reason(word = Word.default))
         assertEquals(known, decoded(serializer<Origin>(), json))
-        assertEquals(json, ApiJson.encodeToString(serializer<Origin>(), known))
+        assertEquals(json, OneRPCJson.encodeToString(serializer<Origin>(), known))
         val later = """{"app":"slate","others":["notes","slate"],"last":"slate","reason":{"word":"slate"}}"""
         val read = decoded(serializer<Origin>(), later)
         val app =
@@ -387,7 +387,7 @@ class ApiWireTest {
                 else -> read.app.rawValue
             }
         assertEquals("slate", app)
-        assertEquals(later, ApiJson.encodeToString(serializer<Origin>(), read))
+        assertEquals(later, OneRPCJson.encodeToString(serializer<Origin>(), read))
         val words = listOf(Word.default, Word.`in`, Word.`is`, Word.init, Word.`val`, Word.hashCode, Word.hashValue, Word.serializer, Word.listOf)
         val names = listOf("default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf")
         assertEquals(names, words.map { it.rawValue })

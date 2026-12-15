@@ -85,14 +85,15 @@ released name is never changed, and the language may be asked for later.
 
 - Escaped: a word one language reserves, as a field, a case or a method's function (`default`, `when`, `delete`).
 - Refused as the name of a struct, an enum or a method: a name of the languages' own that the files use (`String`,
-  `List`, `Promise`), and each that is `Api` or `API`, alone or before a capital letter, a digit or `_` (`ApiKey`),
-  used by the files now or not, so that a later version of OneRPC adds its own names without meeting one of a
-  schema's.
-- Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the twelve names every
-  JavaScript object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read
-  as JavaScript's function. Each is free as a JSON name, written in `CodingKeys`.
-- Refused as a method: one whose function JavaScript would call with no one asking, `Then`, `ToJSON` and the same
-  twelve.
+  `List`, `Promise`, and `API`, which holds the types in Swift), and each that begins with `OneRPC`, as every other
+  name of the files' own does, used now or not, so that a later version of OneRPC adds one without meeting a schema's.
+- Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the names every JavaScript
+  object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read as
+  JavaScript's function; and each that begins with `_`, as `__proto__` does, kept for members that JavaScript or a later
+  version of OneRPC gives a value. Each is free as a JSON name, written in `CodingKeys`.
+- Refused as a method: one whose function every Kotlin object has, `Equals` and `HashCode`, as a call would reach
+  Kotlin's and send nothing; and one whose function JavaScript would call with no one asking, `Then`, `ToJSON` and those
+  every JavaScript object has.
 
 ## Comments
 
@@ -122,13 +123,13 @@ generated files where an agent reads it. The schema's text is the whole comment 
 
 ## Fields
 
-A field is written `var name: Type`, where the name begins with no capital letter and no digit, is letters, digits and
-`_`, and is free ([Names](#names); a JSON name of another spelling is a case's raw value in `CodingKeys`), and the
-type is `String`, `Bool`, `Int`, `Int64` (Kotlin `Long` for both; 64 bits on every server and phone these run on, and
-a `number` in [TypeScript](#typescript)), `Double`, `Date`, `T?` (never `T??`), `[T]`, a schema struct, an enum of
-known values or an enum of structs, each found by its own name, which begins with a capital letter. A schema struct
-holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field. A
-field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
+A field is written `var name: Type`, where the name begins with no capital letter, no digit and no `_`, is letters,
+digits and `_`, and is free ([Names](#names); a JSON name of another spelling is a case's raw value in `CodingKeys`),
+and the type is `String`, `Bool`, `Int`, `Int64` (Kotlin `Long` for both; 64 bits on every server and phone these run
+on, and a `number` in [TypeScript](#typescript)), `Double`, `Date`, `T?` (never `T??`), `[T]`, a schema struct, an
+enum of known values or an enum of structs, each found by its own name, which begins with a capital letter. A schema
+struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field.
+A field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
 is written plain, and the generated Kotlin file puts it between backticks.
 
 ## Required
@@ -139,8 +140,8 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 
 - So what another machine answers (a proxy's 200 with `{}`, a captive portal's 401 with `{"message": …}`) is neither
   an output nor a refusal. A client function throws `.unreadableAnswer`, its `why` `account: missing` (in Kotlin
-  `ApiUnreadableAnswer`, its `place` `account`), with the status on its `response`; `apiAnswer` answers such an input
-  as `.unreadableInput`.
+  `OneRPCUnreadableAnswer`, its `place` `account`), with the status on its `response`; `oneRPCAnswer` answers such an
+  input as `.unreadableInput`.
 - A method with no output has no field to miss: any JSON object is its answer, a proxy's `{}` too. Where the app acts
   on the answer (deletes what it sent), the method has an output with a field the server always sends, as the sent
   batch's `batchID`.
@@ -203,7 +204,7 @@ when (provider) {
 ```
 
 - A `switch` needs a `default` and a `when` an `else`, which a value this build does not know takes.
-- `apiAnswer` gives a handler an input's value the server does not know as it came, so the handler's `default` throws
+- `oneRPCAnswer` gives a handler an input's value the server does not know as it came, so the handler's `default` throws
   its own `Failure`.
 - An enum of the app's or the server's own is turned into the generated type by a `switch` over its cases with no
   `default` (in Kotlin, by a constant each entry holds): a case missed, or a constant the schema dropped, does not
@@ -316,7 +317,7 @@ let catalog = try JSONDecoder().decode(API.Catalog.self, from: bytes)
 ```
 
 ```kotlin
-val catalog = ApiJson.decodeFromString(serializer<Catalog>(), text)
+val catalog = OneRPCJson.decodeFromString(serializer<Catalog>(), text)
 ```
 
 An app skips a key it does not know, and does not read a document that lacks a field of its schema's. Kotlin only
@@ -454,7 +455,7 @@ for version in ["v1", "v2"] {
 ```
 
 The server gives a path to the version whose prefix it has. Each version's handlers are in a file that imports that
-version's two modules alone, and names `API.Note` and `apiAnswer` as they are; a file of both, which turns one
+version's two modules alone, and names `API.Note` and `oneRPCAnswer` as they are; a file of both, which turns one
 version's type into the other's, names each with its module, `APIv1.API.Note`. An app links the one version it calls.
 
 ## Config
@@ -487,20 +488,19 @@ under the root given, the source roots the Kotlin file and the server's go under
 ## Client
 
 Each method is a function on a transport of its kind of caller, as the server's handlers are split:
-`APISignedOutTransport` holds the `Get` and `SignedOut` methods, `APISignedInTransport` the `SignedIn` ones (in Kotlin,
-`ApiSignedOutTransport` and `ApiSignedInTransport`), and an API with no method of a kind has that transport all the
-same, with no function, so an app's transports are written the same whatever kinds of method the API has. The
-app implements each with `send` alone: it sends the request's verb, path and body and returns the status and body the
-server answered, whatever the status. Code that holds no signed-in transport, a screen before sign-in, has no
+`OneRPCSignedOutTransport` holds the `Get` and `SignedOut` methods, `OneRPCSignedInTransport` the `SignedIn` ones (in
+Kotlin, `OneRPCSignedOutTransport` and `OneRPCSignedInTransport`), and an API with no method of a kind has that
+transport all the same, with no function, so an app's transports are written the same whatever kinds of method the API
+has. The app implements each with `send` alone: it sends the request's verb, path and body and returns the status and
+body the server answered, whatever the status. Code that holds no signed-in transport, a screen before sign-in, has no
 signed-in method to call, and each `send` knows from its protocol alone whether to send a token: the signed-out one
 sends none, the signed-in one always does. Code signed in that calls a signed-out method holds a transport of each.
-The function writes its input and reads its output itself, so the wire format is no coder of the app's. The file
-also declares `APIErrorBody`, the schema's error body by a name of its own, and `APIWire`, the encoder, the
-words of an unread or unwritten body and `Nothing`, what a body with no field is read as, which the server's file
-uses too. `APIWire.encoder` writes what the wire tests hold, so a project may store its own JSON with it, and a
-change of how it writes is a change of the wire. A method whose
-`Input` has no field has a function that takes no input, `ping()`, and posts `{}`; one whose `Output` has no field has
-a function that returns nothing, and reads any JSON object as its
+The function writes its input and reads its output itself, so the wire format is no coder of the app's. The file also
+declares `OneRPCErrorBody`, the schema's error body by a name of its own, and `OneRPCWire`, the encoder, the words of
+an unread or unwritten body and `Nothing`, what a body with no field is read as, which the server's file uses too.
+`OneRPCWire.encoder` writes what the wire tests hold, so a project may store its own JSON with it, and a change of how
+it writes is a change of the wire. A method whose `Input` has no field has a function that takes no input, `ping()`,
+and posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any JSON object as its
 answer. No type is generated for either.
 
 A Kotlin client function suspends in `send` alone, starts no thread and needs no coroutine library. With a `send` that
@@ -509,24 +509,24 @@ run whole on the caller's thread when `startCoroutine` returns, so an app that s
 second client.
 
 ```swift
-struct Guest: APISignedOutTransport {
+struct Guest: OneRPCSignedOutTransport {
   let server: URL
 
-  func send(_ request: APIRequest) async throws -> APIResponse {
+  func send(_ request: OneRPCRequest) async throws -> OneRPCResponse {
     try await http(request, to: server, token: nil)
   }
 }
 
-struct Session: APISignedInTransport {
+struct Session: OneRPCSignedInTransport {
   let server: URL
   let token: String
 
-  func send(_ request: APIRequest) async throws -> APIResponse {
+  func send(_ request: OneRPCRequest) async throws -> OneRPCResponse {
     try await http(request, to: server, token: token)
   }
 }
 
-func http(_ request: APIRequest, to server: URL, token: String?) async throws -> APIResponse {
+func http(_ request: OneRPCRequest, to server: URL, token: String?) async throws -> OneRPCResponse {
   var sent = URLRequest(url: server.appending(path: request.path))
   sent.httpMethod = request.verb.rawValue
   sent.httpBody = request.body
@@ -535,7 +535,7 @@ func http(_ request: APIRequest, to server: URL, token: String?) async throws ->
   }
   let (body, answer) = try await URLSession.shared.data(for: sent)
   guard let answer = answer as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-  return APIResponse(status: answer.statusCode, body: body)
+  return OneRPCResponse(status: answer.statusCode, body: body)
 }
 
 let notes = try await Guest(server: server).listNotes()
@@ -543,23 +543,22 @@ let output = try await Session(server: server, token: token).putNote(API.PutNote
 ```
 
 `send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log; its cases, `.get(name:)`
-and `.post(name:body:)`, are what a server gives `apiAnswer`. A function throws `APICallError<Failure>`, `Failure`
+and `.post(name:body:)`, are what a server gives `oneRPCAnswer`. A function throws `OneRPCCallError<Failure>`, `Failure`
 being what `send` throws, each case with the method's name: `.sendFailed` with what `send` threw, a timeout after the
 request reached the server too, so the server may have run the method; `.refused` for an answer of another status than
 200, with the status and the schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what
 its status says it holds, its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput`
 for an input JSON cannot hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a
-time outside the years -9999 to 9999`, the same on Linux and the Mac. In Kotlin a function throws `ApiRefused`, whose
-`error` is an `ApiErrorBody`, the schema's error body by a name of its own, `ApiUnreadableAnswer` or
-`ApiUnwritableInput`, each an `ApiCallException`, and what `send` threw as it is.
+time outside the years -9999 to 9999`, the same on Linux and the Mac. In Kotlin a function throws `OneRPCRefused`, whose
+`error` is a `OneRPCErrorBody`, the schema's error body by a name of its own, `OneRPCUnreadableAnswer` or
+`OneRPCUnwritableInput`, each a `OneRPCCallException`, and what `send` threw as it is.
 
 An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
 a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
-string`), and `ApiUnreadableAnswer`'s `place` is that place, or `the body`, and its `expected` what goes
-there, where it is a time. The body itself is the error's `response`,
-for the app to read; an `APIResponse` and Kotlin's `ApiRequest` and `ApiResponse` print its length alone. A refusal
-prints its method and status alone (`PutNote was answered 409`): an app that logs why writes the field it wants of the
-error's `error`, its `code`.
+string`), and `OneRPCUnreadableAnswer`'s `place` is that place, or `the body`, and its `expected` what goes there,
+where it is a time. The body itself is the error's `response`, for the app to read; a `OneRPCResponse` and Kotlin's
+`OneRPCRequest` and `OneRPCResponse` print its length alone. A refusal prints its method and status alone (`PutNote
+was answered 409`): an app that logs why writes the field it wants of the error's `error`, its `code`.
 
 ```swift
 do {
@@ -570,24 +569,24 @@ do {
 ```
 
 A JSON object another machine answered with (a proxy's 502) lacks the error body's fields and is `.unreadableAnswer`,
-and so is the `{}` `apiAnswer` gives for an error body JSON cannot hold.
+and so is the `{}` `oneRPCAnswer` gives for an error body JSON cannot hold.
 
 ## Server
 
-The server's file holds `apiAnswer`, `APIAnswer`, `APIFailure`, `APIUnanswered` and the handler protocols, two, each
-with one function per method: `APISignedOutHandler`, and `APISignedInHandler`, whose functions also take who calls, a
-type the server chooses as `Identity`. A function throws `Failure`, the one error type the server chooses for both
-protocols and for the `signedInCall` closure. It is an `APIFailure`: it gives the `status` and the `body`, the
-schema's error body, of the response it is answered as, and the body of a request `apiAnswer` answers itself. A method
-whose `Input` has no field has a function that takes no input (a signed-in one, who calls alone:
-`func signOut(as identity: Identity)`), and one whose `Output` has no field has a function that returns nothing. An API
-with no method of one kind has that protocol all the same, empty, and the server's handler of it names its types
-alone, an empty signed-out one `typealias Failure = Refused` and an empty signed-in one `Identity` too
-(`typealias Identity = UserID`): the server's call of `apiAnswer` is the same whatever kinds of method the API has.
-The file imports Foundation and the `module` alone.
+The server's file holds `oneRPCAnswer`, `OneRPCAnswer`, `OneRPCFailure`, `OneRPCUnanswered` and the handler protocols,
+two, each with one function per method: `OneRPCSignedOutHandler`, and `OneRPCSignedInHandler`, whose functions also
+take who calls, a type the server chooses as `Identity`. A function throws `Failure`, the one error type the server
+chooses for both protocols and for the `signedInCall` closure. It is a `OneRPCFailure`: it gives the `status` and the
+`body`, the schema's error body, of the response it is answered as, and the body of a request `oneRPCAnswer` answers
+itself. A method whose `Input` has no field has a function that takes no input (a signed-in one, who calls alone:
+`func signOut(as identity: Identity)`), and one whose `Output` has no field has a function that returns nothing. An
+API with no method of one kind has that protocol all the same, empty, and the server's handler of it names its types
+alone, an empty signed-out one `typealias Failure = Refused` and an empty signed-in one `Identity` too (`typealias
+Identity = UserID`): the server's call of `oneRPCAnswer` is the same whatever kinds of method the API has. The file
+imports Foundation and the `module` alone.
 
 ```swift
-enum Refused: APIFailure {
+enum Refused: OneRPCFailure {
   case notSignedIn
   case noSuchNote(id: String)
   case bodyTooLarge
@@ -602,7 +601,7 @@ enum Refused: APIFailure {
 
   var body: API.ErrorBody { … }
 
-  static func body(of unanswered: APIUnanswered) -> API.ErrorBody {
+  static func body(of unanswered: OneRPCUnanswered) -> API.ErrorBody {
     switch unanswered {
     case .noSuchMethod: API.ErrorBody(code: "noSuchMethod", message: "")
     case .wrongVerb: API.ErrorBody(code: "wrongVerb", message: "")
@@ -614,26 +613,26 @@ enum Refused: APIFailure {
 ```
 
 ```swift
-struct SignedIn: APISignedInHandler {
+struct SignedIn: OneRPCSignedInHandler {
   func putNote(_ input: API.PutNote.Input, as identity: UserID) async throws(Refused) -> API.PutNote.Output {
     …
   }
 }
 ```
 
-`apiAnswer` answers one HTTP request. The server gives it the request's verb as it was sent, its path below the
+`oneRPCAnswer` answers one HTTP request. The server gives it the request's verb as it was sent, its path below the
 server's base URL with the slash before it and without the query (`/v1/PutNote`), and the body, the bytes the server
-read and bounded; `apiAnswer` finds the method from them. With them it takes the handlers and a trailing closure,
+read and bounded; `oneRPCAnswer` finds the method from them. With them it takes the handlers and a trailing closure,
 `signedInCall`, that stands around each call of a signed-in method and is called for no other. The closure is given
 `call`, the rest of the call: it finds who calls, or throws when nobody is signed in, and returns what `call` answers
 for them. `call` reads the input, runs the handler and writes the output, so what the closure sets around it (a
-task-local the log reads) holds for all three. An `APIAnswer` is made by `apiAnswer` alone, so a closure has no other
-answer to return. `apiAnswer` starts no task of its own, and runs on the caller's actor, so the closure may read what
-that actor holds, and set a variable of the function around it.
+task-local the log reads) holds for all three. A `OneRPCAnswer` is made by `oneRPCAnswer` alone, so a closure has no
+other answer to return. `oneRPCAnswer` starts no task of its own, and runs on the caller's actor, so the closure may
+read what that actor holds, and set a variable of the function around it.
 
-A request the server refuses before it calls `apiAnswer` (a body over the server's bound) is answered with a failure's
-`response`: `Refused.bodyTooLarge.response` is the `APIResponse` `apiAnswer` gives for that failure thrown, its status
-and its body as JSON, 500 and `{}` for a body JSON cannot hold.
+A request the server refuses before it calls `oneRPCAnswer` (a body over the server's bound) is answered with a
+failure's `response`: `Refused.bodyTooLarge.response` is the `OneRPCResponse` `oneRPCAnswer` gives for that failure
+thrown, its status and its body as JSON, 500 and `{}` for a body JSON cannot hold.
 
 ```swift
 enum Log {
@@ -644,7 +643,7 @@ enum Log {
 ```swift
 // received: the HTTP request the server read
 var caller: UserID?
-let answer = await apiAnswer(
+let answer = await oneRPCAnswer(
   verb: received.verb, path: received.path, body: received.body, signedOut: SignedOut(), signedIn: SignedIn()
 ) { call throws(Refused) in
   let id = try await userID(of: received)
@@ -655,17 +654,17 @@ log(answer.outcome, caller: caller)
 ```
 
 The task-local is for the lines logged during the call and ends with it; the request's own line is logged after
-`apiAnswer`, with `caller`: who called for a signed-in call, its input refused or not, and nil for a signed-out one, one
-nobody is signed in for and a request no method answers. A server that logs neither writes the closure
-`{ call throws(Refused) in await call(try await userID(of: received)) }`. The closure names its error type,
-`call throws(Refused) in`, even one that throws nothing: the compiler refuses it without.
+`oneRPCAnswer`, with `caller`: who called for a signed-in call, its input refused or not, and nil for a signed-out
+one, one nobody is signed in for and a request no method answers. A server that logs neither writes the closure `{
+call throws(Refused) in await call(try await userID(of: received)) }`. The closure names its error type, `call
+throws(Refused) in`, even one that throws nothing: the compiler refuses it without.
 
-`apiAnswer` throws nothing: every request gets an `APIAnswer<Refused>`. The server sends its `response`, the status
-and body of an `APIResponse`, as they are, and logs its `outcome`, what the response was answered from.
+`oneRPCAnswer` throws nothing: every request gets a `OneRPCAnswer<Refused>`. The server sends its `response`, the status
+and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the response was answered from.
 `.output(method:)` is a handled request: a 200 with the output as JSON, its keys sorted and `/` as it is, the same
 bytes each time, `{}` for a method with no output. `.failed(method:_:)` holds what the handler or the closure threw,
 answered as its `status` with its `body` as JSON; a 200 is an output's alone, so a failure that gives 200 is answered
-500. `.unanswered` holds the `APIUnanswered` of a request `apiAnswer` answers itself, with its own status and
+500. `.unanswered` holds the `OneRPCUnanswered` of a request `oneRPCAnswer` answers itself, with its own status and
 `Failure.body(of:)`: `.noSuchMethod`, a path that is not `/`, `API.pathPrefix` and a method's name letter for letter,
 whatever its verb (404); `.wrongVerb`, a method sent with any verb but its own, a `HEAD` and an `OPTIONS` too (405),
 for which the answer's `allowedVerb` is what the server sends as the `Allow` header, and nil for every other answer;
@@ -686,20 +685,20 @@ null`, so a handler gets no input with a value the caller did not send. What the
 ## TypeScript
 
 `API.generated.ts` imports nothing and runs in any browser or runtime with `Object.hasOwn` (2022 on). It compiles with
-`strict` and each stricter flag of TypeScript 6, `erasableSyntaxOnly` too, and holds no `any`, no cast and no default
+`strict` and each stricter flag of TypeScript 7, `erasableSyntaxOnly` too, and holds no `any`, no cast and no default
 export. A web app makes a client of each kind of caller from a function that sends one request:
 
 ```ts
 import {
-  ApiRefused,
-  type ApiRequest,
-  type ApiResponse,
-  ApiSignedInClient,
-  ApiSignedOutClient,
+  OneRPCRefused,
+  type OneRPCRequest,
+  type OneRPCResponse,
+  OneRPCSignedInClient,
+  OneRPCSignedOutClient,
   type Note,
 } from "./api/API.generated.ts";
 
-async function http(request: ApiRequest, token?: string): Promise<ApiResponse> {
+async function http(request: OneRPCRequest, token?: string): Promise<OneRPCResponse> {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (token !== undefined) {
     headers.set("Authorization", `Bearer ${token}`);
@@ -713,13 +712,13 @@ async function http(request: ApiRequest, token?: string): Promise<ApiResponse> {
 }
 
 export async function keep(note: Note, token: string): Promise<string> {
-  const guest = new ApiSignedOutClient(async (request) => http(request));
-  const session = new ApiSignedInClient(async (request) => http(request, token));
+  const guest = new OneRPCSignedOutClient(async (request) => http(request));
+  const session = new OneRPCSignedInClient(async (request) => http(request, token));
   try {
     await session.putNote({ note });
     return `${String((await guest.listNotes()).notes.length)} notes`;
   } catch (error) {
-    if (error instanceof ApiRefused && error.status === 409) {
+    if (error instanceof OneRPCRefused && error.status === 409) {
       return error.error.message;
     }
     throw error;
@@ -733,18 +732,19 @@ export async function keep(note: Note, token: string): Promise<string> {
 - `Int`, `Int64` and `Double` are `number`. A whole number past 2^53 - 1 either way, which a `number` does not tell from
   the next, is refused, read and written, though Swift, Kotlin and the server take it: an ID that large is a `String`
   in the schema. A time is a `Date`.
-- An enum of known values is the union of its strings and `ApiUnknown`, `{ unknown: string }`, which a value this build
-  does not know is read as, and written back from as it came. So a misspelt value does not compile, and a `switch` has a
-  `default` for the unknown one. `Provider.known` is the list.
+- An enum of known values is the union of its strings and `OneRPCUnknown`, `{ unknown: string }`, which a value this
+  build does not know is read as, and written back from as it came. So a misspelt value does not compile, and a
+  `switch` has a `default` for the unknown one. `Provider.known` is the list.
 - An enum of structs is a union by `kind`, its struct in `value`: `{ kind: "apple", value: { … } }`. A `switch` over
   `kind` in a function that returns a value for each does not compile when the schema gains a case.
-- A client's function throws `ApiRefused`, its `error` the schema's error body, `ApiUnreadableAnswer` or
-  `ApiUnwritableInput`, each an `ApiCallError`, the last two with the `why` of [Client](#client), and what `send` threw
-  as it is. Printed or given to `JSON.stringify`, none shows the answer's body or the error body, which may hold a token
-  or a phone; nor does a request its body.
-- `ApiJson` reads and writes each struct and each method's input and output as text, for a document or a cache of the
-  app's own: `ApiJson.Catalog.read(text)`, `ApiJson.Note.write(note)`, `ApiJson.PutNote.Input.write(input)`. They
-  throw `ApiWireError`. `JSON.stringify` of a value is not the API's JSON.
+- A client's function throws `OneRPCRefused`, its `error` the schema's error body, `OneRPCUnreadableAnswer` or
+  `OneRPCUnwritableInput`, each a `OneRPCCallError`, the last two with the `why` of [Client](#client), and what `send`
+  threw as it is. Printed or given to `JSON.stringify`, none shows the answer's body or the error body, which may hold
+  a token or a phone; nor does a request its body.
+- `OneRPCJson` reads and writes each struct and each method's input and output as text, for a document or a cache of
+  the app's own: `OneRPCJson.Catalog.read(text)`, `OneRPCJson.Note.write(note)`,
+  `OneRPCJson.PutNote.Input.write(input)`. They throw `OneRPCWireError`. `JSON.stringify` of a value is not the API's
+  JSON.
 - It parses with the engine's `JSON.parse`, which hides two things Swift and Kotlin see, and which no server of
   OneRPC's writes: a number too small for a `Double`, `1e-400`, is read as 0 and not refused, and a key written twice
   is read at its last and not its first.
@@ -789,10 +789,10 @@ or `Int64` above 2^53, a `Double` a third past an integer, a time off the whole 
 samples of their own, whose whole numbers are as odd just below 2^53.
 
 The generated files have the same shape whatever kinds of method the API has: both transports, both handler protocols
-and the same `apiAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs, the versions
-`v1` and `v2` of `integration/reduced/Schema/`, one with signed-out methods alone, a get and a post, and one with a
-signed-in post alone; its `TwoVersions`, written by hand, answers both side by side as a server of two versions does,
-with an empty handler for the kind each lacks, and calls each version's method through its client.
+and the same `oneRPCAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs, the
+versions `v1` and `v2` of `integration/reduced/Schema/`, one with signed-out methods alone, a get and a post, and one
+with a signed-in post alone; its `TwoVersions`, written by hand, answers both side by side as a server of two versions
+does, with an empty handler for the kind each lacks, and calls each version's method through its client.
 
 What every API file and every server file ends with, the same whatever the schema, is Swift compiled in this
 package: `Sources/Runtime/API/Runtime.swift` and `Sources/Runtime/Server/Runtime.swift`, each a target of its own
@@ -829,8 +829,8 @@ that starts with `@Test` in a Kotlin test file and one that starts with `test("`
   of structs is the one case its key names, the same list of bodies read and refused in every app; and every word
   Swift, Kotlin or TypeScript reserves is a field and a known value, so one that is not escaped does not compile. The
   client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
-  input and returns nothing for a method that has none, and throws each case of `APICallError`, which prints nothing
-  of a body it did not read. The server tests: `apiAnswer` answers each kind of method from its handler, one with no
+  input and returns nothing for a method that has none, and throws each case of `OneRPCCallError`, which prints nothing
+  of a body it did not read. The server tests: `oneRPCAnswer` answers each kind of method from its handler, one with no
   input or no output too, writes the same bytes each time, `/` as it is, answers each failure and each unanswered
   request with its status and error body and gives its outcome, a failure's own `response` the same, an unreadable
   input's `why` naming its place, answers each client function given it as the transport, reaches no handler when the

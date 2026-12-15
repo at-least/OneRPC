@@ -191,7 +191,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "a method is named API; the generated files' own names begin with API, so begin its name with another word",
+          "a method is named API, a name the generated files use; give it another name",
           file: file,
           line: 2)
       ])
@@ -353,7 +353,7 @@ struct StructuresTests {
     }
   }
 
-  @Test(arguments: ["größe", "a1", "a_b", "_a", "x٣"])
+  @Test(arguments: ["größe", "a1", "a_b", "a_", "x٣"])
   func aFieldWhoseNameBothLanguagesTakeIsRead(name: String) throws {
     _ = try schema("\(errorBody)\nenum P: Get { struct Output { var \(name): String } }")
   }

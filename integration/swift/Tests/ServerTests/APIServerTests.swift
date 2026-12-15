@@ -28,7 +28,7 @@ private enum Log {
   @TaskLocal static var caller: String?
 }
 
-private enum Failure: APIFailure {
+private enum Failure: OneRPCFailure {
   case notSignedIn
   case shelfIsFull
   case saysItIsAnOutput
@@ -51,7 +51,7 @@ private enum Failure: APIFailure {
     }
   }
 
-  static func body(of unanswered: APIUnanswered) -> API.ErrorBody {
+  static func body(of unanswered: OneRPCUnanswered) -> API.ErrorBody {
     switch unanswered {
     case .noSuchMethod(path: "/v1/HoldsNoNumber"):
       API.ErrorBody(code: "", message: "", retryAfter: .infinity)
@@ -68,7 +68,7 @@ private enum Failure: APIFailure {
   }
 }
 
-private struct SignedOut: APISignedOutHandler {
+private struct SignedOut: OneRPCSignedOutHandler {
   func listShelves() async throws(Failure) -> API.ListShelves.Output {
     shelves([], urlPath: "shelves")
   }
@@ -90,7 +90,7 @@ private actor Reached {
   func add() { count += 1 }
 }
 
-private struct SignedIn: APISignedInHandler {
+private struct SignedIn: OneRPCSignedInHandler {
   let reached = Reached()
 
   func putNote(_ input: API.PutNote.Input, as identity: String) async throws(Failure)
@@ -116,9 +116,9 @@ private struct SignedIn: APISignedInHandler {
 }
 
 private func answered(
-  to request: APIRequest, identity: String? = "ann", signedIn: SignedIn = SignedIn()
-) async -> APIAnswer<Failure> {
-  await apiAnswer(
+  to request: OneRPCRequest, identity: String? = "ann", signedIn: SignedIn = SignedIn()
+) async -> OneRPCAnswer<Failure> {
+  await oneRPCAnswer(
     verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
     signedOut: SignedOut(), signedIn: signedIn
   ) {
@@ -129,18 +129,20 @@ private func answered(
 }
 
 /// The answer to a request no client function sends, with nobody signed in.
-private func answered(verb: String, path: String, body: Data = Data()) async -> APIAnswer<Failure> {
-  await apiAnswer(
+private func answered(verb: String, path: String, body: Data = Data()) async -> OneRPCAnswer<
+  Failure
+> {
+  await oneRPCAnswer(
     verb: verb, path: path, body: body, signedOut: SignedOut(), signedIn: SignedIn()
   ) { call throws(Failure) in throw .notSignedIn }
 }
 
 /// What a server logs a request with: its answer, and who called, which the closure alone learns.
-private func logged(_ request: APIRequest, identity: String? = "ann") async
-  -> (answer: APIAnswer<Failure>, caller: String?)
+private func logged(_ request: OneRPCRequest, identity: String? = "ann") async
+  -> (answer: OneRPCAnswer<Failure>, caller: String?)
 {
   var caller: String?
-  let answer = await apiAnswer(
+  let answer = await oneRPCAnswer(
     verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
     signedOut: SignedOut(), signedIn: SignedIn()
   ) {
@@ -152,11 +154,11 @@ private func logged(_ request: APIRequest, identity: String? = "ann") async
   return (answer, caller)
 }
 
-private func answerToPutNote(onShelf shelf: String) async -> APIAnswer<Failure> {
+private func answerToPutNote(onShelf shelf: String) async -> OneRPCAnswer<Failure> {
   await answered(to: .post(name: "PutNote", body: note(onShelf: shelf)))
 }
 
-private func text(_ response: APIResponse) -> String {
+private func text(_ response: OneRPCResponse) -> String {
   String(decoding: response.body, as: UTF8.self)
 }
 
@@ -164,10 +166,10 @@ private func refused(_ code: String, message: String = "") -> String {
   #"{"code":"\#(code)","message":"\#(message)","retryAfter":0}"#
 }
 
-private struct Loopback: APISignedOutTransport, APISignedInTransport {
+private struct Loopback: OneRPCSignedOutTransport, OneRPCSignedInTransport {
   typealias Failure = Never
 
-  func send(_ request: APIRequest) async -> APIResponse {
+  func send(_ request: OneRPCRequest) async -> OneRPCResponse {
     await answered(to: request).response
   }
 }
@@ -180,8 +182,8 @@ private actor Router {
   private let session = Session()
 
   /// The closure reads what the actor alone holds, and nothing here is Sendable.
-  func answer(to request: APIRequest) async -> (answer: APIAnswer<Failure>, asked: Int) {
-    let answer = await apiAnswer(
+  func answer(to request: OneRPCRequest) async -> (answer: OneRPCAnswer<Failure>, asked: Int) {
+    let answer = await oneRPCAnswer(
       verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
       signedOut: SignedOut(), signedIn: SignedIn()
     ) {
@@ -230,12 +232,14 @@ struct APIServerTests {
     #expect(try await client.whoAmI() == API.WhoAmI.Output(name: "ann"))
     #expect(try await client.listShelves().urlPath == "shelves")
     let full = errorBody("shelfIsFull", message: "take a note out first")
-    await #expect(throws: APICallError<Never>.refused(method: "PutNote", status: 409, error: full))
-    {
+    await #expect(
+      throws: OneRPCCallError<Never>.refused(method: "PutNote", status: 409, error: full)
+    ) {
       try await client.putNote(API.PutNote.Input(note: note(id: "n1"), shelf: "full"))
     }
-    await #expect(throws: APICallError<Never>.refused(method: "DropNote", status: 409, error: full))
-    {
+    await #expect(
+      throws: OneRPCCallError<Never>.refused(method: "DropNote", status: 409, error: full)
+    ) {
       try await client.dropNote(API.DropNote.Input(id: "the shelf's last"))
     }
   }
@@ -261,7 +265,7 @@ struct APIServerTests {
 
   @Test func aClosureThatThrowsReachesNoHandler() async {
     let signedIn = SignedIn()
-    let request = APIRequest.post(name: "PutNote", body: note)
+    let request = OneRPCRequest.post(name: "PutNote", body: note)
     let refused = await answered(to: request, identity: nil, signedIn: signedIn)
     #expect(refused.outcome == .failed(method: "PutNote", .notSignedIn))
     #expect(await signedIn.reached.count == 0)
@@ -399,15 +403,15 @@ struct APIServerTests {
       }
       return
     }
-    #expect(ping.response == APIResponse(status: 200, body: Data("{}".utf8)))
+    #expect(ping.response == OneRPCResponse(status: 200, body: Data("{}".utf8)))
     #expect(ping.outcome == .output(method: "Ping"))
-    #expect(whoAmI.response == APIResponse(status: 200, body: Data(#"{"name":"ann"}"#.utf8)))
+    #expect(whoAmI.response == OneRPCResponse(status: 200, body: Data(#"{"name":"ann"}"#.utf8)))
     #expect(whoAmI.outcome == .output(method: "WhoAmI"))
   }
 
   @Test func aMethodWithNoOutputIsAnswered200AndAnEmptyObjectFromItsHandler() async {
     let dropped = await answered(to: .post(name: "DropNote", body: Data(#"{"id":"n1"}"#.utf8)))
-    #expect(dropped.response == APIResponse(status: 200, body: Data("{}".utf8)))
+    #expect(dropped.response == OneRPCResponse(status: 200, body: Data("{}".utf8)))
     #expect(dropped.outcome == .output(method: "DropNote"))
     let last = Data(#"{"id":"the shelf's last"}"#.utf8)
     let kept = await answered(to: .post(name: "DropNote", body: last))
@@ -433,7 +437,7 @@ struct APIServerTests {
   /// An HTTP server hands over any verb, and one in other letters is another verb.
   @Test(arguments: ["HEAD", "OPTIONS", "PUT", "get", "post", ""])
   func aVerbThatIsNeitherGETNorPOSTIsAnswered405(verb: String) async {
-    for (name, allowed) in [("ListShelves", APIVerb.get), ("PutNote", .post)] {
+    for (name, allowed) in [("ListShelves", OneRPCVerb.get), ("PutNote", .post)] {
       let answer = await answered(verb: verb, path: "/v1/" + name)
       #expect(answer.response.status == 405)
       #expect(answer.outcome == .unanswered(.wrongVerb(method: name, allowed: allowed)))
@@ -486,7 +490,7 @@ struct APIServerTests {
 
   @Test func anErrorBodyJSONCannotHoldIsAnswered500WithAnEmptyObject() async throws {
     let answer = await answerToPutNote(onShelf: "holds no number")
-    #expect(answer.response == APIResponse(status: 500, body: Data("{}".utf8)))
+    #expect(answer.response == OneRPCResponse(status: 500, body: Data("{}".utf8)))
     #expect(answer.outcome == .failed(method: "PutNote", .holdsNoNumber))
     #expect(answer.unwritableErrorBody == "retryAfter: a value the field cannot hold")
   }
@@ -499,7 +503,7 @@ struct APIServerTests {
     #expect(output.status == 500)
     #expect(text(output) == refused("saysItIsAnOutput"))
     #expect(
-      Failure.holdsNoNumber.response == APIResponse(status: 500, body: Data("{}".utf8)))
+      Failure.holdsNoNumber.response == OneRPCResponse(status: 500, body: Data("{}".utf8)))
   }
 
   @Test func anActorCallsItWithAClosureThatReadsTheActorsOwnState() async throws {
@@ -523,7 +527,7 @@ struct APIServerTests {
   }
 
   @Test func anOutputJSONCannotHoldIsAnswered500() async {
-    let answer = await apiAnswer(
+    let answer = await oneRPCAnswer(
       verb: "GET", path: "/v1/ListShelves", body: Data(), signedOut: NoNumber(),
       signedIn: SignedIn()
     ) { call throws(Failure) in await call("ann") }
@@ -540,13 +544,13 @@ struct APIServerTests {
 
   @Test func anUnansweredRequestsErrorBodyJSONCannotHoldIsAnswered500AndSaysWhichRequest() async {
     let answer = await answered(to: .get(name: "HoldsNoNumber"))
-    #expect(answer.response == APIResponse(status: 500, body: Data("{}".utf8)))
+    #expect(answer.response == OneRPCResponse(status: 500, body: Data("{}".utf8)))
     #expect(answer.outcome == .unanswered(.noSuchMethod(path: "/v1/HoldsNoNumber")))
     #expect(answer.unwritableErrorBody == "retryAfter: a value the field cannot hold")
   }
 }
 
-private struct NoNumber: APISignedOutHandler {
+private struct NoNumber: OneRPCSignedOutHandler {
   func listShelves() async throws(Failure) -> API.ListShelves.Output {
     shelves([shelf(name: "", weight: .nan)], urlPath: "")
   }

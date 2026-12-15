@@ -3,16 +3,16 @@
 // missing and null keys, number precision, times) is tested in github.com/newlix/OneRPC on every shape it writes:
 // add no test of it here.
 
-export type ApiVerb = "GET" | "POST";
+export type OneRPCVerb = "GET" | "POST";
 
 /** One request of the API. Printed, it shows no body, which may hold a token. */
-export class ApiRequest {
-  readonly verb: ApiVerb;
+export class OneRPCRequest {
+  readonly verb: OneRPCVerb;
   /** Its method's name. */
   readonly name: string;
   readonly #body: string | undefined;
 
-  constructor(verb: ApiVerb, name: string, body: string | undefined) {
+  constructor(verb: OneRPCVerb, name: string, body: string | undefined) {
     this.verb = verb;
     this.name = name;
     this.#body = body;
@@ -20,7 +20,7 @@ export class ApiRequest {
 
   /** Relative to the server's base URL. */
   get path(): string {
-    return API_PATH_PREFIX + this.name;
+    return ONERPC_PATH_PREFIX + this.name;
   }
 
   /** The JSON a POST carries; undefined for a GET. */
@@ -30,7 +30,7 @@ export class ApiRequest {
 }
 
 /** What the server answered, whatever its status. */
-export interface ApiResponse {
+export interface OneRPCResponse {
   readonly status: number;
   readonly body: string;
 }
@@ -39,10 +39,10 @@ export interface ApiResponse {
  * Sends one request, its verb, path and body, and returns the answer, whatever the status; it throws when it has no
  * answer to return, and a client's function throws the same.
  */
-export type ApiSend = (request: ApiRequest) => Promise<ApiResponse>;
+export type OneRPCSend = (request: OneRPCRequest) => Promise<OneRPCResponse>;
 
 /** The value of a string the schema does not know, which a later server may send: it is kept, and written as it came. */
-export interface ApiUnknown {
+export interface OneRPCUnknown {
   readonly unknown: string;
 }
 
@@ -50,25 +50,25 @@ export interface ApiUnknown {
  * A text that is not read as a type of the schema, or a value JSON cannot hold. The message says where and what goes
  * there, shelves[0].name: expected a string, and quotes nothing of the value, which may hold a token.
  */
-export class ApiWireError extends Error {
+export class OneRPCWireError extends Error {
   readonly #path: string;
   readonly #why: string;
 
   constructor(path: string, why: string) {
     super(`${path.replace(/^\./, "") || "the body"}: ${why}`);
-    this.name = "ApiWireError";
+    this.name = "OneRPCWireError";
     this.#path = path;
     this.#why = why;
   }
 
   /** The same, in the value at place of what holds it. */
-  under(place: string): ApiWireError {
-    return new ApiWireError(place + this.#path, this.#why);
+  under(place: string): OneRPCWireError {
+    return new OneRPCWireError(place + this.#path, this.#why);
   }
 }
 
 /** What a client's function throws, besides what its send threw. */
-export abstract class ApiCallError extends Error {
+export abstract class OneRPCCallError extends Error {
   /** The method's name. */
   readonly method: string;
 
@@ -79,13 +79,13 @@ export abstract class ApiCallError extends Error {
 }
 
 /** The input holds a value JSON cannot, and nothing was sent. */
-export class ApiUnwritableInput extends ApiCallError {
+export class OneRPCUnwritableInput extends OneRPCCallError {
   /** Where, and what: note.due: a time outside the years -9999 to 9999. */
   readonly why: string;
 
   constructor(method: string, why: string) {
     super(method, `${method}'s input is not written: ${why}`);
-    this.name = "ApiUnwritableInput";
+    this.name = "OneRPCUnwritableInput";
     this.why = why;
   }
 }
@@ -94,18 +94,18 @@ export class ApiUnwritableInput extends ApiCallError {
  * The server answered with another status than 200 and the schema's error body. Printed, it shows nothing of error,
  * which may hold a phone or an email.
  */
-export class ApiRefused extends ApiCallError {
+export class OneRPCRefused extends OneRPCCallError {
   readonly status: number;
-  readonly #error: ApiErrorBody;
+  readonly #error: OneRPCErrorBody;
 
-  constructor(method: string, status: number, error: ApiErrorBody) {
+  constructor(method: string, status: number, error: OneRPCErrorBody) {
     super(method, `${method} was answered ${String(status)}`);
-    this.name = "ApiRefused";
+    this.name = "OneRPCRefused";
     this.status = status;
     this.#error = error;
   }
 
-  get error(): ApiErrorBody {
+  get error(): OneRPCErrorBody {
     return this.#error;
   }
 }
@@ -115,30 +115,30 @@ export class ApiRefused extends ApiCallError {
  * Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
  * Printed, it shows nothing of the response, whose body may hold a token.
  */
-export class ApiUnreadableAnswer extends ApiCallError {
+export class OneRPCUnreadableAnswer extends OneRPCCallError {
   /** Where reading stopped, and what goes there: shelves[0].name: expected a string. */
   readonly why: string;
-  readonly #response: ApiResponse;
+  readonly #response: OneRPCResponse;
 
-  constructor(method: string, response: ApiResponse, why: string) {
+  constructor(method: string, response: OneRPCResponse, why: string) {
     super(method, `${method}'s answer of status ${String(response.status)} is not read: ${why}`);
-    this.name = "ApiUnreadableAnswer";
+    this.name = "OneRPCUnreadableAnswer";
     this.why = why;
     this.#response = response;
   }
 
-  get response(): ApiResponse {
+  get response(): OneRPCResponse {
     return this.#response;
   }
 }
 
-/** A type of the schema as JSON text. Both throw ApiWireError. */
-export interface ApiType<T> {
+/** A type of the schema as JSON text. Both throw OneRPCWireError. */
+export interface OneRPCType<T> {
   readonly read: (text: string) => T;
   readonly write: (value: T) => string;
 }
 
-function apiType<T>(from: (json: unknown) => T, to: (value: T) => string): ApiType<T> {
+function oneRPCType<T>(from: (json: unknown) => T, to: (value: T) => string): OneRPCType<T> {
   return { read: (text) => from(parsed(text)), write: to };
 }
 
@@ -147,13 +147,13 @@ function parsed(text: string): unknown {
     return JSON.parse(text);
   } catch {
     // no cause: the engine's message quotes the text
-    throw new ApiWireError("", "expected JSON");
+    throw new OneRPCWireError("", "expected JSON");
   }
 }
 
-type ApiFields = Readonly<Record<string, unknown>>;
+type OneRPCFields = Readonly<Record<string, unknown>>;
 
-function isFields(json: unknown): json is ApiFields {
+function isFields(json: unknown): json is OneRPCFields {
   return typeof json === "object" && json !== null && !Array.isArray(json);
 }
 
@@ -162,12 +162,12 @@ function at<T>(place: string, work: () => T): T {
   try {
     return work();
   } catch (error) {
-    throw error instanceof ApiWireError ? error.under(place) : error;
+    throw error instanceof OneRPCWireError ? error.under(place) : error;
   }
 }
 
-function expected(what: string, json: unknown): ApiWireError {
-  return new ApiWireError("", `expected ${what}${json === null ? ", found null" : ""}`);
+function expected(what: string, json: unknown): OneRPCWireError {
+  return new OneRPCWireError("", `expected ${what}${json === null ? ", found null" : ""}`);
 }
 
 const wholeNumber = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
@@ -180,7 +180,7 @@ function isTime(milliseconds: number): boolean {
 /** A string may hold half of a character, as "😀".slice(0, 1) does, which no UTF-8 holds and Swift does not read. */
 function whole(text: string): string {
   if (/[\uD800-\uDFFF]/u.test(text)) {
-    throw new ApiWireError("", "a string with half of a character");
+    throw new OneRPCWireError("", "a string with half of a character");
   }
   return text;
 }
@@ -216,9 +216,9 @@ const read = {
     if (typeof json === "number" && Number.isInteger(json) && isTime(json)) {
       return new Date(json);
     }
-    throw new ApiWireError("", "expected a time as the milliseconds since 1970, in the years -9999 to 9999");
+    throw new OneRPCWireError("", "expected a time as the milliseconds since 1970, in the years -9999 to 9999");
   },
-  fields: (json: unknown): ApiFields => {
+  fields: (json: unknown): OneRPCFields => {
     if (isFields(json)) {
       return json;
     }
@@ -227,14 +227,14 @@ const read = {
   nothing: (json: unknown): void => {
     read.fields(json);
   },
-  field: <T>(fields: ApiFields, key: string, from: (json: unknown) => T): T => {
+  field: <T>(fields: OneRPCFields, key: string, from: (json: unknown) => T): T => {
     // a key of its own: every object has a toString and a constructor
     if (!Object.hasOwn(fields, key)) {
-      throw new ApiWireError(`.${key}`, "missing");
+      throw new OneRPCWireError(`.${key}`, "missing");
     }
     return at(`.${key}`, () => from(fields[key]));
   },
-  optionalField: <T>(fields: ApiFields, key: string, from: (json: unknown) => T): T | undefined => {
+  optionalField: <T>(fields: OneRPCFields, key: string, from: (json: unknown) => T): T | undefined => {
     const isNone = !Object.hasOwn(fields, key) || fields[key] === null;
     return isNone ? undefined : read.field(fields, key, from);
   },
@@ -249,17 +249,17 @@ const read = {
   optional: <T>(from: (json: unknown) => T): ((json: unknown) => T | undefined) => {
     return (json) => (json === null ? undefined : from(json));
   },
-  known: <T extends string>(values: readonly T[]): ((json: unknown) => T | ApiUnknown) => {
+  known: <T extends string>(values: readonly T[]): ((json: unknown) => T | OneRPCUnknown) => {
     return (json) => {
       const text = read.text(json);
       return values.find((value) => value === text) ?? { unknown: text };
     };
   },
   /** The one key of cases that fields has; one with none of them or two is refused. */
-  oneOf: <T extends string>(fields: ApiFields, cases: readonly T[]): T => {
+  oneOf: <T extends string>(fields: OneRPCFields, cases: readonly T[]): T => {
     const [first, ...others] = cases.filter((key) => Object.hasOwn(fields, key));
     if (first === undefined || others.length > 0) {
-      throw new ApiWireError("", "a value the field cannot hold");
+      throw new OneRPCWireError("", "a value the field cannot hold");
     }
     return first;
   },
@@ -289,7 +289,7 @@ const write = {
     if (isTime(milliseconds)) {
       return String(milliseconds);
     }
-    throw new ApiWireError("", "a time outside the years -9999 to 9999");
+    throw new OneRPCWireError("", "a time outside the years -9999 to 9999");
   },
   nothing: (): string => {
     return "{}";
@@ -305,24 +305,31 @@ const write = {
     return value === undefined ? "" : write.field(key, value, to);
   },
   list: <T>(to: (value: T) => string): ((values: readonly T[]) => string) => {
+    const item = (values: readonly T[], value: T, index: number): string => {
+      // new Array<string>(2) holds no string, whatever its type says
+      if (!Object.hasOwn(values, index)) {
+        throw new OneRPCWireError("", "an item never set");
+      }
+      return to(value);
+    };
+    // Array.from and not map, which skips an item never set
     return (values) =>
-      // Array.from and not map, which skips an item never set
-      `[${Array.from(values, (value, index) => at(`[${String(index)}]`, () => to(value))).join(",")}]`;
+      `[${Array.from(values, (value, index) => at(`[${String(index)}]`, () => item(values, value, index))).join(",")}]`;
   },
   optional: <T>(to: (value: T) => string): ((value: T | undefined) => string) => {
     return (value) => (value === undefined ? "null" : to(value));
   },
-  known: (value: string | ApiUnknown): string => {
+  known: (value: string | OneRPCUnknown): string => {
     return write.text(typeof value === "string" ? value : value.unknown);
   },
 };
 
 const client = {
-  get: async <O>(send: ApiSend, method: string, from: (json: unknown) => O): Promise<O> => {
-    return client.answer(send, new ApiRequest("GET", method, undefined), from);
+  get: async <O>(send: OneRPCSend, method: string, from: (json: unknown) => O): Promise<O> => {
+    return client.answer(send, new OneRPCRequest("GET", method, undefined), from);
   },
   post: async <I, O>(
-    send: ApiSend,
+    send: OneRPCSend,
     method: string,
     input: I,
     to: (input: I) => string,
@@ -332,29 +339,31 @@ const client = {
     try {
       body = to(input);
     } catch (error) {
-      throw error instanceof ApiWireError ? new ApiUnwritableInput(method, error.message) : error;
+      throw error instanceof OneRPCWireError ? new OneRPCUnwritableInput(method, error.message) : error;
     }
-    return client.answer(send, new ApiRequest("POST", method, body), from);
+    return client.answer(send, new OneRPCRequest("POST", method, body), from);
   },
-  answer: async <O>(send: ApiSend, request: ApiRequest, from: (json: unknown) => O): Promise<O> => {
+  answer: async <O>(send: OneRPCSend, request: OneRPCRequest, from: (json: unknown) => O): Promise<O> => {
     const response = await send(request);
     try {
       if (response.status === 200) {
         return from(parsed(response.body));
       }
-      throw new ApiRefused(request.name, response.status, ApiErrorBody$read(parsed(response.body)));
+      throw new OneRPCRefused(request.name, response.status, OneRPCErrorBody$read(parsed(response.body)));
     } catch (error) {
-      throw error instanceof ApiWireError ? new ApiUnreadableAnswer(request.name, response, error.message) : error;
+      throw error instanceof OneRPCWireError
+        ? new OneRPCUnreadableAnswer(request.name, response, error.message)
+        : error;
     }
   },
 };
 
 /** What every method's path starts with, relative to the server's base URL. */
-const API_PATH_PREFIX = "v2/";
+const ONERPC_PATH_PREFIX = "v2/";
 
-export type ApiErrorBody = ErrorBody;
+export type OneRPCErrorBody = ErrorBody;
 
-function ApiErrorBody$read(json: unknown): ApiErrorBody {
+function OneRPCErrorBody$read(json: unknown): OneRPCErrorBody {
   return ErrorBody$read(json);
 }
 
@@ -405,12 +414,12 @@ function PutNote$Output$write(value: PutNote.Output): string {
   return write.fields([write.field("notes", value.notes, write.list(write.text))]);
 }
 
-/** Each type as JSON text, for a document, or a cache of the app's own: ApiJson.ErrorBody.read(text). */
-export const ApiJson = {
-  ErrorBody: apiType<ErrorBody>(ErrorBody$read, ErrorBody$write),
+/** Each type as JSON text, for a document, or a cache of the app's own: OneRPCJson.ErrorBody.read(text). */
+export const OneRPCJson = {
+  ErrorBody: oneRPCType<ErrorBody>(ErrorBody$read, ErrorBody$write),
   PutNote: {
-    Input: apiType<PutNote.Input>(PutNote$Input$read, PutNote$Input$write),
-    Output: apiType<PutNote.Output>(PutNote$Output$read, PutNote$Output$write),
+    Input: oneRPCType<PutNote.Input>(PutNote$Input$read, PutNote$Input$write),
+    Output: oneRPCType<PutNote.Output>(PutNote$Output$read, PutNote$Output$write),
   },
 };
 
@@ -418,18 +427,18 @@ export const ApiJson = {
  * Calls a method over send, whose requests are
  * the Get and SignedOut methods', called before sign-in: they take no token.
  */
-export class ApiSignedOutClient {
-  constructor(_send: ApiSend) {}
+export class OneRPCSignedOutClient {
+  constructor(_send: OneRPCSend) {}
 }
 
 /**
  * Calls a method over send, whose requests are
  * the SignedIn methods': each carries what tells the server who calls.
  */
-export class ApiSignedInClient {
-  readonly #send: ApiSend;
+export class OneRPCSignedInClient {
+  readonly #send: OneRPCSend;
 
-  constructor(send: ApiSend) {
+  constructor(send: OneRPCSend) {
     this.#send = send;
   }
 

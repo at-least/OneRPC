@@ -3,11 +3,11 @@
 /// Sources/Runtime/API/Runtime.swift, after its imports.
 let apiRuntime = #"""
 /// One request of the API: name is its method's, the path after API.pathPrefix.
-public enum APIRequest: Hashable, Sendable {
+public enum OneRPCRequest: Hashable, Sendable {
   case get(name: String)
   case post(name: String, body: Data)
 
-  public var verb: APIVerb {
+  public var verb: OneRPCVerb {
     switch self {
     case .get: .get
     case .post: .post
@@ -32,13 +32,13 @@ public enum APIRequest: Hashable, Sendable {
   }
 }
 
-public enum APIVerb: String, Sendable {
+public enum OneRPCVerb: String, Sendable {
   case get = "GET"
   case post = "POST"
 }
 
-/// The status and body of one answer: what a transport returns and what apiAnswer gives the server to send.
-public struct APIResponse: Hashable, Sendable {
+/// The status and body of one answer: what a transport returns and what oneRPCAnswer gives the server to send.
+public struct OneRPCResponse: Hashable, Sendable {
   public var status: Int
   public var body: Data
 
@@ -49,23 +49,23 @@ public struct APIResponse: Hashable, Sendable {
 }
 
 /// Everything a method's client function throws.
-public enum APICallError<Failure: Error>: Error {
+public enum OneRPCCallError<Failure: Error>: Error {
   /// The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999); nothing was
   /// sent.
   case unwritableInput(method: String, why: String)
   /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
   case sendFailed(method: String, failure: Failure)
   /// The server answered with another status than 200 and the schema's error body.
-  case refused(method: String, status: Int, error: APIErrorBody)
+  case refused(method: String, status: Int, error: OneRPCErrorBody)
   /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
   /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
   /// why names the place and quotes nothing of the body, which may hold a token.
-  case unreadableAnswer(method: String, response: APIResponse, why: String)
+  case unreadableAnswer(method: String, response: OneRPCResponse, why: String)
 }
 
-extension APICallError: Equatable where Failure: Equatable {}
+extension OneRPCCallError: Equatable where Failure: Equatable {}
 
-extension APICallError: CustomStringConvertible {
+extension OneRPCCallError: CustomStringConvertible {
   /// What a log holds: no field of the error body, which may hold a phone or an email, and nothing of another body.
   public var description: String {
     switch self {
@@ -81,33 +81,33 @@ extension APICallError: CustomStringConvertible {
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the Get and SignedOut methods', called before sign-in: they take no
 /// token. An API with no such method has it too, with no function.
-public protocol APISignedOutTransport: Sendable {
+public protocol OneRPCSignedOutTransport: Sendable {
   associatedtype Failure: Error
 
-  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: OneRPCRequest) async throws(Failure) -> OneRPCResponse
 }
 
 /// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
 /// has no answer to return. Its requests are the SignedIn methods': each carries what tells the server who calls.
 /// An API with no such method has it too, with no function.
-public protocol APISignedInTransport: Sendable {
+public protocol OneRPCSignedInTransport: Sendable {
   associatedtype Failure: Error
 
-  func send(_ request: APIRequest) async throws(Failure) -> APIResponse
+  func send(_ request: OneRPCRequest) async throws(Failure) -> OneRPCResponse
 }
 
-// on the error type: its Failure is send's, and APICallError.answer is no method of the schema's own name
-extension APICallError {
+// on the error type: its Failure is send's, and OneRPCCallError.answer is no method of the schema's own name
+extension OneRPCCallError {
   /// What send answers to request, read as the method's output, or thrown.
   fileprivate static func answer<Output: Decodable & Sendable>(
-    to request: APIRequest, send: (APIRequest) async throws(Failure) -> APIResponse
+    to request: OneRPCRequest, send: (OneRPCRequest) async throws(Failure) -> OneRPCResponse
   ) async throws(Self) -> Output {
-    let response: APIResponse
+    let response: OneRPCResponse
     do { response = try await send(request) } catch {
       throw .sendFailed(method: request.name, failure: error)
     }
     guard response.status == 200 else {
-      let error: APIErrorBody = try read(response, of: request.name)
+      let error: OneRPCErrorBody = try read(response, of: request.name)
       throw .refused(method: request.name, status: response.status, error: error)
     }
     return try read(response, of: request.name)
@@ -115,30 +115,32 @@ extension APICallError {
 
   /// The same for a POST of input as its JSON; nothing is sent when it is none.
   fileprivate static func answer<Input: Encodable, Output: Decodable & Sendable>(
-    posting input: Input, to method: String, send: (APIRequest) async throws(Failure) -> APIResponse
+    posting input: Input, to method: String,
+    send: (OneRPCRequest) async throws(Failure) -> OneRPCResponse
   ) async throws(Self) -> Output {
     let body: Data
     do {
-      body = try APIWire.encoder.encode(input)
+      body = try OneRPCWire.encoder.encode(input)
     } catch {
-      throw .unwritableInput(method: method, why: APIWire.whyUnwritten(error))
+      throw .unwritableInput(method: method, why: OneRPCWire.whyUnwritten(error))
     }
     return try await answer(to: .post(name: method, body: body), send: send)
   }
 
-  private static func read<Body: Decodable>(_ response: APIResponse, of method: String) throws(Self)
+  private static func read<Body: Decodable>(_ response: OneRPCResponse, of method: String)
+    throws(Self)
     -> Body
   {
     do {
       return try JSONDecoder().decode(Body.self, from: response.body)
     } catch {
-      throw .unreadableAnswer(method: method, response: response, why: APIWire.whyUnread(error))
+      throw .unreadableAnswer(method: method, response: response, why: OneRPCWire.whyUnread(error))
     }
   }
 }
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
-public enum APIWire {
+public enum OneRPCWire {
   /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
   /// writes it.
   public static var encoder: JSONEncoder {
@@ -227,17 +229,17 @@ public enum APIWire {
 }
 
 extension KeyedDecodingContainer {
-  /// A time of APIWire.times; a missing or null key is refused.
+  /// A time of OneRPCWire.times; a missing or null key is refused.
   fileprivate func time(forKey key: Key) throws -> Date {
     let refusal = DecodingError.dataCorruptedError(
-      forKey: key, in: self, debugDescription: APIWire.notATime)
+      forKey: key, in: self, debugDescription: OneRPCWire.notATime)
     let milliseconds: Int64
     do { milliseconds = try decode(Int64.self, forKey: key) } catch {
       // a fraction, or a number no Int64 holds, is an error of Foundation's own, not a DecodingError
       if case DecodingError.keyNotFound = error { throw error }
       throw refusal
     }
-    guard APIWire.times.contains(milliseconds) else { throw refusal }
+    guard OneRPCWire.times.contains(milliseconds) else { throw refusal }
     return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
   }
 
@@ -249,13 +251,13 @@ extension KeyedDecodingContainer {
 }
 
 extension KeyedEncodingContainer {
-  /// A time to its nearest millisecond; one outside APIWire.times, or no number, is refused.
+  /// A time to its nearest millisecond; one outside OneRPCWire.times, or no number, is refused.
   fileprivate mutating func encode(time: Date, forKey key: Key) throws {
     guard let milliseconds = Int64(exactly: (time.timeIntervalSince1970 * 1000).rounded()),
-      APIWire.times.contains(milliseconds)
+      OneRPCWire.times.contains(milliseconds)
     else {
       throw EncodingError.invalidValue(
-        time, .init(codingPath: codingPath + [key], debugDescription: APIWire.timeOutside)
+        time, .init(codingPath: codingPath + [key], debugDescription: OneRPCWire.timeOutside)
       )
     }
     try encode(milliseconds, forKey: key)
@@ -267,23 +269,46 @@ extension KeyedEncodingContainer {
   }
 }
 
+// The names these had until 0.19.0: each is refused where it is used, with the name to write, and goes with 0.20.0.
+
+@available(*, unavailable, renamed: "OneRPCRequest")
+public typealias APIRequest = OneRPCRequest
+
+@available(*, unavailable, renamed: "OneRPCVerb")
+public typealias APIVerb = OneRPCVerb
+
+@available(*, unavailable, renamed: "OneRPCResponse")
+public typealias APIResponse = OneRPCResponse
+
+@available(*, unavailable, renamed: "OneRPCSignedOutTransport")
+public typealias APISignedOutTransport = OneRPCSignedOutTransport
+
+@available(*, unavailable, renamed: "OneRPCSignedInTransport")
+public typealias APISignedInTransport = OneRPCSignedInTransport
+
+@available(*, unavailable, renamed: "OneRPCWire")
+public typealias APIWire = OneRPCWire
+
+@available(*, unavailable, renamed: "OneRPCCallError")
+public typealias APICallError<Failure: Error> = OneRPCCallError<Failure>
+
 """#
 
 /// Sources/Runtime/Server/Runtime.swift, after its imports.
 let serverRuntime = #"""
-/// A request apiAnswer answers itself, with neither a handler's output nor what one threw, and why.
-public enum APIUnanswered: Hashable, Sendable {
+/// A request oneRPCAnswer answers itself, with neither a handler's output nor what one threw, and why.
+public enum OneRPCUnanswered: Hashable, Sendable {
   /// The API has no method at this path.
   case noSuchMethod(path: String)
   /// The method is sent with another verb than allowed, the one it has.
-  case wrongVerb(method: String, allowed: APIVerb)
+  case wrongVerb(method: String, allowed: OneRPCVerb)
   /// The body is not the method's input as JSON.
   case unreadableInput(method: String, why: String)
   /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999): the
   /// server's fault.
   case unwritableOutput(method: String, why: String)
 
-  /// The status apiAnswer answers it with.
+  /// The status oneRPCAnswer answers it with.
   public var status: Int {
     switch self {
     case .noSuchMethod: 404
@@ -295,51 +320,51 @@ public enum APIUnanswered: Hashable, Sendable {
 }
 
 /// What a handler throws: the response the caller is answered with in place of the method's output.
-public protocol APIFailure: Error {
+public protocol OneRPCFailure: Error {
   /// The status of its response. 200 is an output's alone: a failure that gives it is answered 500.
   var status: Int { get }
-  var body: APIErrorBody { get }
-  /// What the caller is told when apiAnswer answers the request itself, under that case's own status.
-  static func body(of unanswered: APIUnanswered) -> APIErrorBody
+  var body: OneRPCErrorBody { get }
+  /// What the caller is told when oneRPCAnswer answers the request itself, under that case's own status.
+  static func body(of unanswered: OneRPCUnanswered) -> OneRPCErrorBody
 }
 
-extension APIFailure {
-  /// The response apiAnswer gives when this is thrown, for a request the server refuses before apiAnswer is called.
-  public var response: APIResponse { written.response }
+extension OneRPCFailure {
+  /// The response oneRPCAnswer gives when this is thrown, for a request the server refuses before oneRPCAnswer is called.
+  public var response: OneRPCResponse { written.response }
 
-  fileprivate var written: (response: APIResponse, unwritableErrorBody: String?) {
+  fileprivate var written: (response: OneRPCResponse, unwritableErrorBody: String?) {
     writtenError(body, status: status == 200 ? 500 : status)
   }
 }
 
 /// 500 and {} for a body JSON cannot hold, and why.
-private func writtenError(_ body: APIErrorBody, status: Int) -> (
-  response: APIResponse, unwritableErrorBody: String?
+private func writtenError(_ body: OneRPCErrorBody, status: Int) -> (
+  response: OneRPCResponse, unwritableErrorBody: String?
 ) {
   do {
-    return (APIResponse(status: status, body: try APIWire.encoder.encode(body)), nil)
+    return (OneRPCResponse(status: status, body: try OneRPCWire.encoder.encode(body)), nil)
   } catch {
-    return (APIResponse(status: 500, body: Data("{}".utf8)), APIWire.whyUnwritten(error))
+    return (OneRPCResponse(status: 500, body: Data("{}".utf8)), OneRPCWire.whyUnwritten(error))
   }
 }
 
-/// What apiAnswer gives for one request: the response to send, and what it was answered from.
-public struct APIAnswer<Failure: APIFailure>: Sendable {
+/// What oneRPCAnswer gives for one request: the response to send, and what it was answered from.
+public struct OneRPCAnswer<Failure: OneRPCFailure>: Sendable {
   /// The status and body the server sends as they are.
-  public let response: APIResponse
+  public let response: OneRPCResponse
   public let outcome: Outcome
   /// Why the outcome's error body is one JSON cannot hold, the response then 500 and {}; nil when it was written.
   public let unwritableErrorBody: String?
 
-  // without it the server's module has Swift's own init, and an answer apiAnswer never gave compiles there
-  fileprivate init(response: APIResponse, outcome: Outcome, unwritableErrorBody: String?) {
+  // without it the server's module has Swift's own init, and an answer oneRPCAnswer never gave compiles there
+  fileprivate init(response: OneRPCResponse, outcome: Outcome, unwritableErrorBody: String?) {
     self.response = response
     self.outcome = outcome
     self.unwritableErrorBody = unwritableErrorBody
   }
 
   /// What the response's Allow header holds, which a 405 has and no other response does.
-  public var allowedVerb: APIVerb? {
+  public var allowedVerb: OneRPCVerb? {
     if case .unanswered(.wrongVerb(_, let allowed)) = outcome { allowed } else { nil }
   }
 
@@ -349,21 +374,21 @@ public struct APIAnswer<Failure: APIFailure>: Sendable {
     case output(method: String)
     /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
     case failed(method: String, Failure)
-    /// A request apiAnswer answered itself.
-    case unanswered(APIUnanswered)
+    /// A request oneRPCAnswer answered itself.
+    case unanswered(OneRPCUnanswered)
   }
 }
 
-extension APIAnswer: Equatable where Failure: Equatable {}
-extension APIAnswer.Outcome: Equatable where Failure: Equatable {}
+extension OneRPCAnswer: Equatable where Failure: Equatable {}
+extension OneRPCAnswer.Outcome: Equatable where Failure: Equatable {}
 
-private enum APIAnswerError<Failure: APIFailure>: Error {
-  case unanswered(APIUnanswered)
+private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
+  case unanswered(OneRPCUnanswered)
   case failed(method: String, Failure)
 
-  var answer: APIAnswer<Failure> {
-    let written: (response: APIResponse, unwritableErrorBody: String?)
-    let outcome: APIAnswer<Failure>.Outcome
+  var answer: OneRPCAnswer<Failure> {
+    let written: (response: OneRPCResponse, unwritableErrorBody: String?)
+    let outcome: OneRPCAnswer<Failure>.Outcome
     switch self {
     case .unanswered(let unanswered):
       written = writtenError(Failure.body(of: unanswered), status: unanswered.status)
@@ -372,12 +397,12 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
       written = failure.written
       outcome = .failed(method: method, failure)
     }
-    return APIAnswer(
+    return OneRPCAnswer(
       response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody
     )
   }
 
-  static func allow(_ allowed: APIVerb, sent verb: String, to method: String) throws(Self) {
+  static func allow(_ allowed: OneRPCVerb, sent verb: String, to method: String) throws(Self) {
     if verb != allowed.rawValue {
       throw .unanswered(.wrongVerb(method: method, allowed: allowed))
     }
@@ -387,18 +412,29 @@ private enum APIAnswerError<Failure: APIFailure>: Error {
     do {
       return try JSONDecoder().decode(Input.self, from: body)
     } catch {
-      throw .unanswered(.unreadableInput(method: method, why: APIWire.whyUnread(error)))
+      throw .unanswered(.unreadableInput(method: method, why: OneRPCWire.whyUnread(error)))
     }
   }
 
   static func output<Output: Encodable>(_ output: Output, of method: String) throws(Self) -> Data {
     do {
-      return try APIWire.encoder.encode(output)
+      return try OneRPCWire.encoder.encode(output)
     } catch {
-      throw .unanswered(.unwritableOutput(method: method, why: APIWire.whyUnwritten(error)))
+      throw .unanswered(.unwritableOutput(method: method, why: OneRPCWire.whyUnwritten(error)))
     }
   }
 }
+
+// The names these had until 0.19.0: each is refused where it is used, with the name to write, and goes with 0.20.0.
+
+@available(*, unavailable, renamed: "OneRPCUnanswered")
+public typealias APIUnanswered = OneRPCUnanswered
+
+@available(*, unavailable, renamed: "OneRPCFailure")
+public typealias APIFailure = OneRPCFailure
+
+@available(*, unavailable, renamed: "OneRPCAnswer")
+public typealias APIAnswer<Failure: OneRPCFailure> = OneRPCAnswer<Failure>
 
 """#
 
@@ -432,15 +468,15 @@ import kotlinx.serialization.serializer
  * The one Json of the wire format: a key it does not know is skipped, a missing or null key is null
  * for a nullable field and refused for any other, and a null writes no key.
  */
-public val ApiJson: Json = Json { ignoreUnknownKeys = true }
+public val OneRPCJson: Json = Json { ignoreUnknownKeys = true }
 
 /**
  * A time as the milliseconds since 1970, a finer time written as the nearest. One outside
- * [API_TIMES] is refused, read and written.
+ * [ONERPC_TIMES] is refused, read and written.
  */
-public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
+public object OneRPCTimeSerializer : KSerializer<kotlin.time.Instant> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiTime", PrimitiveKind.LONG)
+        PrimitiveSerialDescriptor("OneRPCTime", PrimitiveKind.LONG)
 
     override fun serialize(encoder: Encoder, value: kotlin.time.Instant) {
         val milliseconds = value.toEpochMilliseconds()
@@ -448,19 +484,21 @@ public object ApiTimeSerializer : KSerializer<kotlin.time.Instant> {
         val half = if (milliseconds < 0) 500_001 else 500_000
         val pastTheHalf = value.nanosecondsOfSecond % 1_000_000 >= half
         val nearest = if (pastTheHalf) milliseconds + 1 else milliseconds
-        require(nearest in API_TIMES) { "a time is outside the years -9999 to 9999" }
+        require(nearest in ONERPC_TIMES) { "a time is outside the years -9999 to 9999" }
         encoder.encodeLong(nearest)
     }
 
     override fun deserialize(decoder: Decoder): kotlin.time.Instant =
         kotlin.time.Instant.fromEpochMilliseconds(
-            decoder.literal(API_NOT_A_TIME) { text -> whole(text)?.takeIf { it in API_TIMES } },
+            decoder.literal(ONERPC_NOT_A_TIME) { text ->
+                whole(text)?.takeIf { it in ONERPC_TIMES }
+            },
         )
 }
 
-private object ApiLongSerializer : KSerializer<Long> {
+private object OneRPCLongSerializer : KSerializer<Long> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiLong", PrimitiveKind.LONG)
+        PrimitiveSerialDescriptor("OneRPCLong", PrimitiveKind.LONG)
 
     override fun serialize(encoder: Encoder, value: Long) {
         encoder.encodeLong(value)
@@ -469,16 +507,16 @@ private object ApiLongSerializer : KSerializer<Long> {
     override fun deserialize(decoder: Decoder): Long = decoder.literal { whole(it) }
 }
 
-private object ApiDoubleSerializer : KSerializer<Double> {
+private object OneRPCDoubleSerializer : KSerializer<Double> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiDouble", PrimitiveKind.DOUBLE)
+        PrimitiveSerialDescriptor("OneRPCDouble", PrimitiveKind.DOUBLE)
 
     override fun serialize(encoder: Encoder, value: Double) {
         encoder.encodeDouble(value)
     }
 
     override fun deserialize(decoder: Decoder): Double = decoder.literal {
-        it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf { read ->
+        it.takeIf(ONERPC_NUMBER::matches)?.toDouble()?.takeIf { read ->
             read.isFinite() && (read != 0.0 || isZero(it))
         }
     }
@@ -487,9 +525,9 @@ private object ApiDoubleSerializer : KSerializer<Double> {
     private fun isZero(number: String) = number.takeWhile { it !in "eE" }.none { it in '1'..'9' }
 }
 
-private object ApiBooleanSerializer : KSerializer<Boolean> {
+private object OneRPCBooleanSerializer : KSerializer<Boolean> {
     override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("ApiBoolean", PrimitiveKind.BOOLEAN)
+        PrimitiveSerialDescriptor("OneRPCBoolean", PrimitiveKind.BOOLEAN)
 
     override fun serialize(encoder: Encoder, value: Boolean) {
         encoder.encodeBoolean(value)
@@ -532,11 +570,11 @@ private fun Decoder.pathOfTheValueRead(): String =
     }
 
 /** What a value that is no time is told. */
-private const val API_NOT_A_TIME =
+private const val ONERPC_NOT_A_TIME =
     "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
 
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
-private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
+private val ONERPC_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
 
 /**
  * 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. Swift reads a
@@ -544,7 +582,7 @@ private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toReg
  * numbers, it reads the digits.
  */
 private fun whole(text: String): Long? {
-    val near = text.takeIf(API_NUMBER::matches)?.toDouble() ?: return null
+    val near = text.takeIf(ONERPC_NUMBER::matches)?.toDouble() ?: return null
     val twoTo53 = 9007199254740992.0
     if (near > -twoTo53 && near < twoTo53) {
         return near.toLong().takeIf { it.toDouble() == near }
@@ -560,9 +598,9 @@ private fun whole(text: String): Long? {
  * The milliseconds since 1970 of the years -9999 to 9999 in UTC, which a time is in, as in Swift: a
  * server that counts them in microseconds in a Long has room for it.
  */
-private val API_TIMES = -377_705_116_800_000L..253_402_300_799_999L
+private val ONERPC_TIMES = -377_705_116_800_000L..253_402_300_799_999L
 
-public enum class ApiVerb {
+public enum class OneRPCVerb {
     GET,
     POST,
 }
@@ -571,23 +609,23 @@ public enum class ApiVerb {
  * One request of the API: [name] is its method's, and [body] is the JSON a POST carries, null for a
  * GET.
  */
-public data class ApiRequest(
-    public val verb: ApiVerb,
+public data class OneRPCRequest(
+    public val verb: OneRPCVerb,
     public val name: String,
     public val body: String?,
 ) {
     /** Relative to the server's base URL. */
     public val path: String
-        get() = API_PATH_PREFIX + name
+        get() = ONERPC_PATH_PREFIX + name
 
     /** Its body's length alone, as the body may hold a token. */
-    override fun toString(): String = "ApiRequest($verb $path, ${body?.length ?: 0} characters)"
+    override fun toString(): String = "OneRPCRequest($verb $path, ${body?.length ?: 0} characters)"
 }
 
 /** What the server answered, whatever its status. */
-public data class ApiResponse(public val status: Int, public val body: String) {
+public data class OneRPCResponse(public val status: Int, public val body: String) {
     /** Its body's length alone, as the body may hold a token. */
-    override fun toString(): String = "ApiResponse($status, ${body.length} characters)"
+    override fun toString(): String = "OneRPCResponse($status, ${body.length} characters)"
 }
 
 /**
@@ -595,8 +633,8 @@ public data class ApiResponse(public val status: Int, public val body: String) {
  * throws when it has no answer to return. Its requests are the Get and SignedOut methods', called
  * before sign-in: they take no token.
  */
-public fun interface ApiSignedOutTransport {
-    public suspend fun send(request: ApiRequest): ApiResponse
+public fun interface OneRPCSignedOutTransport {
+    public suspend fun send(request: OneRPCRequest): OneRPCResponse
 }
 
 /**
@@ -604,19 +642,19 @@ public fun interface ApiSignedOutTransport {
  * throws when it has no answer to return. Its requests are the SignedIn methods': each carries what
  * tells the server who calls.
  */
-public fun interface ApiSignedInTransport {
-    public suspend fun send(request: ApiRequest): ApiResponse
+public fun interface OneRPCSignedInTransport {
+    public suspend fun send(request: OneRPCRequest): OneRPCResponse
 }
 
 /** What a method's client function throws, besides what send threw. */
-public sealed class ApiCallException(message: String) : Exception(message)
+public sealed class OneRPCCallException(message: String) : Exception(message)
 
 /**
  * The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to
  * 9999); nothing was sent.
  */
-public class ApiUnwritableInput(public val method: String) :
-    ApiCallException(
+public class OneRPCUnwritableInput(public val method: String) :
+    OneRPCCallException(
         "$method's input is not written as JSON: a Double in it is no number, or a time is outside the years -9999 to 9999",
     )
 
@@ -624,11 +662,11 @@ public class ApiUnwritableInput(public val method: String) :
  * The server answered with another status than 200 and the schema's error body. The message quotes
  * nothing of [error], which may hold a phone or an email.
  */
-public class ApiRefused(
+public class OneRPCRefused(
     public val method: String,
     public val status: Int,
-    public val error: ApiErrorBody,
-) : ApiCallException("$method was answered $status")
+    public val error: OneRPCErrorBody,
+) : OneRPCCallException("$method was answered $status")
 
 /**
  * The body is not JSON of what its status says it holds: a 200's the method's output, another's the
@@ -637,32 +675,36 @@ public class ApiRefused(
  * method is not known to have run: a proxy may have answered for the server. The message quotes
  * nothing of the body, which may hold a token.
  */
-public class ApiUnreadableAnswer(
+public class OneRPCUnreadableAnswer(
     public val method: String,
-    public val response: ApiResponse,
+    public val response: OneRPCResponse,
     public val place: String,
     public val expected: String? = null,
 ) :
-    ApiCallException(
+    OneRPCCallException(
         "$method's answer of status ${response.status} is not read at $place" +
             expected?.let { ": $it" }.orEmpty(),
     )
 
-private val apiErrorBodySerializer = serializer<ApiErrorBody>()
+private val oneRPCErrorBodySerializer = serializer<OneRPCErrorBody>()
 
-private fun <O> answer(response: ApiResponse, method: String, serializer: KSerializer<O>): O {
+private fun <O> answer(response: OneRPCResponse, method: String, serializer: KSerializer<O>): O {
     if (response.status != 200) {
-        throw ApiRefused(method, response.status, read(response, method, apiErrorBodySerializer))
+        throw OneRPCRefused(
+            method,
+            response.status,
+            read(response, method, oneRPCErrorBodySerializer),
+        )
     }
     return read(response, method, serializer)
 }
 
-private fun <T> read(response: ApiResponse, method: String, serializer: KSerializer<T>): T =
+private fun <T> read(response: OneRPCResponse, method: String, serializer: KSerializer<T>): T =
     try {
-        ApiJson.decodeFromString(serializer, response.body)
+        OneRPCJson.decodeFromString(serializer, response.body)
     } catch (e: IllegalArgumentException) {
-        val expected = API_NOT_A_TIME.takeIf { e.message.orEmpty().startsWith(it) }
-        throw ApiUnreadableAnswer(method, response, place(e, serializer), expected)
+        val expected = ONERPC_NOT_A_TIME.takeIf { e.message.orEmpty().startsWith(it) }
+        throw OneRPCUnreadableAnswer(method, response, place(e, serializer), expected)
     }
 
 /**
@@ -694,28 +736,92 @@ private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): Stri
 
 private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
     try {
-        ApiJson.encodeToString(serializer, input)
+        OneRPCJson.encodeToString(serializer, input)
     } catch (expected: IllegalArgumentException) {
         // no cause: an older kotlinx.serialization quotes the input in its message
-        throw ApiUnwritableInput(method)
+        throw OneRPCUnwritableInput(method)
     }
 
 /** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
-@Serializable private data object ApiNothing
+@Serializable private data object OneRPCNothing
+
+// The names these had until 0.19.0: each is refused where it is used,
+// with the name to write, and goes with 0.20.0.
+
+@Deprecated(
+    "Write OneRPCTimeSerializer.",
+    ReplaceWith("OneRPCTimeSerializer"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiTimeSerializer = OneRPCTimeSerializer
+
+@Deprecated("Write OneRPCVerb.", ReplaceWith("OneRPCVerb"), DeprecationLevel.ERROR)
+public typealias ApiVerb = OneRPCVerb
+
+@Deprecated("Write OneRPCRequest.", ReplaceWith("OneRPCRequest"), DeprecationLevel.ERROR)
+public typealias ApiRequest = OneRPCRequest
+
+@Deprecated("Write OneRPCResponse.", ReplaceWith("OneRPCResponse"), DeprecationLevel.ERROR)
+public typealias ApiResponse = OneRPCResponse
+
+@Deprecated(
+    "Write OneRPCSignedOutTransport.",
+    ReplaceWith("OneRPCSignedOutTransport"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiSignedOutTransport = OneRPCSignedOutTransport
+
+@Deprecated(
+    "Write OneRPCSignedInTransport.",
+    ReplaceWith("OneRPCSignedInTransport"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiSignedInTransport = OneRPCSignedInTransport
+
+@Deprecated(
+    "Write OneRPCCallException.",
+    ReplaceWith("OneRPCCallException"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiCallException = OneRPCCallException
+
+@Deprecated(
+    "Write OneRPCUnwritableInput.",
+    ReplaceWith("OneRPCUnwritableInput"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiUnwritableInput = OneRPCUnwritableInput
+
+@Deprecated("Write OneRPCRefused.", ReplaceWith("OneRPCRefused"), DeprecationLevel.ERROR)
+public typealias ApiRefused = OneRPCRefused
+
+@Deprecated(
+    "Write OneRPCUnreadableAnswer.",
+    ReplaceWith("OneRPCUnreadableAnswer"),
+    DeprecationLevel.ERROR,
+)
+public typealias ApiUnreadableAnswer = OneRPCUnreadableAnswer
+
+@Deprecated("Write OneRPCErrorBody.", ReplaceWith("OneRPCErrorBody"), DeprecationLevel.ERROR)
+public typealias ApiErrorBody = OneRPCErrorBody
+
+@Deprecated("Write OneRPCJson.", ReplaceWith("OneRPCJson"), DeprecationLevel.ERROR)
+public val ApiJson: Json
+    get() = OneRPCJson
 """#
 
 /// integration/typescript/src/Runtime.ts, above the schema's part.
 let typeScriptRuntime = ##"""
-export type ApiVerb = "GET" | "POST";
+export type OneRPCVerb = "GET" | "POST";
 
 /** One request of the API. Printed, it shows no body, which may hold a token. */
-export class ApiRequest {
-  readonly verb: ApiVerb;
+export class OneRPCRequest {
+  readonly verb: OneRPCVerb;
   /** Its method's name. */
   readonly name: string;
   readonly #body: string | undefined;
 
-  constructor(verb: ApiVerb, name: string, body: string | undefined) {
+  constructor(verb: OneRPCVerb, name: string, body: string | undefined) {
     this.verb = verb;
     this.name = name;
     this.#body = body;
@@ -723,7 +829,7 @@ export class ApiRequest {
 
   /** Relative to the server's base URL. */
   get path(): string {
-    return API_PATH_PREFIX + this.name;
+    return ONERPC_PATH_PREFIX + this.name;
   }
 
   /** The JSON a POST carries; undefined for a GET. */
@@ -733,7 +839,7 @@ export class ApiRequest {
 }
 
 /** What the server answered, whatever its status. */
-export interface ApiResponse {
+export interface OneRPCResponse {
   readonly status: number;
   readonly body: string;
 }
@@ -742,10 +848,10 @@ export interface ApiResponse {
  * Sends one request, its verb, path and body, and returns the answer, whatever the status; it throws when it has no
  * answer to return, and a client's function throws the same.
  */
-export type ApiSend = (request: ApiRequest) => Promise<ApiResponse>;
+export type OneRPCSend = (request: OneRPCRequest) => Promise<OneRPCResponse>;
 
 /** The value of a string the schema does not know, which a later server may send: it is kept, and written as it came. */
-export interface ApiUnknown {
+export interface OneRPCUnknown {
   readonly unknown: string;
 }
 
@@ -753,25 +859,25 @@ export interface ApiUnknown {
  * A text that is not read as a type of the schema, or a value JSON cannot hold. The message says where and what goes
  * there, shelves[0].name: expected a string, and quotes nothing of the value, which may hold a token.
  */
-export class ApiWireError extends Error {
+export class OneRPCWireError extends Error {
   readonly #path: string;
   readonly #why: string;
 
   constructor(path: string, why: string) {
     super(`${path.replace(/^\./, "") || "the body"}: ${why}`);
-    this.name = "ApiWireError";
+    this.name = "OneRPCWireError";
     this.#path = path;
     this.#why = why;
   }
 
   /** The same, in the value at place of what holds it. */
-  under(place: string): ApiWireError {
-    return new ApiWireError(place + this.#path, this.#why);
+  under(place: string): OneRPCWireError {
+    return new OneRPCWireError(place + this.#path, this.#why);
   }
 }
 
 /** What a client's function throws, besides what its send threw. */
-export abstract class ApiCallError extends Error {
+export abstract class OneRPCCallError extends Error {
   /** The method's name. */
   readonly method: string;
 
@@ -782,13 +888,13 @@ export abstract class ApiCallError extends Error {
 }
 
 /** The input holds a value JSON cannot, and nothing was sent. */
-export class ApiUnwritableInput extends ApiCallError {
+export class OneRPCUnwritableInput extends OneRPCCallError {
   /** Where, and what: note.due: a time outside the years -9999 to 9999. */
   readonly why: string;
 
   constructor(method: string, why: string) {
     super(method, `${method}'s input is not written: ${why}`);
-    this.name = "ApiUnwritableInput";
+    this.name = "OneRPCUnwritableInput";
     this.why = why;
   }
 }
@@ -797,18 +903,18 @@ export class ApiUnwritableInput extends ApiCallError {
  * The server answered with another status than 200 and the schema's error body. Printed, it shows nothing of error,
  * which may hold a phone or an email.
  */
-export class ApiRefused extends ApiCallError {
+export class OneRPCRefused extends OneRPCCallError {
   readonly status: number;
-  readonly #error: ApiErrorBody;
+  readonly #error: OneRPCErrorBody;
 
-  constructor(method: string, status: number, error: ApiErrorBody) {
+  constructor(method: string, status: number, error: OneRPCErrorBody) {
     super(method, `${method} was answered ${String(status)}`);
-    this.name = "ApiRefused";
+    this.name = "OneRPCRefused";
     this.status = status;
     this.#error = error;
   }
 
-  get error(): ApiErrorBody {
+  get error(): OneRPCErrorBody {
     return this.#error;
   }
 }
@@ -818,30 +924,30 @@ export class ApiRefused extends ApiCallError {
  * Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
  * Printed, it shows nothing of the response, whose body may hold a token.
  */
-export class ApiUnreadableAnswer extends ApiCallError {
+export class OneRPCUnreadableAnswer extends OneRPCCallError {
   /** Where reading stopped, and what goes there: shelves[0].name: expected a string. */
   readonly why: string;
-  readonly #response: ApiResponse;
+  readonly #response: OneRPCResponse;
 
-  constructor(method: string, response: ApiResponse, why: string) {
+  constructor(method: string, response: OneRPCResponse, why: string) {
     super(method, `${method}'s answer of status ${String(response.status)} is not read: ${why}`);
-    this.name = "ApiUnreadableAnswer";
+    this.name = "OneRPCUnreadableAnswer";
     this.why = why;
     this.#response = response;
   }
 
-  get response(): ApiResponse {
+  get response(): OneRPCResponse {
     return this.#response;
   }
 }
 
-/** A type of the schema as JSON text. Both throw ApiWireError. */
-export interface ApiType<T> {
+/** A type of the schema as JSON text. Both throw OneRPCWireError. */
+export interface OneRPCType<T> {
   readonly read: (text: string) => T;
   readonly write: (value: T) => string;
 }
 
-function apiType<T>(from: (json: unknown) => T, to: (value: T) => string): ApiType<T> {
+function oneRPCType<T>(from: (json: unknown) => T, to: (value: T) => string): OneRPCType<T> {
   return { read: (text) => from(parsed(text)), write: to };
 }
 
@@ -850,13 +956,13 @@ function parsed(text: string): unknown {
     return JSON.parse(text);
   } catch {
     // no cause: the engine's message quotes the text
-    throw new ApiWireError("", "expected JSON");
+    throw new OneRPCWireError("", "expected JSON");
   }
 }
 
-type ApiFields = Readonly<Record<string, unknown>>;
+type OneRPCFields = Readonly<Record<string, unknown>>;
 
-function isFields(json: unknown): json is ApiFields {
+function isFields(json: unknown): json is OneRPCFields {
   return typeof json === "object" && json !== null && !Array.isArray(json);
 }
 
@@ -865,12 +971,12 @@ function at<T>(place: string, work: () => T): T {
   try {
     return work();
   } catch (error) {
-    throw error instanceof ApiWireError ? error.under(place) : error;
+    throw error instanceof OneRPCWireError ? error.under(place) : error;
   }
 }
 
-function expected(what: string, json: unknown): ApiWireError {
-  return new ApiWireError("", `expected ${what}${json === null ? ", found null" : ""}`);
+function expected(what: string, json: unknown): OneRPCWireError {
+  return new OneRPCWireError("", `expected ${what}${json === null ? ", found null" : ""}`);
 }
 
 const wholeNumber = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
@@ -883,7 +989,7 @@ function isTime(milliseconds: number): boolean {
 /** A string may hold half of a character, as "😀".slice(0, 1) does, which no UTF-8 holds and Swift does not read. */
 function whole(text: string): string {
   if (/[\uD800-\uDFFF]/u.test(text)) {
-    throw new ApiWireError("", "a string with half of a character");
+    throw new OneRPCWireError("", "a string with half of a character");
   }
   return text;
 }
@@ -919,9 +1025,9 @@ const read = {
     if (typeof json === "number" && Number.isInteger(json) && isTime(json)) {
       return new Date(json);
     }
-    throw new ApiWireError("", "expected a time as the milliseconds since 1970, in the years -9999 to 9999");
+    throw new OneRPCWireError("", "expected a time as the milliseconds since 1970, in the years -9999 to 9999");
   },
-  fields: (json: unknown): ApiFields => {
+  fields: (json: unknown): OneRPCFields => {
     if (isFields(json)) {
       return json;
     }
@@ -930,14 +1036,14 @@ const read = {
   nothing: (json: unknown): void => {
     read.fields(json);
   },
-  field: <T>(fields: ApiFields, key: string, from: (json: unknown) => T): T => {
+  field: <T>(fields: OneRPCFields, key: string, from: (json: unknown) => T): T => {
     // a key of its own: every object has a toString and a constructor
     if (!Object.hasOwn(fields, key)) {
-      throw new ApiWireError(`.${key}`, "missing");
+      throw new OneRPCWireError(`.${key}`, "missing");
     }
     return at(`.${key}`, () => from(fields[key]));
   },
-  optionalField: <T>(fields: ApiFields, key: string, from: (json: unknown) => T): T | undefined => {
+  optionalField: <T>(fields: OneRPCFields, key: string, from: (json: unknown) => T): T | undefined => {
     const isNone = !Object.hasOwn(fields, key) || fields[key] === null;
     return isNone ? undefined : read.field(fields, key, from);
   },
@@ -952,17 +1058,17 @@ const read = {
   optional: <T>(from: (json: unknown) => T): ((json: unknown) => T | undefined) => {
     return (json) => (json === null ? undefined : from(json));
   },
-  known: <T extends string>(values: readonly T[]): ((json: unknown) => T | ApiUnknown) => {
+  known: <T extends string>(values: readonly T[]): ((json: unknown) => T | OneRPCUnknown) => {
     return (json) => {
       const text = read.text(json);
       return values.find((value) => value === text) ?? { unknown: text };
     };
   },
   /** The one key of cases that fields has; one with none of them or two is refused. */
-  oneOf: <T extends string>(fields: ApiFields, cases: readonly T[]): T => {
+  oneOf: <T extends string>(fields: OneRPCFields, cases: readonly T[]): T => {
     const [first, ...others] = cases.filter((key) => Object.hasOwn(fields, key));
     if (first === undefined || others.length > 0) {
-      throw new ApiWireError("", "a value the field cannot hold");
+      throw new OneRPCWireError("", "a value the field cannot hold");
     }
     return first;
   },
@@ -992,7 +1098,7 @@ const write = {
     if (isTime(milliseconds)) {
       return String(milliseconds);
     }
-    throw new ApiWireError("", "a time outside the years -9999 to 9999");
+    throw new OneRPCWireError("", "a time outside the years -9999 to 9999");
   },
   nothing: (): string => {
     return "{}";
@@ -1008,24 +1114,31 @@ const write = {
     return value === undefined ? "" : write.field(key, value, to);
   },
   list: <T>(to: (value: T) => string): ((values: readonly T[]) => string) => {
+    const item = (values: readonly T[], value: T, index: number): string => {
+      // new Array<string>(2) holds no string, whatever its type says
+      if (!Object.hasOwn(values, index)) {
+        throw new OneRPCWireError("", "an item never set");
+      }
+      return to(value);
+    };
+    // Array.from and not map, which skips an item never set
     return (values) =>
-      // Array.from and not map, which skips an item never set
-      `[${Array.from(values, (value, index) => at(`[${String(index)}]`, () => to(value))).join(",")}]`;
+      `[${Array.from(values, (value, index) => at(`[${String(index)}]`, () => item(values, value, index))).join(",")}]`;
   },
   optional: <T>(to: (value: T) => string): ((value: T | undefined) => string) => {
     return (value) => (value === undefined ? "null" : to(value));
   },
-  known: (value: string | ApiUnknown): string => {
+  known: (value: string | OneRPCUnknown): string => {
     return write.text(typeof value === "string" ? value : value.unknown);
   },
 };
 
 const client = {
-  get: async <O>(send: ApiSend, method: string, from: (json: unknown) => O): Promise<O> => {
-    return client.answer(send, new ApiRequest("GET", method, undefined), from);
+  get: async <O>(send: OneRPCSend, method: string, from: (json: unknown) => O): Promise<O> => {
+    return client.answer(send, new OneRPCRequest("GET", method, undefined), from);
   },
   post: async <I, O>(
-    send: ApiSend,
+    send: OneRPCSend,
     method: string,
     input: I,
     to: (input: I) => string,
@@ -1035,19 +1148,21 @@ const client = {
     try {
       body = to(input);
     } catch (error) {
-      throw error instanceof ApiWireError ? new ApiUnwritableInput(method, error.message) : error;
+      throw error instanceof OneRPCWireError ? new OneRPCUnwritableInput(method, error.message) : error;
     }
-    return client.answer(send, new ApiRequest("POST", method, body), from);
+    return client.answer(send, new OneRPCRequest("POST", method, body), from);
   },
-  answer: async <O>(send: ApiSend, request: ApiRequest, from: (json: unknown) => O): Promise<O> => {
+  answer: async <O>(send: OneRPCSend, request: OneRPCRequest, from: (json: unknown) => O): Promise<O> => {
     const response = await send(request);
     try {
       if (response.status === 200) {
         return from(parsed(response.body));
       }
-      throw new ApiRefused(request.name, response.status, ApiErrorBody$read(parsed(response.body)));
+      throw new OneRPCRefused(request.name, response.status, OneRPCErrorBody$read(parsed(response.body)));
     } catch (error) {
-      throw error instanceof ApiWireError ? new ApiUnreadableAnswer(request.name, response, error.message) : error;
+      throw error instanceof OneRPCWireError
+        ? new OneRPCUnreadableAnswer(request.name, response, error.message)
+        : error;
     }
   },
 };

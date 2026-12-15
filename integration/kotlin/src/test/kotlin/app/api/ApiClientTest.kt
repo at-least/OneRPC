@@ -11,17 +11,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A transport of both kinds, so one test double answers every method. */
-private class Transport(private val answer: suspend (ApiRequest) -> ApiResponse) :
-    ApiSignedOutTransport, ApiSignedInTransport {
-    override suspend fun send(request: ApiRequest): ApiResponse = answer(request)
+private class Transport(private val answer: suspend (OneRPCRequest) -> OneRPCResponse) :
+    OneRPCSignedOutTransport, OneRPCSignedInTransport {
+    override suspend fun send(request: OneRPCRequest): OneRPCResponse = answer(request)
 }
 
 class ApiClientTest {
-    private val sent = mutableListOf<ApiRequest>()
+    private val sent = mutableListOf<OneRPCRequest>()
 
     private fun transport(status: Int, body: String) = Transport { request ->
         sent += request
-        ApiResponse(status, body)
+        OneRPCResponse(status, body)
     }
 
     private fun <T> result(call: suspend () -> T): T {
@@ -54,11 +54,11 @@ class ApiClientTest {
             slots = emptyList(),
         )
 
-    private val noteJson = ApiJson.encodeToString(serializer<Note>(), note("n1"))
+    private val noteJson = OneRPCJson.encodeToString(serializer<Note>(), note("n1"))
 
     /** The answer of a listShelves whose one shelf holds these notes. */
     private fun answerHolding(notes: String): String =
-        ApiJson.encodeToString(
+        OneRPCJson.encodeToString(
                 serializer<ListShelves.Output>(),
                 ListShelves.Output(listOf(shelf), "shelves", Extra, markers = emptyList()),
             )
@@ -81,7 +81,7 @@ class ApiClientTest {
         for ((status, body) in answers) {
             val transport = Transport {
                 threads += Thread.currentThread()
-                ApiResponse(status, body)
+                OneRPCResponse(status, body)
             }
             var ended = false
             val call: suspend () -> Unit = { transport.ping() }
@@ -102,24 +102,24 @@ class ApiClientTest {
         val output = result {
             transport(
                     200,
-                    ApiJson.encodeToString(serializer<PutNote.Output>(), PutNote.Output(shelf)),
+                    OneRPCJson.encodeToString(serializer<PutNote.Output>(), PutNote.Output(shelf)),
                 )
                 .putNote(input)
         }
         assertEquals(PutNote.Output(shelf), output)
         assertEquals(1, sent.size)
-        assertEquals(ApiVerb.POST, sent[0].verb)
+        assertEquals(OneRPCVerb.POST, sent[0].verb)
         assertEquals("PutNote", sent[0].name)
         assertEquals("v1/PutNote", sent[0].path)
         val body = checkNotNull(sent[0].body) { "the post was sent with no body" }
-        assertEquals(input, ApiJson.decodeFromString(serializer<PutNote.Input>(), body))
+        assertEquals(input, OneRPCJson.decodeFromString(serializer<PutNote.Input>(), body))
     }
 
     @Test
     fun aGetIsSentToItsMethodsPathWithNoBody() {
         val output = result { transport(200, answerHolding("[]")).listShelves() }
         assertEquals("shelves", output.urlPath)
-        assertEquals(listOf(ApiRequest(ApiVerb.GET, "ListShelves", null)), sent)
+        assertEquals(listOf(OneRPCRequest(OneRPCVerb.GET, "ListShelves", null)), sent)
         assertEquals(listOf("v1/ListShelves"), sent.map { it.path })
     }
 
@@ -127,7 +127,7 @@ class ApiClientTest {
     fun anAnswerOfAnotherStatusThan200IsThrownWithItsStatusAndTheErrorBody() {
         for (status in listOf(404, 204)) {
             val thrown =
-                assertThrows(ApiRefused::class.java) {
+                assertThrows(OneRPCRefused::class.java) {
                     result {
                         transport(status, """{"code":"912345678","message":"","retryAfter":0}""")
                             .listShelves()
@@ -149,17 +149,17 @@ class ApiClientTest {
     fun aJsonObjectWithoutAFieldThatIsNotOptionalIsThrownAsUnreadable() {
         val answers =
             listOf(
-                ApiResponse(401, "{}") to "code",
-                ApiResponse(502, """{"message":"bad gateway"}""") to "code",
-                ApiResponse(401, """{"code":null}""") to "code",
-                ApiResponse(200, "{}") to "shelves",
-                ApiResponse(200, """{"message":"sign in"}""") to "shelves",
-                ApiResponse(200, answerHolding("""[$noteJson,{"origin":{}}]""")) to
+                OneRPCResponse(401, "{}") to "code",
+                OneRPCResponse(502, """{"message":"bad gateway"}""") to "code",
+                OneRPCResponse(401, """{"code":null}""") to "code",
+                OneRPCResponse(200, "{}") to "shelves",
+                OneRPCResponse(200, """{"message":"sign in"}""") to "shelves",
+                OneRPCResponse(200, answerHolding("""[$noteJson,{"origin":{}}]""")) to
                     "shelves[0].notes[1].origin.app",
             )
         for ((answer, place) in answers) {
             val thrown =
-                assertThrows(answer.body, ApiUnreadableAnswer::class.java) {
+                assertThrows(answer.body, OneRPCUnreadableAnswer::class.java) {
                     result { transport(answer.status, answer.body).listShelves() }
                 }
             assertEquals(answer, thrown.response)
@@ -171,11 +171,11 @@ class ApiClientTest {
     fun anotherStatusWhoseBodyIsNoJsonObjectIsThrownAsUnreadableWithTheAnswer() {
         for (body in listOf("a proxy's page", "", "[]", "7", "null", "\"gone\"")) {
             val thrown =
-                assertThrows(ApiUnreadableAnswer::class.java) {
+                assertThrows(OneRPCUnreadableAnswer::class.java) {
                     result { transport(502, body).listShelves() }
                 }
             assertEquals("ListShelves", thrown.method)
-            assertEquals(ApiResponse(502, body), thrown.response)
+            assertEquals(OneRPCResponse(502, body), thrown.response)
         }
     }
 
@@ -192,10 +192,10 @@ class ApiClientTest {
             )) {
             val answer = """{"shelves":[{"opened":$time}]}"""
             val thrown =
-                assertThrows(answer, ApiUnreadableAnswer::class.java) {
+                assertThrows(answer, OneRPCUnreadableAnswer::class.java) {
                     result { transport(200, answer).listShelves() }
                 }
-            assertEquals(ApiResponse(200, answer), thrown.response)
+            assertEquals(OneRPCResponse(200, answer), thrown.response)
             assertEquals("shelves[0].opened", thrown.place)
             assertEquals(
                 "ListShelves's answer of status 200 is not read at shelves[0].opened: " +
@@ -207,7 +207,7 @@ class ApiClientTest {
     }
 
     /** A token or a phone in a body is not in what an app or its crash reporter logs. */
-    private fun printed(thrown: ApiCallException) = thrown.stackTraceToString()
+    private fun printed(thrown: OneRPCCallException) = thrown.stackTraceToString()
 
     @Test
     fun a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndQuotesNothingOfIt() {
@@ -238,11 +238,11 @@ class ApiClientTest {
             )
         for ((body, place) in bodies) {
             val thrown =
-                assertThrows(body, ApiUnreadableAnswer::class.java) {
+                assertThrows(body, OneRPCUnreadableAnswer::class.java) {
                     result { transport(200, body).listShelves() }
                 }
             assertEquals("ListShelves", thrown.method)
-            assertEquals(ApiResponse(200, body), thrown.response)
+            assertEquals(OneRPCResponse(200, body), thrown.response)
             assertEquals(place, thrown.place)
             assertEquals("ListShelves's answer of status 200 is not read at $place", thrown.message)
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
@@ -258,13 +258,13 @@ class ApiClientTest {
                 PutDraft.Input(note = endless, weight = 1.0),
             )) {
             val thrown =
-                assertThrows(ApiUnwritableInput::class.java) {
+                assertThrows(OneRPCUnwritableInput::class.java) {
                     result { transport(200, "{}").putDraft(input) }
                 }
             assertEquals("PutDraft", thrown.method)
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
-        assertEquals(emptyList<ApiRequest>(), sent)
+        assertEquals(emptyList<OneRPCRequest>(), sent)
     }
 
     @Test
@@ -276,9 +276,9 @@ class ApiClientTest {
         assertEquals(WhoAmI.Output(name = "ann"), output)
         assertEquals(
             listOf(
-                ApiRequest(ApiVerb.POST, "Ping", "{}"),
-                ApiRequest(ApiVerb.POST, "DropNote", """{"id":"n1"}"""),
-                ApiRequest(ApiVerb.POST, "WhoAmI", "{}"),
+                OneRPCRequest(OneRPCVerb.POST, "Ping", "{}"),
+                OneRPCRequest(OneRPCVerb.POST, "DropNote", """{"id":"n1"}"""),
+                OneRPCRequest(OneRPCVerb.POST, "WhoAmI", "{}"),
             ),
             sent,
         )
@@ -291,11 +291,11 @@ class ApiClientTest {
         }
         for (body in listOf("[]", "7", "no JSON", "")) {
             val thrown =
-                assertThrows(body, ApiUnreadableAnswer::class.java) {
+                assertThrows(body, OneRPCUnreadableAnswer::class.java) {
                     result { transport(200, body).ping() }
                 }
             assertEquals("Ping", thrown.method)
-            assertEquals(ApiResponse(200, body), thrown.response)
+            assertEquals(OneRPCResponse(200, body), thrown.response)
         }
     }
 
@@ -311,8 +311,8 @@ class ApiClientTest {
 
     @Test
     fun aRequestAndAResponsePrintTheirBodysLengthAlone() {
-        assertEquals("ApiResponse(200, 9 characters)", "${ApiResponse(200, "912345678")}")
-        val request = ApiRequest(ApiVerb.POST, "PutNote", "912345678")
-        assertEquals("ApiRequest(POST v1/PutNote, 9 characters)", "$request")
+        assertEquals("OneRPCResponse(200, 9 characters)", "${OneRPCResponse(200, "912345678")}")
+        val request = OneRPCRequest(OneRPCVerb.POST, "PutNote", "912345678")
+        assertEquals("OneRPCRequest(POST v1/PutNote, 9 characters)", "$request")
     }
 }

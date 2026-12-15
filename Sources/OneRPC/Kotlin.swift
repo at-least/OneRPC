@@ -23,9 +23,9 @@ private func kotlinType(_ type: Wire) -> String {
 /// quotes, which Swift refuses, and has no setting against it.
 private func kotlinReader(_ type: Wire) -> String {
   switch type {
-  case .int, .int64: "@Serializable(with = ApiLongSerializer::class) "
-  case .double: "@Serializable(with = ApiDoubleSerializer::class) "
-  case .bool: "@Serializable(with = ApiBooleanSerializer::class) "
+  case .int, .int64: "@Serializable(with = OneRPCLongSerializer::class) "
+  case .double: "@Serializable(with = OneRPCDoubleSerializer::class) "
+  case .bool: "@Serializable(with = OneRPCBooleanSerializer::class) "
   case .optional(let inner): kotlinReader(inner)
   case .string, .list, .structure, .known, .choice: ""
   }
@@ -33,7 +33,7 @@ private func kotlinReader(_ type: Wire) -> String {
 
 private func kotlinReader(_ type: FieldType) -> String {
   switch type {
-  case .time, .optionalTime: "@Serializable(with = ApiTimeSerializer::class) "
+  case .time, .optionalTime: "@Serializable(with = OneRPCTimeSerializer::class) "
   case .value(let value): kotlinReader(value)
   }
 }
@@ -93,9 +93,9 @@ func kotlinText(
   out += """
 
     /** What every method's path starts with, relative to the server's base URL. */
-    private const val API_PATH_PREFIX = "\(pathPrefix)"
+    private const val ONERPC_PATH_PREFIX = "\(pathPrefix)"
 
-    \(visibility) typealias ApiErrorBody = \(schema.errorBody)
+    \(visibility) typealias OneRPCErrorBody = \(schema.errorBody)
 
 
     """
@@ -120,13 +120,13 @@ func kotlinText(
   for method in schema.methods {
     let function = kotlinName(lowercasingFirst(method.name))
     let name = method.name
-    let serializer = "serializer<\(method.output.map { "\($0.name)" } ?? "ApiNothing")>()"
+    let serializer = "serializer<\(method.output.map { "\($0.name)" } ?? "OneRPCNothing")>()"
     let (returned, pad, close) =
       method.output.map { (": \($0.name) =", "    ", "") } ?? (" {", "    ", "}\n")
     let posted = { (body: String) in
       """
       \(pad)answer(
-      \(pad)    send(ApiRequest(ApiVerb.POST, "\(name)", \(body))),
+      \(pad)    send(OneRPCRequest(OneRPCVerb.POST, "\(name)", \(body))),
       \(pad)    "\(name)",
       \(pad)    \(serializer),
       \(pad))
@@ -138,13 +138,13 @@ func kotlinText(
       case .get:
         (
           "",
-          "\(pad)answer(send(ApiRequest(ApiVerb.GET, \"\(name)\", null)), \"\(name)\", \(serializer))\n"
+          "\(pad)answer(send(OneRPCRequest(OneRPCVerb.GET, \"\(name)\", null)), \"\(name)\", \(serializer))\n"
         )
       case .signedOut(let input?), .signedIn(let input?):
         ("input: \(input.name)", posted("body(input, \"\(name)\", serializer<\(input.name)>())"))
       case .signedOut(nil), .signedIn(nil): ("", posted("\"{}\""))
       }
-    let transport = method.isSignedIn ? "ApiSignedInTransport" : "ApiSignedOutTransport"
+    let transport = method.isSignedIn ? "OneRPCSignedInTransport" : "OneRPCSignedOutTransport"
     functions.append(
       kotlinComment(method.comment, indent: "")
         + "\(visibility) suspend fun \(transport).\(function)(\(parameter))\(returned)\n\(call)\(close)"
@@ -206,7 +206,8 @@ private func declaration(of known: KnownValues, visibility: String) -> String {
 private func declaration(of choice: Choice, visibility: String) -> String {
   let name = choice.name
   var out = kotlinComment(choice.comment, indent: "")
-  out += "@Serializable(with = \(name).ApiCases::class)\n\(visibility) sealed interface \(name) {\n"
+  out +=
+    "@Serializable(with = \(name).OneRPCCases::class)\n\(visibility) sealed interface \(name) {\n"
   var elements = ""
   var written = ""
   var read = ""
@@ -225,7 +226,7 @@ private func declaration(of choice: Choice, visibility: String) -> String {
   }
   return out + """
         /** An object of one key, its case's name; one with none of them or two is refused. */
-        public object ApiCases : KSerializer<\(name)> {
+        public object OneRPCCases : KSerializer<\(name)> {
             override val descriptor: SerialDescriptor =
                 buildClassSerialDescriptor("\(name)") {
     \(elements)            }
