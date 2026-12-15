@@ -2,6 +2,11 @@ import Foundation
 
 // What the gate reads in a program's output or in a file, given as text: no program runs here.
 
+/// The tests a TypeScript file declares: a line that starts with test(".
+public func typeScriptTestsDeclared(in text: String) -> Int {
+  text.split(separator: "\n").count { $0.hasPrefix("test(\"") }
+}
+
 /// The files of the consumer's package README.md's code blocks make, by path: a block whose first line is
 /// `// <path>.swift` is that file, one whose second line starts `// Package.swift:` is the manifest, and the `sh`
 /// block holding the line `swift run generate` is `commands.sh`.

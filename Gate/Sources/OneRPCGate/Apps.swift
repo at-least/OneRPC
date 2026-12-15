@@ -11,6 +11,7 @@ public enum AppStep: String, CaseIterable, Sendable {
   case reducedLinux = "reduced-linux"
   case readme
   case kotlin
+  case typescript
   case swiftDarwin = "swift-darwin"
   case reducedDarwin = "reduced-darwin"
 }
@@ -35,6 +36,7 @@ private func reads(_ step: AppStep) -> [String]? {
     ["integration/swift", "integration/wire.json"]
   case .reducedLinux, .reducedDarwin: ["integration/reduced", "integration/wire.json"]
   case .kotlin: ["integration/kotlin", "integration/wire.json"]
+  case .typescript: ["integration/typescript"]
   }
 }
 
@@ -106,6 +108,7 @@ extension Repository {
       }
       try step(steps, .readme) { try readmePackagePasses() }
       try step(steps, .kotlin) { try kotlinPassed(folder: "\(folder)/kotlin") }
+      try step(steps, .typescript) { try typeScriptPassed() }
       var results: Result<DarwinLeg.Results, Refused> = .failure(
         Refused("the Mac's leg did not start"))
       try steps.check("mac-results") {
@@ -305,6 +308,22 @@ extension Repository {
       .filter { $0.hasSuffix(".xml") }.sorted()
       .compactMap { try? String(contentsOfFile: "\(reportsFolder)/\($0)", encoding: .utf8) }
     try refuseKotlinTestsOtherThan(tests, end: end, output: output, reports: reports)
+    return "\(tests) tests ran, 0 failed"
+  }
+
+  /// The tests in integration/typescript, which node runs with the types stripped and no package: every one its files
+  /// declare ran, and none failed.
+  func typeScriptPassed() throws -> String {
+    let folder = "integration/typescript"
+    let tests = try files(under: ["\(folder)/test"], endingIn: ".test.ts", repository: root)
+      .reduce(0) { $0 + typeScriptTestsDeclared(in: try text($1)) }
+    let (end, output) = try attempt(
+      ["node", "--test", "--test-reporter=tap", "test/*.test.ts"], in: "\(root)/\(folder)")
+    guard end == .exited(0), tests > 0, output.contains("\n# pass \(tests)\n"),
+      output.contains("\n# tests \(tests)\n")
+    else {
+      throw Refused("\(why(output))\nnode --test ended with \(end), and \(tests) tests are to pass")
+    }
     return "\(tests) tests ran, 0 failed"
   }
 }

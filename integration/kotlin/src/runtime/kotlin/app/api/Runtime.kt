@@ -298,9 +298,9 @@ private fun <I> body(input: I, method: String, serializer: KSerializer<I>): Stri
 
 // OneRPC writes what is above into every Kotlin file as it is, with the file's package, and for a
 // library internal in place of each top-level public. Below is what it writes for the schema of
-// kotlinStubSchema in Tests/OneRPCTests/IntegrationTests.swift, which ONERPC_UPDATE=1 swift test
-// writes here: one method, one enum of structs and the error body, so that each part above is
-// called.
+// stubSchema in Tests/OneRPCTests/IntegrationTests.swift, which ONERPC_UPDATE=1 swift test
+// writes here: a method of each kind of caller, one enum of structs and the error body, so that
+// each part above is called.
 
 /** What every method's path starts with, relative to the server's base URL. */
 private const val API_PATH_PREFIX = "v1/"
@@ -316,17 +316,21 @@ public data class E(
 public sealed interface C {
     public data class e(public val value: E) : C
 
+    public data class f(public val value: E) : C
+
     /** An object of one key, its case's name; one with none of them or two is refused. */
     public object ApiCases : KSerializer<C> {
         override val descriptor: SerialDescriptor =
             buildClassSerialDescriptor("C") {
                 element("e", serializer<E>().descriptor)
+                element("f", serializer<E>().descriptor)
             }
 
         override fun serialize(encoder: Encoder, value: C) {
             encoder.encodeStructure(descriptor) {
                 when (value) {
                     is C.e -> encodeSerializableElement(descriptor, 0, serializer<E>(), value.value)
+                    is C.f -> encodeSerializableElement(descriptor, 1, serializer<E>(), value.value)
                 }
             }
         }
@@ -353,7 +357,8 @@ public sealed interface C {
 
         private fun CompositeDecoder.decodeCase(index: Int): C =
             when (index) {
-                else -> C.e(decodeSerializableElement(descriptor, 0, serializer<E>()))
+                0 -> C.e(decodeSerializableElement(descriptor, 0, serializer<E>()))
+                else -> C.f(decodeSerializableElement(descriptor, 1, serializer<E>()))
             }
     }
 }
@@ -367,3 +372,11 @@ public object Ping {
 
 public suspend fun ApiSignedOutTransport.ping(): Ping.Output =
     answer(send(ApiRequest(ApiVerb.GET, "Ping", null)), "Ping", serializer<Ping.Output>())
+
+public suspend fun ApiSignedInTransport.pong() {
+    answer(
+        send(ApiRequest(ApiVerb.POST, "Pong", "{}")),
+        "Pong",
+        serializer<ApiNothing>(),
+    )
+}

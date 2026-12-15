@@ -191,7 +191,8 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "a method is named API, a name the generated files use; give it another name", file: file,
+          "a method is named API; the generated files' own names begin with API, so begin its name with another word",
+          file: file,
           line: 2)
       ])
     ) {

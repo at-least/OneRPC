@@ -3,7 +3,8 @@
 Agents write this project entirely, and it is fully optimized for agent vibe coding and debugging.
 
 Writes both sides' code of an API from one schema: the Swift file a Swift server and its Swift apps compile, and, when
-asked, the Kotlin file of an Android app and the Swift file of the server's handlers. The first two hold the API's
+asked, the Kotlin file of an Android app, the TypeScript file of a web app ([TypeScript](#typescript)) and the Swift
+file of the server's handlers. The first three hold the API's
 types with their JSON names and one client function per method; the server's holds one function per method for the
 server to write, so a method the server does not handle does not compile. A body without a field of the schema is not
 read, in either direction, unless the field is written `T?` ([Required](#required)). The Swift types are public,
@@ -74,7 +75,24 @@ struct ErrorBody: Error {
   or an enum inside another declaration is refused, and so is an enum that inherits anything but `String` or a
   method's kind.
 - A method's name begins with a capital letter and is ASCII letters, digits and `_`, as its path is; it is no struct's
-  or enum's name and no name the generated files use. Its `Input` and `Output` are its own: no field holds them.
+  or enum's name. Its `Input` and `Output` are its own: no field holds them.
+
+## Names
+
+A name that a language the files are written in would take for its own is refused by `generate` or escaped in the file,
+never changed, so an API's names are the same in every language. This holds whatever files the `Config` asks for: a
+released name is never changed, and the language may be asked for later.
+
+- Escaped: a word one language reserves, as a field, a case or a method's function (`default`, `when`, `delete`).
+- Refused as the name of a struct, an enum or a method: a name of the languages' own that the files use (`String`,
+  `List`, `Promise`), and each that is `Api` or `API`, alone or before a capital letter, a digit or `_` (`ApiKey`),
+  used by the files now or not, so that a later version of OneRPC adds its own names without meeting one of a
+  schema's.
+- Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the twelve names every
+  JavaScript object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read
+  as JavaScript's function. Each is free as a JSON name, written in `CodingKeys`.
+- Refused as a method: one whose function JavaScript would call with no one asking, `Then`, `ToJSON` and the same
+  twelve.
 
 ## Comments
 
@@ -87,14 +105,16 @@ generated files where an agent reads it. The schema's text is the whole comment 
   to each.
 - An enum of structs' is on its Swift enum and its Kotlin interface, and a case's on its Swift case and its Kotlin
   class.
+- In TypeScript each is on the type, the field, the member of the union or the client's function it is written for.
 - A method's is on its client function in Swift and in Kotlin and on the function the server's handler protocol
   requires. It is not on the `enum` or `object` that holds the method's types.
 - The comment is the `///` lines right above the declaration, with no blank line between. Its lines are written in
   their order with their text unchanged, blank ones kept and none wrapped. A `//` line is a note the schema alone
   holds, between two `///` lines too.
-- Kotlin ends a comment at `*/` and opens one inside it at `/*`, so its file has `*\/` and `/\*` for them, and a
-  space before a text written right after its `///`. `[name]` and an `@word` that begins a line are written as they
-  are, and KDoc reads them as a link and a tag.
+- Kotlin ends a comment at `*/` and opens one inside it at `/*`, so its file has `*\/` and `/\*` for them, and a space
+  before a text written right after its `///`. TypeScript's has `*\/` too, and `@ ts-` for the `@ts-` of a comment
+  `tsc` obeys. `[name]` and an `@word` that begins a line are written as they are, and KDoc reads them as a link and a
+  tag.
 - A `///` that no generated file would hold is refused, with where to write it: one a blank line cuts off, one after
   code on its line, one on an `import`, on `CodingKeys` or a case of it, on the second name of a `var` or a `case`, at
   the end of a struct, an enum or a file, and one on an `Input` or `Output` with no field, which has no type. So is
@@ -102,18 +122,19 @@ generated files where an agent reads it. The schema's text is the whole comment 
 
 ## Fields
 
-A field is written `var name: Type`, where the name begins with no capital letter and no digit, is letters, digits and `_`, and is not
-`self` or `hashValue` (a JSON name of another spelling is a case's raw value in `CodingKeys`), and the type is `String`, `Bool`, `Int`, `Int64`
-(Kotlin `Long` for both; 64 bits on every server and phone these run on), `Double`, `Date`, `T?` (never `T??`), `[T]`,
-a schema struct, an enum of known values or an enum of structs, each found by its own name, which begins with a capital
-letter. A schema struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field.
-A field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
+A field is written `var name: Type`, where the name begins with no capital letter and no digit, is letters, digits and
+`_`, and is free ([Names](#names); a JSON name of another spelling is a case's raw value in `CodingKeys`), and the
+type is `String`, `Bool`, `Int`, `Int64` (Kotlin `Long` for both; 64 bits on every server and phone these run on, and
+a `number` in [TypeScript](#typescript)), `Double`, `Date`, `T?` (never `T??`), `[T]`, a schema struct, an enum of
+known values or an enum of structs, each found by its own name, which begins with a capital letter. A schema struct
+holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field. A
+field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
 is written plain, and the generated Kotlin file puts it between backticks.
 
 ## Required
 
-A field of type `T` is always in the JSON: a body where its key is missing or null is not read, the same in Swift and
-in Kotlin, for an input, an output, an error body and a document. `T?` is the one way to write a field that may have
+A field of type `T` is always in the JSON: a body where its key is missing or null is not read, the same in each
+language, for an input, an output, an error body and a document. `T?` is the one way to write a field that may have
 no value, and it reads as nil when its key is missing or null. A key the schema does not name is skipped.
 
 - So what another machine answers (a proxy's 200 with `{}`, a captive portal's 401 with `{"message": …}`) is neither
@@ -281,8 +302,8 @@ struct Album {
 
 Its Swift type alone has `json()`, in `API.generated.swift`, so a job that links no handler writes it. It gives the
 same bytes for the same value each time, the keys sorted and `/` as it is, and throws an `EncodingError` for a value
-JSON cannot hold, a `Double` that is no number or a time outside the years -9999 to 9999. The name the document is stored under and its md5 are the
-server's business. No field of a document is named `json`: the function has the name.
+JSON cannot hold, a `Double` that is no number or a time outside the years -9999 to 9999. The name the document is
+stored under and its md5 are the server's business. No field of a document is named `json`: the function has the name.
 
 ```swift
 let bytes = try API.Catalog(albums: albums).json()
@@ -299,7 +320,7 @@ val catalog = ApiJson.decodeFromString(serializer<Catalog>(), text)
 ```
 
 An app skips a key it does not know, and does not read a document that lacks a field of its schema's. Kotlin only
-reads a document: it sorts no keys, so its bytes are others.
+reads a document: it sorts no keys, so its bytes are others. So are those TypeScript writes, in the schema's order.
 
 ## Refusals
 
@@ -323,7 +344,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.18.0"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.19.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -340,7 +361,8 @@ import OneRPC
 func config() -> Config {
   Config(
     version: "v1", module: "API",
-    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"), server: nil)
+    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"),
+    typeScript: nil, server: nil)
 }
 
 /// The package's folder. A function: a global of main.swift is not initialized when the test imports it.
@@ -412,7 +434,8 @@ OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put i
   out, and no compiler asks it to.
 - A change of one method is a method of another name; a change of the error body or of a struct many methods hold is a
   new version: a copy of the schema folder without its `API.released.txt`, `Schema/v2/` beside `Schema/v1/`, with a
-  `Config` of its own whose `version`, `module` and Kotlin package are its own. What nobody calls is left out of it.
+  `Config` of its own whose `version`, `module`, Kotlin package and TypeScript folder are its own. What nobody calls
+  is left out of it.
 - An old version is served until no installed app calls it; then its folders are deleted whole.
 - A file an app keeps on the device in a generated type is read by the app's next version too: its name holds the
   version of the API, or the app drops one it does not read.
@@ -424,6 +447,7 @@ for version in ["v1", "v2"] {
     Config(
       version: version, module: "API" + version,
       kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api." + version),
+      typeScript: TypeScript(folder: "web/src/api/" + version + "/"),
       server: Server(sourceRoot: "Sources/")),
     root: root())
 }
@@ -436,10 +460,11 @@ version's type into the other's, names each with its module, `APIv1.API.Note`. A
 ## Config
 
 A `Config` names the API's version and its module, which give the paths of the schema and of `API.generated.swift`
-under the root given, and the source roots the Kotlin file and the server's go under:
+under the root given, the source roots the Kotlin file and the server's go under, and the TypeScript file's folder:
 
-- `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is `Schema/v1/`, read with its
-  subfolders, and every method's path starts with `v1/`, which the Swift file holds as `API.pathPrefix`.
+- `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is
+  `Schema/v1/`, read with its subfolders, and every method's path starts with `v1/`, which the Swift file holds as
+  `API.pathPrefix`.
 - `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
   reserves: `Sources/API/API.generated.swift` for `"API"`.
 - `server`: `Server(sourceRoot:)`, the folder of the server package's modules, which ends in `/` and may leave root;
@@ -454,6 +479,8 @@ under the root given, and the source roots the Kotlin file and the server's go u
   under the package's folders, `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin
   file. A library other apps take (an SDK) gives `visibility: .internal`: its own module alone sees the file's types
   and functions, and an app that takes the library can name none of them. Left out, it is `.public`.
+- `typeScript`: `TypeScript(folder:)`, the folder `API.generated.ts` is written in, which ends in `/` and may leave
+  root: `"web/src/api/"`. Each version has a folder of its own. `typeScript: nil` writes no TypeScript file.
 - The files' names are fixed, so tools and agents can tell a generated file by its name, and generating overwrites no
   other file.
 
@@ -517,14 +544,14 @@ let output = try await Session(server: server, token: token).putNote(API.PutNote
 
 `send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log; its cases, `.get(name:)`
 and `.post(name:body:)`, are what a server gives `apiAnswer`. A function throws `APICallError<Failure>`, `Failure`
-being what `send` throws, each case with the method's name: `.sendFailed` with what `send` threw, a timeout after the request reached the server too, so
-the server may have run the method; `.refused` for an answer of another status than 200, with the status and the
-schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what its status says it holds,
-its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput` for an input JSON cannot
-hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a time outside the years -9999 to 9999`,
-the same on Linux and the Mac. In Kotlin a function throws `ApiRefused`, whose `error` is an
-`ApiErrorBody`, the schema's error body by a name of its own, `ApiUnreadableAnswer` or `ApiUnwritableInput`, each an
-`ApiCallException`, and what `send` threw as it is.
+being what `send` throws, each case with the method's name: `.sendFailed` with what `send` threw, a timeout after the
+request reached the server too, so the server may have run the method; `.refused` for an answer of another status than
+200, with the status and the schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what
+its status says it holds, its `why` in the words of an unreadable input's ([Server](#server)); and `.unwritableInput`
+for an input JSON cannot hold, before anything is sent, its `why` naming the place and quoting no value, `note.due: a
+time outside the years -9999 to 9999`, the same on Linux and the Mac. In Kotlin a function throws `ApiRefused`, whose
+`error` is an `ApiErrorBody`, the schema's error body by a name of its own, `ApiUnreadableAnswer` or
+`ApiUnwritableInput`, each an `ApiCallException`, and what `send` threw as it is.
 
 An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
 a body that is not read, nor of an input: `.unreadableAnswer` says where it stopped (`shelves[0].name: expected a
@@ -647,35 +674,105 @@ for which the answer's `allowedVerb` is what the server sends as the `Allow` hea
 object`, `note.marks[1]: expected a number` (or `a string`, `true or false`, `an array`, `an object`), `note.tags[1]:
 expected a string, found null`, and `the body is not JSON, or holds a number its field cannot`, two things
 Foundation's decoder tells apart by no place (a fraction for an `Int`, a number past `Int64`); `.unwritableOutput`, an
-output JSON cannot hold, a `Double` that is no number or a time outside the years -9999 to 9999 (500), its `why` naming the place the same way and quoting no
-value: `shelves[0].weight: a value the field cannot hold`. An error body JSON cannot hold is answered 500 with `{}`, under
-the outcome it was the body of, and `unwritableErrorBody` says why in the same words, `retryAfter: a value the field
-cannot hold`; it is nil for every other answer.
+output JSON cannot hold, a `Double` that is no number or a time outside the years -9999 to 9999 (500), its `why`
+naming the place the same way and quoting no value: `shelves[0].weight: a value the field cannot hold`. An error body
+JSON cannot hold is answered 500 with `{}`, under the outcome it was the body of, and `unwritableErrorBody` says why
+in the same words, `retryAfter: a value the field cannot hold`; it is nil for every other answer.
 
 A missing or null key of a field that is no `T?` is `.unreadableInput`, `id: missing` or `id: expected a string, found
 null`, so a handler gets no input with a value the caller did not send. What the value may be (a name that is not
 `""`) the handler checks, and throws its own `Failure` naming the field.
 
+## TypeScript
+
+`API.generated.ts` imports nothing and runs in any browser or runtime with `Object.hasOwn` (2022 on). It compiles with
+`strict` and each stricter flag of TypeScript 6, `erasableSyntaxOnly` too, and holds no `any`, no cast and no default
+export. A web app makes a client of each kind of caller from a function that sends one request:
+
+```ts
+import {
+  ApiRefused,
+  type ApiRequest,
+  type ApiResponse,
+  ApiSignedInClient,
+  ApiSignedOutClient,
+  type Note,
+} from "./api/API.generated.ts";
+
+async function http(request: ApiRequest, token?: string): Promise<ApiResponse> {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (token !== undefined) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const answer = await fetch(`https://api.example.com/${request.path}`, {
+    method: request.verb,
+    headers,
+    body: request.body ?? null,
+  });
+  return { status: answer.status, body: await answer.text() };
+}
+
+export async function keep(note: Note, token: string): Promise<string> {
+  const guest = new ApiSignedOutClient(async (request) => http(request));
+  const session = new ApiSignedInClient(async (request) => http(request, token));
+  try {
+    await session.putNote({ note });
+    return `${String((await guest.listNotes()).notes.length)} notes`;
+  } catch (error) {
+    if (error instanceof ApiRefused && error.status === 409) {
+      return error.error.message;
+    }
+    throw error;
+  }
+}
+```
+
+- A struct is an interface of `readonly` fields, by the schema's names, not the JSON ones. A `T?` is a field that may
+  be left out or `undefined`; `null` is none of it. A method's types are `PutNote.Input` and `PutNote.Output`, as in
+  Swift and Kotlin.
+- `Int`, `Int64` and `Double` are `number`. A whole number past 2^53 - 1 either way, which a `number` does not tell from
+  the next, is refused, read and written, though Swift, Kotlin and the server take it: an ID that large is a `String`
+  in the schema. A time is a `Date`.
+- An enum of known values is the union of its strings and `ApiUnknown`, `{ unknown: string }`, which a value this build
+  does not know is read as, and written back from as it came. So a misspelt value does not compile, and a `switch` has a
+  `default` for the unknown one. `Provider.known` is the list.
+- An enum of structs is a union by `kind`, its struct in `value`: `{ kind: "apple", value: { … } }`. A `switch` over
+  `kind` in a function that returns a value for each does not compile when the schema gains a case.
+- A client's function throws `ApiRefused`, its `error` the schema's error body, `ApiUnreadableAnswer` or
+  `ApiUnwritableInput`, each an `ApiCallError`, the last two with the `why` of [Client](#client), and what `send` threw
+  as it is. Printed or given to `JSON.stringify`, none shows the answer's body or the error body, which may hold a token
+  or a phone; nor does a request its body.
+- `ApiJson` reads and writes each struct and each method's input and output as text, for a document or a cache of the
+  app's own: `ApiJson.Catalog.read(text)`, `ApiJson.Note.write(note)`, `ApiJson.PutNote.Input.write(input)`. They
+  throw `ApiWireError`. `JSON.stringify` of a value is not the API's JSON.
+- It parses with the engine's `JSON.parse`, which hides two things Swift and Kotlin see, and which no server of
+  OneRPC's writes: a number too small for a `Double`, `1e-400`, is read as 0 and not refused, and a key written twice
+  is read at its last and not its first.
+- A string with half of a character, as `"😀".slice(0, 1)` gives, is refused, read and written, as Swift does not read
+  one. Kotlin sends `?` in its place.
+- A web app's linter leaves the file out, as any generated file: an enum of one struct is a `switch` of one case.
+  OneGate does by its first line.
+
 ## Time
 
-A time is a field of type `Date`, or `Date?` for one that may be none. `[Date]` is refused, a list of a struct that holds
-the `Date` being its one form, and so are `Date??` and `Foundation.Date`.
+A time is a field of type `Date`, or `Date?` for one that may be none. `[Date]` is refused, a list of a struct that
+holds the `Date` being its one form, and so are `Date??` and `Foundation.Date`.
 
-On the wire it is the Unix epoch's time in milliseconds, a whole number: `1796976000123`, and before 1970 a number below
-zero. JavaScript's `Date.getTime()` gives it and `new Date(ms)` takes it. The apps hold a Swift `Date` and a Kotlin
-`kotlin.time.Instant`. A `Date?` with no time writes no key, and a missing key and `null` are read as no time; a body that
-lacks a `Date` is not read. Every Kotlin file starts with `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app
-needs no opt-in of its own.
+On the wire it is the Unix epoch's time in milliseconds, a whole number: `1796976000123`, and before 1970 a number
+below zero. JavaScript's `Date.getTime()` gives it and `new Date(ms)` takes it. The apps hold a Swift `Date`, a Kotlin
+`kotlin.time.Instant` and a JavaScript `Date`. A `Date?` with no time writes no key, and a missing key and `null` are
+read as no time; a body that lacks a `Date` is not read. Every Kotlin file starts with
+`@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
 
-- A text is refused, of digits too, and so is a fraction of a millisecond. The refusal says what goes there, in Swift and
-  in Kotlin: `note.due: expected a time as the milliseconds since 1970, in the years -9999 to 9999`. The seconds since
+- A text is refused, of digits too, and so is a fraction of a millisecond. The refusal says what goes there, in each
+  language: `note.due: expected a time as the milliseconds since 1970, in the years -9999 to 9999`. The seconds since
   1970 are such a number too and are read, as a day of January 1970: a body written by hand takes milliseconds.
-- A time is in the years -9999 to 9999 in UTC, the year 0 being 1 BC: both refuse to read or write one outside them, so a
-  server that counts it in microseconds, or takes its `Date` back to an `Int64`, has room for each it is given. Swift's
-  `Date.distantPast` and `Date.distantFuture` are inside, and Kotlin's `DISTANT_PAST` and `DISTANT_FUTURE` outside; no
-  time is nil, not one of these. A database may hold less: PostgreSQL's times start at 4713 BC.
-- The generated types read and write the number themselves, so the client's and the server's coders need no date strategy,
-  and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
+- A time is in the years -9999 to 9999 in UTC, the year 0 being 1 BC: both refuse to read or write one outside them,
+  so a server that counts it in microseconds, or takes its `Date` back to an `Int64`, has room for each it is given.
+  Swift's `Date.distantPast` and `Date.distantFuture` are inside, and Kotlin's `DISTANT_PAST` and `DISTANT_FUTURE`
+  outside; no time is nil, not one of these. A database may hold less: PostgreSQL's times start at 4713 BC.
+- The generated types read and write the number themselves, so the client's and the server's coders need no date
+  strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
 - A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
   under some whole milliseconds, so dropping what is finer would write the millisecond before. So a time the app made is
   not equal to the same time read back, and one it compares later is the one the server answered.
@@ -683,19 +780,19 @@ needs no opt-in of its own.
 
 ## Tests
 
-The wire format (JSON names, missing and null keys, number precision, times) is tested on this module's own
-schema, `integration/swift/Schema/v1/Wire.swift`, whose fields hold every shape `generate` takes; a test fails when
-it takes a shape no such field holds. `integration/` holds what the module writes from it: the two generated API
-files and the server's, a sample of every type in `wire.json`, and each app's wire tests; the client tests and the
-server tests beside them are written by hand. Each number's and each time's sample is one a narrower reader changes (an odd `Int` or
-`Int64` above 2^53, a `Double` a third past an integer, a time off the whole second).
+The wire format (JSON names, missing and null keys, number precision, times) is tested on this module's own schema,
+`integration/swift/Schema/v1/Wire.swift`, whose fields hold every shape `generate` takes; a test fails when it takes a
+shape no such field holds. `integration/` holds what the module writes from it: the three generated API files and the
+server's, a sample of every type in `wire.json`, and each app's wire tests; the client tests and the server tests
+beside them are written by hand. Each number's and each time's sample is one a narrower reader changes (an odd `Int`
+or `Int64` above 2^53, a `Double` a third past an integer, a time off the whole second); TypeScript's wire tests hold
+samples of their own, whose whole numbers are as odd just below 2^53.
 
-The generated files have the same shape whatever kinds of method the API has: both transports, both handler
-protocols and the same `apiAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs,
-the versions `v1` and `v2` of `integration/reduced/Schema/`, one with signed-out methods alone, a get and a post, and one
-with a signed-in post alone; its `TwoVersions`, written by hand, answers both side by side as a server of
-two versions does, with an empty handler for the kind each lacks, and calls each version's method through its
-client.
+The generated files have the same shape whatever kinds of method the API has: both transports, both handler protocols
+and the same `apiAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs, the versions
+`v1` and `v2` of `integration/reduced/Schema/`, one with signed-out methods alone, a get and a post, and one with a
+signed-in post alone; its `TwoVersions`, written by hand, answers both side by side as a server of two versions does,
+with an empty handler for the kind each lacks, and calls each version's method through its client.
 
 What every API file and every server file ends with, the same whatever the schema, is Swift compiled in this
 package: `Sources/Runtime/API/Runtime.swift` and `Sources/Runtime/Server/Runtime.swift`, each a target of its own
@@ -706,7 +803,9 @@ What every Kotlin file holds above the schema's part is Kotlin compiled in this 
 as every Kotlin file is, with the smallest schema's part below the line that says so, so that each of its parts is
 called. That part is what the writer writes for a schema of one-letter names, whose lines fit the layout's width. A
 file takes its package and, for a library, `internal` in place of each top-level `public`.
-`Sources/OneRPC/Runtime.generated.swift` holds the text of both, which the writers put in each file.
+What every TypeScript file holds above the schema's part is `integration/typescript/src/Runtime.ts`, with the same
+schema's part below the line that says so.
+`Sources/OneRPC/Runtime.generated.swift` holds the text of them all, which the writers put in each file.
 
 `swift test` fails while `Runtime.generated.swift` or a generated file under `integration/` is stale, and
 `ONERPC_UPDATE=1 swift test` rewrites them; after a change of the runtime it runs twice, as the module that writes
@@ -714,28 +813,29 @@ file takes its package and, for a library, `internal` in place of each top-level
 
 The gate's part `apps` runs these steps from Linux and prints each as ran and passed, with its seconds, or as failed
 with what the failing test wanted and got. The Mac's steps run beside the others and are printed last. Each count of
-tests it wants is what was built: `swift test list` for Swift, which the Mac's steps take from Linux, and a line
-that starts with `@Test` in a Kotlin test file:
+tests it wants is what was built: `swift test list` for Swift, which the Mac's steps take from Linux, a line
+that starts with `@Test` in a Kotlin test file and one that starts with `test("` in a TypeScript one:
 - generated: the module's test that `integration/` holds what the module writes now;
-- swift-linux, swift-darwin: `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests:
-  every type decodes its sample and encodes it back digit for digit, reads a missing or null key of a `T?` as nil,
-  refuses one of another field, each in turn, and a number, `true` or `false` in quotes, reads a number in each of its
-  JSON spellings, the same list in both apps, skips a key it does not know, is built by its memberwise init, each
-  argument that is not optional given, as a dictionary key apart from one of another `Int`, and writes a time the app
-  made as the nearest millisecond, reads and writes a list of times, the same in both apps, some before the
-  year 1, refuses a text where a time goes and a time outside the years -9999 to 9999, and writes no time as no key; what each
-  app writes of one list of albums is the text the other's test reads to the same value; a document is
-  written as the exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes
-  too; a known value is its constant and in its type's `known`, and one this build does not know is kept and written
-  back; an enum of structs is the one case its key names, the same list of bodies read and refused in both apps.
-  The client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
+- swift-linux, swift-darwin: `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests: every
+  type decodes its sample and encodes it back digit for digit, reads a missing or null key of a `T?` as nil, refuses
+  one of another field, each in turn, and a number, `true` or `false` in quotes, reads a number in each of its JSON
+  spellings, the same list in every app, skips a key it does not know, is built by its memberwise init, each argument
+  that is not optional given, as a dictionary key apart from one of another `Int`, and writes a time the app made as
+  the nearest millisecond, reads and writes a list of times, the same in every app, some before the year 1, refuses a
+  text where a time goes and a time outside the years -9999 to 9999, and writes no time as no key; what each app
+  writes of one list of albums is the text the others' tests read to the same value; a document is written as the
+  exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes too; a known
+  value is its constant and in its type's `known`, and one this build does not know is kept and written back; an enum
+  of structs is the one case its key names, the same list of bodies read and refused in every app; and every word
+  Swift, Kotlin or TypeScript reserves is a field and a known value, so one that is not escaped does not compile. The
+  client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
   input and returns nothing for a method that has none, and throws each case of `APICallError`, which prints nothing
   of a body it did not read. The server tests: `apiAnswer` answers each kind of method from its handler, one with no
   input or no output too, writes the same bytes each time, `/` as it is, answers each failure and each unanswered
   request with its status and error body and gives its outcome, a failure's own `response` the same, an unreadable
   input's `why` naming its place, answers each client function given it as the transport, reaches no handler when the
-  closure throws, and runs the handler and refuses an input
-  under the task-local the closure sets, who calls known after the answer for a signed-in call alone;
+  closure throws, and runs the handler and refuses an input under the task-local the closure sets, who calls known
+  after the answer for a signed-in call alone;
 - misused-transports: on Linux, a signed-in method called on a signed-out transport, and a signed-out
   method on a signed-in transport, do not compile;
 - missing-conformances: on Linux, the tests' handlers without one method's function, and their failure
@@ -748,7 +848,11 @@ that starts with `@Test` in a Kotlin test file:
   block, run as it is written. It passes when `swift run generate` wrote the files and the package's one test
   passed. The package stays in `.build/readme/` with its build products;
 - kotlin: `./gradlew test` in `integration/kotlin`, the same wire tests and client tests, built with every warning an
-  error, with `explicitApi()` and without.
+  error, with `explicitApi()` and without;
+- typescript: `node --test` in `integration/typescript`, the same wire tests and client tests. The standard's check,
+  before any step, compiles the files with each strict flag, and holds that each misuse in `test/Misuse.refused.ts`
+  does not compile: a method called on the other kind's client, a misspelt known value, a case with no answer. No
+  browser runs them.
 
 A Mac ssh does not reach, or one with no `swift`, fails the Mac's steps with that reason.
 
@@ -760,18 +864,17 @@ gate test --all <mac-ssh-host>    # after several commits, and before a tag
 ```
 
 From Linux alone, by `gate`, OneGate's command. `gate format` lays out the files as OneGate's standard has them, which
-`gate test` holds every file but a generated one to. `gate test` runs every
-check, and the test steps that read a file changed since the last commit every step passed for, committed or not; a
-commit's `Untested:` names the steps it skipped. `gate test --all` runs every step, and the tree of
-the files (uncommitted ones included) that passed is recorded in the clone's git folder: a run on it says so and runs
-nothing. The gate's logic is
-Swift, the package `Gate` (its `gate`, built on [OneGate](https://github.com/newlix/OneGate)), whose own tests run
-first. It checks that the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks
-end the gate at the first that fails: no `@testable` in `Tests/AcceptanceTests`; the build, every warning an error;
-and the Kotlin lint: OneGate's detekt, by the configuration OneGate holds, which leaves the generated Kotlin out, on the
-Kotlin written by hand, Runtime.kt whole included, each source set as Gradle compiles it, refusing a run that left a
-type unresolved; it must report a planted `println` and platform type, and the jars
-of its classpath are fetched once into `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which
-fails when no test ran. Then the part `apps`, the steps above, each run whatever the one before gave. The last line is
-`gate: every part passed` or names each step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it
-checks `integration/` and never rewrites it.
+`gate test` holds every file but a generated one to. `gate test` runs every check, and the test steps that read a file
+changed since the last commit every step passed for, committed or not; a commit's `Untested:` names the steps it
+skipped. `gate test --all` runs every step, and the tree of the files (uncommitted ones included) that passed is
+recorded in the clone's git folder: a run on it says so and runs nothing. The gate's logic is Swift, the package
+`Gate` (its `gate`, built on [OneGate](https://github.com/newlix/OneGate)), whose own tests run first. It checks that
+the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks end the gate at the
+first that fails: no `@testable` in `Tests/AcceptanceTests`; the build, every warning an error; and the Kotlin lint:
+OneGate's detekt, by the configuration OneGate holds, which leaves the generated Kotlin out, on the Kotlin written by
+hand, Runtime.kt whole included, each source set as Gradle compiles it, refusing a run that left a type unresolved; it
+must report a planted `println` and platform type, and the jars of its classpath are fetched once into
+`~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which fails when no test ran. Then
+the part `apps`, the steps above, each run whatever the one before gave. The last line is `gate: every part passed` or
+names each step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it checks `integration/` and never
+rewrites it.

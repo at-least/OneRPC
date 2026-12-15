@@ -356,6 +356,498 @@ public enum API {
     }
   }
 
+  public struct Words: Codable, Hashable, Sendable {
+    public var id: String
+    public var abstract: String?
+    public var any: String?
+    public var arguments: String?
+    public var `as`: String?
+    public var `associatedtype`: String?
+    public var async: String?
+    public var `await`: String?
+    public var boolean: String?
+    public var `break`: String?
+    public var `case`: String?
+    public var `catch`: String?
+    public var `class`: String?
+    public var client: String?
+    public var component1: String?
+    public var const: String?
+    public var `continue`: String?
+    public var copy: String?
+    public var debugger: String?
+    public var declare: String?
+    public var `default`: String?
+    public var `defer`: String?
+    public var `deinit`: String?
+    public var delete: String?
+    public var description: String?
+    public var `do`: String?
+    public var `else`: String?
+    public var encode: String?
+    public var `enum`: String?
+    public var equals: String?
+    public var eval: String?
+    public var export: String?
+    public var extends: String?
+    public var `extension`: String?
+    public var `fallthrough`: String?
+    public var `false`: String?
+    public var `fileprivate`: String?
+    public var finally: String?
+    public var `for`: String?
+    public var fun: String?
+    public var `func`: String?
+    public var function: String?
+    public var get: String?
+    public var `guard`: String?
+    public var hash: String?
+    public var hashCode: String?
+    public var `if`: String?
+    public var implements: String?
+    public var `import`: String?
+    public var `in`: String?
+    public var `init`: String?
+    public var `inout`: String?
+    public var instanceof: String?
+    public var interface: String?
+    public var `internal`: String?
+    public var `is`: String?
+    public var key: String?
+    public var keyof: String?
+    public var kind: String?
+    public var length: String?
+    public var `let`: String?
+    public var module: String?
+    public var name: String?
+    public var namespace: String?
+    public var never: String?
+    public var new: String?
+    public var `nil`: String?
+    public var null: String?
+    public var number: String?
+    public var object: String?
+    public var `open`: String?
+    public var `operator`: String?
+    public var package: String?
+    public var `precedencegroup`: String?
+    public var `private`: String?
+    public var `protocol`: String?
+    public var prototype: String?
+    public var `public`: String?
+    public var read: String?
+    public var readonly: String?
+    public var `repeat`: String?
+    public var `rethrows`: String?
+    public var `return`: String?
+    public var serializer: String?
+    public var set: String?
+    public var `static`: String?
+    public var string: String?
+    public var `struct`: String?
+    public var `subscript`: String?
+    public var `super`: String?
+    public var `switch`: String?
+    public var symbol: String?
+    public var then: String?
+    public var this: String?
+    public var `throw`: String?
+    public var `throws`: String?
+    public var toJSON: String?
+    public var `true`: String?
+    public var `try`: String?
+    public var type: String?
+    public var `typealias`: String?
+    public var typeof: String?
+    public var undefined: String?
+    public var unknown: String?
+    public var val: String?
+    public var value: String?
+    public var `var`: String?
+    public var void: String?
+    public var when: String?
+    public var `where`: String?
+    public var `while`: String?
+    public var with: String?
+    public var write: String?
+    public var yield: String?
+
+    public init(
+      id: String,
+      abstract: String? = nil,
+      any: String? = nil,
+      arguments: String? = nil,
+      `as`: String? = nil,
+      `associatedtype`: String? = nil,
+      async: String? = nil,
+      `await`: String? = nil,
+      boolean: String? = nil,
+      `break`: String? = nil,
+      `case`: String? = nil,
+      `catch`: String? = nil,
+      `class`: String? = nil,
+      client: String? = nil,
+      component1: String? = nil,
+      const: String? = nil,
+      `continue`: String? = nil,
+      copy: String? = nil,
+      debugger: String? = nil,
+      declare: String? = nil,
+      `default`: String? = nil,
+      `defer`: String? = nil,
+      `deinit`: String? = nil,
+      delete: String? = nil,
+      description: String? = nil,
+      `do`: String? = nil,
+      `else`: String? = nil,
+      encode: String? = nil,
+      `enum`: String? = nil,
+      equals: String? = nil,
+      eval: String? = nil,
+      export: String? = nil,
+      extends: String? = nil,
+      `extension`: String? = nil,
+      `fallthrough`: String? = nil,
+      `false`: String? = nil,
+      `fileprivate`: String? = nil,
+      finally: String? = nil,
+      `for`: String? = nil,
+      fun: String? = nil,
+      `func`: String? = nil,
+      function: String? = nil,
+      get: String? = nil,
+      `guard`: String? = nil,
+      hash: String? = nil,
+      hashCode: String? = nil,
+      `if`: String? = nil,
+      implements: String? = nil,
+      `import`: String? = nil,
+      `in`: String? = nil,
+      `init`: String? = nil,
+      `inout`: String? = nil,
+      instanceof: String? = nil,
+      interface: String? = nil,
+      `internal`: String? = nil,
+      `is`: String? = nil,
+      key: String? = nil,
+      keyof: String? = nil,
+      kind: String? = nil,
+      length: String? = nil,
+      `let`: String? = nil,
+      module: String? = nil,
+      name: String? = nil,
+      namespace: String? = nil,
+      never: String? = nil,
+      new: String? = nil,
+      `nil`: String? = nil,
+      null: String? = nil,
+      number: String? = nil,
+      object: String? = nil,
+      `open`: String? = nil,
+      `operator`: String? = nil,
+      package: String? = nil,
+      `precedencegroup`: String? = nil,
+      `private`: String? = nil,
+      `protocol`: String? = nil,
+      prototype: String? = nil,
+      `public`: String? = nil,
+      read: String? = nil,
+      readonly: String? = nil,
+      `repeat`: String? = nil,
+      `rethrows`: String? = nil,
+      `return`: String? = nil,
+      serializer: String? = nil,
+      set: String? = nil,
+      `static`: String? = nil,
+      string: String? = nil,
+      `struct`: String? = nil,
+      `subscript`: String? = nil,
+      `super`: String? = nil,
+      `switch`: String? = nil,
+      symbol: String? = nil,
+      then: String? = nil,
+      this: String? = nil,
+      `throw`: String? = nil,
+      `throws`: String? = nil,
+      toJSON: String? = nil,
+      `true`: String? = nil,
+      `try`: String? = nil,
+      type: String? = nil,
+      `typealias`: String? = nil,
+      typeof: String? = nil,
+      undefined: String? = nil,
+      unknown: String? = nil,
+      val: String? = nil,
+      value: String? = nil,
+      `var`: String? = nil,
+      void: String? = nil,
+      when: String? = nil,
+      `where`: String? = nil,
+      `while`: String? = nil,
+      with: String? = nil,
+      write: String? = nil,
+      yield: String? = nil
+    ) {
+      self.id = id
+      self.abstract = abstract
+      self.any = any
+      self.arguments = arguments
+      self.`as` = `as`
+      self.`associatedtype` = `associatedtype`
+      self.async = async
+      self.`await` = `await`
+      self.boolean = boolean
+      self.`break` = `break`
+      self.`case` = `case`
+      self.`catch` = `catch`
+      self.`class` = `class`
+      self.client = client
+      self.component1 = component1
+      self.const = const
+      self.`continue` = `continue`
+      self.copy = copy
+      self.debugger = debugger
+      self.declare = declare
+      self.`default` = `default`
+      self.`defer` = `defer`
+      self.`deinit` = `deinit`
+      self.delete = delete
+      self.description = description
+      self.`do` = `do`
+      self.`else` = `else`
+      self.encode = encode
+      self.`enum` = `enum`
+      self.equals = equals
+      self.eval = eval
+      self.export = export
+      self.extends = extends
+      self.`extension` = `extension`
+      self.`fallthrough` = `fallthrough`
+      self.`false` = `false`
+      self.`fileprivate` = `fileprivate`
+      self.finally = finally
+      self.`for` = `for`
+      self.fun = fun
+      self.`func` = `func`
+      self.function = function
+      self.get = get
+      self.`guard` = `guard`
+      self.hash = hash
+      self.hashCode = hashCode
+      self.`if` = `if`
+      self.implements = implements
+      self.`import` = `import`
+      self.`in` = `in`
+      self.`init` = `init`
+      self.`inout` = `inout`
+      self.instanceof = instanceof
+      self.interface = interface
+      self.`internal` = `internal`
+      self.`is` = `is`
+      self.key = key
+      self.keyof = keyof
+      self.kind = kind
+      self.length = length
+      self.`let` = `let`
+      self.module = module
+      self.name = name
+      self.namespace = namespace
+      self.never = never
+      self.new = new
+      self.`nil` = `nil`
+      self.null = null
+      self.number = number
+      self.object = object
+      self.`open` = `open`
+      self.`operator` = `operator`
+      self.package = package
+      self.`precedencegroup` = `precedencegroup`
+      self.`private` = `private`
+      self.`protocol` = `protocol`
+      self.prototype = prototype
+      self.`public` = `public`
+      self.read = read
+      self.readonly = readonly
+      self.`repeat` = `repeat`
+      self.`rethrows` = `rethrows`
+      self.`return` = `return`
+      self.serializer = serializer
+      self.set = set
+      self.`static` = `static`
+      self.string = string
+      self.`struct` = `struct`
+      self.`subscript` = `subscript`
+      self.`super` = `super`
+      self.`switch` = `switch`
+      self.symbol = symbol
+      self.then = then
+      self.this = this
+      self.`throw` = `throw`
+      self.`throws` = `throws`
+      self.toJSON = toJSON
+      self.`true` = `true`
+      self.`try` = `try`
+      self.type = type
+      self.`typealias` = `typealias`
+      self.typeof = typeof
+      self.undefined = undefined
+      self.unknown = unknown
+      self.val = val
+      self.value = value
+      self.`var` = `var`
+      self.void = void
+      self.when = when
+      self.`where` = `where`
+      self.`while` = `while`
+      self.with = with
+      self.write = write
+      self.yield = yield
+    }
+
+    enum CodingKeys: String, CodingKey {
+      case id = "id"
+      case abstract = "abstract"
+      case any = "any"
+      case arguments = "arguments"
+      case `as` = "as"
+      case `associatedtype` = "associatedtype"
+      case async = "async"
+      case `await` = "await"
+      case boolean = "boolean"
+      case `break` = "break"
+      case `case` = "case"
+      case `catch` = "catch"
+      case `class` = "class"
+      case client = "client"
+      case component1 = "component1"
+      case const = "const"
+      case `continue` = "continue"
+      case copy = "copy"
+      case debugger = "debugger"
+      case declare = "declare"
+      case `default` = "default"
+      case `defer` = "defer"
+      case `deinit` = "deinit"
+      case delete = "delete"
+      case description = "description"
+      case `do` = "do"
+      case `else` = "else"
+      case encode = "encode"
+      case `enum` = "enum"
+      case equals = "equals"
+      case eval = "eval"
+      case export = "export"
+      case extends = "extends"
+      case `extension` = "extension"
+      case `fallthrough` = "fallthrough"
+      case `false` = "false"
+      case `fileprivate` = "fileprivate"
+      case finally = "finally"
+      case `for` = "for"
+      case fun = "fun"
+      case `func` = "func"
+      case function = "function"
+      case get = "get"
+      case `guard` = "guard"
+      case hash = "hash"
+      case hashCode = "hashCode"
+      case `if` = "if"
+      case implements = "implements"
+      case `import` = "import"
+      case `in` = "in"
+      case `init` = "init"
+      case `inout` = "inout"
+      case instanceof = "instanceof"
+      case interface = "interface"
+      case `internal` = "internal"
+      case `is` = "is"
+      case key = "key"
+      case keyof = "keyof"
+      case kind = "kind"
+      case length = "length"
+      case `let` = "let"
+      case module = "module"
+      case name = "name"
+      case namespace = "namespace"
+      case never = "never"
+      case new = "new"
+      case `nil` = "nil"
+      case null = "null"
+      case number = "number"
+      case object = "object"
+      case `open` = "open"
+      case `operator` = "operator"
+      case package = "package"
+      case `precedencegroup` = "precedencegroup"
+      case `private` = "private"
+      case `protocol` = "protocol"
+      case prototype = "prototype"
+      case `public` = "public"
+      case read = "read"
+      case readonly = "readonly"
+      case `repeat` = "repeat"
+      case `rethrows` = "rethrows"
+      case `return` = "return"
+      case serializer = "serializer"
+      case set = "set"
+      case `static` = "static"
+      case string = "string"
+      case `struct` = "struct"
+      case `subscript` = "subscript"
+      case `super` = "super"
+      case `switch` = "switch"
+      case symbol = "symbol"
+      case then = "then"
+      case this = "this"
+      case `throw` = "throw"
+      case `throws` = "throws"
+      case toJSON = "toJSON"
+      case `true` = "true"
+      case `try` = "try"
+      case type = "type"
+      case `typealias` = "typealias"
+      case typeof = "typeof"
+      case undefined = "undefined"
+      case unknown = "unknown"
+      case val = "val"
+      case value = "value"
+      case `var` = "var"
+      case void = "void"
+      case when = "when"
+      case `where` = "where"
+      case `while` = "while"
+      case with = "with"
+      case write = "write"
+      case yield = "yield"
+    }
+  }
+
+  public struct Inherited: Codable, Hashable, Sendable {
+    public var text: String
+    public var maker: String?
+    public var held: Inheritance
+    public var reserved: Reserved?
+
+    public init(
+      text: String,
+      maker: String? = nil,
+      held: Inheritance,
+      reserved: Reserved? = nil
+    ) {
+      self.text = text
+      self.maker = maker
+      self.held = held
+      self.reserved = reserved
+    }
+
+    enum CodingKeys: String, CodingKey {
+      case text = "toString"
+      case maker = "constructor"
+      case held = "held"
+      case reserved = "reserved"
+    }
+  }
+
   /// An app notes come from.
   public struct NoteApp: RawRepresentable, Codable, Hashable, Sendable {
     public let rawValue: String
@@ -397,6 +889,131 @@ public enum API {
     public static let known: [Word] = [.`default`, .`in`, .`is`, .`init`, .val, .hashCode, .hashValue, .serializer, .listOf]
   }
 
+  public struct Reserved: RawRepresentable, Codable, Hashable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+      self.rawValue = rawValue
+    }
+
+    public static let abstract = Reserved(rawValue: "abstract")
+    public static let any = Reserved(rawValue: "any")
+    public static let arguments = Reserved(rawValue: "arguments")
+    public static let `as` = Reserved(rawValue: "as")
+    public static let `associatedtype` = Reserved(rawValue: "associatedtype")
+    public static let async = Reserved(rawValue: "async")
+    public static let `await` = Reserved(rawValue: "await")
+    public static let boolean = Reserved(rawValue: "boolean")
+    public static let `break` = Reserved(rawValue: "break")
+    public static let `case` = Reserved(rawValue: "case")
+    public static let `catch` = Reserved(rawValue: "catch")
+    public static let `class` = Reserved(rawValue: "class")
+    public static let client = Reserved(rawValue: "client")
+    public static let component1 = Reserved(rawValue: "component1")
+    public static let const = Reserved(rawValue: "const")
+    public static let `continue` = Reserved(rawValue: "continue")
+    public static let copy = Reserved(rawValue: "copy")
+    public static let debugger = Reserved(rawValue: "debugger")
+    public static let declare = Reserved(rawValue: "declare")
+    public static let `default` = Reserved(rawValue: "default")
+    public static let `defer` = Reserved(rawValue: "defer")
+    public static let `deinit` = Reserved(rawValue: "deinit")
+    public static let delete = Reserved(rawValue: "delete")
+    public static let description = Reserved(rawValue: "description")
+    public static let `do` = Reserved(rawValue: "do")
+    public static let `else` = Reserved(rawValue: "else")
+    public static let encode = Reserved(rawValue: "encode")
+    public static let `enum` = Reserved(rawValue: "enum")
+    public static let equals = Reserved(rawValue: "equals")
+    public static let eval = Reserved(rawValue: "eval")
+    public static let export = Reserved(rawValue: "export")
+    public static let extends = Reserved(rawValue: "extends")
+    public static let `extension` = Reserved(rawValue: "extension")
+    public static let `fallthrough` = Reserved(rawValue: "fallthrough")
+    public static let `false` = Reserved(rawValue: "false")
+    public static let `fileprivate` = Reserved(rawValue: "fileprivate")
+    public static let finally = Reserved(rawValue: "finally")
+    public static let `for` = Reserved(rawValue: "for")
+    public static let fun = Reserved(rawValue: "fun")
+    public static let `func` = Reserved(rawValue: "func")
+    public static let function = Reserved(rawValue: "function")
+    public static let get = Reserved(rawValue: "get")
+    public static let `guard` = Reserved(rawValue: "guard")
+    public static let hash = Reserved(rawValue: "hash")
+    public static let hashCode = Reserved(rawValue: "hashCode")
+    public static let `if` = Reserved(rawValue: "if")
+    public static let implements = Reserved(rawValue: "implements")
+    public static let `import` = Reserved(rawValue: "import")
+    public static let `in` = Reserved(rawValue: "in")
+    public static let `init` = Reserved(rawValue: "init")
+    public static let `inout` = Reserved(rawValue: "inout")
+    public static let instanceof = Reserved(rawValue: "instanceof")
+    public static let interface = Reserved(rawValue: "interface")
+    public static let `internal` = Reserved(rawValue: "internal")
+    public static let `is` = Reserved(rawValue: "is")
+    public static let key = Reserved(rawValue: "key")
+    public static let keyof = Reserved(rawValue: "keyof")
+    public static let kind = Reserved(rawValue: "kind")
+    public static let length = Reserved(rawValue: "length")
+    public static let `let` = Reserved(rawValue: "let")
+    public static let module = Reserved(rawValue: "module")
+    public static let name = Reserved(rawValue: "name")
+    public static let namespace = Reserved(rawValue: "namespace")
+    public static let never = Reserved(rawValue: "never")
+    public static let new = Reserved(rawValue: "new")
+    public static let `nil` = Reserved(rawValue: "nil")
+    public static let null = Reserved(rawValue: "null")
+    public static let number = Reserved(rawValue: "number")
+    public static let object = Reserved(rawValue: "object")
+    public static let `open` = Reserved(rawValue: "open")
+    public static let `operator` = Reserved(rawValue: "operator")
+    public static let package = Reserved(rawValue: "package")
+    public static let `precedencegroup` = Reserved(rawValue: "precedencegroup")
+    public static let `private` = Reserved(rawValue: "private")
+    public static let `protocol` = Reserved(rawValue: "protocol")
+    public static let prototype = Reserved(rawValue: "prototype")
+    public static let `public` = Reserved(rawValue: "public")
+    public static let read = Reserved(rawValue: "read")
+    public static let readonly = Reserved(rawValue: "readonly")
+    public static let `repeat` = Reserved(rawValue: "repeat")
+    public static let `rethrows` = Reserved(rawValue: "rethrows")
+    public static let `return` = Reserved(rawValue: "return")
+    public static let serializer = Reserved(rawValue: "serializer")
+    public static let set = Reserved(rawValue: "set")
+    public static let `static` = Reserved(rawValue: "static")
+    public static let string = Reserved(rawValue: "string")
+    public static let `struct` = Reserved(rawValue: "struct")
+    public static let `subscript` = Reserved(rawValue: "subscript")
+    public static let `super` = Reserved(rawValue: "super")
+    public static let `switch` = Reserved(rawValue: "switch")
+    public static let symbol = Reserved(rawValue: "symbol")
+    public static let then = Reserved(rawValue: "then")
+    public static let this = Reserved(rawValue: "this")
+    public static let `throw` = Reserved(rawValue: "throw")
+    public static let `throws` = Reserved(rawValue: "throws")
+    public static let toJSON = Reserved(rawValue: "toJSON")
+    public static let `true` = Reserved(rawValue: "true")
+    public static let `try` = Reserved(rawValue: "try")
+    public static let type = Reserved(rawValue: "type")
+    public static let `typealias` = Reserved(rawValue: "typealias")
+    public static let typeof = Reserved(rawValue: "typeof")
+    public static let undefined = Reserved(rawValue: "undefined")
+    public static let unknown = Reserved(rawValue: "unknown")
+    public static let val = Reserved(rawValue: "val")
+    public static let value = Reserved(rawValue: "value")
+    public static let `var` = Reserved(rawValue: "var")
+    public static let void = Reserved(rawValue: "void")
+    public static let when = Reserved(rawValue: "when")
+    public static let `where` = Reserved(rawValue: "where")
+    public static let `while` = Reserved(rawValue: "while")
+    public static let with = Reserved(rawValue: "with")
+    public static let write = Reserved(rawValue: "write")
+    public static let yield = Reserved(rawValue: "yield")
+
+    /// Every constant above, in the schema's order.
+    public static let known: [Reserved] = [.abstract, .any, .arguments, .`as`, .`associatedtype`, .async, .`await`, .boolean, .`break`, .`case`, .`catch`, .`class`, .client, .component1, .const, .`continue`, .copy, .debugger, .declare, .`default`, .`defer`, .`deinit`, .delete, .description, .`do`, .`else`, .encode, .`enum`, .equals, .eval, .export, .extends, .`extension`, .`fallthrough`, .`false`, .`fileprivate`, .finally, .`for`, .fun, .`func`, .function, .get, .`guard`, .hash, .hashCode, .`if`, .implements, .`import`, .`in`, .`init`, .`inout`, .instanceof, .interface, .`internal`, .`is`, .key, .keyof, .kind, .length, .`let`, .module, .name, .namespace, .never, .new, .`nil`, .null, .number, .object, .`open`, .`operator`, .package, .`precedencegroup`, .`private`, .`protocol`, .prototype, .`public`, .read, .readonly, .`repeat`, .`rethrows`, .`return`, .serializer, .set, .`static`, .string, .`struct`, .`subscript`, .`super`, .`switch`, .symbol, .then, .this, .`throw`, .`throws`, .toJSON, .`true`, .`try`, .type, .`typealias`, .typeof, .undefined, .unknown, .val, .value, .`var`, .void, .when, .`where`, .`while`, .with, .write, .yield]
+  }
+
   /// What is clipped to a shelf.
   public enum Attachment: Codable, Hashable, Sendable {
     /// A page on the web. Its address may hold */ and /*.
@@ -412,6 +1029,12 @@ public enum API {
     case descriptor(Extra)
     case value(Extra)
     case encode(Extra)
+  }
+
+  public enum Inheritance: Codable, Hashable, Sendable {
+    case toString(Extra)
+    case constructor(Extra)
+    case valueOf(Extra)
   }
 
   public enum PutNote {
@@ -766,6 +1389,36 @@ extension API.Attachment {
   }
 }
 
+/// An object of one key, its case's name; one with none of them or two is refused.
+extension API.Inheritance {
+  private enum CodingKeys: String, CodingKey {
+    case toString = "toString"
+    case constructor = "constructor"
+    case valueOf = "valueOf"
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    guard let key = c.allKeys.first, c.allKeys.count == 1 else {
+      throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of Inheritance"))
+    }
+    switch key {
+    case .toString: self = .toString(try c.decode(API.Extra.self, forKey: .toString))
+    case .constructor: self = .constructor(try c.decode(API.Extra.self, forKey: .constructor))
+    case .valueOf: self = .valueOf(try c.decode(API.Extra.self, forKey: .valueOf))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    switch self {
+    case .toString(let value): try c.encode(value, forKey: .toString)
+    case .constructor(let value): try c.encode(value, forKey: .constructor)
+    case .valueOf(let value): try c.encode(value, forKey: .valueOf)
+    }
+  }
+}
+
 extension API.Catalog {
   /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
   /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
@@ -776,6 +1429,24 @@ extension API.Catalog {
 }
 
 extension API.Board {
+  /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+  /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
+  /// the years -9999 to 9999.
+  public func json() throws -> Foundation.Data {
+    try APIWire.encoder.encode(self)
+  }
+}
+
+extension API.Words {
+  /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
+  /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
+  /// the years -9999 to 9999.
+  public func json() throws -> Foundation.Data {
+    try APIWire.encoder.encode(self)
+  }
+}
+
+extension API.Inherited {
   /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
   /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
   /// the years -9999 to 9999.

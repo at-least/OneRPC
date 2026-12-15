@@ -80,11 +80,21 @@ private func kotlinNames(in text: String) -> Set<String> {
   return names.subtracting(typeParameters)
 }
 
+/// The names a TypeScript file declares or uses that a schema's type may have. One with a $ is none, and a type
+/// parameter, one letter, hides a schema's type of its name in its own function alone.
+private func typeScriptNames(in text: String) -> Set<String> {
+  let code = text.replacing(/\/\*(.|\n)*?\*\//, with: "").replacing(/\/\/.*/, with: "")
+    .replacing(/"[^"\n]*"/, with: "\"\"")
+  let names = code.matches(of: /(^|[^.A-Za-z0-9_$])([A-Z][A-Za-z0-9_$]*)/).map { String($0.2) }
+  return Set(names.filter { $0.count > 1 && !$0.contains("$") })
+}
+
 struct WireTests {
   @Test func theNamesAStructCannotTakeAreTheGeneratedFilesOwn() throws {
     let written = try generated(integration(), under: integrationFolder)
     let swift = try #require(written[integrationAPIFile])
     let kotlin = try #require(written[integrationKotlinFile])
+    let typeScript = try #require(written[integrationTypeScriptFile])
     let found = try integrationSchema()
     let structures = found.structures
     let hasTime = structures.contains(where: \.hasTime)
@@ -103,14 +113,15 @@ struct WireTests {
     let kotlinFile = try #require(integrationKotlinFile.split(separator: "/").last)
     let kotlinClass = kotlinFile.replacing(".kt", with: "Kt").replacing(".", with: "_")
     let used = swiftNames.union(kotlinNames(in: kotlin)).union([String(kotlinClass)])
+      .union(typeScriptNames(in: typeScript))
       .subtracting(schemaNames)
     #expect(
-      used.subtracting(takenNames).sorted() == [],
+      used.subtracting(takenNames).filter { !isOwnName($0) }.sorted() == [],
       "the generated files use these names, and a schema struct may take them: add each to takenNames in Wire.swift"
     )
     #expect(
-      takenNames.subtracting(used).sorted() == ["Companion", "Date", "Protocol", "Type"],
-      "takenNames holds names no template uses; beside Companion, which a Kotlin type has of its own, Date, a field's type, and Protocol and Type, Swift's own syntax, take each out of takenNames"
+      takenNames.subtracting(used).sorted() == ["Companion", "Protocol", "Type"],
+      "takenNames holds names no template uses; beside Companion, which a Kotlin type has of its own, and Protocol and Type, Swift's own syntax, take each out of takenNames"
     )
   }
 }

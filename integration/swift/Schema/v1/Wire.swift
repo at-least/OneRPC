@@ -222,3 +222,159 @@ struct Album {
   var isReissue: Bool
   var released: Date?
 }
+
+// The names that a language may take for its own, in each place a schema has a name. Words' fields and Reserved's cases
+// are every word that Swift, Kotlin or TypeScript reserves and members that the generated types have or might: a word
+// the writers do not escape does not compile here.
+struct Words: Document {
+  var id: String
+  var abstract: String?
+  var any: String?
+  var arguments: String?
+  var `as`: String?
+  var `associatedtype`: String?
+  var async: String?
+  var await: String?
+  var boolean: String?
+  var `break`: String?
+  var `case`: String?
+  var `catch`: String?
+  var `class`: String?
+  var client: String?
+  var component1: String?
+  var const: String?
+  var `continue`: String?
+  var copy: String?
+  var debugger: String?
+  var declare: String?
+  var `default`: String?
+  var `defer`: String?
+  var `deinit`: String?
+  var delete: String?
+  var description: String?
+  var `do`: String?
+  var `else`: String?
+  var encode: String?
+  var `enum`: String?
+  var equals: String?
+  var eval: String?
+  var export: String?
+  var extends: String?
+  var `extension`: String?
+  var `fallthrough`: String?
+  var `false`: String?
+  var `fileprivate`: String?
+  var finally: String?
+  var `for`: String?
+  var fun: String?
+  var `func`: String?
+  var function: String?
+  var get: String?
+  var `guard`: String?
+  var hash: String?
+  var hashCode: String?
+  var `if`: String?
+  var implements: String?
+  var `import`: String?
+  var `in`: String?
+  var `init`: String?
+  var `inout`: String?
+  var instanceof: String?
+  var interface: String?
+  var `internal`: String?
+  var `is`: String?
+  var key: String?
+  var keyof: String?
+  var kind: String?
+  var length: String?
+  var `let`: String?
+  var module: String?
+  var name: String?
+  var namespace: String?
+  var never: String?
+  var new: String?
+  var `nil`: String?
+  var null: String?
+  var number: String?
+  var object: String?
+  var `open`: String?
+  var `operator`: String?
+  var package: String?
+  var `precedencegroup`: String?
+  var `private`: String?
+  var `protocol`: String?
+  var prototype: String?
+  var `public`: String?
+  var read: String?
+  var readonly: String?
+  var `repeat`: String?
+  var `rethrows`: String?
+  var `return`: String?
+  var serializer: String?
+  var set: String?
+  var `static`: String?
+  var string: String?
+  var `struct`: String?
+  var `subscript`: String?
+  var `super`: String?
+  var `switch`: String?
+  var symbol: String?
+  var then: String?
+  var this: String?
+  var `throw`: String?
+  var `throws`: String?
+  var toJSON: String?
+  var `true`: String?
+  var `try`: String?
+  var type: String?
+  var `typealias`: String?
+  var typeof: String?
+  var undefined: String?
+  var unknown: String?
+  var val: String?
+  var value: String?
+  var `var`: String?
+  var void: String?
+  var when: String?
+  var `where`: String?
+  var `while`: String?
+  var with: String?
+  var write: String?
+  var yield: String?
+}
+
+enum Reserved: String {
+  case abstract, any, arguments, `as`, `associatedtype`, async, await, boolean, `break`, `case`,
+    `catch`, `class`, client, component1, const, `continue`, copy, debugger, declare, `default`,
+    `defer`, `deinit`, delete, description, `do`, `else`, encode, `enum`, equals, eval, export,
+    extends, `extension`, `fallthrough`, `false`, `fileprivate`, finally, `for`, fun, `func`,
+    function, get, `guard`, hash, hashCode, `if`, implements, `import`, `in`, `init`, `inout`,
+    instanceof, interface, `internal`, `is`, key, keyof, kind, length, `let`, module, name,
+    namespace, never, new, `nil`, null, number, object, `open`, `operator`, package,
+    `precedencegroup`, `private`, `protocol`, prototype, `public`, read, readonly, `repeat`,
+    `rethrows`, `return`, serializer, set, `static`, string, `struct`, `subscript`, `super`,
+    `switch`, symbol, then, this, `throw`, `throws`, toJSON, `true`, `try`, type, `typealias`,
+    typeof, undefined, unknown, val, value, `var`, void, when, `where`, `while`, with, write,
+    yield
+}
+
+// The names every JavaScript object has are no field's, and are JSON names and cases as any other.
+struct Inherited: Document {
+  var text: String
+  var maker: String?
+  var held: Inheritance
+  var reserved: Reserved?
+
+  enum CodingKeys: String, CodingKey {
+    case text = "toString"
+    case maker = "constructor"
+    case held
+    case reserved
+  }
+}
+
+enum Inheritance {
+  case toString(Extra)
+  case constructor(Extra)
+  case valueOf(Extra)
+}

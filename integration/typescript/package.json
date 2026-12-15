@@ -1,0 +1,8 @@
+{
+  "name": "onerpc-integration",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}

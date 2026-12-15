@@ -53,15 +53,23 @@ let kotlinKeywords: Set<String> = [
 /// A schema's comment as KDoc. Kotlin ends a block comment at the first */ and nests one at each /*, so a backslash
 /// parts the two characters, which Markdown, KDoc's own language, does not show.
 func kotlinComment(_ lines: [String], indent: String) -> String {
+  blockComment(lines, indent: indent) {
+    $0.replacing("/*".unicodeScalars, with: "/\\*".unicodeScalars)
+      .replacing("*/".unicodeScalars, with: "*\\/".unicodeScalars)
+  }
+}
+
+/// A schema's comment as a /** */ block, parting what would end it.
+func blockComment(
+  _ lines: [String], indent: String,
+  parting: (String.UnicodeScalarView) -> String.UnicodeScalarView
+) -> String {
   guard !lines.isEmpty else { return "" }
   let written = lines.map { line in
     // a line of the block begins with a *, which a / after it would make the end
     let spaced = line.isEmpty || line.hasPrefix(" ") ? line : " " + line
     // by scalars, as Kotlin reads them: the * of a keycap emoji is no Character of its own
-    return String(
-      spaced.unicodeScalars
-        .replacing("/*".unicodeScalars, with: "/\\*".unicodeScalars)
-        .replacing("*/".unicodeScalars, with: "*\\/".unicodeScalars))
+    return String(parting(spaced.unicodeScalars))
   }
   return written.count == 1
     ? "\(indent)/**\(written[0]) */\n"

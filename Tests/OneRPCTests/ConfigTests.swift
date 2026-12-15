@@ -5,6 +5,7 @@ import Testing
 private func config() -> Config {
   Config(
     version: "v1", module: "API", kotlin: Kotlin(sourceRoot: "android/", package: "app.api"),
+    typeScript: TypeScript(folder: "web/src/api/"),
     server: Server(sourceRoot: "Sources/"))
 }
 
@@ -26,6 +27,7 @@ struct ConfigTests {
     #expect(checked.server?.path == "Sources/APIServer/API.server.generated.swift")
     #expect(checked.server?.module == "API")
     #expect(checked.kotlin?.path == "android/app/api/Api.generated.kt")
+    #expect(checked.typeScriptPath == "web/src/api/API.generated.ts")
   }
 
   @Test func noServerWritesNoServerFile() throws {
@@ -95,6 +97,21 @@ struct ConfigTests {
       try checked(config).kotlin?.path == "../android/app/src/main/java/app/api/Api.generated.kt")
   }
 
+  @Test func aTypeScriptFolderMayLeaveTheRoot() throws {
+    var config = config()
+    config.typeScript = TypeScript(folder: "../web/src/")
+    #expect(try checked(config).typeScriptPath == "../web/src/API.generated.ts")
+  }
+
+  @Test func aTypeScriptFolderThatDoesNotEndInASlashIsRefused() {
+    var config = config()
+    config.typeScript = TypeScript(folder: "web/src/api")
+    #expect(
+      faults(of: config) == [
+        "typeScript.folder \"web/src/api\" does not end in /; write the folder of the web app's source the file goes in, \"web/src/api/\""
+      ])
+  }
+
   @Test func theServersFileIsInAModuleOfThePackageItsSourceRootNames() throws {
     var config = config()
     config.server = Server(sourceRoot: "../../server/Sources/")
@@ -115,13 +132,14 @@ struct ConfigTests {
   @Test func eachValuesFaultIsToldInTheOrderTheConfigDeclaresThem() {
     let config = Config(
       version: "", module: "", kotlin: Kotlin(sourceRoot: "", package: ""),
-      server: Server(sourceRoot: ""))
+      typeScript: TypeScript(folder: ""), server: Server(sourceRoot: ""))
     #expect(
       faults(of: config) == [
         "version \"\" \(versionRule)",
         "module \"\" is not a module's name, a letter then letters, digits and _; \(moduleWrite)",
         "kotlin.sourceRoot is \"\"; write the Kotlin source root, \"android/app/src/main/java/\"",
         "kotlin.package is \"\"; write the package Api.generated.kt declares, \"app.api\"",
+        "typeScript.folder is \"\"; write the folder of the web app's source the file goes in, \"web/src/api/\"",
         "server.sourceRoot is \"\"; write the folder of the server package's modules, \"Sources/\"",
       ])
   }

@@ -5,7 +5,7 @@ import Testing
 private let record = "Schema/v1/API.released.txt"
 
 private func config(version: String = "v1") -> Config {
-  Config(version: version, module: "API", kotlin: nil, server: nil)
+  Config(version: version, module: "API", kotlin: nil, typeScript: nil, server: nil)
 }
 
 private let notes = """

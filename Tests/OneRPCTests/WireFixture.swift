@@ -88,28 +88,31 @@ struct WireFixture {
   ]
 
   /// No whole number, a time as a text, and each time one past what the API holds: the same list for each app.
-  private static let noTimes =
+  static let noTimes =
     noWholes + ["1797326743123.5", "\"1797326743123\"", "\"2026-12-15T09:25:43.123Z\""]
     + [firstTime - 1, lastTime + 1, .min, .max].map { String($0) }
 
-  /// What each language writes of one album, a pair a row: each app's test writes its own text and reads the other's.
+  /// What each language writes of one album, one of each a row: each app's test writes its own text and reads the others'.
   /// They differ in the keys' order and a Double's spelling alone. The title holds each character JSON escapes, and
   /// some that a writer may.
-  static let writtenAlbums: [(swift: String, kotlin: String)] = {
+  static let writtenAlbums: [(swift: String, kotlin: String, typeScript: String)] = {
     let title =
       #"\u0001\b\t\n\f\r\u001f\"/\\<&>'"# + "\u{85}\u{e9}e\u{301}\u{2028}\u{feff}\u{1f600}$"
-    let doubles: [(swift: String, kotlin: String)] = [
-      ("-0", "-0.0"), ("1", "1.0"), ("10000000", "1.0E7"), ("1e+16", "1.0E16"),
-      ("1e-05", "1.0E-5"), ("0.3333333333333333", "0.3333333333333333"),
-      ("1.7976931348623157e+308", "1.7976931348623157E308"),
-      ("0.30000000000000004", "0.30000000000000004"), ("0.1", "0.1"), ("100", "100.0"),
-      ("1e+22", "1.0E22"), ("-2.5", "-2.5"),
+    let doubles: [(swift: String, kotlin: String, typeScript: String)] = [
+      ("-0", "-0.0", "-0"), ("1", "1.0", "1"), ("10000000", "1.0E7", "10000000"),
+      ("1e+16", "1.0E16", "10000000000000000"), ("1e-05", "1.0E-5", "0.00001"),
+      ("0.3333333333333333", "0.3333333333333333", "0.3333333333333333"),
+      ("1.7976931348623157e+308", "1.7976931348623157E308", "1.7976931348623157e+308"),
+      ("0.30000000000000004", "0.30000000000000004", "0.30000000000000004"),
+      ("0.1", "0.1", "0.1"), ("100", "100.0", "100"), ("1e+22", "1.0E22", "1e+22"),
+      ("-2.5", "-2.5", "-2.5"),
     ]
     precondition(doubles.count == times.count, "an album holds one of each")
     return zip(doubles, times).map { row, time in
       (
         #"{"isReissue":true,"rating":\#(row.swift),"released":\#(time),"title":"\#(title)"}"#,
-        #"{"title":"\#(title)","rating":\#(row.kotlin),"isReissue":true,"released":\#(time)}"#
+        #"{"title":"\#(title)","rating":\#(row.kotlin),"isReissue":true,"released":\#(time)}"#,
+        #"{"title":"\#(title)","rating":\#(row.typeScript),"isReissue":true,"released":\#(time)}"#
       )
     }
   }()
@@ -188,7 +191,7 @@ struct WireFixture {
     }
   }
 
-  private func field(_ wanted: FieldType) throws -> (structure: Structure, field: Field) {
+  func field(_ wanted: FieldType) throws -> (structure: Structure, field: Field) {
     let found = structures.lazy.compactMap { structure in
       structure.fields.first { $0.type == wanted }.map { (structure: structure, field: $0) }
     }.first
@@ -197,7 +200,7 @@ struct WireFixture {
   }
 
   /// The type's JSON, each field with its zero value but those given by their JSON names, and no optional one.
-  private func json(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
+  func json(_ structure: Structure, setting: [String: String] = [:]) throws -> String {
     let pairs = try structure.fields.compactMap { field in
       try (setting[field.jsonName] ?? zero(field.type)).map { "\"\(field.jsonName)\":\($0)" }
     }
@@ -220,7 +223,7 @@ struct WireFixture {
   }
 
   /// The type's JSON with no optional key, with each of them null, and with a key this build does not know.
-  private func jsonWithNoOptional(_ structure: Structure) throws -> [String] {
+  func jsonWithNoOptional(_ structure: Structure) throws -> [String] {
     let optional = structure.fields.filter(\.type.isOptional).map { ($0.jsonName, "null") }
     let least = try json(structure)
     let unknown = #"{"zz_key_this_build_does_not_know":1"# + (least == "{}" ? "" : ",")
@@ -231,7 +234,7 @@ struct WireFixture {
   }
 
   /// That JSON with the key of each field that is not optional taken out, and null, in turn.
-  private func jsonLackingOne(_ structure: Structure) throws -> [String] {
+  func jsonLackingOne(_ structure: Structure) throws -> [String] {
     try structure.fields.filter { !$0.type.isOptional }.flatMap { lacked in
       let others = Structure(
         name: structure.name, comment: [], fields: structure.fields.filter { $0 != lacked })
@@ -240,7 +243,7 @@ struct WireFixture {
   }
 
   /// The type's JSON with one number, true or false of it in quotes, each field that holds one in turn.
-  private func jsonQuotingOne(_ structure: Structure) throws -> [String] {
+  func jsonQuotingOne(_ structure: Structure) throws -> [String] {
     try structure.fields.compactMap { field in
       try quotedLiteral(field.type).map { try json(structure, setting: [field.jsonName: $0]) }
     }
@@ -264,29 +267,29 @@ struct WireFixture {
   }
 
   /// How JSON may spell 5 and what is no such value, the same list for each app: what one reads the other does.
-  private static let spellingsOfFive = [
+  static let spellingsOfFive = [
     "5", "5.0", "5e0", "50e-1", "0.5E+1", "5.0000000000000001",
   ]
   /// 2^53 + 1, which no Double holds.
-  private static let spellingsOfOddLarge = [
+  static let spellingsOfOddLarge = [
     "9007199254740993", "9007199254740993.0", "9.007199254740993e15",
   ]
-  private static let noWholes = ["5.5", "\"5\"", "true", "[5]", "{}", "1e19", "05", "+5"]
-  private static let noDoubles = [
+  static let noWholes = ["5.5", "\"5\"", "true", "[5]", "{}", "1e19", "05", "+5"]
+  static let noDoubles = [
     "\"5\"", "true", "[5]", "{}", "1e999", "5f", "NaN", ".5", "5.", "1e-400",
   ]
-  private static let noBools = ["\"true\"", "1", "0", "[true]", "TRUE", "yes"]
+  static let noBools = ["\"true\"", "1", "0", "[true]", "TRUE", "yes"]
 
   /// A Board around an attachment, and what each app reads of it: the same two lists for both.
-  private static func board(_ attachment: String) -> String {
+  static func board(_ attachment: String) -> String {
     #"{"all":[],"first":\#(attachment),"slots":[]}"#
   }
-  private static let linked = [
+  static let linked = [
     #"{"link":{"url":"u"}}"#, #"{"link":{"url":"u"},"slate":{"url":"v"}}"#,
     #"{"slate":null,"link":{"url":"u","title":"t"}}"#,
     #"{"link":{"url":"u"},"link":{"url":"v"}}"#, #"{"link":{"url":"u"},"link":null}"#,
   ].map(board)
-  private static let noAttachments = [
+  static let noAttachments = [
     "{}", "null", "[]", "5", "\"link\"", #"{"slate":{"url":"u"}}"#, #"{"link":null}"#,
     #"{"link":"u"}"#, #"{"link":{}}"#, #"{"Link":{"url":"u"}}"#,
     #"{"link":{"url":"u"},"photo":{"width":1}}"#, #"{"link":{"url":"u"},"photo":null}"#,
@@ -360,7 +363,7 @@ struct WireFixture {
     return String(repeating: "#", count: longestRun + 1)
   }
 
-  private static func quoted(_ text: String) -> String {
+  static func quoted(_ text: String) -> String {
     JSON.string(text).compact
   }
 
@@ -574,11 +577,11 @@ struct WireFixture {
               #expect(throws: EncodingError.self) { try catalog.json() }
           }
 
-          /// What Kotlin writes is read as the value it wrote, and written as Swift writes
-          /// it; Kotlin's test holds that these are the texts it writes.
-          @Test func whatKotlinWritesIsReadAsTheSameValue() throws {
-              for (own, kotlins) in [\#(Self.writtenAlbums.map { "(\(Self.swiftRawString($0.swift)), \(Self.swiftRawString($0.kotlin)))" }.joined(separator: ", "))] {
-                  for json in [own, kotlins] {
+          /// What Kotlin and TypeScript write is read as the value they wrote, and written
+          /// as Swift writes it; their tests hold that these are the texts they write.
+          @Test func whatTheOthersWriteIsReadAsTheSameValue() throws {
+              for (own, kotlins, typeScripts) in [\#(Self.writtenAlbums.map { "(\(Self.swiftRawString($0.swift)), \(Self.swiftRawString($0.kotlin)), \(Self.swiftRawString($0.typeScript)))" }.joined(separator: ", "))] {
+                  for json in [own, kotlins, typeScripts] {
                       #expect(try String(decoding: APIWire.encoder.encode(decoded(API.Album.self, json)), as: UTF8.self) == own, "\(json)")
                   }
               }
@@ -842,13 +845,13 @@ struct WireFixture {
           }
 
           /**
-           * What Swift writes is read as the value it wrote, and written as Kotlin writes it; Swift's test holds
-           * that these are the texts it writes.
+           * What Swift and TypeScript write is read as the value they wrote, and written as Kotlin writes it;
+           * their tests hold that these are the texts they write.
            */
           @Test
-          fun whatSwiftWritesIsReadAsTheSameValue() {
-              for ((own, swifts) in listOf(\#(Self.writtenAlbums.map { "\(Self.quoted($0.kotlin).replacing("$", with: "\\$")) to \(Self.quoted($0.swift).replacing("$", with: "\\$"))" }.joined(separator: ", ")))) {
-                  for (json in listOf(own, swifts)) {
+          fun whatTheOthersWriteIsReadAsTheSameValue() {
+              for ((own, swifts, typeScripts) in listOf(\#(Self.writtenAlbums.map { "Triple(\([$0.kotlin, $0.swift, $0.typeScript].map { Self.quoted($0).replacing("$", with: "\\$") }.joined(separator: ", ")))" }.joined(separator: ", ")))) {
+                  for (json in listOf(own, swifts, typeScripts)) {
                       assertEquals(json, own, ApiJson.encodeToString(serializer<Album>(), decoded(serializer<Album>(), json)))
                   }
               }

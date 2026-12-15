@@ -424,6 +424,132 @@ internal data class Board(
     @SerialName("slots") public val slots: List<Attachment?>,
 )
 
+@Serializable
+internal data class Words(
+    @SerialName("id") public val id: String,
+    @SerialName("abstract") public val abstract: String? = null,
+    @SerialName("any") public val any: String? = null,
+    @SerialName("arguments") public val arguments: String? = null,
+    @SerialName("as") public val `as`: String? = null,
+    @SerialName("associatedtype") public val associatedtype: String? = null,
+    @SerialName("async") public val async: String? = null,
+    @SerialName("await") public val await: String? = null,
+    @SerialName("boolean") public val boolean: String? = null,
+    @SerialName("break") public val `break`: String? = null,
+    @SerialName("case") public val case: String? = null,
+    @SerialName("catch") public val catch: String? = null,
+    @SerialName("class") public val `class`: String? = null,
+    @SerialName("client") public val client: String? = null,
+    @SerialName("component1") public val component1: String? = null,
+    @SerialName("const") public val const: String? = null,
+    @SerialName("continue") public val `continue`: String? = null,
+    @SerialName("copy") public val copy: String? = null,
+    @SerialName("debugger") public val debugger: String? = null,
+    @SerialName("declare") public val declare: String? = null,
+    @SerialName("default") public val default: String? = null,
+    @SerialName("defer") public val defer: String? = null,
+    @SerialName("deinit") public val deinit: String? = null,
+    @SerialName("delete") public val delete: String? = null,
+    @SerialName("description") public val description: String? = null,
+    @SerialName("do") public val `do`: String? = null,
+    @SerialName("else") public val `else`: String? = null,
+    @SerialName("encode") public val encode: String? = null,
+    @SerialName("enum") public val enum: String? = null,
+    @SerialName("equals") public val equals: String? = null,
+    @SerialName("eval") public val eval: String? = null,
+    @SerialName("export") public val export: String? = null,
+    @SerialName("extends") public val extends: String? = null,
+    @SerialName("extension") public val extension: String? = null,
+    @SerialName("fallthrough") public val fallthrough: String? = null,
+    @SerialName("false") public val `false`: String? = null,
+    @SerialName("fileprivate") public val fileprivate: String? = null,
+    @SerialName("finally") public val finally: String? = null,
+    @SerialName("for") public val `for`: String? = null,
+    @SerialName("fun") public val `fun`: String? = null,
+    @SerialName("func") public val func: String? = null,
+    @SerialName("function") public val function: String? = null,
+    @SerialName("get") public val get: String? = null,
+    @SerialName("guard") public val guard: String? = null,
+    @SerialName("hash") public val hash: String? = null,
+    @SerialName("hashCode") public val hashCode: String? = null,
+    @SerialName("if") public val `if`: String? = null,
+    @SerialName("implements") public val implements: String? = null,
+    @SerialName("import") public val import: String? = null,
+    @SerialName("in") public val `in`: String? = null,
+    @SerialName("init") public val init: String? = null,
+    @SerialName("inout") public val inout: String? = null,
+    @SerialName("instanceof") public val instanceof: String? = null,
+    @SerialName("interface") public val `interface`: String? = null,
+    @SerialName("internal") public val internal: String? = null,
+    @SerialName("is") public val `is`: String? = null,
+    @SerialName("key") public val key: String? = null,
+    @SerialName("keyof") public val keyof: String? = null,
+    @SerialName("kind") public val kind: String? = null,
+    @SerialName("length") public val length: String? = null,
+    @SerialName("let") public val let: String? = null,
+    @SerialName("module") public val module: String? = null,
+    @SerialName("name") public val name: String? = null,
+    @SerialName("namespace") public val namespace: String? = null,
+    @SerialName("never") public val never: String? = null,
+    @SerialName("new") public val new: String? = null,
+    @SerialName("nil") public val nil: String? = null,
+    @SerialName("null") public val `null`: String? = null,
+    @SerialName("number") public val number: String? = null,
+    @SerialName("object") public val `object`: String? = null,
+    @SerialName("open") public val open: String? = null,
+    @SerialName("operator") public val operator: String? = null,
+    @SerialName("package") public val `package`: String? = null,
+    @SerialName("precedencegroup") public val precedencegroup: String? = null,
+    @SerialName("private") public val private: String? = null,
+    @SerialName("protocol") public val protocol: String? = null,
+    @SerialName("prototype") public val prototype: String? = null,
+    @SerialName("public") public val public: String? = null,
+    @SerialName("read") public val read: String? = null,
+    @SerialName("readonly") public val readonly: String? = null,
+    @SerialName("repeat") public val repeat: String? = null,
+    @SerialName("rethrows") public val rethrows: String? = null,
+    @SerialName("return") public val `return`: String? = null,
+    @SerialName("serializer") public val serializer: String? = null,
+    @SerialName("set") public val set: String? = null,
+    @SerialName("static") public val static: String? = null,
+    @SerialName("string") public val string: String? = null,
+    @SerialName("struct") public val struct: String? = null,
+    @SerialName("subscript") public val subscript: String? = null,
+    @SerialName("super") public val `super`: String? = null,
+    @SerialName("switch") public val switch: String? = null,
+    @SerialName("symbol") public val symbol: String? = null,
+    @SerialName("then") public val then: String? = null,
+    @SerialName("this") public val `this`: String? = null,
+    @SerialName("throw") public val `throw`: String? = null,
+    @SerialName("throws") public val throws: String? = null,
+    @SerialName("toJSON") public val toJSON: String? = null,
+    @SerialName("true") public val `true`: String? = null,
+    @SerialName("try") public val `try`: String? = null,
+    @SerialName("type") public val type: String? = null,
+    @SerialName("typealias") public val `typealias`: String? = null,
+    @SerialName("typeof") public val `typeof`: String? = null,
+    @SerialName("undefined") public val undefined: String? = null,
+    @SerialName("unknown") public val unknown: String? = null,
+    @SerialName("val") public val `val`: String? = null,
+    @SerialName("value") public val value: String? = null,
+    @SerialName("var") public val `var`: String? = null,
+    @SerialName("void") public val void: String? = null,
+    @SerialName("when") public val `when`: String? = null,
+    @SerialName("where") public val where: String? = null,
+    @SerialName("while") public val `while`: String? = null,
+    @SerialName("with") public val with: String? = null,
+    @SerialName("write") public val write: String? = null,
+    @SerialName("yield") public val yield: String? = null,
+)
+
+@Serializable
+internal data class Inherited(
+    @SerialName("toString") public val text: String,
+    @SerialName("constructor") public val maker: String? = null,
+    @SerialName("held") public val held: Inheritance,
+    @SerialName("reserved") public val reserved: Reserved? = null,
+)
+
 /** An app notes come from. */
 @JvmInline
 @Serializable
@@ -458,6 +584,129 @@ internal value class Word(public val rawValue: String) {
 
         /** Every constant above, in the schema's order. */
         public val known: List<Word> = listOf(default, `in`, `is`, init, `val`, hashCode, hashValue, serializer, listOf)
+    }
+}
+
+@JvmInline
+@Serializable
+internal value class Reserved(public val rawValue: String) {
+    public companion object {
+        public val abstract: Reserved = Reserved("abstract")
+        public val any: Reserved = Reserved("any")
+        public val arguments: Reserved = Reserved("arguments")
+        public val `as`: Reserved = Reserved("as")
+        public val associatedtype: Reserved = Reserved("associatedtype")
+        public val async: Reserved = Reserved("async")
+        public val await: Reserved = Reserved("await")
+        public val boolean: Reserved = Reserved("boolean")
+        public val `break`: Reserved = Reserved("break")
+        public val case: Reserved = Reserved("case")
+        public val catch: Reserved = Reserved("catch")
+        public val `class`: Reserved = Reserved("class")
+        public val client: Reserved = Reserved("client")
+        public val component1: Reserved = Reserved("component1")
+        public val const: Reserved = Reserved("const")
+        public val `continue`: Reserved = Reserved("continue")
+        public val copy: Reserved = Reserved("copy")
+        public val debugger: Reserved = Reserved("debugger")
+        public val declare: Reserved = Reserved("declare")
+        public val default: Reserved = Reserved("default")
+        public val defer: Reserved = Reserved("defer")
+        public val deinit: Reserved = Reserved("deinit")
+        public val delete: Reserved = Reserved("delete")
+        public val description: Reserved = Reserved("description")
+        public val `do`: Reserved = Reserved("do")
+        public val `else`: Reserved = Reserved("else")
+        public val encode: Reserved = Reserved("encode")
+        public val enum: Reserved = Reserved("enum")
+        public val equals: Reserved = Reserved("equals")
+        public val eval: Reserved = Reserved("eval")
+        public val export: Reserved = Reserved("export")
+        public val extends: Reserved = Reserved("extends")
+        public val extension: Reserved = Reserved("extension")
+        public val fallthrough: Reserved = Reserved("fallthrough")
+        public val `false`: Reserved = Reserved("false")
+        public val fileprivate: Reserved = Reserved("fileprivate")
+        public val finally: Reserved = Reserved("finally")
+        public val `for`: Reserved = Reserved("for")
+        public val `fun`: Reserved = Reserved("fun")
+        public val func: Reserved = Reserved("func")
+        public val function: Reserved = Reserved("function")
+        public val get: Reserved = Reserved("get")
+        public val guard: Reserved = Reserved("guard")
+        public val hash: Reserved = Reserved("hash")
+        public val hashCode: Reserved = Reserved("hashCode")
+        public val `if`: Reserved = Reserved("if")
+        public val implements: Reserved = Reserved("implements")
+        public val import: Reserved = Reserved("import")
+        public val `in`: Reserved = Reserved("in")
+        public val init: Reserved = Reserved("init")
+        public val inout: Reserved = Reserved("inout")
+        public val instanceof: Reserved = Reserved("instanceof")
+        public val `interface`: Reserved = Reserved("interface")
+        public val internal: Reserved = Reserved("internal")
+        public val `is`: Reserved = Reserved("is")
+        public val key: Reserved = Reserved("key")
+        public val keyof: Reserved = Reserved("keyof")
+        public val kind: Reserved = Reserved("kind")
+        public val length: Reserved = Reserved("length")
+        public val let: Reserved = Reserved("let")
+        public val module: Reserved = Reserved("module")
+        public val name: Reserved = Reserved("name")
+        public val namespace: Reserved = Reserved("namespace")
+        public val never: Reserved = Reserved("never")
+        public val new: Reserved = Reserved("new")
+        public val nil: Reserved = Reserved("nil")
+        public val `null`: Reserved = Reserved("null")
+        public val number: Reserved = Reserved("number")
+        public val `object`: Reserved = Reserved("object")
+        public val open: Reserved = Reserved("open")
+        public val operator: Reserved = Reserved("operator")
+        public val `package`: Reserved = Reserved("package")
+        public val precedencegroup: Reserved = Reserved("precedencegroup")
+        public val private: Reserved = Reserved("private")
+        public val protocol: Reserved = Reserved("protocol")
+        public val prototype: Reserved = Reserved("prototype")
+        public val public: Reserved = Reserved("public")
+        public val read: Reserved = Reserved("read")
+        public val readonly: Reserved = Reserved("readonly")
+        public val repeat: Reserved = Reserved("repeat")
+        public val rethrows: Reserved = Reserved("rethrows")
+        public val `return`: Reserved = Reserved("return")
+        public val serializer: Reserved = Reserved("serializer")
+        public val set: Reserved = Reserved("set")
+        public val static: Reserved = Reserved("static")
+        public val string: Reserved = Reserved("string")
+        public val struct: Reserved = Reserved("struct")
+        public val subscript: Reserved = Reserved("subscript")
+        public val `super`: Reserved = Reserved("super")
+        public val switch: Reserved = Reserved("switch")
+        public val symbol: Reserved = Reserved("symbol")
+        public val then: Reserved = Reserved("then")
+        public val `this`: Reserved = Reserved("this")
+        public val `throw`: Reserved = Reserved("throw")
+        public val throws: Reserved = Reserved("throws")
+        public val toJSON: Reserved = Reserved("toJSON")
+        public val `true`: Reserved = Reserved("true")
+        public val `try`: Reserved = Reserved("try")
+        public val type: Reserved = Reserved("type")
+        public val `typealias`: Reserved = Reserved("typealias")
+        public val `typeof`: Reserved = Reserved("typeof")
+        public val undefined: Reserved = Reserved("undefined")
+        public val unknown: Reserved = Reserved("unknown")
+        public val `val`: Reserved = Reserved("val")
+        public val value: Reserved = Reserved("value")
+        public val `var`: Reserved = Reserved("var")
+        public val void: Reserved = Reserved("void")
+        public val `when`: Reserved = Reserved("when")
+        public val where: Reserved = Reserved("where")
+        public val `while`: Reserved = Reserved("while")
+        public val with: Reserved = Reserved("with")
+        public val write: Reserved = Reserved("write")
+        public val yield: Reserved = Reserved("yield")
+
+        /** Every constant above, in the schema's order. */
+        public val known: List<Reserved> = listOf(abstract, any, arguments, `as`, associatedtype, async, await, boolean, `break`, case, catch, `class`, client, component1, const, `continue`, copy, debugger, declare, default, defer, deinit, delete, description, `do`, `else`, encode, enum, equals, eval, export, extends, extension, fallthrough, `false`, fileprivate, finally, `for`, `fun`, func, function, get, guard, hash, hashCode, `if`, implements, import, `in`, init, inout, instanceof, `interface`, internal, `is`, key, keyof, kind, length, let, module, name, namespace, never, new, nil, `null`, number, `object`, open, operator, `package`, precedencegroup, private, protocol, prototype, public, read, readonly, repeat, rethrows, `return`, serializer, set, static, string, struct, subscript, `super`, switch, symbol, then, `this`, `throw`, throws, toJSON, `true`, `try`, type, `typealias`, `typeof`, undefined, unknown, `val`, value, `var`, void, `when`, where, `while`, with, write, yield)
     }
 }
 
@@ -556,6 +805,62 @@ internal sealed interface Attachment {
                 8 -> Attachment.descriptor(decodeSerializableElement(descriptor, 8, serializer<Extra>()))
                 9 -> Attachment.value(decodeSerializableElement(descriptor, 9, serializer<Extra>()))
                 else -> Attachment.encode(decodeSerializableElement(descriptor, 10, serializer<Extra>()))
+            }
+    }
+}
+
+@Serializable(with = Inheritance.ApiCases::class)
+internal sealed interface Inheritance {
+    public data class toString(public val value: Extra) : Inheritance
+
+    public data class constructor(public val value: Extra) : Inheritance
+
+    public data class valueOf(public val value: Extra) : Inheritance
+
+    /** An object of one key, its case's name; one with none of them or two is refused. */
+    public object ApiCases : KSerializer<Inheritance> {
+        override val descriptor: SerialDescriptor =
+            buildClassSerialDescriptor("Inheritance") {
+                element("toString", serializer<Extra>().descriptor)
+                element("constructor", serializer<Extra>().descriptor)
+                element("valueOf", serializer<Extra>().descriptor)
+            }
+
+        override fun serialize(encoder: Encoder, value: Inheritance) {
+            encoder.encodeStructure(descriptor) {
+                when (value) {
+                    is Inheritance.toString -> encodeSerializableElement(descriptor, 0, serializer<Extra>(), value.value)
+                    is Inheritance.constructor -> encodeSerializableElement(descriptor, 1, serializer<Extra>(), value.value)
+                    is Inheritance.valueOf -> encodeSerializableElement(descriptor, 2, serializer<Extra>(), value.value)
+                }
+            }
+        }
+
+        override fun deserialize(decoder: Decoder): Inheritance =
+            decoder.decodeStructure(descriptor) {
+                var read: Inheritance? = null
+                var first = CompositeDecoder.DECODE_DONE
+                var hasAnother = false
+                while (true) {
+                    val index = decodeElementIndex(descriptor)
+                    if (index == CompositeDecoder.DECODE_DONE) break
+                    if (read == null) {
+                        first = index
+                        read = decodeCase(index)
+                    } else {
+                        // a key written twice is read at its first, as Swift reads it
+                        decodeSerializableElement(descriptor, index, JsonElement.serializer())
+                        hasAnother = hasAnother || index != first
+                    }
+                }
+                read?.takeUnless { hasAnother } ?: decoder.literal { null }
+            }
+
+        private fun CompositeDecoder.decodeCase(index: Int): Inheritance =
+            when (index) {
+                0 -> Inheritance.toString(decodeSerializableElement(descriptor, 0, serializer<Extra>()))
+                1 -> Inheritance.constructor(decodeSerializableElement(descriptor, 1, serializer<Extra>()))
+                else -> Inheritance.valueOf(decodeSerializableElement(descriptor, 2, serializer<Extra>()))
             }
     }
 }

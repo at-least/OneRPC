@@ -9,17 +9,20 @@ struct CheckedConfig {
   let schemaFolder: String
   let apiPath: String
   let kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?
+  let typeScriptPath: String?
   let server: (path: String, module: String)?
 
   fileprivate init(
     pathPrefix: String, schemaFolder: String, apiPath: String,
     kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?,
+    typeScriptPath: String?,
     server: (path: String, module: String)?
   ) {
     self.pathPrefix = pathPrefix
     self.schemaFolder = schemaFolder
     self.apiPath = apiPath
     self.kotlin = kotlin
+    self.typeScriptPath = typeScriptPath
     self.server = server
   }
 }
@@ -33,6 +36,10 @@ private func generated(_ config: CheckedConfig, from found: Schema) -> [String: 
     written[kotlin.path] = kotlinText(
       found, package: kotlin.package, visibility: kotlin.visibility, pathPrefix: config.pathPrefix,
       schemaFolder: config.schemaFolder)
+  }
+  if let path = config.typeScriptPath {
+    written[path] = typeScriptText(
+      found, pathPrefix: config.pathPrefix, schemaFolder: config.schemaFolder)
   }
   if let server = config.server {
     written[server.path] = serverText(
@@ -69,6 +76,7 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
         $0.package, $0.visibility
       )
     },
+    typeScriptPath: config.typeScript.map { $0.folder + typeScriptFileName },
     server: config.server.map {
       ($0.sourceRoot + "\(config.module)Server/" + serverFileName, config.module)
     })
@@ -80,14 +88,20 @@ func faults(of config: Config) -> [String] {
     versionFault(config.version),
     moduleFault(config.module),
     config.kotlin.flatMap {
-      sourceRootFault(
-        $0.sourceRoot, of: "kotlin", write: "the Kotlin source root, \"android/app/src/main/java/\""
+      folderFault(
+        $0.sourceRoot, in: "kotlin.sourceRoot",
+        write: "the Kotlin source root, \"android/app/src/main/java/\""
       )
     },
     config.kotlin.flatMap { packageFault($0.package) },
+    config.typeScript.flatMap {
+      folderFault(
+        $0.folder, in: "typeScript.folder",
+        write: "the folder of the web app's source the file goes in, \"web/src/api/\"")
+    },
     config.server.flatMap {
-      sourceRootFault(
-        $0.sourceRoot, of: "server",
+      folderFault(
+        $0.sourceRoot, in: "server.sourceRoot",
         write: "the folder of the server package's modules, \"Sources/\"")
     },
   ]
@@ -120,12 +134,12 @@ private func moduleFault(_ module: String) -> String? {
 }
 
 /// A folder relative to the root, which it may leave: ../android/app/src/main/java/.
-private func sourceRootFault(_ written: String, of side: String, write: String) -> String? {
+private func folderFault(_ written: String, in value: String, write: String) -> String? {
   if written.isEmpty {
-    return "\(side).sourceRoot is \"\"; write \(write)"
+    return "\(value) is \"\"; write \(write)"
   }
   return written.hasSuffix("/")
-    ? nil : "\(side).sourceRoot \"\(written)\" does not end in /; write \(write)"
+    ? nil : "\(value) \"\(written)\" does not end in /; write \(write)"
 }
 
 private func packageFault(_ package: String) -> String? {
@@ -144,6 +158,7 @@ private func packageNames(_ package: String) -> [String] {
 private let apiFileName = "API.generated.swift"
 private let serverFileName = "API.server.generated.swift"
 private let kotlinFileName = "Api.generated.kt"
+private let typeScriptFileName = "API.generated.ts"
 
 private let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 private let identifierCharacters = letters + "0123456789_"

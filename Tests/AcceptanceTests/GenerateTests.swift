@@ -18,7 +18,8 @@ private let serverFile = "Sources/AppServer/API.server.generated.swift"
 private func withKotlin() -> Config {
   Config(
     version: "v1", module: "App",
-    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"), server: nil)
+    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"),
+    typeScript: nil, server: nil)
 }
 
 private func reaching(_ held: [String]) -> [String: String] {
@@ -715,7 +716,7 @@ struct GenerateTests {
   @Test func everyFaultOfAConfigIsRefusedInTheOrderOfItsValuesAndNoSchemaIsRead() {
     let config = Config(
       version: "/v1", module: "my-api", kotlin: Kotlin(sourceRoot: "android", package: "app.in"),
-      server: Server(sourceRoot: "Sources/"))
+      typeScript: nil, server: Server(sourceRoot: "Sources/"))
     #expect(
       refusal(of: config) == """
         OneRPC: version "/v1" is no folder's name of letters, digits, - _ and .; write the API's version, "v1", whose schema is Schema/v1/
@@ -723,6 +724,49 @@ struct GenerateTests {
         OneRPC: kotlin.sourceRoot "android" does not end in /; write the Kotlin source root, "android/app/src/main/java/"
         OneRPC: kotlin.package "app.in" is not names joined by dots, "app.api", each a letter then letters, digits and _, and no word Kotlin reserves
         """)
+  }
+
+  /// JavaScript reserves delete, which a method of a class may be named; a comment ends at its first */.
+  @Test func theTypeScriptFileHoldsTheSchemasCommentsAndAMethodOfAReservedName() throws {
+    var config = withKotlin()
+    config.typeScript = TypeScript(folder: "web/src/")
+    let written = try generate(
+      config,
+      schema: [
+        "Notes.swift": """
+        /// A note, not */ and /*, @ts-ignore.
+        struct Note {
+          /// Its id.
+          var id: String
+          var due: Date?
+        }
+        /// Who wrote it.
+        enum Writer: String {
+          /// A person.
+          case person
+          case agent = "an agent"
+        }
+        /// Deletes it.
+        enum Delete: SignedIn {
+          struct Input { var note: Note; var by: Writer }
+          struct Output {}
+        }
+        """
+      ])
+    let typeScript = try #require(written["web/src/API.generated.ts"])
+    for text in [
+      "/** A note, not *\\/ and /*, @ ts-ignore. */\nexport interface Note {\n  /** Its id. */\n  readonly id: string;\n  readonly due?: Date | undefined;\n}\n",
+      "/** Who wrote it. */\nexport type Writer =\n  /** A person. */\n  | \"person\"\n  | \"an agent\"\n  | ApiUnknown;\n",
+      "\n  /** Deletes it. */\n  async delete(input: Delete.Input): Promise<void> {\n",
+    ] {
+      #expect(typeScript.contains(text), "the TypeScript file has no \(text)")
+    }
+  }
+
+  @Test func noTypeScriptFileIsWrittenUnlessTheConfigHasItsFolder() throws {
+    let written = try generate(
+      withKotlin(), schema: ["A.swift": "enum Ping: Get { struct Output { var a: Int } }"])
+    #expect(written.keys.filter { $0.hasSuffix(".ts") } == [])
   }
 
   @Test func aStructDeclaredTwiceIsRefusedAndSoIsOneNothingReaches() {
@@ -868,6 +912,14 @@ struct GenerateTests {
       "OneRPC: \(fixtureFolder)Wire/A.swift:3: A.self is a property; Swift reads a value's .self as the value, so give it another name"
     ),
     (
+      "struct A { var a: String; var __proto__: String }",
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.__proto__ is a property; every JavaScript object has a __proto__ of its own, so give it another name, and write its JSON name in CodingKeys (case name = \"__proto__\")"
+    ),
+    (
+      "struct A { var a: String; var toString: String? }",
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.toString is a property; every JavaScript object has a toString of its own, so give it another name, and write its JSON name in CodingKeys (case name = \"toString\")"
+    ),
+    (
       "struct A { var a: String; var b: String; enum CodingKeys: String, CodingKey { case a = \"x\"; case b = \"x\" } }",
       "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a and A.b have one JSON name, \"x\"; give one another raw value in CodingKeys"
     ),
@@ -889,7 +941,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var api: API }\nstruct API {}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:2: a schema struct is named API, a name the generated files use; give it another name"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:2: a schema struct is named API; the generated files' own names begin with API, so begin its name with another word"
     ),
     (
       "struct A { var tags: [String: [String]] }",
@@ -1125,7 +1177,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var prefix: API_PATH_PREFIX }\nstruct API_PATH_PREFIX {}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:2: a schema struct is named API_PATH_PREFIX, a name the generated files use; give it another name"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:2: a schema struct is named API_PATH_PREFIX; the generated files' own names begin with API, so begin its name with another word"
     ),
     (
       "struct A { var prefix: pathPrefix }\nstruct pathPrefix {}",
@@ -1295,7 +1347,7 @@ struct GenerateTests {
     ),
     (
       "enum API: SignedIn \(emptyTypes)",
-      "OneRPC: \(fixtureFolder)A.swift:1: a method is named API, a name the generated files use; give it another name"
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named API; the generated files' own names begin with API, so begin its name with another word"
     ),
     (
       "enum `Self`: SignedIn \(emptyTypes)",
@@ -1344,6 +1396,22 @@ struct GenerateTests {
     (
       "enum Put: SignedIn \(emptyTypes)\n\nextension Put {}",
       "OneRPC: \(fixtureFolder)A.swift:3: the extension of Put is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct"
+    ),
+    (
+      "enum Constructor: SignedIn \(emptyTypes)",
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named Constructor; its function would be constructor, which every JavaScript object has for its own use, so give it another name"
+    ),
+    (
+      "enum Then: SignedIn \(emptyTypes)",
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named Then; its function would be then, which JavaScript calls where a client is awaited, so give it another name"
+    ),
+    (
+      "enum ToJSON: SignedIn \(emptyTypes)",
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named ToJSON; its function would be toJSON, which JavaScript calls where a client is given to JSON.stringify, so give it another name"
+    ),
+    (
+      "enum ApiLater: SignedIn \(emptyTypes)",
+      "OneRPC: \(fixtureFolder)A.swift:1: a method is named ApiLater; the generated files' own names begin with Api, so begin its name with another word"
     ),
     (
       "enum Café: SignedIn \(emptyTypes)",

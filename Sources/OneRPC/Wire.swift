@@ -87,32 +87,32 @@ struct ChoiceCase {
   let structure: String
 }
 
+/// The names of the languages' own that the generated files use. Their names of OneRPC's own are isOwnName's.
 let takenNames: Set<String> = [
-  "String", "Bool", "Int", "Int64", "Double", "Date", "API", "APISignedOutTransport",
-  "APISignedInTransport",
-  "CodingKeys",
-  "CodingKey", "Decoder", "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type",
-  "Protocol",
-  "Boolean", "Long", "List", "Json", "KSerializer", "SerialName", "Serializable",
-  "SerialDescriptor", "PrimitiveSerialDescriptor", "PrimitiveKind", "API_NUMBER", "API_TIMES",
-  "API_NOT_A_TIME",
-  "ArithmeticException", "Any", "JsonDecoder",
-  "JsonPrimitive",
-  "ApiJson",
-  "ApiTimeSerializer", "ApiLongSerializer", "ApiDoubleSerializer", "ApiBooleanSerializer",
-  "ApiNothing", "ApiErrorBody", "ApiSignedOutTransport", "ApiSignedInTransport", "API_PATH_PREFIX",
-  "APIRequest",
-  "APIVerb",
-  "APIResponse",
-  "APICallError", "APIWire", "APIErrorBody", "ApiRequest", "ApiResponse", "ApiCallException",
-  "ApiRefused",
-  "ApiUnreadableAnswer", "ApiUnwritableInput", "ApiVerb", "IllegalArgumentException", "Exception",
-  "ApiCases", "Companion", "CompositeDecoder", "JsonElement", "DecodingError", "OptIn", "Suppress",
-  "RawRepresentable",
-  "JvmInline", "GET", "POST", "Input",
-  "Output",
-  // the JVM class of Api.generated.kt's functions, which the file's own name gives
-  "Api_generatedKt",
+  "String", "Bool", "Int", "Int64", "Double", "Date", "CodingKeys", "CodingKey", "Decoder",
+  "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type", "Protocol", "Boolean", "Long",
+  "List", "Json", "KSerializer", "SerialName", "Serializable", "SerialDescriptor",
+  "PrimitiveSerialDescriptor", "PrimitiveKind", "ArithmeticException", "Any", "JsonDecoder",
+  "JsonPrimitive", "IllegalArgumentException", "Exception", "Companion", "CompositeDecoder",
+  "JsonElement", "DecodingError", "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET",
+  "POST", "Input", "Output", "Array", "Error", "JSON", "Number", "Object", "Promise", "Readonly",
+  "Record",
+]
+
+/// Whether a name is one OneRPC keeps for the generated files: Api or API alone, or before a capital letter, a digit or
+/// _. All are refused, used now or not, so that a name a later version adds meets none of a schema written before it.
+func isOwnName(_ name: String) -> Bool {
+  guard name.hasPrefix("Api") || name.hasPrefix("API") else { return false }
+  return name.dropFirst(3).first.map { $0.isUppercase || $0.isNumber || $0 == "_" } ?? true
+}
+
+/// What every JavaScript object has: a field of one of these names that has no value is read as JavaScript's function,
+/// and an object with a toString of its own that is no function throws where it is printed. The TypeScript wire test
+/// holds that these are the engine's.
+let everyObjectsNames: Set<String> = [
+  "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__", "__proto__",
+  "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString",
+  "toString", "valueOf",
 ]
 
 /// Kotlin reads a name by Unicode scalars, each a letter, a decimal digit or _: ², Ⅷ and the accent written after
@@ -424,6 +424,10 @@ private struct Walk {
       refuse(
         "\(kind.words) is named \(name), a word Swift reserves; give it another name", file: file,
         line: line)
+    } else if isOwnName(name) {
+      refuse(
+        "\(kind.words) is named \(name); the generated files' own names begin with \(name.prefix(3)), so begin its name with another word",
+        file: file, line: line)
     } else if takenNames.contains(name) {
       refuse(
         "\(kind.words) is named \(name), a name the generated files use; give it another name",
@@ -439,6 +443,10 @@ private struct Walk {
     {
       refuse(
         "a method is named \(name); its name is its path, so it is ASCII letters, digits and _",
+        file: file, line: line)
+    } else if kind == .method, let caller = javaScriptsCaller(of: lowercasingFirst(name)) {
+      refuse(
+        "a method is named \(name); its function would be \(lowercasingFirst(name)), which \(caller), so give it another name",
         file: file, line: line)
     } else if !isNameInBothLanguages(name) {
       refuse(
@@ -534,7 +542,7 @@ private struct Walk {
           "\(name).\(property.name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, and write its JSON name in CodingKeys (case name = \"\(property.name)\")",
           file: file, line: property.line)
       }
-      let swiftsOwn: String? =
+      let languagesOwn: String? =
         switch property.name {
         case "hashValue": "the generated type is Hashable, which has a hashValue of its own"
         case "self": "Swift reads a value's .self as the value"
@@ -542,9 +550,13 @@ private struct Walk {
           "the generated document has a function json() of its own"
         default: nil
         }
-      if let swiftsOwn {
+      if let languagesOwn {
         refuse(
-          "\(name).\(property.name) is a property; \(swiftsOwn), so give it another name",
+          "\(name).\(property.name) is a property; \(languagesOwn), so give it another name",
+          file: file, line: property.line)
+      } else if everyObjectsNames.contains(property.name) {
+        refuse(
+          "\(name).\(property.name) is a property; every JavaScript object has a \(property.name) of its own, so give it another name, and write its JSON name in CodingKeys (case name = \"\(property.name)\")",
           file: file, line: property.line)
       }
       let type = fieldType(of: property, in: declaration)
@@ -665,6 +677,16 @@ private struct Walk {
     return read.lacks(.structure(type))
       ? "holds \(type), and no schema struct \(type) is declared; declare struct \(type) { var field: Type }"
       : nil
+  }
+
+  /// What calls a function of this name of a TypeScript client with no one asking for the method.
+  private func javaScriptsCaller(of function: String) -> String? {
+    switch function {
+    case "then": "JavaScript calls where a client is awaited"
+    case "toJSON": "JavaScript calls where a client is given to JSON.stringify"
+    case _ where everyObjectsNames.contains(function): "every JavaScript object has for its own use"
+    default: nil
+    }
   }
 
   private func swiftsOwnName(_ name: String) -> String? {
