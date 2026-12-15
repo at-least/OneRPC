@@ -66,7 +66,8 @@ struct WritersTests {
     #expect(
       kotlin.contains(kotlinRuntimeHead + "\n\npackage app.api\n\n" + kotlinRuntime + "\n"),
       "the Kotlin file is\n\(kotlin)")
-    #expect(kotlin.contains("OneRPCTimeSerializer") && kotlin.contains("OneRPCNothing"))
+    #expect(kotlin.contains("OneRPCTimeSerializer"))
+    #expect(kotlin.contains("OneRPCNothing"))
   }
 
   @Test func eachKotlinTransportSaysWhatItCarriesAsTheSwiftOneDoes() {

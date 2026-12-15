@@ -92,23 +92,24 @@ struct WireFixture {
     noWholes + ["1797326743123.5", "\"1797326743123\"", "\"2026-12-15T09:25:43.123Z\""]
     + [firstTime - 1, lastTime + 1, .min, .max].map { String($0) }
 
+  /// What each language writes of one Double: as many as there are times, as an album holds one of each.
+  static let writtenDoubles: [(swift: String, kotlin: String, typeScript: String)] = [
+    ("-0", "-0.0", "-0"), ("1", "1.0", "1"), ("10000000", "1.0E7", "10000000"),
+    ("1e+16", "1.0E16", "10000000000000000"), ("1e-05", "1.0E-5", "0.00001"),
+    ("0.3333333333333333", "0.3333333333333333", "0.3333333333333333"),
+    ("1.7976931348623157e+308", "1.7976931348623157E308", "1.7976931348623157e+308"),
+    ("0.30000000000000004", "0.30000000000000004", "0.30000000000000004"),
+    ("0.1", "0.1", "0.1"), ("100", "100.0", "100"), ("1e+22", "1.0E22", "1e+22"),
+    ("-2.5", "-2.5", "-2.5"),
+  ]
+
   /// What each language writes of one album, one of each a row: each app's test writes its own text and reads the others'.
   /// They differ in the keys' order and a Double's spelling alone. The title holds each character JSON escapes, and
   /// some that a writer may.
   static let writtenAlbums: [(swift: String, kotlin: String, typeScript: String)] = {
     let title =
       #"\u0001\b\t\n\f\r\u001f\"/\\<&>'"# + "\u{85}\u{e9}e\u{301}\u{2028}\u{feff}\u{1f600}$"
-    let doubles: [(swift: String, kotlin: String, typeScript: String)] = [
-      ("-0", "-0.0", "-0"), ("1", "1.0", "1"), ("10000000", "1.0E7", "10000000"),
-      ("1e+16", "1.0E16", "10000000000000000"), ("1e-05", "1.0E-5", "0.00001"),
-      ("0.3333333333333333", "0.3333333333333333", "0.3333333333333333"),
-      ("1.7976931348623157e+308", "1.7976931348623157E308", "1.7976931348623157e+308"),
-      ("0.30000000000000004", "0.30000000000000004", "0.30000000000000004"),
-      ("0.1", "0.1", "0.1"), ("100", "100.0", "100"), ("1e+22", "1.0E22", "1e+22"),
-      ("-2.5", "-2.5", "-2.5"),
-    ]
-    precondition(doubles.count == times.count, "an album holds one of each")
-    return zip(doubles, times).map { row, time in
+    return zip(writtenDoubles, times).map { row, time in
       (
         #"{"isReissue":true,"rating":\#(row.swift),"released":\#(time),"title":"\#(title)"}"#,
         #"{"title":"\#(title)","rating":\#(row.kotlin),"isReissue":true,"released":\#(time)}"#,

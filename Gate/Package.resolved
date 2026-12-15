@@ -1,13 +1,22 @@
 {
-  "originHash" : "a7c1a09c1e5640f8ad28e8a86e341641b557bdd4b8831eabd280e2faefa8ac98",
+  "originHash" : "93a627ddba47cecc031392842a395de120d613f9b00ae834ac22d066b5bc741c",
   "pins" : [
     {
       "identity" : "onegate",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/newlix/OneGate.git",
       "state" : {
-        "revision" : "cb44ba8f54f14c9923869ab47f6771f25aeabe54",
-        "version" : "0.15.1"
+        "revision" : "a8b411e86ee15be84e33e02e405dbc66690e605b",
+        "version" : "0.16.0"
+      }
+    },
+    {
+      "identity" : "swift-syntax",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-syntax.git",
+      "state" : {
+        "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
+        "version" : "604.0.0"
       }
     }
   ],

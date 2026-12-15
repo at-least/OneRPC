@@ -43,10 +43,17 @@ private func text(_ path: String) throws -> String {
 @Test func theReadmeNamesEachStepOfTheAppsPart() throws {
   let readme = try text("README.md")
   for step in AppStep.allCases.map(\.rawValue) {
-    #expect(
-      readme.contains("- \(step)") || readme.contains(", \(step):"),
-      "README.md's Tests section has no \(step)")
+    // a step begins an item, "- kotlin:", or is the second an item names, "- swift-linux, swift-darwin:"
+    let namings = ["- \(step)", ", \(step):"].filter { readme.contains($0) }
+    #expect(!namings.isEmpty, "README.md's Tests section has no \(step)")
   }
+}
+
+/// Whether the code before a spelling of swift test unsets ONERPC_UPDATE for it, or is a comment's, which runs nothing.
+private func unsetsTheUpdateVariable(_ before: String) -> Bool {
+  before.hasSuffix("env -u ONERPC_UPDATE ")
+    || before.hasSuffix(#""env", "-u", "ONERPC_UPDATE", "#)
+    || (before.split(separator: "\n").last ?? "").drop { $0 == " " }.hasPrefix("///")
 }
 
 /// With ONERPC_UPDATE exported, a gate run would rewrite a stale integration/ and pass.
@@ -60,9 +67,7 @@ private func text(_ path: String) throws -> String {
     for spelling in ["swift test", #""swift", "test""#] {
       for before in code.components(separatedBy: spelling).dropLast() {
         #expect(
-          before.hasSuffix("env -u ONERPC_UPDATE ")
-            || before.hasSuffix(#""env", "-u", "ONERPC_UPDATE", "#)
-            || (before.split(separator: "\n").last ?? "").drop { $0 == " " }.hasPrefix("///"),
+          unsetsTheUpdateVariable(before),
           "Gate/Sources/OneRPCGate/\(file) runs swift test after \"…\(before.suffix(40))\": unset ONERPC_UPDATE"
         )
       }

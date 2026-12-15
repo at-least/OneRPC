@@ -107,7 +107,7 @@ test("anAnswerThatIsNoObjectIsNotReadForAMethodWithNoOutput", async () => {
 test("anotherStatusThan200IsThrownAsTheErrorBody", async () => {
   for (const status of [204, 400, 401, 500]) {
     const error = await thrown(OneRPCRefused, new OneRPCSignedInClient(answering(status, refusal)).whoAmI());
-    assert.ok(error instanceof OneRPCCallError);
+    assert.ok(error instanceof OneRPCCallError, inspect(error));
     assert.deepEqual([error.method, error.status, error.error.retryAfter], ["WhoAmI", status, 1.5]);
     assert.equal(error.message, `WhoAmI was answered ${String(status)}`);
     assert.ok(!printed(error).includes("912345678"), printed(error));

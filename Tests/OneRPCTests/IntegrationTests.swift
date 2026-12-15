@@ -27,7 +27,7 @@ func integration() -> Config {
 
 /// What generate writes for config with folder of this repository as its root, by each file's path from here.
 func generated(_ config: Config, under folder: String) throws -> [String: String] {
-  precondition(folder.hasSuffix("/"), "\(folder) is a folder, which ends in /")
+  try #require(folder.hasSuffix("/"), "\(folder) is a folder, which ends in /")
   var written: [String: String] = [:]
   for (path, content) in try generate(config, root: root.appending(path: folder)) {
     var names: [Substring] = []
@@ -330,10 +330,12 @@ struct IntegrationTests {
           at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(content.utf8).write(to: file)
         // the module this run built writes integration/ with the runtime it was built with
-        #expect(
-          path != runtimeFile || was == content,
-          "\(runtimeFile) was rewritten, and integration/ was written with the runtime before it: run ONERPC_UPDATE=1 swift test once more"
-        )
+        if path == runtimeFile {
+          #expect(
+            was == content,
+            "\(runtimeFile) was rewritten, and integration/ was written with the runtime before it: run ONERPC_UPDATE=1 swift test once more"
+          )
+        }
       }
       let isHeld = (try? String(contentsOf: file, encoding: .utf8)) == content
       #expect(isHeld, "\(path) is stale: ONERPC_UPDATE=1 swift test rewrites it")
@@ -617,6 +619,11 @@ struct IntegrationTests {
     #expect(
       value.compact
         == #"{"a":{"e":{},"x":"q\"\\"},"b":[9007199254740995,0.3333333333333333],"c":[],"d":true}"#)
+  }
+
+  /// An album holds one of each, and zip drops what the longer list has more.
+  @Test func asManyDoublesAreWrittenInAlbumsAsTimes() {
+    #expect(WireFixture.writtenDoubles.count == WireFixture.times.count)
   }
 
   @Test func aSwiftRawStringOutlastsEveryQuoteAndHashInIt() {
