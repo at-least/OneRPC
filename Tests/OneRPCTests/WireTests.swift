@@ -99,7 +99,11 @@ struct WireTests {
       unread == [],
       "the Swift file has these at top level, kinds of declaration swiftNames does not read: read their names there"
     )
-    let used = swiftNames.union(kotlinNames(in: kotlin)).subtracting(schemaNames)
+    // a Kotlin file's functions are in a JVM class named by the file, which its text does not name
+    let kotlinFile = try #require(integrationKotlinFile.split(separator: "/").last)
+    let kotlinClass = kotlinFile.replacing(".kt", with: "Kt").replacing(".", with: "_")
+    let used = swiftNames.union(kotlinNames(in: kotlin)).union([String(kotlinClass)])
+      .subtracting(schemaNames)
     #expect(
       used.subtracting(takenNames).sorted() == [],
       "the generated files use these names, and a schema struct may take them: add each to takenNames in Wire.swift"

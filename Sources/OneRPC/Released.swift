@@ -109,9 +109,10 @@ struct Released {
     let path = root.appending(path: file)
     guard FileManager.default.fileExists(atPath: path.path) else { return nil }
     var lines: [WireLine] = []
-    // by isNewline: "\r\n" is one Character and no "\n"
+    // at the line ends release() writes or a checkout makes of them, "\r\n" being one Character: isNewline is true of
+    // U+2028, U+2029 and U+0085 too, which a JSON name and a known value may hold
     let written = try String(contentsOf: path, encoding: .utf8)
-      .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+      .split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
     for (index, text) in written.enumerated() where !text.isEmpty && !text.hasPrefix("//") {
       guard let line = WireLine(text) else {
         throw Refusal([

@@ -109,7 +109,23 @@ let takenNames: Set<String> = [
   "RawRepresentable",
   "JvmInline", "GET", "POST", "Input",
   "Output",
+  // the JVM class of Api.generated.kt's functions, which the file's own name gives
+  "Api_generatedKt",
 ]
+
+/// Kotlin reads a name by Unicode scalars, each a letter, a decimal digit or _: ², Ⅷ and the accent written after
+/// its letter are in Swift's names and in none of Kotlin's. Swift takes an emoji too, and any text between backticks.
+private func isNameInBothLanguages(_ name: String) -> Bool {
+  func isLetter(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.properties.generalCategory {
+    case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
+    default: scalar == "_"
+    }
+  }
+  let scalars = name.unicodeScalars
+  return scalars.first.map(isLetter) == true && scalars.contains { $0 != "_" }
+    && scalars.allSatisfy { isLetter($0) || $0.properties.generalCategory == .decimalNumber }
+}
 
 struct Schema {
   let shared: [Structure]
@@ -422,6 +438,10 @@ private struct Walk {
       refuse(
         "a method is named \(name); its name is its path, so it is ASCII letters, digits and _",
         file: file, line: line)
+    } else if !isNameInBothLanguages(name) {
+      refuse(
+        "\(kind.words) is named \(name), which is no name in Kotlin; write it in letters, digits and _",
+        file: file, line: line)
     }
   }
 
@@ -669,12 +689,6 @@ private struct Walk {
     return own.map {
       "is a case; \($0), so give it another name and write its wire value beside it (case name = \"\(value)\")"
     }
-  }
-
-  /// Swift takes an emoji as a name, and any text between backticks.
-  private func isNameInBothLanguages(_ name: String) -> Bool {
-    name.first.map { $0.isLetter || $0 == "_" } == true && name.contains { $0 != "_" }
-      && name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
   }
 
   private func isConstantName(_ name: String) -> Bool {

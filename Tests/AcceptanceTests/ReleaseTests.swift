@@ -430,6 +430,16 @@ struct ReleaseTests {
     let refusal = project.refusal()
     #expect(refusal.hasPrefix("OneRPC: Schema/v1/Notes.swift:9: Alone is declared"), "\(refusal)")
   }
+
+  /// Character.isNewline is true of each, and a JSON name and a known value may hold it.
+  @Test(arguments: ["\u{2028}", "\u{2029}", "\u{85}"])
+  func aRecordReleaseWroteIsReadBack(separator: String) throws {
+    let project = try Project(
+      notes.replacing("\"due: at\"", with: "\"due\(separator)at\"")
+        .replacing("\"the web\"", with: "\"the\(separator)web\""))
+    try release(config(), root: project.root)
+    #expect(project.refusal() == "generate refused nothing")
+  }
 }
 
 private let logins = """

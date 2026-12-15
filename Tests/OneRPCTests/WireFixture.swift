@@ -215,9 +215,17 @@ struct WireFixture {
   }
 
   /// How JSON may spell 5 and what is no such value, the same list for each app: what one reads the other does.
-  private static let spellingsOfFive = ["5", "5.0", "5e0", "50e-1", "0.5E+1"]
+  private static let spellingsOfFive = [
+    "5", "5.0", "5e0", "50e-1", "0.5E+1", "5.0000000000000001",
+  ]
+  /// 2^53 + 1, which no Double holds.
+  private static let spellingsOfOddLarge = [
+    "9007199254740993", "9007199254740993.0", "9.007199254740993e15",
+  ]
   private static let noWholes = ["5.5", "\"5\"", "true", "[5]", "{}", "1e19", "05", "+5"]
-  private static let noDoubles = ["\"5\"", "true", "[5]", "{}", "1e999", "5f", "NaN", ".5", "5."]
+  private static let noDoubles = [
+    "\"5\"", "true", "[5]", "{}", "1e999", "5f", "NaN", ".5", "5.", "1e-400",
+  ]
   private static let noBools = ["\"true\"", "1", "0", "[true]", "TRUE", "yes"]
 
   /// A Board around an attachment, and what each app reads of it: the same two lists for both.
@@ -404,11 +412,12 @@ struct WireFixture {
           @Test func aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() throws {
 
       """
-    for (structure, field, read) in [
-      (keyed, int, "5"), (weighed, double, "5"),
-      (timed, time, "Date(timeIntervalSince1970: 0.005)"),
+    for (structure, field, read, spellings) in [
+      (keyed, int, "5", Self.spellingsOfFive), (weighed, double, "5", Self.spellingsOfFive),
+      (timed, time, "Date(timeIntervalSince1970: 0.005)", Self.spellingsOfFive),
+      (keyed, int, "9007199254740993", Self.spellingsOfOddLarge),
     ] {
-      let texts = try Self.spellingsOfFive.map {
+      let texts = try spellings.map {
         Self.swiftRawString(try json(structure, setting: [field.jsonName: $0]))
       }
       out += "        for json in [\(texts.joined(separator: ", "))] {\n"
@@ -647,11 +656,12 @@ struct WireFixture {
           fun aNumberIsReadInEachOfItsSpellingsAndNothingElseIs() {
 
       """
-    for (structure, field, read) in [
-      (keyed, int, "5L"), (weighed, double, "5.0"),
-      (timed, time, "Instant.fromEpochMilliseconds(5L)"),
+    for (structure, field, read, spellings) in [
+      (keyed, int, "5L", Self.spellingsOfFive), (weighed, double, "5.0", Self.spellingsOfFive),
+      (timed, time, "Instant.fromEpochMilliseconds(5L)", Self.spellingsOfFive),
+      (keyed, int, "9007199254740993L", Self.spellingsOfOddLarge),
     ] {
-      let texts = try Self.spellingsOfFive.map {
+      let texts = try spellings.map {
         Self.quoted(try json(structure, setting: [field.jsonName: $0]))
       }
       let want = try kotlinBuilt(structure, setting: [field.name: read])

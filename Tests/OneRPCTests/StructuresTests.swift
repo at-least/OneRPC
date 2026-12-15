@@ -320,7 +320,10 @@ struct StructuresTests {
     }
   }
 
-  @Test(arguments: [("`2fa`", "2fa"), ("`a b`", "a b"), ("😀", "😀"), ("a😀", "a😀")])
+  @Test(arguments: [
+    ("`2fa`", "2fa"), ("`a b`", "a b"), ("😀", "😀"), ("a😀", "a😀"), ("x²", "x²"),
+    ("cafe\u{301}", "cafe\u{301}"),
+  ])
   func aFieldWhoseNameKotlinDoesNotTakeIsRefused(written: String, name: String) {
     #expect(
       throws: Refusal([
@@ -333,7 +336,23 @@ struct StructuresTests {
     }
   }
 
-  @Test(arguments: ["größe", "a1", "a_b", "_a"])
+  @Test(arguments: [("struct", "", "a schema struct"), ("enum", ": String", "an enum")])
+  func aTypeWhoseNameKotlinDoesNotTakeIsRefused(keyword: String, inherited: String, what: String) {
+    let member = keyword == "struct" ? "var a: Int" : "case a"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "\(what) is named N², which is no name in Kotlin; write it in letters, digits and _",
+          file: file, line: 3)
+      ])
+    ) {
+      _ = try schema(
+        "\(errorBody)\nenum P: Get { struct Output { var n: N² } }\n\(keyword) N²\(inherited) { \(member) }"
+      )
+    }
+  }
+
+  @Test(arguments: ["größe", "a1", "a_b", "_a", "x٣"])
   func aFieldWhoseNameBothLanguagesTakeIsRead(name: String) throws {
     _ = try schema("\(errorBody)\nenum P: Get { struct Output { var \(name): String } }")
   }

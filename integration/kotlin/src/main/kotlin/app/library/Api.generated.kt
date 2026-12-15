@@ -70,8 +70,13 @@ private object ApiDoubleSerializer : KSerializer<Double> {
     }
 
     override fun deserialize(decoder: Decoder): Double = decoder.literal {
-        it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf(Double::isFinite)
+        it.takeIf(API_NUMBER::matches)?.toDouble()?.takeIf { read ->
+            read.isFinite() && (read != 0.0 || isZero(it))
+        }
     }
+
+    /** False for 1e-400, which is no zero and too small for a Double: Swift refuses it. */
+    private fun isZero(number: String) = number.takeWhile { it !in "eE" }.none { it in '1'..'9' }
 }
 
 private object ApiBooleanSerializer : KSerializer<Boolean> {
@@ -105,13 +110,23 @@ private fun <T : Any> Decoder.literal(value: (text: String) -> T?): T {
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
 private val API_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
 
-/** 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. */
-private fun whole(text: String): Long? =
-    try {
-        text.takeIf(API_NUMBER::matches)?.toBigDecimalOrNull()?.longValueExact()
+/**
+ * 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. Swift reads a
+ * number as a Double first, so 5.0000000000000001 is 5; from 2^53 on, where a Double skips whole
+ * numbers, it reads the digits.
+ */
+private fun whole(text: String): Long? {
+    val near = text.takeIf(API_NUMBER::matches)?.toDouble() ?: return null
+    val twoTo53 = 9007199254740992.0
+    if (near > -twoTo53 && near < twoTo53) {
+        return near.toLong().takeIf { it.toDouble() == near }
+    }
+    return try {
+        text.toBigDecimalOrNull()?.longValueExact()
     } catch (expected: ArithmeticException) {
         null
     }
+}
 
 internal enum class ApiVerb {
     GET,

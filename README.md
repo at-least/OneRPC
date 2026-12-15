@@ -102,7 +102,7 @@ generated files where an agent reads it. The schema's text is the whole comment 
 
 ## Fields
 
-A field is written `var name: Type`, where the name begins with a small letter, is letters, digits and `_`, and is not
+A field is written `var name: Type`, where the name begins with no capital letter and no digit, is letters, digits and `_`, and is not
 `self` or `hashValue` (a JSON name of another spelling is a case's raw value in `CodingKeys`), and the type is `String`, `Bool`, `Int`, `Int64`
 (Kotlin `Long` for both; 64 bits on every server and phone these run on), `Double`, `Date?`, `T?` (never `T??`), `[T]`,
 a schema struct, an enum of known values or an enum of structs, each found by its own name, which begins with a capital
@@ -131,7 +131,11 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 - One element of a list that lacks a field makes the whole body unread.
 - A time is `Date?` alone ([Time](#time)), nil when its key is missing.
 - A number, `true` or `false` in quotes is a string, and a body with one where a number or a `Bool` goes is not read. A
-  number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`.
+  number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`. Both read it as
+  Foundation does, by way of a `Double`, so one nearer to 5 than a `Double` can tell is 5, and a `Double` takes no
+  `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling, and Foundation
+  (Swift 6.4) only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
+  `Int64` and drops some fractions. Neither app writes such a spelling.
 
 ## Known values
 
@@ -319,7 +323,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.14.2"))],
+  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.14.3"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
