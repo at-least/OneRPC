@@ -67,7 +67,8 @@ extension Repository {
   }
 
   /// Every app's tests, on Linux here and on the Mac given, which runs beside the steps here and is collected last.
-  /// The Mac runs what Linux built, so its counts are those `swift test list` gave on Linux.
+  /// The Mac's counts are held to those `swift test list` gives on Linux: what the step on Linux counted, or, when that
+  /// step did not run because it had passed for these files, what the Mac's step builds and counts itself.
   public func appsPart(mac: String) -> Part {
     Part("apps") { (steps) throws(PartStopped) in
       let folder = try steps.folder
@@ -116,18 +117,15 @@ extension Repository {
       }
       try step(steps, .swiftDarwin) {
         let run = try results.get().swift
-        guard let swift else {
-          throw Refused("swift-linux built no tests, so the Mac's count is not known")
-        }
-        return try onTheMac { try swiftAppsPassed(end: run.end, output: run.output, counts: swift) }
-          + run.measured
+        let counts = try swift ?? builtTests(app)
+        return try onTheMac {
+          try swiftAppsPassed(end: run.end, output: run.output, counts: counts)
+        } + run.measured
       }
       try step(steps, .reducedDarwin) {
         let run = try results.get().reduced
-        guard let reduced else {
-          throw Refused("reduced-linux built no tests, so the Mac's count is not known")
-        }
-        return try onTheMac { try reducedPassed(end: run.end, output: run.output, counts: reduced) }
+        let counts = try reduced ?? builtTests(reducedApp)
+        return try onTheMac { try reducedPassed(end: run.end, output: run.output, counts: counts) }
           + run.measured
       }
     }
@@ -213,7 +211,10 @@ extension Repository {
   /// request, do not compile.
   func missingConformancesRefused(app: String) throws -> String {
     let file = "\(app)/Tests/ServerTests/APIServerTests.swift"
-    var text = try String(contentsOfFile: file, encoding: .utf8)
+    let written = try String(contentsOfFile: file, encoding: .utf8)
+    // swift-darwin may build this copy after
+    defer { try? written.write(toFile: file, atomically: true, encoding: .utf8) }
+    var text = written
     for (from, to) in [
       ("\n  func putDraft(", "\n  func putDraftOfAnotherName("),
       ("\n  func putNote(", "\n  func putNoteOfAnotherName("),

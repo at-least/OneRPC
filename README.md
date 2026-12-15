@@ -871,17 +871,16 @@ gate test --all <mac-ssh-host>    # after several commits, and before a tag
 ```
 
 From Linux alone, by `gate`, OneGate's command. `gate format` lays out the files as OneGate's standard has them, which
-`gate test` holds every file but a generated one to. `gate test` runs every check, and the test steps that read a file
-changed since the last commit every step passed for, committed or not; a commit's `Untested:` names the steps it
-skipped. `gate test --all` runs every step, and the tree of the files (uncommitted ones included) that passed is
-recorded in the clone's git folder: a run on it says so and runs nothing. The gate's logic is Swift, the package
-`Gate` (its `gate`, built on [OneGate](https://github.com/newlix/OneGate)), whose own tests run first. It checks that
-the Mac answers ssh, and fails at once when it does not. Then the part `onerpc`, whose checks end the gate at the
-first that fails: no `@testable` in `Tests/AcceptanceTests`; the build, every warning an error; and the Kotlin lint:
-OneGate's detekt, by the configuration OneGate holds, which leaves the generated Kotlin out, on the Kotlin written by
-hand, Runtime.kt whole included, each source set as Gradle compiles it, refusing a run that left a type unresolved; it
-must report a planted `println` and platform type, and the jars of its classpath are fetched once into
-`~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which fails when no test ran. Then
-the part `apps`, the steps above, each run whatever the one before gave. The last line says that every part passed, and
-which steps were skipped, or names each step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it
-checks `integration/` and never rewrites it.
+`gate test` holds every file but a generated one to. `gate test` runs every check, and the test steps that have not
+passed for the files they read as they are, committed or not; a commit's `Untested:` names the steps it skipped. `gate
+test --all` runs every step, and the tree of the files (uncommitted ones included) that passed is recorded in the
+clone's git folder: a run on it says so and runs nothing. The gate's logic is Swift, the package `Gate` (its `gate`,
+built on [OneGate](https://github.com/newlix/OneGate)), whose own tests run first. It checks that the Mac answers ssh,
+and fails at once when it does not. Then the part `onerpc`, whose checks end the gate at the first that fails: no
+`@testable` in `Tests/AcceptanceTests`; the build, every warning an error; and the Kotlin lint: OneGate's detekt, by the
+configuration OneGate holds, which leaves the generated Kotlin out, on the Kotlin written by hand, Runtime.kt whole
+included, each source set as Gradle compiles it, refusing a run that left a type unresolved; it must report a planted
+`println` and platform type, and the jars of its classpath are fetched once into `~/.cache/onerpc-gate`, each checked by
+its sha256. Its test step is `swift test`, which fails when no test ran. Then the part `apps`, the steps above, each run
+whatever the one before gave. The last line says that every part passed, and which steps were skipped, or names each
+step that failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it checks `integration/` and never rewrites it.
