@@ -57,6 +57,20 @@ struct StructuresTests {
     }
   }
 
+  /// Each is told at once: with the first mended, the second is no new refusal.
+  @Test func twoCyclesThroughOneStructAreBothRefused() {
+    let source = "struct A { var b: B?; var c: C? }\nstruct B { var a: A? }\nstruct C { var a: A? }"
+    let rule = "with no list between, and a Swift struct cannot hold itself; hold it in a list"
+    #expect(
+      throws: Refusal([
+        Fault("B holds A holds B \(rule)", file: file, line: 2),
+        Fault("C holds A holds C \(rule)", file: file, line: 3),
+      ])
+    ) {
+      _ = try structures(in: source)
+    }
+  }
+
   @Test func everyFaultOfAStructIsRefusedByItsLine() {
     let source = "struct A {\n  var a: Int = 1\n  func f() {}\n}"
     #expect(

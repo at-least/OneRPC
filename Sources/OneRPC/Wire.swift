@@ -380,6 +380,8 @@ extension StructDeclaration {
   }
 }
 
+/// A cycle through each struct that is on one, but those an earlier cycle here names: not every cycle, of which a few
+/// structs may make many.
 private func cycles(in structures: [Structure], choices: [Choice]) -> [[StructName]] {
   var held: [StructName: [StructName]] = [:]
   for structure in structures {
@@ -390,27 +392,27 @@ private func cycles(in structures: [Structure], choices: [Choice]) -> [[StructNa
   for choice in choices {
     held[.shared(choice.name)] = choice.cases.map { .shared($0.structure) }
   }
-  var done: Set<StructName> = []
-  func search(_ name: StructName, path: [StructName]) -> [StructName]? {
-    if let start = path.firstIndex(of: name) {
-      return Array(path[start...]) + [name]
-    }
-    if done.contains(name) {
-      return nil
-    }
+  /// From name back to first, through none already passed.
+  func path(from name: StructName, to first: StructName, passed: inout Set<StructName>)
+    -> [StructName]?
+  {
     for inner in held[name] ?? [] {
-      if let found = search(inner, path: path + [name]) {
-        return found
+      if inner == first {
+        return [name, first]
+      }
+      if passed.insert(inner).inserted, let rest = path(from: inner, to: first, passed: &passed) {
+        return [name] + rest
       }
     }
-    done.insert(name)
     return nil
   }
+  var told: Set<StructName> = []
   var found: [[StructName]] = []
-  for structure in structures {
-    if let cycle = search(structure.name, path: []) {
+  for structure in structures where !told.contains(structure.name) {
+    var passed: Set<StructName> = []
+    if let cycle = path(from: structure.name, to: structure.name, passed: &passed) {
       found.append(cycle)
-      done.formUnion(cycle)
+      told.formUnion(cycle)
     }
   }
   return found
