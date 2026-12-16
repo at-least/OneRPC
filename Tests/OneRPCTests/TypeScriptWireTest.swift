@@ -19,7 +19,7 @@ extension WireFixture {
 
   /// What JSON.parse makes of a number too small for a Double is 0, and what stands here for noDoubles refuses the rest.
   private static let tooSmall = "1e-400"
-  /// JSON.parse reads a key written twice at its last, where Swift and Kotlin read it at its first.
+  /// JSON.parse reads a key written twice at its last, where Swift and Kotlin read an enum of structs' at its first.
   private static let repeated = #"{"link":{"url":"u"},"link":{"url":"v"}}"#
   private static let repeatedWithNull = #"{"link":{"url":"u"},"link":null}"#
 
@@ -186,7 +186,7 @@ extension WireFixture {
       });
 
       // JSON.parse tells neither of these, and no app or server of OneRPC's writes them: Swift and Kotlin refuse the
-      // first, and read a key written twice at its first.
+      // first, and read an enum of structs' key written twice at its first.
       test("aNumberTooSmallIsZeroAndAKeyWrittenTwiceIsReadAtItsLast", () => {
         reads(OneRPCJson.\#(weighed.name), \#(texts([try json(weighed, setting: [double.jsonName: Self.tooSmall])])), \#(try typeScriptBuilt(weighed)));
         const board = { first: { kind: "link", value: { url: "v" } }, all: [], slots: [] } as const;

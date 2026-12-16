@@ -71,14 +71,6 @@ private func text(_ path: String) throws -> String {
   #expect(more.map { "\($0)".contains("write @Test before @MainActor") } == true)
 }
 
-@Test func theReadmeNamesEachStepOfTheAppsPart() throws {
-  let readme = try text("README.md")
-  for step in AppStep.allCases.map(\.rawValue) {
-    #expect(
-      readme.contains("\n- \(step):"), "README.md's Tests section has no item \"- \(step):\"")
-  }
-}
-
 /// Whether the code before a spelling of swift test unsets ONERPC_UPDATE for it, or is a comment's, which runs nothing.
 private func unsetsTheUpdateVariable(_ before: String) -> Bool {
   before.hasSuffix("env -u ONERPC_UPDATE ")

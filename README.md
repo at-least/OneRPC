@@ -2,26 +2,36 @@
 
 Agents write this project entirely, and it is fully optimized for agent vibe coding and debugging.
 
-Writes both sides' code of an API from one schema: the Swift file a Swift server and its Swift apps compile, and, when
-asked, the Kotlin file of an Android app, the TypeScript file of a web app ([TypeScript](#typescript)) and the Swift
-file of the server's handlers. The first three hold the API's
-types with their JSON names and one client function per method; the server's holds one function per method for the
-server to write, so a method the server does not handle does not compile. A body without a field of the schema is not
-read, in either direction, unless the field is written `T?` ([Required](#required)). The Swift types are public,
-`Codable`, `Hashable` and `Sendable`, with a public memberwise init that takes each field, an optional one (`T?`)
-defaulting to nil: a field added to the schema is an argument every place that builds the type gives. Every
-declaration of the Kotlin file writes its visibility, `public` or, for a library's own use, `internal`, so an Android
-library module built with `explicitApi()` takes it, and an app module with extra warnings as errors does too.
-The Swift files compile in a target with warnings as errors, strict memory safety, a library's
-`.treatWarning("ExplicitSendable", as: .error)` and the upcoming features `ExistentialAny`, `MemberImportVisibility` and
-`InternalImportsByDefault`, and in a target with none of them.
+OneRPC writes both sides' code of an API from one schema, written in Swift:
 
-The schema is plain Swift in a folder no target compiles, which `OneRPC` reads as syntax. A method is an enum that
-says who calls it and holds what it takes and what it answers; a struct two methods share is declared beside them, and
-so is an enum, of a field's known values ([Known values](#known-values)) or of structs
-([Enums of structs](#enums-of-structs)).
-Each struct's `var` properties are its fields, and a field's JSON name is its property's own name (or its raw value
-in a `CodingKeys` enum the struct declares).
+| File | Who compiles it | What it holds |
+| --- | --- | --- |
+| `API.generated.swift` | a Swift server and its Swift apps | the API's types, and a client function for each method |
+| `API.server.generated.swift` | the server | a function for each method, for the server to write |
+| `Api.generated.kt` | an Android app | the types and the client functions, in Kotlin |
+| `API.generated.ts` | a web app | the types and the client functions, in TypeScript |
+
+The first is always written, each of the others when the `Config` asks for it ([Config](#config)). Where the two sides
+do not fit, a compiler or a refusal says so:
+
+- A method the server does not handle does not compile.
+- A field added to the schema is an argument every place that builds the type gives, or the place does not compile. One
+  written `T?` is nil where a place does not give it, and no compiler says so.
+- A body without a field of the schema is not read, in either direction, unless the field is written `T?`
+  ([Required](#required)).
+- What a released app calls cannot be changed in the schema ([Versions](#versions)).
+
+Contents, in the order they are needed: [Quick start](#quick-start), [Schema](#schema), [Config](#config),
+[Refusals](#refusals), [Versions](#versions), [Client](#client), [TypeScript](#typescript), [Server](#server),
+[Why a body does not fit](#why-a-body-does-not-fit), [The generated files](#the-generated-files). How OneRPC itself is
+built and tested is in `AGENTS.md`.
+
+## Quick start
+
+A package of four files: the schema, the manifest, a program that writes the generated files, and a test that fails
+while they are stale.
+
+1. The schema is plain Swift in a folder no target compiles, which OneRPC reads as syntax:
 
 ```swift
 // Schema/v1/Notes.swift
@@ -56,6 +66,96 @@ struct ErrorBody: Error {
 }
 ```
 
+2. Only the `generate` program depends on OneRPC:
+
+```swift
+// swift-tools-version: 6.2
+// Package.swift: only the generate executable depends on OneRPC, which brings swift-syntax; the test target
+// depends on generate, and no target the server or an app links depends on either
+import PackageDescription
+
+let package = Package(
+  name: "server",
+  platforms: [.macOS(.v15)],
+  dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.21.1"))],
+  targets: [
+    .target(name: "API"),
+    .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
+    .testTarget(name: "GenerateTests", dependencies: ["generate"]),
+  ]
+)
+```
+
+3. The program says what to write and where ([Config](#config)):
+
+```swift
+// Sources/generate/main.swift
+import Foundation
+import OneRPC
+
+func config() -> Config {
+  Config(
+    version: "v1", module: "API",
+    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"),
+    typeScript: nil, server: nil)
+}
+
+/// The package's folder. A function: a global of main.swift is not initialized when the test imports it.
+func root() -> URL {
+  URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+}
+
+do {
+  if CommandLine.arguments.contains("release") {
+    try release(config(), root: root())
+  } else {
+    try write(config(), root: root())
+  }
+} catch {
+  print(error)
+  exit(1)
+}
+```
+
+4. A test reads the same `config()` and `root()` and fails while a generated file differs from what the schema
+   generates. It binds the paths first, so its failure prints them:
+
+```swift
+// Tests/GenerateTests/GenerateTests.swift
+import Foundation
+import OneRPC
+import Testing
+
+@testable import generate
+
+@Test func theGeneratedFilesAreWhatTheSchemaGenerates() throws {
+  let stale = try staleFiles(config(), root: root())
+  #expect(stale == [], "not what Schema/v1/ generates: swift run generate, and commit the result")
+}
+```
+
+5. With the four files written, `swift run generate` writes the API's files and makes the folders they are in:
+
+```sh
+# once, before the first run: SwiftPM refuses a target whose folder is missing
+mkdir -p Sources/API
+swift run generate
+swift test
+```
+
+The apps then call the methods ([Client](#client), [TypeScript](#typescript)) and the server answers them
+([Server](#server)).
+
+## Schema
+
+### Methods and structs
+
+A method is an enum that says who calls it and holds what it takes and what it answers. A struct two methods share is
+declared beside them, and so is an enum, of a field's known values ([Known values](#known-values)) or of structs
+([Enums of structs](#enums-of-structs)). Each struct's `var` properties are its fields, and a field's JSON name is its
+property's own name, or its raw value in a `CodingKeys` enum the struct declares.
+
 - `enum Name: SignedIn` is a method of a signed-in caller, `enum Name: SignedOut` one called before sign-in; each
   holds `struct Input` and `struct Output`, with no fields when it takes or answers nothing. Its path is the path
   prefix and `Name`, sent as a POST of its input's JSON.
@@ -78,62 +178,30 @@ struct ErrorBody: Error {
 - A method's name begins with a capital letter and is ASCII letters, digits and `_`, as its path is; it is no struct's
   or enum's name. Its `Input` and `Output` are its own: no field holds them.
 
-## Names
+### Fields
 
-A name that a language the files are written in would take for its own is refused by `generate` or escaped in the file,
-never changed, so an API's names are the same in every language. This holds whatever files the `Config` asks for: a
-released name is never changed, and the language may be asked for later.
+A field is written `var name: Type`.
 
-- Escaped: a word one language reserves, as a field, a case or a method's function (`default`, `when`, `delete`).
-- Refused as the name of a struct, an enum or a method: a name of the languages' own that the files use (`String`,
-  `List`, `Promise`, and `API`, which holds the types in Swift), and each that begins with `OneRPC`, as every other
-  name of the files' own does, used now or not, so that a later version of OneRPC adds one without meeting a schema's.
-- Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the names every JavaScript
-  object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read as
-  JavaScript's function; and each that begins with `_`, as `__proto__` does, kept for members that JavaScript or a later
-  version of OneRPC gives a value. Each is free as a JSON name, written in `CodingKeys`.
-- Refused as a method: one whose function every Kotlin object has, `Equals` and `HashCode`, as a call would reach
-  Kotlin's and send nothing; and one whose function JavaScript would call with no one asking, `Then`, `ToJSON` and those
-  every JavaScript object has.
+- The name begins with no capital letter, no digit and no `_`, is letters, digits and `_`, and is free
+  ([Names](#names)). A JSON name of another spelling is a case's raw value in `CodingKeys`.
+- The type is one of those below, each found by its own name, which begins with a capital letter:
 
-## Comments
+  | Type | Note |
+  | --- | --- |
+  | `String`, `Bool`, `Double` | |
+  | `Int`, `Int64` | 64 bits on every server and phone these run on: Kotlin's `Long` for both, and a `number` in [TypeScript](#typescript) |
+  | `Date` | a time ([Time](#time)) |
+  | `T?` | a field that may have no value ([Required](#required)); never `T??` |
+  | `[T]` | a list |
+  | a schema struct | |
+  | an enum | of known values ([Known values](#known-values)) or of structs ([Enums of structs](#enums-of-structs)) |
 
-What a type cannot say ("may be empty: Apple can withhold it") is written in the schema with `///` and is in the
-generated files where an agent reads it. The schema's text is the whole comment there.
+- A schema struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for
+  each field.
+- A field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin
+  reserves is written plain, and the generated Kotlin file puts it between backticks.
 
-- A struct's, an `Input`'s and an `Output`'s is on its Swift struct and its Kotlin class, and a field's on its property
-  in both. A `var` of several fields gives its comment to each.
-- An enum of known values' is on its type in both, and a case's on its constant. A `case` of several gives its comment
-  to each.
-- An enum of structs' is on its Swift enum and its Kotlin interface, and a case's on its Swift case and its Kotlin
-  class.
-- In TypeScript each is on the type, the field, the member of the union or the client's function it is written for.
-- A method's is on its client function in Swift and in Kotlin and on the function the server's handler protocol
-  requires. It is not on the `enum` or `object` that holds the method's types.
-- The comment is the `///` lines right above the declaration, with no blank line between. Its lines are written in
-  their order with their text unchanged, blank ones kept and none wrapped. A `//` line is a note the schema alone
-  holds, between two `///` lines too.
-- Kotlin ends a comment at `*/` and opens one inside it at `/*`, so its file has `*\/` and `/\*` for them, and a space
-  before a text written right after its `///`. TypeScript's has `*\/` too, and `@ ts-` for the `@ts-` of a comment
-  `tsc` obeys. `[name]` and an `@word` that begins a line are written as they are, and KDoc reads them as a link and a
-  tag.
-- A `///` that no generated file would hold is refused, with where to write it: one a blank line cuts off, one after
-  code on its line, one on an `import`, on `CodingKeys` or a case of it, on the second name of a `var` or a `case`, at
-  the end of a struct, an enum or a file, and one on an `Input` or `Output` with no field, which has no type. So is
-  `/** */`: write `///`.
-
-## Fields
-
-A field is written `var name: Type`, where the name begins with no capital letter, no digit and no `_`, is letters,
-digits and `_`, and is free ([Names](#names); a JSON name of another spelling is a case's raw value in `CodingKeys`),
-and the type is `String`, `Bool`, `Int`, `Int64` (Kotlin `Long` for both; 64 bits on every server and phone these run
-on, and a `number` in [TypeScript](#typescript)), `Double`, `Date`, `T?` (never `T??`), `[T]`, a schema struct, an
-enum of known values or an enum of structs, each found by its own name, which begins with a capital letter. A schema
-struct holds fields and a `CodingKeys` enum, nothing else, and its `CodingKeys` holds cases alone, one for each field.
-A field named by a word Swift reserves is written between backticks in the schema; one named by a word Kotlin reserves
-is written plain, and the generated Kotlin file puts it between backticks.
-
-## Required
+### Required
 
 A field of type `T` is always in the JSON: a body where its key is missing or null is not read, the same in each
 language, for an input, an output, an error body and a document. `T?` is the one way to write a field that may have
@@ -160,7 +228,32 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   (Swift 6.4) only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
   `Int64` and drops some fractions. Neither app writes such a spelling.
 
-## Known values
+### Time
+
+A time is a field of type `Date`, or `Date?` for one that may be none. `[Date]` is refused, a list of a struct that
+holds the `Date` being its one form, and so are `Date??` and `Foundation.Date`.
+
+On the wire it is the Unix epoch's time in milliseconds, a whole number: `1796976000123`, and before 1970 a number
+below zero. JavaScript's `Date.getTime()` gives it and `new Date(ms)` takes it. The apps hold a Swift `Date`, a Kotlin
+`kotlin.time.Instant` and a JavaScript `Date`. A `Date?` with no time writes no key, and a missing key and `null` are
+read as no time; a body that lacks a `Date` is not read. Every Kotlin file starts with
+`@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
+
+- A text is refused, of digits too, and so is a fraction of a millisecond. The refusal says what goes there, in each
+  language: `note.due: expected a time as the milliseconds since 1970, in the years -9999 to 9999`. The seconds since
+  1970 are such a number too and are read, as a day of January 1970: a body written by hand takes milliseconds.
+- A time is in the years -9999 to 9999 in UTC, the year 0 being 1 BC: both refuse to read or write one outside them,
+  so a server that counts it in microseconds, or takes its `Date` back to an `Int64`, has room for each it is given.
+  Swift's `Date.distantPast` and `Date.distantFuture` are inside, and Kotlin's `DISTANT_PAST` and `DISTANT_FUTURE`
+  outside; no time is nil, not one of these. A database may hold less: PostgreSQL's times start at 4713 BC.
+- The generated types read and write the number themselves, so the client's and the server's coders need no date
+  strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
+- A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
+  under some whole milliseconds, so dropping what is finer would write the millisecond before. So a time the app made is
+  not equal to the same time read back, and one it compares later is the one the server answered.
+- A calendar day (`2026-12-15`) is no time: it is a `String` the handler checks.
+
+### Known values
 
 A field that is one of a few strings has an enum of them as its type, not `String` with the strings in a comment:
 
@@ -220,7 +313,7 @@ when (provider) {
   `some`, which Swift reads as something else. One named by a word Swift reserves is written between backticks in the
   schema, as Swift wants it.
 
-## Enums of structs
+### Enums of structs
 
 What is one of several things, each with fields of its own, is an enum whose cases hold a schema struct each. Written
 as one struct with the fields of them all, it would need a comment to say which fields go together, and a value with
@@ -285,7 +378,7 @@ when (credential) {
   installed app that reads one has no type for what a new case holds.
 - A struct that holds itself through an enum holds it in a list, as it would through a struct.
 
-## Document
+### Document
 
 A document is JSON the server writes and the apps read by some other way than a method: a catalog on a CDN. It has no
 path, no client function and no handler; it and every struct it holds are generated as any schema struct is. A schema
@@ -324,6 +417,78 @@ val catalog = OneRPCJson.decodeFromString(serializer<Catalog>(), text)
 An app skips a key it does not know, and does not read a document that lacks a field of its schema's. Kotlin only
 reads a document: it sorts no keys, so its bytes are others. So are those TypeScript writes, in the schema's order.
 
+### Names
+
+A name that a language the files are written in would take for its own is refused by `generate` or escaped in the file,
+never changed, so an API's names are the same in every language. This holds whatever files the `Config` asks for: a
+released name is never changed, and the language may be asked for later.
+
+- Escaped: a word one language reserves, as a field, a case or a method's function (`default`, `when`, `delete`).
+- Refused as the name of a struct, an enum or a method: a name of the languages' own that the files use (`String`,
+  `List`, `Promise`, and `API`, which holds the types in Swift), and each that begins with `OneRPC`, in capitals or
+  not, as every other name of the files' own does, used now or not, so that a later version of OneRPC adds one without
+  meeting a schema's.
+- Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the names every JavaScript
+  object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read as
+  JavaScript's function; and each that begins with `_`, as `__proto__` does, kept for members that JavaScript or a later
+  version of OneRPC gives a value. Each is free as a JSON name, written in `CodingKeys`.
+- Refused as a method: one whose function every Kotlin object has, `Equals` and `HashCode`, as a call would reach
+  Kotlin's and send nothing; and one whose function JavaScript would call with no one asking, `Then`, `ToJSON` and those
+  every JavaScript object has.
+
+### Comments
+
+What a type cannot say ("may be empty: Apple can withhold it") is written in the schema with `///` and is in the
+generated files where an agent reads it. The schema's text is the whole comment there.
+
+- A struct's, an `Input`'s and an `Output`'s is on its Swift struct and its Kotlin class, and a field's on its property
+  in both. A `var` of several fields gives its comment to each.
+- An enum of known values' is on its type in both, and a case's on its constant. A `case` of several gives its comment
+  to each.
+- An enum of structs' is on its Swift enum and its Kotlin interface, and a case's on its Swift case and its Kotlin
+  class.
+- In TypeScript each is on the type, the field, the member of the union or the client's function it is written for.
+- A method's is on its client function in Swift and in Kotlin and on the function the server's handler protocol
+  requires. It is not on the `enum` or `object` that holds the method's types.
+- The comment is the `///` lines right above the declaration, with no blank line between. Its lines are written in
+  their order with their text unchanged, blank ones kept and none wrapped. A `//` line is a note the schema alone
+  holds, between two `///` lines too.
+- Kotlin ends a comment at `*/` and opens one inside it at `/*`, so its file has `*\/` and `/\*` for them, and a space
+  before a text written right after its `///`. TypeScript's has `*\/` too, and `@ ts-` for the `@ts-` of a comment
+  `tsc` obeys. `[name]` and an `@word` that begins a line are written as they are, and KDoc reads them as a link and a
+  tag.
+- A `///` that no generated file would hold is refused, with where to write it: one a blank line cuts off, one after
+  code on its line, one on an `import`, on `CodingKeys` or a case of it, on the second name of a `var` or a `case`, at
+  the end of a struct, an enum or a file, and one on an `Input` or `Output` with no field, which has no type. So is
+  `/** */`: write `///`.
+
+## Config
+
+A `Config` names the API's version and its module, which give the paths of the schema and of `API.generated.swift`
+under the root given, the source roots the Kotlin file and the server's go under, and the TypeScript file's folder:
+
+- `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is
+  `Schema/v1/`, read with its subfolders, and every method's path starts with `v1/`, which the Swift file holds as
+  `API.pathPrefix`.
+- `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
+  reserves: `Sources/API/API.generated.swift` for `"API"`.
+- `server`: `Server(sourceRoot:)`, the folder of the server package's modules, which ends in `/` and may leave root;
+  the handlers are `Sources/APIServer/API.server.generated.swift` for `"Sources/"`, a module of its own that imports
+  `API`. A package whose API module apps take (an SDK) holds none of the server: its server is a package of its own,
+  `"../server/Sources/"`, which depends on it. `server: nil` writes no server file.
+  The `generate` executable of such a project is in a package the SDK does not name, with `root()` the SDK's folder; if
+  that package depends on the SDK, `Sources/API` needs one Swift file before the first run, as SwiftPM refuses a product
+  whose target is empty.
+- `kotlin`: `Kotlin(sourceRoot:package:)`, the Kotlin source root folder, which ends in `/` and may leave root
+  (`../android/app/src/main/java/`), and the package the file declares (`app.api`); the file is `Api.generated.kt`
+  under the package's folders, `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin
+  file. A library other apps take (an SDK) gives `visibility: .internal`: its own module alone sees the file's types
+  and functions, and an app that takes the library can name none of them. Left out, it is `.public`.
+- `typeScript`: `TypeScript(folder:)`, the folder `API.generated.ts` is written in, which ends in `/` and may leave
+  root: `"web/src/api/"`. Each version has a folder of its own. `typeScript: nil` writes no TypeScript file.
+- The files' names are fixed, so tools and agents can tell a generated file by its name, and generating overwrites no
+  other file.
+
 ## Refusals
 
 What `generate`, `write` and `staleFiles` cannot write they refuse by throwing one `Refusal`, every fault on a line
@@ -333,81 +498,6 @@ order, and with one the schema is not read; else the schema's by file path then 
 ```
 OneRPC: Schema/v1/Notes.swift:6: Note.due has type Date??, an optional of an optional, which JSON cannot tell from an optional; write Date?
 OneRPC: Schema/v1/Notes.swift:11: Body is declared inside PutNote.Input; declare it at the top level
-```
-
-## Generate
-
-```swift
-// swift-tools-version: 6.2
-// Package.swift: only the generate executable depends on OneRPC, which brings swift-syntax; the test target
-// depends on generate, and no target the server or an app links depends on either
-import PackageDescription
-
-let package = Package(
-  name: "server",
-  platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.21.1"))],
-  targets: [
-    .target(name: "API"),
-    .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
-    .testTarget(name: "GenerateTests", dependencies: ["generate"]),
-  ]
-)
-```
-
-```swift
-// Sources/generate/main.swift
-import Foundation
-import OneRPC
-
-func config() -> Config {
-  Config(
-    version: "v1", module: "API",
-    kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"),
-    typeScript: nil, server: nil)
-}
-
-/// The package's folder. A function: a global of main.swift is not initialized when the test imports it.
-func root() -> URL {
-  URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-}
-
-do {
-  if CommandLine.arguments.contains("release") {
-    try release(config(), root: root())
-  } else {
-    try write(config(), root: root())
-  }
-} catch {
-  print(error)
-  exit(1)
-}
-```
-
-```sh
-# once, before the first run: SwiftPM refuses a target whose folder is missing
-mkdir -p Sources/API
-swift run generate
-swift test
-```
-
-`swift run generate` writes the files and makes the folders they are in. A test of the repository reads the
-same `config()` and `root()` and fails while a generated file differs from what the schema generates. It binds the
-paths first, so its failure prints them:
-
-```swift
-// Tests/GenerateTests/GenerateTests.swift
-import Foundation
-import OneRPC
-import Testing
-
-@testable import generate
-
-@Test func theGeneratedFilesAreWhatTheSchemaGenerates() throws {
-  let stale = try staleFiles(config(), root: root())
-  #expect(stale == [], "not what Schema/v1/ generates: swift run generate, and commit the result")
-}
 ```
 
 ## Versions
@@ -459,55 +549,23 @@ The server gives a path to the version whose prefix it has. Each version's handl
 version's two modules alone, and names `API.Note` and `oneRPCAnswer` as they are; a file of both, which turns one
 version's type into the other's, names each with its module, `APIv1.API.Note`. An app links the one version it calls.
 
-## Config
-
-A `Config` names the API's version and its module, which give the paths of the schema and of `API.generated.swift`
-under the root given, the source roots the Kotlin file and the server's go under, and the TypeScript file's folder:
-
-- `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is
-  `Schema/v1/`, read with its subfolders, and every method's path starts with `v1/`, which the Swift file holds as
-  `API.pathPrefix`.
-- `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
-  reserves: `Sources/API/API.generated.swift` for `"API"`.
-- `server`: `Server(sourceRoot:)`, the folder of the server package's modules, which ends in `/` and may leave root;
-  the handlers are `Sources/APIServer/API.server.generated.swift` for `"Sources/"`, a module of its own that imports
-  `API`. A package whose API module apps take (an SDK) holds none of the server: its server is a package of its own,
-  `"../server/Sources/"`, which depends on it. `server: nil` writes no server file.
-  The `generate` executable of such a project is in a package the SDK does not name, with `root()` the SDK's folder; if
-  that package depends on the SDK, `Sources/API` needs one Swift file before the first run, as SwiftPM refuses a product
-  whose target is empty.
-- `kotlin`: `Kotlin(sourceRoot:package:)`, the Kotlin source root folder, which ends in `/` and may leave root
-  (`../android/app/src/main/java/`), and the package the file declares (`app.api`); the file is `Api.generated.kt`
-  under the package's folders, `android/app/src/main/java/app/api/Api.generated.kt`. `kotlin: nil` writes no Kotlin
-  file. A library other apps take (an SDK) gives `visibility: .internal`: its own module alone sees the file's types
-  and functions, and an app that takes the library can name none of them. Left out, it is `.public`.
-- `typeScript`: `TypeScript(folder:)`, the folder `API.generated.ts` is written in, which ends in `/` and may leave
-  root: `"web/src/api/"`. Each version has a folder of its own. `typeScript: nil` writes no TypeScript file.
-- The files' names are fixed, so tools and agents can tell a generated file by its name, and generating overwrites no
-  other file.
-
 ## Client
 
-Each method is a function on a transport of its kind of caller, as the server's handlers are split:
-`OneRPCSignedOutTransport` holds the `Get` and `SignedOut` methods, `OneRPCSignedInTransport` the `SignedIn` ones (in
-Kotlin, `OneRPCSignedOutTransport` and `OneRPCSignedInTransport`), and an API with no method of a kind has that
-transport all the same, with no function, so an app's transports are written the same whatever kinds of method the API
-has. The app implements each with `send` alone: it sends the request's verb, path and body and returns the status and
-body the server answered, whatever the status. Code that holds no signed-in transport, a screen before sign-in, has no
-signed-in method to call, and each `send` knows from its protocol alone whether to send a token: the signed-out one
-sends none, the signed-in one always does. Code signed in that calls a signed-out method holds a transport of each. The
-function writes its input and reads its output itself, so the wire format is no coder of the app's. The file also
-declares `OneRPCErrorBody`, the schema's error body by a name of its own, and `OneRPCWire`, the encoder, what makes a
-`OneRPCMisfit` of an error of reading or writing a body and `Nothing`, what a body with no field is read as, which the
-server's file uses too. `OneRPCWire.encoder` writes what the wire tests hold, so a project may store its own JSON with
-it, and a change of how it writes is a change of the wire. A method whose `Input` has no field has a function that takes
-no input, `ping()`, and posts `{}`; one whose `Output` has no field has a function that returns nothing, and reads any
-JSON object as its answer. No type is generated for either.
+This is the client in Swift and Kotlin; a web app's is under [TypeScript](#typescript).
 
-A Kotlin client function suspends in `send` alone, starts no thread and needs no coroutine library. With a `send` that
-blocks and never suspends, a call made by the standard library's `startCoroutine` with an `EmptyCoroutineContext` has
-run whole on the caller's thread when `startCoroutine` returns, so an app that sends from a thread of its own needs no
-second client.
+### Transports
+
+Each method is a function on a transport of its kind of caller, as the server's handlers are split. The two have the
+same names in Swift and in Kotlin:
+
+- `OneRPCSignedOutTransport` holds the `Get` and `SignedOut` methods, `OneRPCSignedInTransport` the `SignedIn` ones.
+  Code that holds no signed-in transport, a screen before sign-in, has no signed-in method to call. Code signed in that
+  calls a signed-out method holds a transport of each.
+- The app implements each with `send` alone: it sends the request's verb, path and body and returns the status and body
+  the server answered, whatever the status. Each `send` knows from its protocol alone whether to send a token: the
+  signed-out one sends none, the signed-in one always does.
+- An API with no method of a kind has that transport all the same, with no function, so an app's transports are written
+  the same whatever kinds of method the API has.
 
 ```swift
 struct Guest: OneRPCSignedOutTransport {
@@ -543,150 +601,55 @@ let notes = try await Guest(server: server).listNotes()
 let output = try await Session(server: server, token: token).putNote(API.PutNote.Input(note: note))
 ```
 
-`send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log; its cases, `.get(name:)` and
-`.post(name:body:)`, are what a server gives `oneRPCAnswer`. A function throws `OneRPCCallError<Failure>`, `Failure`
-being what `send` throws, each case with the method's name: `.sendFailed` with what `send` threw, a timeout after the
-request reached the server too, so the server may have run the method; `.refused` for an answer of another status than
-200, with the status and the schema's error body read from it; `.unreadableAnswer` for a body that is not JSON of what
-its status says it holds; and `.unwritableInput` for an input JSON cannot hold, before anything is sent. The `why` of
-these two is a `OneRPCMisfit`, the server's too ([Server](#server)), and prints as `note.due: a time outside the years
--9999 to 9999`, the same on Linux and the Mac. In Kotlin a function throws `OneRPCRefused`, whose `error` is a
-`OneRPCErrorBody`, the schema's error body by a name of its own, `OneRPCUnreadableAnswer` or `OneRPCUnwritableInput`,
-each a `OneRPCCallException`, and what `send` threw as it is.
+- `send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log.
+- The function writes its input and reads its output itself, so the wire format is no coder of the app's.
+- A method whose `Input` has no field has a function that takes no input, `ping()`, and posts `{}`; one whose `Output`
+  has no field has a function that returns nothing, and reads any JSON object as its answer. No type is generated for
+  either.
 
-An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of a
-body that is not read, nor of an input: the `why` of `.unreadableAnswer`, and of Kotlin's `OneRPCUnreadableAnswer`, is a
-`OneRPCMisfit` (`shelves[0].name: expected a string`). In Kotlin its `place` is null for the body itself and where its
-syntax is wrong, and its `problem` is `missing`, what a time is, or `not JSON of what goes there`, as Kotlin's decoder
-tells the rest apart only in a message that quotes the body. The body itself is the error's `response`, for the app to
-read; a `OneRPCResponse` and Kotlin's `OneRPCRequest` and `OneRPCResponse` print its length alone. A refusal prints its
-method and status alone (`PutNote was answered 409`): an app that logs why writes the field it wants of the error's
-`error`, its `code`.
+A Kotlin client function suspends in `send` alone, starts no thread and needs no coroutine library. With a `send` that
+blocks and never suspends, a call made by the standard library's `startCoroutine` with an `EmptyCoroutineContext` has
+run whole on the caller's thread when `startCoroutine` returns, so an app that sends from a thread of its own needs no
+second client.
+
+### Errors of a call
+
+A Swift function throws `OneRPCCallError<Failure>`, `Failure` being what `send` throws, each case with the method's
+name. In Kotlin each is a `OneRPCCallException`, but what `send` threw, which is thrown as it is:
+
+| Swift | Kotlin | When |
+| --- | --- | --- |
+| `.unwritableInput` | `OneRPCUnwritableInput` | the input is one JSON cannot hold; nothing is sent |
+| `.sendFailed` | what `send` threw | `send` threw; the server may have run the method, as a timeout comes after the request reached it too |
+| `.refused` | `OneRPCRefused` | the server answered another status than 200: the error has the status and the schema's error body |
+| `.unreadableAnswer` | `OneRPCUnreadableAnswer` | the body is not JSON of what its status says it holds |
 
 ```swift
 do {
-  try await http.putNote(input)
+  _ = try await session.putNote(input)
 } catch .refused(_, 409, let error) {
   show(error.message)
 }
 ```
 
-A JSON object another machine answered with (a proxy's 502) lacks the error body's fields and is `.unreadableAnswer`,
-and so is the `{}` `oneRPCAnswer` gives for an error body JSON cannot hold.
+- The schema's error body, `error` in Swift and in Kotlin, is a `OneRPCErrorBody`: the schema's own type by a name that
+  is the same in every API.
+- A JSON object another machine answered with (a proxy's 502) lacks the error body's fields and is `.unreadableAnswer`,
+  and so is the `{}` that `oneRPCAnswer` gives for an error body JSON cannot hold.
+- The `why` of `.unwritableInput`, `.unreadableAnswer` and Kotlin's `OneRPCUnreadableAnswer` is a `OneRPCMisfit`
+  ([Why a body does not fit](#why-a-body-does-not-fit)).
+- An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
+  a body that is not read, nor of an input. The body itself is the error's `response`, for the app to read; a
+  `OneRPCResponse` and Kotlin's `OneRPCRequest` and `OneRPCResponse` print its length alone.
+- A refusal prints its method and status alone (`PutNote was answered 409`): an app that logs why writes the field it
+  wants of the error's `error`, its `code`.
 
-## Server
+### The app's own JSON
 
-The server's file holds `oneRPCAnswer`, `OneRPCAnswer`, `OneRPCFailure`, `OneRPCUnanswered` and the handler protocols,
-two, each with one function per method: `OneRPCSignedOutHandler`, and `OneRPCSignedInHandler`, whose functions also
-take who calls, a type the server chooses as `Identity`. A function throws `Failure`, the one error type the server
-chooses for both protocols and for the `signedInCall` closure. It is a `OneRPCFailure`: it gives the `status` and the
-`body`, the schema's error body, of the response it is answered as, and the body of a request `oneRPCAnswer` answers
-itself. A method whose `Input` has no field has a function that takes no input (a signed-in one, who calls alone:
-`func signOut(as identity: Identity)`), and one whose `Output` has no field has a function that returns nothing. An
-API with no method of one kind has that protocol all the same, empty, and the server's handler of it names its types
-alone, an empty signed-out one `typealias Failure = Refused` and an empty signed-in one `Identity` too (`typealias
-Identity = UserID`): the server's call of `oneRPCAnswer` is the same whatever kinds of method the API has. The file
-imports Foundation and the `module` alone.
-
-```swift
-enum Refused: OneRPCFailure {
-  case notSignedIn
-  case noSuchNote(id: String)
-  case bodyTooLarge
-
-  var status: Int {
-    switch self {
-    case .notSignedIn: 401
-    case .noSuchNote: 404
-    case .bodyTooLarge: 413
-    }
-  }
-
-  var body: API.ErrorBody { … }
-
-  static func body(of unanswered: OneRPCUnanswered) -> API.ErrorBody {
-    switch unanswered {
-    case .noSuchMethod: API.ErrorBody(code: "noSuchMethod", message: "")
-    case .wrongVerb: API.ErrorBody(code: "wrongVerb", message: "")
-    case .unreadableInput: API.ErrorBody(code: "unreadableInput", message: "")
-    case .unwritableOutput: API.ErrorBody(code: "serverFault", message: "")
-    }
-  }
-}
-```
-
-```swift
-struct SignedIn: OneRPCSignedInHandler {
-  func putNote(_ input: API.PutNote.Input, as identity: UserID) async throws(Refused) -> API.PutNote.Output {
-    …
-  }
-}
-```
-
-`oneRPCAnswer` answers one HTTP request. The server gives it the request's verb as it was sent, its path below the
-server's base URL with the slash before it and without the query (`/v1/PutNote`), and the body, the bytes the server
-read and bounded; `oneRPCAnswer` finds the method from them. With them it takes the handlers and a trailing closure,
-`signedInCall`, that stands around each call of a signed-in method and is called for no other. The closure is given
-`call`, the rest of the call: it finds who calls, or throws when nobody is signed in, and returns what `call` answers
-for them. `call` reads the input, runs the handler and writes the output, so what the closure sets around it (a
-task-local the log reads) holds for all three. A `OneRPCAnswer` is made by `oneRPCAnswer` alone, so a closure has no
-other answer to return. `oneRPCAnswer` starts no task of its own, and runs on the caller's actor, so the closure may
-read what that actor holds, and set a variable of the function around it.
-
-A request the server refuses before it calls `oneRPCAnswer` (a body over the server's bound) is answered with a
-failure's `response`: `Refused.bodyTooLarge.response` is the `OneRPCResponse` `oneRPCAnswer` gives for that failure
-thrown, its status and its body as JSON, 500 and `{}` for a body JSON cannot hold.
-
-```swift
-enum Log {
-  @TaskLocal static var caller: UserID?
-}
-```
-
-```swift
-// received: the HTTP request the server read
-var caller: UserID?
-let answer = await oneRPCAnswer(
-  verb: received.verb, path: received.path, body: received.body, signedOut: SignedOut(), signedIn: SignedIn()
-) { call throws(Refused) in
-  let id = try await userID(of: received)
-  caller = id
-  return await Log.$caller.withValue(id) { await call(id) }
-}
-log(answer.outcome, caller: caller)
-```
-
-The task-local is for the lines logged during the call and ends with it; the request's own line is logged after
-`oneRPCAnswer`, with `caller`: who called for a signed-in call, its input refused or not, and nil for a signed-out
-one, one nobody is signed in for and a request no method answers. A server that logs neither writes the closure `{
-call throws(Refused) in await call(try await userID(of: received)) }`. The closure names its error type, `call
-throws(Refused) in`, even one that throws nothing: the compiler refuses it without.
-
-`oneRPCAnswer` throws nothing: every request gets a `OneRPCAnswer<Refused>`. The server sends its `response`, the status
-and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the response was answered from.
-`.output(method:)` is a handled request: a 200 with the output as JSON, its keys sorted and `/` as it is, the same
-bytes each time, `{}` for a method with no output. `.failed(method:_:)` holds what the handler or the closure threw,
-answered as its `status` with its `body` as JSON; a 200 is an output's alone, so a failure that gives 200 is answered
-500. `.unanswered` holds the `OneRPCUnanswered` of a request `oneRPCAnswer` answers itself, with its own status and
-`Failure.body(of:)`: `.noSuchMethod`, a path that is not `/`, `API.pathPrefix` and a method's name letter for letter,
-whatever its verb (404); `.wrongVerb`, a method sent with any verb but its own, a `HEAD` and an `OPTIONS` too (405),
-for which the answer's `allowedVerb` is what the server sends as the `Allow` header, and nil for every other answer;
-`.unreadableInput`, a body that is not the method's input, or for a method with no input no JSON object (400), its
-`why` a `OneRPCMisfit`; `.unwritableOutput`, an output JSON cannot hold, a `Double` that is no number or a time outside
-the years -9999 to 9999 (500), its `why` a `OneRPCMisfit` too. An error body JSON cannot hold is answered 500 with
-`{}`, under the outcome it was the body of, and `unwritableErrorBody` is its `OneRPCMisfit`, nil for every other answer.
-
-A `OneRPCMisfit` says why a body does not fit the schema, in two parts that quote no value of the body. Its `place` is
-the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body names the field
-fills it with `why.place`. Its `problem` is what is wrong there, for example `missing`, `expected a string, found null`
-or, for a time, `expected a time as the milliseconds since 1970, in the years -9999 to 9999`. Printed, it is both,
-`note.marks[1]: expected a number`. `place` is nil, and printed `the body`, for a fault of the body itself, `the body:
-expected an object`, and where Foundation's decoder gives no place: `the body: not JSON, or a number its field cannot
-hold`, which is also a fraction for an `Int` and a number past `Int64`.
-
-A missing or null key of a field that is no `T?` is `.unreadableInput`, `id: missing` or `id: expected a string, found
-null`, so a handler gets no input with a value the caller did not send. What the value may be (a name that is not
-`""`) the handler checks, and throws its own `Failure` naming the field.
+The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
+of an error of reading or writing a body, and `Nothing`, what a body with no field is read as. `OneRPCWire.encoder`
+writes what the wire tests hold, so a project may store its own JSON with it, and a change of how it writes is a change
+of the wire.
 
 ## TypeScript
 
@@ -752,136 +715,169 @@ export async function keep(note: Note, token: string): Promise<string> {
   the app's own: `OneRPCJson.Catalog.read(text)`, `OneRPCJson.Note.write(note)`,
   `OneRPCJson.PutNote.Input.write(input)`. They throw `OneRPCWireError`. `JSON.stringify` of a value is not the API's
   JSON.
-- It parses with the engine's `JSON.parse`, which hides two things Swift and Kotlin see, and which no server of
-  OneRPC's writes: a number too small for a `Double`, `1e-400`, is read as 0 and not refused, and a key written twice
-  is read at its last and not its first.
+- It parses with the engine's `JSON.parse`, which hides two things that no server of OneRPC's writes. A number too small
+  for a `Double`, `1e-400`, is read as 0, where Swift and Kotlin refuse it. A key written twice is read at its last, as
+  Kotlin reads a struct's field; Swift reads its first, and so does Kotlin for the case of an enum of structs.
 - A string with half of a character, as `"😀".slice(0, 1)` gives, is refused, read and written, as Swift does not read
   one. Kotlin sends `?` in its place.
 - A web app's linter leaves the file out, as any generated file: an enum of one struct is a `switch` of one case.
   OneGate does by its first line.
 
-## Time
+## Server
 
-A time is a field of type `Date`, or `Date?` for one that may be none. `[Date]` is refused, a list of a struct that
-holds the `Date` being its one form, and so are `Date??` and `Foundation.Date`.
+The server's file holds `oneRPCAnswer`, `OneRPCAnswer`, `OneRPCFailure`, `OneRPCUnanswered` and the two handler
+protocols. It imports Foundation and the `module` alone. The server writes three things: a failure type, the handlers,
+and the call of `oneRPCAnswer`.
 
-On the wire it is the Unix epoch's time in milliseconds, a whole number: `1796976000123`, and before 1970 a number
-below zero. JavaScript's `Date.getTime()` gives it and `new Date(ms)` takes it. The apps hold a Swift `Date`, a Kotlin
-`kotlin.time.Instant` and a JavaScript `Date`. A `Date?` with no time writes no key, and a missing key and `null` are
-read as no time; a body that lacks a `Date` is not read. Every Kotlin file starts with
-`@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
+### The failure
 
-- A text is refused, of digits too, and so is a fraction of a millisecond. The refusal says what goes there, in each
-  language: `note.due: expected a time as the milliseconds since 1970, in the years -9999 to 9999`. The seconds since
-  1970 are such a number too and are read, as a day of January 1970: a body written by hand takes milliseconds.
-- A time is in the years -9999 to 9999 in UTC, the year 0 being 1 BC: both refuse to read or write one outside them,
-  so a server that counts it in microseconds, or takes its `Date` back to an `Int64`, has room for each it is given.
-  Swift's `Date.distantPast` and `Date.distantFuture` are inside, and Kotlin's `DISTANT_PAST` and `DISTANT_FUTURE`
-  outside; no time is nil, not one of these. A database may hold less: PostgreSQL's times start at 4713 BC.
-- The generated types read and write the number themselves, so the client's and the server's coders need no date
-  strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
-- A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
-  under some whole milliseconds, so dropping what is finer would write the millisecond before. So a time the app made is
-  not equal to the same time read back, and one it compares later is the one the server answered.
-- A calendar day (`2026-12-15`) is no time: it is a `String` the handler checks.
+The server chooses one error type, `Failure`, for both handler protocols and for the `signedInCall` closure. It is a
+`OneRPCFailure`: it gives the `status` and the `body`, the schema's error body, of the response it is answered as, and
+the body of a request `oneRPCAnswer` answers itself.
 
-## Tests
+```swift
+enum Refused: OneRPCFailure {
+  case notSignedIn
+  case noSuchNote(id: String)
+  case bodyTooLarge
 
-The wire format (JSON names, missing and null keys, number precision, times) is tested on this module's own schema,
-`integration/swift/Schema/v1/Wire.swift`, whose fields hold every shape `generate` takes; a test fails when it takes a
-shape no such field holds. `integration/` holds what the module writes from it: the three generated API files and the
-server's, a sample of every type in `wire.json`, and each app's wire tests; the client tests and the server tests
-beside them are written by hand. Each number's and each time's sample is one a narrower reader changes (an odd `Int`
-or `Int64` above 2^53, a `Double` a third past an integer, a time off the whole second); TypeScript's wire tests hold
-samples of their own, whose whole numbers are as odd just below 2^53.
+  var status: Int {
+    switch self {
+    case .notSignedIn: 401
+    case .noSuchNote: 404
+    case .bodyTooLarge: 413
+    }
+  }
 
-The generated files have the same shape whatever kinds of method the API has: both transports, both handler protocols
-and the same `oneRPCAnswer`, a kind with no method empty. `integration/reduced` holds the files of two APIs, the
-versions `v1` and `v2` of `integration/reduced/Schema/`, one with signed-out methods alone, a get and a post, and one
-with a signed-in post alone; its `TwoVersions`, written by hand, answers both side by side as a server of two versions
-does, with an empty handler for the kind each lacks, and calls each version's method through its client.
+  var body: API.ErrorBody { … }
 
-What every API file and every server file ends with, the same whatever the schema, is Swift compiled in this
-package: `Sources/Runtime/API/Runtime.swift` and `Sources/Runtime/Server/Runtime.swift`, each a target of its own
-(`Stub.swift` beside the first stands for a schema's part), laid out as every Swift file is. A generated Swift file
-is laid out the same way, two spaces deep, so the runtime it ends with reads as the rest of it.
-What every Kotlin file holds above the schema's part is Kotlin compiled in this repository too:
-`integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt`, the source set `runtime` of `integration/kotlin`, laid out
-as every Kotlin file is, with the smallest schema's part below the line that says so, so that each of its parts is
-called. That part is what the writer writes for a schema of one-letter names, whose lines fit the layout's width. A
-file takes its package and, for a library, `internal` in place of each top-level `public`.
-What every TypeScript file holds above the schema's part is `integration/typescript/src/Runtime.ts`, with the same
-schema's part below the line that says so.
-`Sources/OneRPC/Runtime.generated.swift` holds the text of them all, which the writers put in each file.
-
-`swift test` fails while `Runtime.generated.swift` or a generated file under `integration/` is stale, and
-`ONERPC_UPDATE=1 swift test` rewrites them; after a change of the runtime it runs twice, as the module that writes
-`integration/` is built with the text the first run wrote.
-
-The gate's part `apps` runs these steps and prints each as ran and passed, with its seconds, or as failed with what the
-failing test wanted and got. `swift` and `reduced` run on Linux and on macOS, the others on Linux alone. Each count of
-tests it wants is what the test files declare: a line that starts with `@Test` in a Swift or a Kotlin one, and one that
-starts with `test("` in a TypeScript one. A Swift test an `#if` leaves out on one system so fails there:
-- generated: the module's test that `integration/` holds what the module writes now;
-- swift: `swift test` in `integration/swift`, on Linux and on macOS, each with its own Foundation. The wire tests: every
-  type decodes its sample and encodes it back digit for digit, reads a missing or null key of a `T?` as nil, refuses
-  one of another field, each in turn, and a number, `true` or `false` in quotes, reads a number in each of its JSON
-  spellings, the same list in every app, skips a key it does not know, is built by its memberwise init, each argument
-  that is not optional given, as a dictionary key apart from one of another `Int`, and writes a time the app made as
-  the nearest millisecond, reads and writes a list of times, the same in every app, some before the year 1, refuses a
-  text where a time goes and a time outside the years -9999 to 9999, and writes no time as no key; what each app
-  writes of one list of albums is the text the others' tests read to the same value; a document is written as the
-  exact bytes the test holds, the same on Linux and the Mac, and read back, in Kotlin from those bytes too; a known
-  value is its constant and in its type's `known`, and one this build does not know is kept and written back; an enum
-  of structs is the one case its key names, the same list of bodies read and refused in every app; and every word
-  Swift, Kotlin or TypeScript reserves is a field and a known value, so one that is not escaped does not compile. The
-  client tests: a function sends its verb, its path and its input's JSON, `/` as it is, reads its output, takes no
-  input and returns nothing for a method that has none, and throws each case of `OneRPCCallError`, which prints nothing
-  of a body it did not read. The server tests: `oneRPCAnswer` answers each kind of method from its handler, one with no
-  input or no output too, writes the same bytes each time, `/` as it is, answers each failure and each unanswered
-  request with its status and error body and gives its outcome, a failure's own `response` the same, an unreadable
-  input's `why` giving its place, answers each client function given it as the transport, reaches no handler when the
-  closure throws, and runs the handler and refuses an input under the task-local the closure sets, who calls known
-  after the answer for a signed-in call alone;
-- misused-transports: on Linux, a signed-in method called on a signed-out transport, and a signed-out
-  method on a signed-in transport, do not compile;
-- missing-conformances: on Linux, the tests' handlers without one method's function, and their failure
-  without its body of an unanswered request, do not compile;
-- reduced: `swift test` in `integration/reduced`, every warning
-  an error, on Linux and on macOS: an API that lacks a kind of method builds with an empty handler and transport of
-  it, and one module answers the paths of two versions;
-- readme: on Linux, the package this README tells a consumer to write, made of its own code blocks: each block
-  whose first line is `// <path>.swift`, `Package.swift` with its dependency pointed at this checkout, and the commands
-  block, run as it is written. It passes when `swift run generate` wrote the files and the package's one test
-  passed. The package stays in `.build/readme/` with its build products;
-- kotlin: `./gradlew test` in `integration/kotlin`, the same wire tests and client tests, built with every warning an
-  error, with `explicitApi()` and without;
-- typescript: `node --test` in `integration/typescript`, the same wire tests and client tests. The standard's check,
-  before any step, compiles the files with each strict flag, and holds that each misuse in `test/Misuse.refused.ts`
-  does not compile: a method called on the other kind's client, a misspelt known value, a case with no answer. No
-  browser runs them.
-
-## Gate
-
-```
-gate test          # before each commit, on this machine's system
-gate test --all    # before a tag, once on a machine of one's own
-gate passed        # before a tag: GitHub's machines passed HEAD, on Linux and on macOS
+  static func body(of unanswered: OneRPCUnanswered) -> API.ErrorBody {
+    switch unanswered {
+    case .noSuchMethod: API.ErrorBody(code: "noSuchMethod", message: "")
+    case .wrongVerb: API.ErrorBody(code: "wrongVerb", message: "")
+    case .unreadableInput: API.ErrorBody(code: "unreadableInput", message: "")
+    case .unwritableOutput: API.ErrorBody(code: "serverFault", message: "")
+    }
+  }
+}
 ```
 
-By `gate`, OneGate's command. `gate format` lays out the files as OneGate's standard has them, which `gate test` holds
-every file but a generated one to. `gate test` runs every check, and the test steps that have not passed for the files
-they read as they are, committed or not; a commit's `Untested:` names the steps it skipped. `gate test --all` runs every
-step of this machine's system, and the tree of the files (uncommitted ones included) that passed is recorded in the
-clone's git folder: a run on it says so and runs nothing. With `--note` the pass is also a git note on the commit,
-pushed to origin, which `gate passed` reads: GitHub's machines run it so on Linux and on macOS for each push to main or
-to a branch `mac/…` (`.github/workflows/gate.yml`). The gate's logic is Swift, the package `Gate` (its `gate`, built on
-[OneGate](https://github.com/at-least/OneGate)), whose own tests run first. Then the part `onerpc`, on Linux alone,
-whose checks end the gate at the first that fails: no `@testable` in `Tests/AcceptanceTests`; the build, every warning
-an error; and the Kotlin lint: OneGate's detekt, by the configuration OneGate holds, which leaves the generated Kotlin
-out, on the Kotlin written by hand, Runtime.kt whole included, each source set as Gradle compiles it, refusing a run
-that left a type unresolved; it must report a planted `println` and platform type, and the jars of its classpath are
-fetched once into `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which fails when no
-test ran. Then the part `apps`, the steps above, each run whatever the one before gave. The last line says that every
-part run on this system passed, which steps were skipped and which are left to the other system, or names each step that
-failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it checks `integration/` and never rewrites it.
+A request the server refuses before it calls `oneRPCAnswer` (a body over the server's bound) is answered with a
+failure's `response`: `Refused.bodyTooLarge.response` is the `OneRPCResponse` `oneRPCAnswer` gives for that failure
+thrown, its status and its body as JSON, 500 and `{}` for a body JSON cannot hold.
+
+### The handlers
+
+`OneRPCSignedOutHandler` and `OneRPCSignedInHandler` each have one function per method of their kind. The signed-in
+one's functions also take who calls, a type the server chooses as `Identity`.
+
+```swift
+struct SignedIn: OneRPCSignedInHandler {
+  func putNote(_ input: API.PutNote.Input, as identity: UserID) async throws(Refused) -> API.PutNote.Output {
+    …
+  }
+}
+```
+
+- A method whose `Input` has no field has a function that takes no input (a signed-in one, who calls alone: `func
+  signOut(as identity: Identity)`), and one whose `Output` has no field has a function that returns nothing.
+- An API with no method of one kind has that protocol all the same, empty, and the server's handler of it names its
+  types alone: an empty signed-out one `typealias Failure = Refused`, and an empty signed-in one `Identity` too
+  (`typealias Identity = UserID`). So the server's call of `oneRPCAnswer` is the same whatever kinds of method the API
+  has.
+- A handler gets no input with a value the caller did not send: a missing or null key of a field that is no `T?` is
+  `.unreadableInput`, `id: missing` or `id: expected a string, found null`. What the value may be (a name that is not
+  `""`) the handler checks, and throws its own `Failure` naming the field.
+
+### The call of oneRPCAnswer
+
+`oneRPCAnswer` answers one HTTP request, and finds the method from what the server gives it:
+
+- `verb`: the request's verb as it was sent;
+- `path`: its path below the server's base URL with the slash before it and without the query (`/v1/PutNote`);
+- `body`: the bytes the server read and bounded;
+- `signedOut` and `signedIn`: the two handlers;
+- a trailing closure, `signedInCall`, that stands around each call of a signed-in method and is called for no other.
+
+```swift
+enum Log {
+  @TaskLocal static var caller: UserID?
+}
+```
+
+```swift
+// received: the HTTP request the server read
+var caller: UserID?
+let answer = await oneRPCAnswer(
+  verb: received.verb, path: received.path, body: received.body, signedOut: SignedOut(), signedIn: SignedIn()
+) { call throws(Refused) in
+  let id = try await userID(of: received)
+  caller = id
+  return await Log.$caller.withValue(id) { await call(id) }
+}
+log(answer.outcome, caller: caller)
+```
+
+- The closure is given `call`, the rest of the call: it finds who calls, or throws when nobody is signed in, and returns
+  what `call` answers for them. A `OneRPCAnswer` is made by `oneRPCAnswer` alone, so a closure has no other answer to
+  return.
+- `call` reads the input, runs the handler and writes the output, so what the closure sets around it (a task-local the
+  log reads) holds for all three.
+- The closure names its error type, `call throws(Refused) in`, even one that throws nothing: the compiler refuses it
+  without.
+- `oneRPCAnswer` starts no task of its own, and runs on the caller's actor, so the closure may read what that actor
+  holds, and set a variable of the function around it.
+- The task-local is for the lines logged during the call and ends with it. The request's own line is logged after
+  `oneRPCAnswer`, with `caller`: who called for a signed-in call, its input refused or not, and nil for a signed-out
+  one, one nobody is signed in for and a request no method answers.
+- A server that logs neither writes the closure
+  `{ call throws(Refused) in await call(try await userID(of: received)) }`.
+
+### The answer
+
+`oneRPCAnswer` throws nothing: every request gets a `OneRPCAnswer<Refused>`. The server sends its `response`, the status
+and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the response was answered from:
+
+| `outcome` | When | Status | Body |
+| --- | --- | --- | --- |
+| `.output(method:)` | the handler returned | 200 | the output as JSON, `{}` for a method with no output |
+| `.failed(method:_:)` | the handler or the closure threw | the failure's `status`; 500 for one that gives 200, which is an output's alone | the failure's `body` |
+| `.unanswered(.noSuchMethod)` | the path is not `/`, `API.pathPrefix` and a method's name letter for letter, whatever its verb | 404 | `Failure.body(of:)` |
+| `.unanswered(.wrongVerb)` | a method is sent with any verb but its own, a `HEAD` and an `OPTIONS` too | 405 | `Failure.body(of:)` |
+| `.unanswered(.unreadableInput)` | the body is not the method's input, or for a method with no input no JSON object | 400 | `Failure.body(of:)` |
+| `.unanswered(.unwritableOutput)` | the output is one JSON cannot hold: a `Double` that is no number, or a time outside the years -9999 to 9999 | 500 | `Failure.body(of:)` |
+
+- An output's keys are sorted and `/` is written as it is, the same bytes each time.
+- `allowedVerb` is what the server sends as the `Allow` header of a 405, and nil for every other answer.
+- The `why` of `.unreadableInput` and `.unwritableOutput` is a `OneRPCMisfit`.
+- An error body JSON cannot hold is answered 500 with `{}`, under the outcome it was the body of, and
+  `unwritableErrorBody` is its `OneRPCMisfit`, nil for every other answer.
+
+## Why a body does not fit
+
+A `OneRPCMisfit` says why a body does not fit the schema, to the server and to the app, in two parts that quote no value
+of the body. Printed, it is both: `note.marks[1]: expected a number`.
+
+- `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
+  names the field fills it with `why.place`. It is nil, and printed `the body`, for a fault of the body itself (`the
+  body: expected an object`) and where the decoder gives no place.
+- `problem` is what is wrong there: `missing`, `expected a string, found null` or, for a time, `expected a time as the
+  milliseconds since 1970, in the years -9999 to 9999`.
+
+Foundation's decoder gives no place in `the body: not JSON, or a number its field cannot hold`, which is also a fraction
+for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.
+
+In Kotlin `place` is null for the body itself and where its syntax is wrong, and `problem` is `missing`, what a time is,
+or `not JSON of what goes there`, as Kotlin's decoder tells the rest apart only in a message that quotes the body. In
+TypeScript `why` is one text of both parts.
+
+## The generated files
+
+- The Swift types are public, `Codable`, `Hashable` and `Sendable`, with a public memberwise init that takes each field,
+  an optional one (`T?`) defaulting to nil.
+- The Swift files compile in a target with warnings as errors, strict memory safety, a library's
+  `.treatWarning("ExplicitSendable", as: .error)` and the upcoming features `ExistentialAny`, `MemberImportVisibility`
+  and `InternalImportsByDefault`, and in a target with none of them.
+- Every declaration of the Kotlin file writes its visibility, `public` or, for a library's own use, `internal`, so an
+  Android library module built with `explicitApi()` takes it, and an app module with extra warnings as errors does too.
+- What the TypeScript file compiles with is under [TypeScript](#typescript).

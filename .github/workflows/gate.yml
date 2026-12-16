@@ -6,6 +6,6 @@ permissions:
   contents: write
 jobs:
   gate:
-    uses: at-least/OneGate/.github/workflows/gate-on-github.yml@v0.27.1
+    uses: at-least/OneGate/.github/workflows/gate-on-github.yml@v0.28.1
     with:
       systems: '["Linux", "macOS"]'

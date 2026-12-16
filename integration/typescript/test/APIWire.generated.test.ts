@@ -146,7 +146,7 @@ test("aDoubleThatIsNoNumberIsNotWritten", () => {
 });
 
 // JSON.parse tells neither of these, and no app or server of OneRPC's writes them: Swift and Kotlin refuse the
-// first, and read a key written twice at its first.
+// first, and read an enum of structs' key written twice at its first.
 test("aNumberTooSmallIsZeroAndAKeyWrittenTwiceIsReadAtItsLast", () => {
   reads(OneRPCJson.Shelf, ["{\"name\":\"\",\"notes\":[],\"weight\":1e-400,\"heights\":[],\"rows\":[],\"slots\":[]}"], { name: "", notes: [], weight: 0, heights: [], rows: [], slots: [] });
   const board = { first: { kind: "link", value: { url: "v" } }, all: [], slots: [] } as const;

@@ -1,9 +1,9 @@
 import Foundation
 public import OneGate
 
-/// The steps of the part `apps`, in their order, by the name each prints (one word, as OneGate's record lists them):
-/// README.md's Tests section names each.
-public enum AppStep: String, CaseIterable, Sendable {
+/// The steps of the part `apps`, in their order, by the name each prints (one word, as OneGate's record lists them).
+/// What each checks is said at the function `appsPart` calls for it, and for `generated` in `appsPart` itself.
+private enum AppStep: String {
   case generated
   case swift
   case misusedTransports = "misused-transports"
@@ -101,6 +101,7 @@ extension Repository {
     return output
   }
 
+  /// The wire, client and server tests of the files the module writes from integration/swift/Schema.
   func swiftAppsPassed(in copies: String) throws -> String {
     try ranSwiftTests(
       of: "integration/swift", in: copies, fix: "mend integration/swift's errors above"
@@ -108,6 +109,7 @@ extension Repository {
       .map { String($0.drop { $0 != "T" }) }.joined(separator: "; ")
   }
 
+  /// The files of two APIs, each with no method of one kind, and a server that answers both as two versions.
   func reducedPassed(in copies: String) throws -> String {
     _ = try ranSwiftTests(
       of: "integration/reduced", in: copies,
