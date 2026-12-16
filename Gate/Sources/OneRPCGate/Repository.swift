@@ -1,7 +1,7 @@
 import Foundation
 import OneGate
 
-/// The checkout the gate runs in, the folder make runs it from, and what the gate reads of its user's home.
+/// The checkout the gate runs in, the folder `gate` runs it from, and what the gate reads of its user's home.
 public struct Repository: Sendable {
   public let root: String
   /// Where the Kotlin tools' jars are kept once fetched.
@@ -9,7 +9,7 @@ public struct Repository: Sendable {
 
   public init(root: String, home: String, cache: String?) throws {
     guard FileManager.default.fileExists(atPath: "\(root)/Gate/Package.swift") else {
-      throw Refused("\(root) is not OneRPC's checkout: run the gate from its root, by make")
+      throw Refused("\(root) is not OneRPC's checkout: run gate test from its root")
     }
     self.root = root
     tools = "\(cache ?? "\(home)/.cache")/onerpc-gate"

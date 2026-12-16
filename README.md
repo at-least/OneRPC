@@ -346,7 +346,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/newlix/OneRPC.git", .upToNextMinor(from: "0.21.0"))],
+  dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.21.1"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -818,12 +818,12 @@ schema's part below the line that says so.
 `ONERPC_UPDATE=1 swift test` rewrites them; after a change of the runtime it runs twice, as the module that writes
 `integration/` is built with the text the first run wrote.
 
-The gate's part `apps` runs these steps from Linux and prints each as ran and passed, with its seconds, or as failed
-with what the failing test wanted and got. The Mac's steps run beside the others and are printed last. Each count of
-tests it wants is what was built: `swift test list` for Swift, which the Mac's steps take from Linux, a line
-that starts with `@Test` in a Kotlin test file and one that starts with `test("` in a TypeScript one:
+The gate's part `apps` runs these steps and prints each as ran and passed, with its seconds, or as failed with what the
+failing test wanted and got. `swift` and `reduced` run on Linux and on macOS, the others on Linux alone. Each count of
+tests it wants is what the test files declare: a line that starts with `@Test` in a Swift or a Kotlin one, and one that
+starts with `test("` in a TypeScript one. A Swift test an `#if` leaves out on one system so fails there:
 - generated: the module's test that `integration/` holds what the module writes now;
-- swift-linux, swift-darwin: `swift test` in `integration/swift`, on Linux and on the Mac given. The wire tests: every
+- swift: `swift test` in `integration/swift`, on Linux and on macOS, each with its own Foundation. The wire tests: every
   type decodes its sample and encodes it back digit for digit, reads a missing or null key of a `T?` as nil, refuses
   one of another field, each in turn, and a number, `true` or `false` in quotes, reads a number in each of its JSON
   spellings, the same list in every app, skips a key it does not know, is built by its memberwise init, each argument
@@ -847,8 +847,8 @@ that starts with `@Test` in a Kotlin test file and one that starts with `test("`
   method on a signed-in transport, do not compile;
 - missing-conformances: on Linux, the tests' handlers without one method's function, and their failure
   without its body of an unanswered request, do not compile;
-- reduced-linux, reduced-darwin: `swift test` in `integration/reduced`, every warning
-  an error, on Linux and on the Mac: an API that lacks a kind of method builds with an empty handler and transport of
+- reduced: `swift test` in `integration/reduced`, every warning
+  an error, on Linux and on macOS: an API that lacks a kind of method builds with an empty handler and transport of
   it, and one module answers the paths of two versions;
 - readme: on Linux, the package this README tells a consumer to write, made of its own code blocks: each block
   whose first line is `// <path>.swift`, `Package.swift` with its dependency pointed at this checkout, and the commands
@@ -861,28 +861,27 @@ that starts with `@Test` in a Kotlin test file and one that starts with `test("`
   does not compile: a method called on the other kind's client, a misspelt known value, a case with no answer. No
   browser runs them.
 
-A Mac ssh does not reach, or one with no `swift`, fails the Mac's steps with that reason.
-
 ## Gate
 
 ```
-gate test <mac-ssh-host>                 # before each commit
-gate passed                              # before a tag: the whole gate passed for HEAD
-gate test --all --note <mac-ssh-host>    # where it did not; a timer runs it on main
+gate test          # before each commit, on this machine's system
+gate test --all    # before a tag, once on a machine of one's own
+gate passed        # before a tag: GitHub's machines passed HEAD, on Linux and on macOS
 ```
 
-From Linux alone, by `gate`, OneGate's command. `gate format` lays out the files as OneGate's standard has them, which
-`gate test` holds every file but a generated one to. `gate test` runs every check, and the test steps that have not
-passed for the files they read as they are, committed or not; a commit's `Untested:` names the steps it skipped. `gate
-test --all` runs every step, and the tree of the files (uncommitted ones included) that passed is recorded in the
+By `gate`, OneGate's command. `gate format` lays out the files as OneGate's standard has them, which `gate test` holds
+every file but a generated one to. `gate test` runs every check, and the test steps that have not passed for the files
+they read as they are, committed or not; a commit's `Untested:` names the steps it skipped. `gate test --all` runs every
+step of this machine's system, and the tree of the files (uncommitted ones included) that passed is recorded in the
 clone's git folder: a run on it says so and runs nothing. With `--note` the pass is also a git note on the commit,
-pushed to origin, which `gate passed` reads. The gate's logic is Swift, the package `Gate` (its `gate`, built on
-[OneGate](https://github.com/newlix/OneGate)), whose own tests run first. It checks that the Mac answers ssh, and fails
-at once when it does not. Then the part `onerpc`, whose checks end the gate at the first that fails: no `@testable` in
-`Tests/AcceptanceTests`; the build, every warning an error; and the Kotlin lint: OneGate's detekt, by the configuration
-OneGate holds, which leaves the generated Kotlin out, on the Kotlin written by hand, Runtime.kt whole included, each
-source set as Gradle compiles it, refusing a run that left a type unresolved; it must report a planted `println` and
-platform type, and the jars of its classpath are fetched once into `~/.cache/onerpc-gate`, each checked by its sha256.
-Its test step is `swift test`, which fails when no test ran. Then the part `apps`, the steps above, each run whatever
-the one before gave. The last line says that every part passed, and which steps were skipped, or names each step that
+pushed to origin, which `gate passed` reads: GitHub's machines run it so on Linux and on macOS for each push to main or
+to a branch `mac/…` (`.github/workflows/gate.yml`). The gate's logic is Swift, the package `Gate` (its `gate`, built on
+[OneGate](https://github.com/at-least/OneGate)), whose own tests run first. Then the part `onerpc`, on Linux alone,
+whose checks end the gate at the first that fails: no `@testable` in `Tests/AcceptanceTests`; the build, every warning
+an error; and the Kotlin lint: OneGate's detekt, by the configuration OneGate holds, which leaves the generated Kotlin
+out, on the Kotlin written by hand, Runtime.kt whole included, each source set as Gradle compiles it, refusing a run
+that left a type unresolved; it must report a planted `println` and platform type, and the jars of its classpath are
+fetched once into `~/.cache/onerpc-gate`, each checked by its sha256. Its test step is `swift test`, which fails when no
+test ran. Then the part `apps`, the steps above, each run whatever the one before gave. The last line says that every
+part run on this system passed, which steps were skipped and which are left to the other system, or names each step that
 failed. Every `swift test` it runs has `ONERPC_UPDATE` unset: it checks `integration/` and never rewrites it.

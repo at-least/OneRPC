@@ -5,25 +5,20 @@ public import OneGate
 /// README.md's Tests section names each.
 public enum AppStep: String, CaseIterable, Sendable {
   case generated
-  case swiftLinux = "swift-linux"
+  case swift
   case misusedTransports = "misused-transports"
   case missingConformances = "missing-conformances"
-  case reducedLinux = "reduced-linux"
+  case reduced
   case readme
   case kotlin
   case typescript
-  case swiftDarwin = "swift-darwin"
-  case reducedDarwin = "reduced-darwin"
 }
 
-let sshOptions = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5"]
-
-/// Refused unless the Mac answers ssh: the gate checks it before any step, so a Mac that is off fails it in seconds.
-public func refuseAMacNotReached(_ mac: String) throws {
-  guard try attempt(["ssh"] + sshOptions + [mac, "true"]).end == .exited(0) else {
-    throw Refused(
-      "the Mac \"\(mac)\" is not reached by ssh: check that it is on, that \"\(mac)\" is its ssh host name, and "
-        + "that its key needs no passphrase typed (ssh -o BatchMode=yes \(mac) true)")
+/// The steps whose Foundation is the system's run on each; the others' programs answer the same on both.
+private func system(_ step: AppStep) -> GateSystem? {
+  switch step {
+  case .swift, .reduced: nil
+  case .generated, .misusedTransports, .missingConformances, .readme, .kotlin, .typescript: .linux
   }
 }
 
@@ -32,58 +27,44 @@ public func refuseAMacNotReached(_ mac: String) throws {
 private func reads(_ step: AppStep) -> [String]? {
   switch step {
   case .generated, .readme: nil
-  case .swiftLinux, .swiftDarwin, .misusedTransports, .missingConformances:
+  case .swift, .misusedTransports, .missingConformances:
     ["integration/swift", "integration/wire.json"]
-  case .reducedLinux, .reducedDarwin: ["integration/reduced", "integration/wire.json"]
+  case .reduced: ["integration/reduced", "integration/wire.json"]
   case .kotlin: ["integration/kotlin", "integration/wire.json"]
   case .typescript: ["integration/typescript"]
   }
 }
 
-/// A step of `apps` with the paths it reads; what held, and the seconds the Mac measured, is said before its line.
+/// A step of `apps` with the system that runs it and the paths it reads; what held is said before its line.
 private func step(_ steps: Steps, _ step: AppStep, _ work: () throws -> String)
   throws(PartStopped)
 {
-  try steps.step(step.rawValue, reads: reads(step)) { steps.say("\(step.rawValue): \(try work())") }
+  try steps.step(step.rawValue, on: system(step), reads: reads(step)) {
+    steps.say("\(step.rawValue): \(try work())")
+  }
 }
 
 extension Repository {
   /// A copy of what is named under integration/, with the wire's samples, in `folder`: tests that rewrite or plant
   /// files touch no checked-in one.
   func copy(_ paths: [String], to folder: String) throws {
-    let archive = try archived(paths, as: "\(folder).tar")
+    let archive = "\(folder).tar"
+    try run(
+      ["tar", "-C", root]
+        + [".build", ".gradle", ".kotlin", "build"].flatMap { ["--exclude", $0] }
+        + ["-cf", archive, "integration/wire.json"] + paths)
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     try run(["tar", "-C", folder, "-xf", archive])
   }
 
-  /// What is named under integration/, with the wire's samples, as the tar file `archive`, and what `more` adds.
-  func archived(_ paths: [String], as archive: String, adding more: [String] = []) throws -> String
-  {
-    try run(
-      ["tar", "-C", root]
-        + [".build", ".gradle", ".kotlin", "build"].flatMap { ["--exclude", $0] }
-        + ["-cf", archive, "integration/wire.json"] + paths + more)
-    return archive
-  }
-
-  /// Every app's tests, on Linux here and on the Mac given, which runs beside the steps here and is collected last.
-  /// The Mac's counts are held to those `swift test list` gives on Linux: what the step on Linux counted, or, when that
-  /// step did not run because it had passed for these files, what the Mac's step builds and counts itself.
-  public func appsPart(mac: String) -> Part {
+  /// Every app's tests: the Swift apps' on each system, as their Foundation is its own, the rest on Linux.
+  public func appsPart() -> Part {
     Part("apps") { (steps) throws(PartStopped) in
-      let folder = try steps.folder
-      var darwin: DarwinLeg?
-      // before OneGate removes the folder, which the Mac's leg writes in
-      defer { darwin?.stop() }
-      let linux = "\(folder)/linux"
-      let app = "\(linux)/integration/swift"
-      let reducedApp = "\(linux)/integration/reduced"
+      let copies = "\(try steps.folder)/copies"
+      let app = "\(copies)/integration/swift"
       try steps.check("copies") {
-        darwin = try DarwinLeg(self, mac: mac, folder: folder)
-        try copy(["integration/swift", "integration/reduced"], to: linux)
+        try copy(["integration/swift", "integration/reduced"], to: copies)
       }
-      var swift: [String: Int]?
-      var reduced: [String: Int]?
 
       try step(steps, .generated) {
         try passing(
@@ -93,79 +74,46 @@ extension Repository {
           passed: { swiftTestsPassed($0, counts: [1]) })
         return "integration/ holds what the module writes now"
       }
-      try step(steps, .swiftLinux) {
-        let counts = try builtTests(app)
-        swift = counts
-        let (end, output) = try attempt(swiftTest(["--package-path", app, "--skip-build"]))
-        return try swiftAppsPassed(end: end, output: output, counts: counts)
-      }
+      try step(steps, .swift) { try swiftAppsPassed(in: copies) }
       try step(steps, .misusedTransports) { try misusedTransportsRefused(app: app) }
       try step(steps, .missingConformances) { try missingConformancesRefused(app: app) }
-      try step(steps, .reducedLinux) {
-        let counts = try builtTests(reducedApp)
-        reduced = counts
-        let (end, output) = try attempt(swiftTest(["--package-path", reducedApp, "--skip-build"]))
-        return try reducedPassed(end: end, output: output, counts: counts)
-      }
+      try step(steps, .reduced) { try reducedPassed(in: copies) }
       try step(steps, .readme) { try readmePackagePasses() }
-      try step(steps, .kotlin) { try kotlinPassed(folder: "\(folder)/kotlin") }
+      try step(steps, .kotlin) { try kotlinPassed(folder: "\(copies)-kotlin") }
       try step(steps, .typescript) { try typeScriptPassed() }
-      var results: Result<DarwinLeg.Results, Refused> = .failure(
-        Refused("the Mac's leg did not start"))
-      try steps.check("mac-results") {
-        if let darwin { results = try darwin.collect() }
-      }
-      try step(steps, .swiftDarwin) {
-        let run = try results.get().swift
-        let counts = try swift ?? builtTests(app)
-        return try onTheMac {
-          try swiftAppsPassed(end: run.end, output: run.output, counts: counts)
-        } + run.measured
-      }
-      try step(steps, .reducedDarwin) {
-        let run = try results.get().reduced
-        let counts = try reduced ?? builtTests(reducedApp)
-        return try onTheMac { try reducedPassed(end: run.end, output: run.output, counts: counts) }
-          + run.measured
-      }
     }
   }
 
-  /// A run on the Mac, held to the counts Linux built: a count that differs is a test the Mac ran or did not that
-  /// Linux did, not a stale build.
-  private func onTheMac(_ passed: () throws -> String) throws -> String {
-    do {
-      return try passed()
-    } catch {
-      throw Refused(
-        "\(error)\non the Mac: where the counts differ from Linux's, a test is under an #if os or reads the Mac's "
-          + "Foundation; make both systems run it")
+  /// `swift test` in the copy, in `copies`, of the package `source` under integration/: every test its files declare
+  /// ran, and none failed. `fix` is what to do when the package does not build.
+  func ranSwiftTests(of source: String, in copies: String, fix: String) throws -> String {
+    let package = "\(copies)/\(source)"
+    try passing(["swift", "build", "--build-tests", "--package-path", package], fix: fix)
+    let built = try swiftTests(package: package)
+    for (target, tests) in built.sorted(by: { $0.key < $1.key }) {
+      let folder = "\(source)/Tests/\(target)"
+      let declared = try files(under: [folder], endingIn: ".swift", repository: root)
+        .reduce(0) { $0 + swiftTestsDeclared(in: try text($1)) }
+      try refuseTestsBuiltOtherThanDeclared(tests, declared: declared, in: folder)
     }
+    let (end, output) = try attempt(swiftTest(["--package-path", package, "--skip-build"]))
+    try refuseSwiftTestsOtherThan(built, end: end, output: output)
+    return output
   }
 
-  /// The tests each target of the package in `package` holds, as the compiler built them.
-  func builtTests(_ package: String) throws -> [String: Int] {
-    try passing(
-      ["swift", "build", "--build-tests", "--package-path", package],
-      fix: "mend the build's errors above in \(package)")
-    return try swiftTests(package: package)
-  }
-
-  func swiftAppsPassed(end: End, output: String, counts: [String: Int]) throws -> String {
-    try refuseSwiftTestsOtherThan(counts, end: end, output: output)
-    return output.split(separator: "\n").filter { $0.contains("Test run with") }
+  func swiftAppsPassed(in copies: String) throws -> String {
+    try ranSwiftTests(
+      of: "integration/swift", in: copies, fix: "mend integration/swift's errors above"
+    ).split(separator: "\n").filter { $0.contains("Test run with") }
       .map { String($0.drop { $0 != "T" }) }.joined(separator: "; ")
   }
 
-  func reducedPassed(end: End, output: String, counts: [String: Int]) throws -> String {
-    do {
-      try refuseSwiftTestsOtherThan(counts, end: end, output: output)
-    } catch {
-      throw Refused(
-        "\(error)\nintegration/reduced: an API that lacks a kind of method has a file its empty "
-          + "handler, its call of oneRPCAnswer or its transport does not fit, or one module does not answer two versions"
-      )
-    }
+  func reducedPassed(in copies: String) throws -> String {
+    _ = try ranSwiftTests(
+      of: "integration/reduced", in: copies,
+      fix:
+        "mend integration/reduced's errors above: an API that lacks a kind of method has a file its empty handler, its "
+        + "call of oneRPCAnswer or its transport does not fit")
     return
       "each API that lacks a kind of method builds with an empty handler and transport of it, and one module "
       + "answers two versions"
@@ -211,10 +159,7 @@ extension Repository {
   /// request, do not compile.
   func missingConformancesRefused(app: String) throws -> String {
     let file = "\(app)/Tests/ServerTests/APIServerTests.swift"
-    let written = try String(contentsOfFile: file, encoding: .utf8)
-    // swift-darwin may build this copy after
-    defer { try? written.write(toFile: file, atomically: true, encoding: .utf8) }
-    var text = written
+    var text = try String(contentsOfFile: file, encoding: .utf8)
     for (from, to) in [
       ("\n  func putDraft(", "\n  func putDraftOfAnotherName("),
       ("\n  func putNote(", "\n  func putNoteOfAnotherName("),
@@ -272,10 +217,10 @@ extension Repository {
       throw Refused("README.md has no code block of: \(missing.joined(separator: ", "))")
     }
     let dependency =
-      #/\.package\(url: "https://github\.com/newlix/OneRPC\.git", \.upToNextMinor\(from: "[0-9.]*"\)\)/#
+      #/\.package\(url: "https://github\.com/at-least/OneRPC\.git", \.upToNextMinor\(from: "[0-9.]*"\)\)/#
     guard let manifest = blocks["Package.swift"], manifest.contains(dependency) else {
       throw Refused(
-        "README.md's Package.swift has no line .package(url: \"https://github.com/newlix/OneRPC.git\", "
+        "README.md's Package.swift has no line .package(url: \"https://github.com/at-least/OneRPC.git\", "
           + ".upToNextMinor(from: \"<version>\")) to point at this checkout")
     }
     blocks["Package.swift"] = manifest.replacing(dependency, with: #".package(path: "../OneRPC")"#)
@@ -326,132 +271,5 @@ extension Repository {
       throw Refused("\(why(output))\nnode --test ended with \(end), and \(tests) tests are to pass")
     }
     return "\(tests) tests ran, 0 failed"
-  }
-}
-
-/// `swift test` in integration/swift and integration/reduced on the Mac, which runs beside the steps on Linux: a
-/// copy of what is checked in, in a folder of its own there, removed once collected or when the gate ends.
-final class DarwinLeg {
-  private let mac: String
-  private let folder: String
-  private let remote: String?
-  private let reason: String?
-  private var running: Running?
-  /// Whether the Mac's runs ended and were waited for: until then the gate's way out ends them.
-  private var ended = false
-
-  /// A run on the Mac: how it ended, what it printed and the seconds the Mac measured.
-  struct Run {
-    let end: End
-    let output: String
-    let seconds: Int?
-
-    var measured: String { seconds.map { " (\($0)s on the Mac)" } ?? "" }
-  }
-
-  struct Results {
-    let swift: Run
-    let reduced: Run
-  }
-
-  init(_ repository: Repository, mac: String, folder: String) throws {
-    self.mac = mac
-    self.folder = folder
-    // what ssh prints alone, its errors the gate's own
-    let printed = "\(folder)/mktemp"
-    let end = try Running(
-      ["ssh"] + sshOptions + [mac, "command -v swift >/dev/null || exit 3; mktemp -d"],
-      output: printed
-    ).wait()
-    let path = (try? String(contentsOfFile: printed, encoding: .utf8))?
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    switch end {
-    case .exited(0) where path?.hasPrefix("/") == true:
-      (remote, reason) = (path, nil)
-    case .exited(255):
-      (remote, reason) = (
-        nil,
-        "\(mac) is not reached by ssh: check that it is on and that its key needs no passphrase typed"
-      )
-    case .exited(3):
-      (remote, reason) = (nil, "\(mac) has no swift on the PATH of a command sent by ssh")
-    default: (remote, reason) = (nil, "mktemp -d made no folder on \(mac): ssh ended with \(end)")
-    }
-    guard let remote else { return }
-    do {
-      try """
-      cd "$(dirname "$0")/integration" || exit
-      SECONDS=0
-      (cd swift && env -u ONERPC_UPDATE swift test) >swift.out 2>&1
-      echo "$? $SECONDS" >swift.status
-      SECONDS=0
-      (cd reduced && env -u ONERPC_UPDATE swift test) >reduced.out 2>&1
-      echo "$? $SECONDS" >reduced.status
-      tar -cf - swift.out swift.status reduced.out reduced.status
-
-      """.write(toFile: "\(folder)/darwin.sh", atomically: true, encoding: .utf8)
-      let archive = try repository.archived(
-        ["integration/swift", "integration/reduced"], as: "\(folder)/darwin-copy.tar",
-        adding: ["-C", folder, "darwin.sh"])
-      running = try Running(
-        ["ssh"] + sshOptions + [
-          mac, "echo $$ >'\(remote)/pid'; tar -C '\(remote)' -xf - && bash '\(remote)/darwin.sh'",
-        ], input: archive, output: "\(folder)/darwin.tar", errors: "\(folder)/darwin.err")
-    } catch {
-      stop()
-      throw error
-    }
-  }
-
-  /// What the Mac's runs printed, once they end, or why there is nothing; an interruption is thrown, so that the gate
-  /// stops the Mac's runs on its way out.
-  func collect() throws -> Result<Results, Refused> {
-    guard let leg = running.take() else {
-      return .failure(Refused(reason ?? "the Mac's leg did not start"))
-    }
-    do {
-      if case .stopped(let seconds) = try leg.wait() {
-        return .failure(Refused("the Mac's leg on \(mac) ran past \(seconds)s and was stopped"))
-      }
-    } catch {
-      try refuseIfInterrupted()
-      return .failure(Refused("\(error)"))
-    }
-    ended = true
-    let back = "\(folder)/darwin"
-    try FileManager.default.createDirectory(atPath: back, withIntermediateDirectories: true)
-    func read(_ name: String) -> String? {
-      try? String(contentsOfFile: "\(back)/\(name)", encoding: .utf8)
-    }
-    func run(_ name: String) -> Run? {
-      guard let output = read("\(name).out"), let status = read("\(name).status") else {
-        return nil
-      }
-      let words = status.split(whereSeparator: \.isWhitespace).compactMap { Int32($0) }
-      guard let code = words.first else { return nil }
-      return Run(end: .exited(code), output: output, seconds: words.dropFirst().first.map(Int.init))
-    }
-    guard try attempt(["tar", "-C", back, "-xf", "\(folder)/darwin.tar"]).end == .exited(0),
-      let swift = run("swift"), let reduced = run("reduced")
-    else {
-      let errors = (try? String(contentsOfFile: "\(folder)/darwin.err", encoding: .utf8)) ?? ""
-      return .failure(Refused("\(errors)the copy on \(mac) gave back no results"))
-    }
-    return .success(Results(swift: swift, reduced: reduced))
-  }
-
-  /// Ends the Mac's runs when they were not collected (its own process group there, led by the shell whose id it
-  /// wrote), and removes the copy.
-  func stop() {
-    guard let remote else { return }
-    // the group's programs end before the folder they write in is removed, or rm races with them
-    let group = "-$(cat '\(remote)/pid')"
-    let ending =
-      ended
-      ? ""
-      : "kill -- \(group) 2>/dev/null; while kill -0 -- \(group) 2>/dev/null; do sleep 0.2; done; "
-    let ended =
-      (try? attempt(["ssh"] + sshOptions + [mac, "\(ending)rm -rf '\(remote)'"]))?.end == .exited(0)
-    if ended, let leg = running.take() { _ = try? leg.wait() }
   }
 }

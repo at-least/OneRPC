@@ -2,11 +2,14 @@
 
 ## On macOS
 
-- Nothing is edited, gated or committed on the Mac: `gate test <mac-ssh-host>` (with `--all`, every step) runs on Linux and refuses to
-  start elsewhere.
-- The gate's part `apps` copies `integration/swift` and `integration/reduced` to the Mac it is given, runs
-  `swift test` in each there over ssh, and removes the copy: the apps'
-  Foundation is the Mac's, and a wire test can pass on Linux and fail there.
+- `gate test` on the Mac runs the steps `swift` and `reduced`, `swift test` in copies of `integration/swift` and
+  `integration/reduced`: the apps' Foundation is the Mac's, and a wire test can pass on Linux and fail there. On Linux
+  it runs every step, with Linux's Foundation, so the Mac's word on a commit comes from GitHub's run, after the push to
+  main.
+- A change to `integration/swift`, `integration/reduced`, `integration/wire.json` or `Sources/Runtime/` is pushed first
+  to a branch named `mac/<subject>`, which `.github/workflows/gate.yml` runs as it does main, for the Mac's word before
+  main has it. Once `gate passed` holds for the commit, main fast-forwards to it: GitHub does not run it again, as the
+  pass is noted on the commit.
 
 ## Removing a public name
 

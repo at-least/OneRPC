@@ -40,12 +40,42 @@ private func text(_ path: String) throws -> String {
     ])
 }
 
+@Test func aSwiftFilesTestsAreTheLinesThatStartWithTest() {
+  let file = """
+    import Testing
+    struct Wire {
+      @Test func one() {}
+      @Test(arguments: [1, 2])
+      func two(_ n: Int) {}
+      #if os(Linux)
+        @Test func three() {}
+      #endif
+      @Test
+      func five() {}
+      // a @Test in a comment
+      @TestAttributeOfAnotherName func four() {}
+    }
+    """
+  #expect(swiftTestsDeclared(in: file) == 4)
+}
+
+@Test func aTestAnIfLeavesOutIsRefusedAndSoIsOneWhoseLineStartsWithAnotherAttribute() throws {
+  try refuseTestsBuiltOtherThanDeclared(3, declared: 3, in: "Tests/Wire")
+  let fewer = #expect(throws: (any Error).self) {
+    try refuseTestsBuiltOtherThanDeclared(2, declared: 3, in: "Tests/Wire")
+  }
+  #expect(fewer.map { "\($0)".contains("under an #if") } == true)
+  let more = #expect(throws: (any Error).self) {
+    try refuseTestsBuiltOtherThanDeclared(4, declared: 3, in: "Tests/Wire")
+  }
+  #expect(more.map { "\($0)".contains("write @Test before @MainActor") } == true)
+}
+
 @Test func theReadmeNamesEachStepOfTheAppsPart() throws {
   let readme = try text("README.md")
   for step in AppStep.allCases.map(\.rawValue) {
-    // a step begins an item, "- kotlin:", or is the second an item names, "- swift-linux, swift-darwin:"
-    let namings = ["- \(step)", ", \(step):"].filter { readme.contains($0) }
-    #expect(!namings.isEmpty, "README.md's Tests section has no \(step)")
+    #expect(
+      readme.contains("\n- \(step):"), "README.md's Tests section has no item \"- \(step):\"")
   }
 }
 

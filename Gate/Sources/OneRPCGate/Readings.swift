@@ -1,6 +1,30 @@
 import Foundation
+import OneGate
 
 // What the gate reads in a program's output or in a file, given as text: no program runs here.
+
+/// The tests a Swift file declares: a line that starts with @Test.
+public func swiftTestsDeclared(in text: String) -> Int {
+  text.split(separator: "\n").count {
+    let line = $0.drop { $0 == " " }
+    return line == "@Test" || line.hasPrefix("@Test ") || line.hasPrefix("@Test(")
+  }
+}
+
+/// Refused unless each test the files of `folder` declare was built: one an #if leaves out on one system is in no list
+/// of that system's tests, and its run passes.
+public func refuseTestsBuiltOtherThanDeclared(_ built: Int, declared: Int, in folder: String) throws
+{
+  guard built != declared else { return }
+  let why =
+    built < declared
+    ? "one is under an #if this system does not meet, so make both systems run it, or a line of a text starts with "
+      + "@Test, so write that text another way"
+    : "a test's @Test does not start its line, so write @Test before @MainActor and any other attribute"
+  throw Refused(
+    "\(folder) declares \(declared) tests, each a line that starts with @Test, and \(built) were built: \(why)"
+  )
+}
 
 /// The tests a TypeScript file declares: a line that starts with test(".
 public func typeScriptTestsDeclared(in text: String) -> Int {
