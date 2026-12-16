@@ -225,6 +225,11 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling, and Foundation
   (Swift 6.4) only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
   `Int64` and drops some fractions. Neither app writes such a spelling.
+- Each language reads with its platform's decoder, and these differ on what none of OneRPC's files writes. Kotlin skips
+  what stands under a key the schema does not name with no look at whether it is JSON (`{"extra":{bad}}`), and reads a
+  string with half of a character (`"\uD83D"`) as it is, where Swift and TypeScript read neither body. Swift skips a byte
+  order mark before the body, which Kotlin and TypeScript refuse. What TypeScript's does is under
+  [TypeScript](#typescript).
 
 ### Time
 
@@ -364,8 +369,9 @@ when (credential) {
 - The `switch` and the `when` have no `default` and no `else`, so a case added in a new version of the API does not
   compile until each has an answer for it.
 - A body with no key of a case, only a key that is none, or the keys of two is not read: the place is the field's
-  (`credential: a value the field cannot hold`). A key that is no case's beside the one that is is skipped, as in a
-  struct.
+  (`credential: a value the field cannot hold`). With the keys of two, of which the first's struct is not read either,
+  Kotlin gives the place in that struct (`credential.apple.idToken`). A key that is no case's beside the one that is is
+  skipped, as in a struct.
 - Each case holds one schema struct, with no label. One with nothing to say holds a struct with no fields, `struct
   Skipped {}`, and is `{"skipped":{}}`. Two values, a `String`, a list or another enum go in a field of a struct.
 - A case's name is its JSON key. It begins with a small letter and is ASCII letters, digits and `_`, and is not

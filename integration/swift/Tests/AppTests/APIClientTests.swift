@@ -337,4 +337,9 @@ struct APIClientTests {
     }
     #expect(await transport.sent.requests == [])
   }
+
+  /// Foundation skips it, as README.md says, and the other languages' decoders do not.
+  @Test func aBodyWithALeadingByteOrderMarkIsRead() async throws {
+    try await Transport(status: 200, body: "\u{FEFF}{}").ping()
+  }
 }

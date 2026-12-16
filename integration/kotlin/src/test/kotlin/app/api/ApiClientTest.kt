@@ -343,4 +343,36 @@ class ApiClientTest {
         val request = OneRPCRequest(OneRPCVerb.POST, "PutNote", "912345678")
         assertEquals("OneRPCRequest(POST v1/PutNote, 9 characters)", "$request")
     }
+
+    // The next three are what README.md says Kotlin's decoder does apart from the others.
+    @Test
+    fun whatStandsUnderAnUnknownKeyIsSkippedWithNoLookAtWhetherItIsJSON() {
+        val body = """{"name":"ann","since":1500,"extra":{bad}}"""
+        assertEquals("ann", result { transport(200, body).whoAmI() }.name)
+        result { transport(200, """{"x": unquoted}""").ping() }
+    }
+
+    @Test
+    fun aStringWithHalfOfACharacterIsReadAsItIs() {
+        val body = """{"name":"hi \uD83D","since":0}"""
+        assertEquals("hi \uD83D", result { transport(200, body).whoAmI() }.name)
+    }
+
+    @Test
+    fun anEnumOfStructsWithTwoCaseKeysIsToldByTheFirstsPlaceWhereThatIsNotReadEither() {
+        val places =
+            mapOf(
+                """{"shelves":[{"attachment":{"link":null,"photo":{"width":1}}}]}""" to
+                    "shelves[0].attachment.link",
+                """{"shelves":[{"attachment":{"link":{"url":123},"photo":{"width":1}}}]}""" to
+                    "shelves[0].attachment.link.url",
+            )
+        for ((body, place) in places) {
+            val thrown =
+                assertThrows(body, OneRPCUnreadableAnswer::class.java) {
+                    result { transport(200, body).listShelves() }
+                }
+            assertEquals(body, place, thrown.why.place)
+        }
+    }
 }

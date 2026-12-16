@@ -339,6 +339,12 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   }
 }
 
+/// A name to write in a refusal, which none beside it has.
+private func freeName(beside names: [String]) -> String {
+  let others = (2...).lazy.map { "name\($0)" }
+  return names.contains("name") ? others.first { !names.contains($0) } ?? "name" : "name"
+}
+
 /// A case's name as the schema writes it: between backticks where Swift reserves it.
 private func caseName(_ name: String) -> String {
   Parser.parse(source: "enum E { case \(name) }").hasError ? "`\(name)`" : name
@@ -466,10 +472,13 @@ private struct Walk {
     }
   }
 
-  /// The name with a capital letter where it is free, as a name a refusal gives is written as it is.
+  /// The name with a capital letter where it is free, as a name a refusal gives is written as it is; none where its
+  /// other letters are no name's either, which the next refusal tells.
   private func capitalExample(of name: String, _ kind: Named) -> String {
     let capital = name.prefix(1).uppercased() + name.dropFirst()
-    guard capital.first.map({ $0.isASCII && $0.isUppercase }) == true else { return "" }
+    guard capital.first.map({ $0.isASCII && $0.isUppercase }) == true,
+      isNameInBothLanguages(capital), kind != .method || capital.allSatisfy(\.isASCII)
+    else { return "" }
     let isFree =
       nameFault(of: capital, kind) == nil && declared[.shared(capital)] == nil
       && !methodNames.contains(capital)
@@ -554,18 +563,18 @@ private struct Walk {
           "\(name).\(property.name) is declared here and at \(others.joined(separator: " and at ")); take one out",
           file: file, line: property.line)
       }
-      let example = keyExample(of: property, in: declaration)
+      let writeJSONName = jsonNameToWrite(of: property, in: declaration)
       if property.name.first?.isUppercase == true {
         refuse(
-          "\(name).\(property.name) begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (\(example))",
+          "\(name).\(property.name) begins with a capital letter, as the types the generated files name do; begin it with a small letter\(writeJSONName)",
           file: file, line: property.line)
       } else if property.name.hasPrefix("_") {
         refuse(
-          "\(name).\(property.name) begins with _, as the names JavaScript and OneRPC keep for members of their own do; begin it with a small letter, and write its JSON name in CodingKeys (\(example))",
+          "\(name).\(property.name) begins with _, as the names JavaScript and OneRPC keep for members of their own do; begin it with a small letter\(writeJSONName)",
           file: file, line: property.line)
       } else if !isNameInBothLanguages(property.name) {
         refuse(
-          "\(name).\(property.name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, and write its JSON name in CodingKeys (\(example))",
+          "\(name).\(property.name) is no name in Kotlin; begin it with a small letter, then letters, digits and _\(writeJSONName)",
           file: file, line: property.line)
       }
       let languagesOwn = languagesOwn(property.name, in: declaration)
@@ -575,7 +584,7 @@ private struct Walk {
           file: file, line: property.line)
       } else if everyObjectsNames.contains(property.name) {
         refuse(
-          "\(name).\(property.name) is a property; every JavaScript object has a \(property.name) of its own, so give it another name, and write its JSON name in CodingKeys (\(example))",
+          "\(name).\(property.name) is a property; every JavaScript object has a \(property.name) of its own, so give it another name\(writeJSONName)",
           file: file, line: property.line)
       }
       let type = fieldType(of: property, in: declaration)
@@ -616,14 +625,16 @@ private struct Walk {
     }
   }
 
-  /// The case a refused field's JSON name is written in, by a name the field may have.
-  private func keyExample(of property: Property, in declaration: StructDeclaration) -> String {
+  /// The case a refused field's JSON name is written in, by a name the field may have; none for one that is no JSON name.
+  private func jsonNameToWrite(of property: Property, in declaration: StructDeclaration) -> String {
     let small = lowercasingFirst(property.name)
     let isFree =
       small.first?.isUppercase == false && !small.hasPrefix("_") && isNameInBothLanguages(small)
       && languagesOwn(small, in: declaration) == nil && !everyObjectsNames.contains(small)
       && !declaration.properties.contains { $0.name == small }
-    return "case \(isFree ? caseName(small) : "name") = \"\(property.name)\""
+    let name = isFree ? caseName(small) : freeName(beside: declaration.properties.map(\.name))
+    return cannotStandBetweenQuotes(property.name)
+      ? "" : ", and write its JSON name in CodingKeys (case \(name) = \"\(property.name)\")"
   }
 
   /// The cases with no fault.
@@ -743,15 +754,20 @@ private struct Walk {
 
   private func constantFault(of written: EnumCase, beside cases: [EnumCase]) -> String? {
     let value = written.value ?? written.name
+    let other = freeName(beside: cases.map(\.name))
+    let wireValue = { (name: String, comma: String) in
+      value.isEmpty || cannotStandBetweenQuotes(value)
+        ? "" : "\(comma) and write its wire value beside it (case \(name) = \"\(value)\")"
+    }
     if !isConstantName(written.name) {
       let small = lowercasingFirst(written.name)
       let isFree =
         isConstantName(small) && constantsOwn(small) == nil && !cases.contains { $0.name == small }
       return
-        "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _, and write its wire value beside it (case \(isFree ? caseName(small) : "name") = \"\(value)\")"
+        "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _\(wireValue(isFree ? caseName(small) : other, ","))"
     }
     return constantsOwn(written.name).map {
-      "is a case; \($0), so give it another name and write its wire value beside it (case name = \"\(value)\")"
+      "is a case; \($0), so give it another name\(wireValue(other, ""))"
     }
   }
 

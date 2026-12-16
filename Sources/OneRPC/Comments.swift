@@ -83,11 +83,14 @@ private func beginsCommentedDeclaration(_ token: TokenSyntax) -> Bool {
     }
 }
 
-/// A CodingKeys enum or a case of one.
+/// A struct's CodingKeys enum or a case of one: an enum of that name anywhere else is refused by its name.
 private func isCodingKeys(_ declaration: Syntax) -> Bool {
   guard declaration.is(EnumDeclSyntax.self) || declaration.is(EnumCaseDeclSyntax.self) else {
     return false
   }
-  return sequence(first: declaration, next: \.parent).lazy.compactMap { $0.as(EnumDeclSyntax.self) }
-    .first?.name.text == "CodingKeys"
+  let holders = sequence(first: declaration, next: \.parent).filter {
+    $0.is(EnumDeclSyntax.self) || $0.is(StructDeclSyntax.self)
+  }
+  return holders.first?.as(EnumDeclSyntax.self)?.name.text == "CodingKeys"
+    && holders.dropFirst().first?.is(StructDeclSyntax.self) == true
 }

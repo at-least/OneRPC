@@ -592,6 +592,11 @@ struct APIServerTests {
       answer.unwritableErrorBody
         == OneRPCMisfit(place: "retryAfter", problem: "a value the field cannot hold"))
   }
+
+  @Test func anInputWithALeadingByteOrderMarkIsRead() async {
+    let answer = await answered(to: .post(name: "Ping", body: Data("\u{FEFF}{}".utf8)))
+    #expect(answer.outcome == .output(method: "Ping"))
+  }
 }
 
 private struct NoNumber: OneRPCSignedOutHandler {

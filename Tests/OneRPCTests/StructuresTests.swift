@@ -399,4 +399,25 @@ struct StructuresTests {
       _ = try schema(source)
     }
   }
+
+  @Test func aTopLevelEnumNamedCodingKeysWithCommentsIsNotToldItsCommentsAreStray() {
+    let source = """
+      \(errorBody)
+      enum P: Get { struct Output { var c: CodingKeys } }
+      /// The keys.
+      enum CodingKeys: String {
+        /// One key.
+        case a
+      }
+      """
+    #expect(
+      throws: Refusal([
+        Fault(
+          "an enum is named CodingKeys, a name the generated files use; give it another name",
+          file: file, line: 4)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
 }

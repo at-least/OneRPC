@@ -2757,4 +2757,44 @@ struct GenerateTests {
   private static func linked(_ path: String, to place: String) -> String {
     "OneRPC: \(path) is a link to \(place), and a version's schema is files of its own, as one is released and changes no more while another does; put a copy of what it names in its place"
   }
+
+  @Test func aRefusalDoesNotGiveNameWhenNameIsAlreadyDeclared() {
+    for source in [
+      "struct A { var name: Int; var _id: Int }",
+      "struct A { var name: Int; var toString: Int }",
+      "enum A: String { case name, _bad }",
+      "enum A: String { case name, known }",
+    ] {
+      let refused = refusal(
+        of: withKotlin(), schema: ["A.swift": source + "\n" + Self.holding("A")], errorBody: true)
+      #expect(refused.contains("(case name2 = "), "\(refused)")
+    }
+  }
+
+  @Test func aFieldWhoseRawIdentifierCannotStandInCodingKeysIsNotToldToWriteItThere() {
+    let source = "struct A { var `a$b`: Int }\n" + Self.holding("A")
+    let refused = refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
+    #expect(
+      refused.hasSuffix(
+        "A.a$b is no name in Kotlin; begin it with a small letter, then letters, digits and _"),
+      "\(refused)")
+  }
+
+  @Test func aCaseWhoseRawIdentifierIsNoWireValueIsNotToldToWriteItThere() {
+    let source = "enum A: String { case `a$b` }\n" + Self.holding("A")
+    let refused = refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
+    #expect(
+      refused.hasSuffix("begin it with a small letter a to z, then ASCII letters, digits and _"),
+      "\(refused)")
+  }
+
+  @Test func aLowercaseNameWithInvalidCharactersIsNotToldItsCapitalIsTaken() {
+    let method = refusal(
+      of: withKotlin(), schema: ["A.swift": "enum café: Get { struct Output {} }"], errorBody: true)
+    #expect(!method.contains("which is taken"), "\(method)")
+    let structure = refusal(
+      of: withKotlin(),
+      schema: ["A.swift": "struct foo² { var a: Int }\n" + Self.holding("foo²")], errorBody: true)
+    #expect(!structure.contains("which is taken"), "\(structure)")
+  }
 }
