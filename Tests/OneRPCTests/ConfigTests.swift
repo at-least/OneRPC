@@ -129,6 +129,20 @@ struct ConfigTests {
       ])
   }
 
+  /// Foundation would append it to the root, and the files would go to a folder no one named.
+  @Test func anAbsoluteFolderIsRefused() {
+    let config = Config(
+      version: "v1", module: "API", kotlin: Kotlin(sourceRoot: "/android/", package: "app.api"),
+      typeScript: TypeScript(folder: "/web/src/api/"), server: Server(sourceRoot: "/Sources/"))
+    let rule = "begins with /, and a folder is read from the root, which it may leave with ../"
+    #expect(
+      faults(of: config) == [
+        "kotlin.sourceRoot \"/android/\" \(rule); write the Kotlin source root, \"android/app/src/main/java/\"",
+        "typeScript.folder \"/web/src/api/\" \(rule); write the folder of the web app's source the file goes in, \"web/src/api/\"",
+        "server.sourceRoot \"/Sources/\" \(rule); write the folder of the server package's modules, \"Sources/\"",
+      ])
+  }
+
   @Test func eachValuesFaultIsToldInTheOrderTheConfigDeclaresThem() {
     let config = Config(
       version: "", module: "", kotlin: Kotlin(sourceRoot: "", package: ""),

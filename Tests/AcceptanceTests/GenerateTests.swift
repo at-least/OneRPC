@@ -702,13 +702,20 @@ struct GenerateTests {
     ("let limit = 10", "let limit"), ("var count: Int = 0, total = 1", "var count, total"),
     ("func helper() -> Int { 1 }", "the function helper"),
     ("typealias Name = String", "the typealias Name"),
-    ("#if DEBUG\nstruct Extra {}\n#endif", "the code `#if DEBUG`"),
     ("print(1)", "the code `print(1)`"),
   ])
   func whatTheTopLevelDoesNotHoldIsRefusedWithWhatItHolds(source: String, what: String) {
     #expect(
       kotlin(held: ["A"], ["A.swift": "struct A { var a: String }\n\(source)"])
         == "OneRPC: \(fixtureFolder)A.swift:2: \(what) is at the schema's top level, where nothing reads it; \(Self.topRule); take it out"
+    )
+  }
+
+  @Test func anIfAtTheTopLevelIsRefusedWithWhatToWriteForWhatItHolds() {
+    #expect(
+      kotlin(
+        held: ["A"], ["A.swift": "struct A { var a: String }\n#if DEBUG\nstruct Extra {}\n#endif"])
+        == "OneRPC: \(fixtureFolder)A.swift:2: the code `#if DEBUG` is at the schema's top level, where nothing reads it; \(Self.topRule); write what it holds with no #if"
     )
   }
 
@@ -1086,11 +1093,11 @@ struct GenerateTests {
     ),
     (
       "struct A { var a: String; enum CodingKeys: String, CodingKey { case a = \"$a\" } }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a's JSON name \"$a\" is empty or holds a quote or a dollar sign; write a name that is not empty and holds neither"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a's JSON name \"$a\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them"
     ),
     (
       "struct A { var a: String; enum CodingKeys: String, CodingKey { case a = \"\" } }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a's JSON name \"\" is empty or holds a quote or a dollar sign; write a name that is not empty and holds neither"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a's JSON name \"\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them"
     ),
     (
       "struct A { var long: Long }\nstruct Long {}",
@@ -1174,7 +1181,7 @@ struct GenerateTests {
     ),
     (
       "struct A {\n  var a: String\n  enum CodingKeys: String, CodingKey {\n    case a = \"$\"\n  }\n}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:4: A.a's JSON name \"$\" is empty or holds a quote or a dollar sign; write a name that is not empty and holds neither"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:4: A.a's JSON name \"$\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them"
     ),
     (
       "struct A {\n  var a: String\n  enum CodingKeys: String, CodingKey {\n    case a = \"\\(1)\"\n  }\n}",
@@ -1871,7 +1878,11 @@ struct GenerateTests {
     ),
     (
       "enum Kind: String { case a = \"$a\" }",
-      "Kind.a has the wire value \"$a\", which holds a quote or a dollar sign; take the case out: a value with no case is read and kept all the same"
+      "Kind.a has the wire value \"$a\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same"
+    ),
+    (
+      "enum Kind: String { case a = \"\"\"\n  a\tb\n  \"\"\" }",
+      "Kind.a has the wire value \"a\tb\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same"
     ),
     (
       "enum Kind: String { case a = \"a\\tb\" }",
@@ -2493,6 +2504,71 @@ struct GenerateTests {
     let refused = refusal(of: withKotlin(), schema: ["A.swift": source + put], errorBody: true)
     #expect(refused.hasPrefix("OneRPC: \(fixtureFolder)A.swift:\(line): Either "), "\(refused)")
     #expect(!refused.contains("\n"), "\(refused)")
+  }
+
+  @Test(arguments: [
+    ("enum Put: SignedIn { struct Input {}; struct Output {}\n#if DEBUG\nvar a: A\n#endif\n}", 3),
+    ("enum Put: SignedIn { struct Output {}\n#if DEBUG\nstruct Input { var a: A }\n#endif\n}", 3),
+    ("enum Put: SignedIn { struct Input {}\n#if DEBUG\nstruct Output { var a: A }\n#endif\n}", 3),
+    ("enum Ping: Get { struct Output {} }\n#if DEBUG\nstruct B { var a: A }\n#endif", 3),
+    ("#if DEBUG\nenum Put: SignedIn { struct Input { var a: A }; struct Output {} }\n#endif", 2),
+    (
+      "enum Put: SignedIn { struct Input { var b: B }; struct Output {} }\n#if DEBUG\nstruct B {}\n#endif",
+      3
+    ),
+  ])
+  func whatMayStandUnderAnIfIsNotToldAsMissingOrUnreachedToo(source: String, line: Int) {
+    let refused = refusal(
+      of: withKotlin(), schema: ["A.swift": "struct A {}\n" + source], errorBody: true)
+    #expect(refused.hasPrefix("OneRPC: \(fixtureFolder)A.swift:\(line): "), "\(refused)")
+    #expect(refused.contains("#if"), "\(refused)")
+    #expect(!refused.contains("\n"), "\(refused)")
+  }
+
+  @Test(arguments: [
+    "enum Put: Get { struct Output {} }\n#if DEBUG\nstruct E: Error { var code: String }\n#endif\n",
+    "enum Put: Get { struct Output {}\n#if DEBUG\nstruct E: Error { var code: String }\n#endif\n}",
+    "enum Put: SignedIn { struct Input { var b: B }; struct Output {}\n#if DEBUG\nstruct B {}\n#endif\n}\nstruct E: Error { var code: String }",
+    "enum Put {\n#if DEBUG\nstruct Input {}\nstruct Output {}\n#endif\n}\nstruct E: Error { var code: String }",
+    "struct E: Error {\n#if DEBUG\nvar code: String\n#endif\n}\nenum Put: Get { struct Output {} }",
+    "struct D: Document {\n#if DEBUG\nvar id: String\n#endif\n}\nstruct E: Error { var code: String }\nenum Put: Get { struct Output {} }",
+    "struct E: Error { var code: String; var b: String\nenum CodingKeys: String, CodingKey { case code\n#if DEBUG\ncase b\n#endif\n} }\nenum Put: Get { struct Output {} }",
+    "struct E: Error { var code: String\nenum CodingKeys: String, CodingKey { case code, b }\n#if DEBUG\nvar b: String\n#endif\n}\nenum Put: Get { struct Output {} }",
+    "struct E: Error { var code: K }\nenum K: String {\n#if DEBUG\ncase a\n#endif\n}\nenum Put: Get { struct Output {} }",
+    "struct E: Error { var code: String }\nenum Put: SignedIn {\n/// Why.\nstruct Input {\n#if DEBUG\nvar a: String\n#endif\n}\nstruct Output {} }",
+  ])
+  func whatAnIfMayHoldIsNotToldAsMissing(source: String) {
+    let refused = refusal(of: withKotlin(), schema: ["A.swift": source])
+    #expect(refused.hasPrefix("OneRPC: \(fixtureFolder)A.swift:"), "\(refused)")
+    #expect(!refused.contains("\n"), "\(refused)")
+  }
+
+  /// Between the quotes of a generated file none compiles, and a tab alone passes Swift's parser, between triple quotes.
+  @Test func aControlCharacterInAWireValueIsRefused() {
+    for code in Array(UInt8(1)...31) + [127] {
+      let character = Character(Unicode.Scalar(code))
+      #expect(throws: Refusal.self, "\(code)") {
+        _ = try generate(
+          withKotlin(),
+          schema: [
+            "A.swift":
+              "struct E: Error { var kind: Kind }\nenum Put: Get { struct Output {} }\nenum Kind: String {\n  case a = \"\"\"\n    a\(character)b\n    \"\"\"\n}"
+          ])
+      }
+    }
+  }
+
+  @Test func aFaultThatQuotesSeveralLinesIsOneLine() {
+    let refused = refusal(
+      of: withKotlin(),
+      schema: [
+        "A.swift":
+          "struct E: Error { var kind: Kind }\nenum Put: Get { struct Output {} }\nenum Kind: String { case a = \"\"\"\n  one\n  two\n  \"\"\" }"
+      ])
+    #expect(
+      refused
+        == "OneRPC: \(fixtureFolder)A.swift:3: Kind.a has the raw value \"\"\" one two \"\"\"; \(Self.onePlainString)"
+    )
   }
 
   @Test func anEnumOfStructsInsideADeclarationIsRefusedWithWhereItGoes() {

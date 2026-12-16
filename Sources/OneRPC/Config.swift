@@ -1,3 +1,5 @@
+import Foundation
+
 /// What an API's files are. The schema's folder and the API file follow from the version and the module, relative to
 /// the root generate is given; the Kotlin file and the server's are under the source root each is given, and the
 /// TypeScript file in its folder.
@@ -65,8 +67,12 @@ public struct Server: Sendable {
 public struct Refusal: Error, Equatable, CustomStringConvertible {
   public let description: String
 
+  /// One line, whatever it quotes: a type or a raw value may be written over several.
   init(_ what: String) {
-    description = "OneRPC: " + what
+    description =
+      "OneRPC: "
+      + what.split(whereSeparator: { "\n\r\r\n".contains($0) })
+      .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
   }
 
   init(_ faults: [Fault]) {

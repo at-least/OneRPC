@@ -305,7 +305,7 @@ when (provider) {
 - A case of `""` is refused: a field that may have no value is written `Provider?`.
 - The enum holds cases alone, at least one, no two of one value. A case's name begins with a small letter and is ASCII
   letters, digits and `_`; a raw value of any other spelling is written beside it, one string literal with no backslash,
-  quote or dollar sign. No case is named `rawValue` or `known`, which the generated type has, or `self`, `none` or
+  quote, dollar sign or tab. No case is named `rawValue` or `known`, which the generated type has, or `self`, `none` or
   `some`, which Swift reads as something else. One named by a word Swift reserves is written between backticks in the
   schema, as Swift wants it.
 
@@ -482,6 +482,7 @@ under the root given, the source roots the Kotlin file and the server's go under
   and functions, and an app that takes the library can name none of them. Left out, it is `.public`.
 - `typeScript`: `TypeScript(folder:)`, the folder `API.generated.ts` is written in, which ends in `/` and may leave
   root: `"web/src/api/"`. Each version has a folder of its own. `typeScript: nil` writes no TypeScript file.
+- Each of the folders is written from root, never from `/`: one outside root begins with `../`.
 - The files' names are fixed, so tools and agents can tell a generated file by its name, and generating overwrites no
   other file.
 

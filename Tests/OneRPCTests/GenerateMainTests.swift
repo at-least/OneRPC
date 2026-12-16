@@ -138,6 +138,19 @@ struct GenerateMainTests {
     )
   }
 
+  /// One version's files may be written for two modules. Its record is of the schema and the version alone, so the two
+  /// write one text and nothing is lost.
+  @Test func twoConfigsOfOneVersionWriteTheirFilesAndReleaseTheRecordOfOne() throws {
+    let two = [config(version: "v1", module: "One"), config(version: "v1", module: "Two")]
+    let record = "Schema/v1/API.released.txt"
+    let alone = try Project()
+    _ = try alone.says(["release"], of: [two[0]])
+    let project = try Project()
+    #expect(try project.says([], of: two).count == 4)
+    _ = try project.says(["release"], of: two)
+    #expect(try project.text(of: record) == alone.text(of: record))
+  }
+
   @Test func noConfigIsRefused() throws {
     #expect(try Project().refusal([], of: []).contains("is given no Config"))
   }

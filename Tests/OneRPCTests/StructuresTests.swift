@@ -100,14 +100,17 @@ struct StructuresTests {
     }
   }
 
-  @Test(arguments: [(##"#"a"b"#"##, #"a"b"#), (#""""#, ""), (#""a$b""#, "a$b")])
-  func aJSONNameThatIsEmptyOrHoldsAQuoteOrADollarSignIsRefused(raw: String, jsonName: String) {
+  @Test(arguments: [
+    (##"#"a"b"#"##, #"a"b"#), (#""""#, ""), (#""a$b""#, "a$b"),
+    ("\"\"\"\n  a\tb\n  \"\"\"", "a\tb"),
+  ])
+  func aJSONNameThatIsEmptyOrHoldsAQuoteADollarSignOrATabIsRefused(raw: String, jsonName: String) {
     let source =
       "struct A {\n  var a: String\n  enum CodingKeys: String, CodingKey { case a = \(raw) }\n}"
     #expect(
       throws: Refusal([
         Fault(
-          "A.a's JSON name \"\(jsonName)\" is empty or holds a quote or a dollar sign; write a name that is not empty and holds neither",
+          "A.a's JSON name \"\(jsonName)\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them",
           file: file, line: 3)
       ])
     ) {

@@ -38,8 +38,12 @@ private let knownValue = "known value"
 private let plainStruct = "struct"
 private let enumOfStructs = "enum"
 
-private func wireLines(of schema: Schema, pathPrefix: String) -> [WireLine] {
-  var lines = [WireLine(prefixName, "\"\(pathPrefix)\"")]
+private func prefixLine(_ pathPrefix: String) -> WireLine {
+  WireLine(prefixName, "\"\(pathPrefix)\"")
+}
+
+private func wireLines(of schema: Schema) -> [WireLine] {
+  var lines: [WireLine] = []
   for structure in schema.shared {
     let kind =
       if structure.name.own == schema.errorBody {
@@ -73,7 +77,7 @@ private func wireLines(of schema: Schema, pathPrefix: String) -> [WireLine] {
       lines.append(WireLine("\(structure.name).\(field.jsonName)", wireText(field.type)))
     }
   }
-  return lines.sorted { $0.name < $1.name }
+  return lines
 }
 
 private func wireText(_ type: FieldType) -> String {
@@ -100,12 +104,11 @@ private func wireText(_ type: Wire) -> String {
 /// The record of a schema folder, read.
 struct Released {
   private let file: String
-  private let prefix: String
   private let lines: [WireLine]
 
   /// nil where nothing is released. A record that cannot be read whole is refused, as one that held nothing would
-  /// let every change through.
-  init?(in schemaFolder: String, root: URL) throws {
+  /// let every change through. So is another version's, copied with its schema, before the schema is held to it.
+  init?(in schemaFolder: String, pathPrefix: String, root: URL) throws {
     file = schemaFolder + releasedFileName
     let path = root.appending(path: file)
     guard FileManager.default.fileExists(atPath: path.path) else { return nil }
@@ -129,22 +132,19 @@ struct Released {
         "\(file) has no line \(prefixName), which every release's record has; restore the file as it was committed"
       )
     }
-    self.prefix = prefix
+    guard prefix == prefixLine(pathPrefix).type else {
+      throw Refusal(
+        "\(file) is released with the paths under \(prefix), another version's, and this version's are under \"\(pathPrefix)\"; a new version's folder has no \(releasedFileName) until its own release, so take it out"
+      )
+    }
     self.lines = lines.filter { $0.name != prefixName }
   }
 
   /// What the schema changed of what is released. A method, a document, a struct or an enum the record does not name is
   /// new, and no installed app calls or holds it; an app keeps a known value added later as one it does not know, and
   /// never meets a case added to an enum it only sends.
-  func refuseChanges(
-    of schema: Schema, pathPrefix: String, read: Declarations
-  ) throws(Refusal) {
-    if prefix != "\"\(pathPrefix)\"" {
-      throw Refusal(
-        "\(file) is released with the paths under \(prefix), another version's, and this version's are under \"\(pathPrefix)\"; a new version's folder has no \(releasedFileName) until its own release, so take it out"
-      )
-    }
-    let present = wireLines(of: schema, pathPrefix: pathPrefix).filter { $0.name != prefixName }
+  func refuseChanges(of schema: Schema, read: Declarations) throws(Refusal) {
+    let present = wireLines(of: schema).sorted { $0.name < $1.name }
     let types = Dictionary(present.map { ($0.key, $0.type) }) { first, _ in first }
     let releasedKeys = Set(lines.map(\.key))
     let releasedOwners = Set(lines.map(\.owner))
@@ -261,7 +261,8 @@ func refuseAVersionInside(_ schemaFolder: String, root: URL) throws {
 func record(of config: Config, root: URL) throws -> (path: String, text: String) {
   let checked = try checked(config)
   let schema = try readSchema(checked, root: root)
-  let lines = wireLines(of: schema, pathPrefix: checked.pathPrefix).map { $0.text + "\n" }.joined()
+  let lines = ([prefixLine(checked.pathPrefix)] + wireLines(of: schema))
+    .sorted { $0.name < $1.name }.map { $0.text + "\n" }.joined()
   let text = """
     // What the released apps send and read, written by OneRPC's generateMain for the word release. DO NOT EDIT.
     // generate refuses a schema that changes it; a new method or a new document is no change.

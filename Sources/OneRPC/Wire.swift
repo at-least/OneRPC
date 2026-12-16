@@ -224,7 +224,9 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
   for error in errors {
     walk.visit(error)
   }
-  if errors.count == 1, errors[0].properties.allSatisfy(\.mayBeLeftOut) {
+  if errors.count == 1, errors[0].properties.allSatisfy(\.mayBeLeftOut),
+    read.lacks(.member(of: "\(errors[0].name)"))
+  {
     walk.refuse(
       "\(errors[0].name) is the schema's error body and has no field that is always there; give it one, var code: String, so the {} of a proxy is not read as it",
       file: errors[0].file, line: errors[0].line)
@@ -236,7 +238,10 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
       ))
   }
   let documents = firsts.filter { $0.inheritance == .document }
-  for document in documents where document.properties.allSatisfy(\.mayBeLeftOut) {
+  for document in documents
+  where document.properties.allSatisfy(\.mayBeLeftOut)
+    && read.lacks(.member(of: "\(document.name)"))
+  {
     walk.refuse(
       "\(document.name) is a document and has no field that is always there; give it one, var id: String, so {} is not read as it",
       file: document.file, line: document.line)
@@ -289,13 +294,15 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   let input = declared.input.map { walk.visit(methodPart: $0) }
   let output = declared.output.map { walk.visit(methodPart: $0) }
   let held = { (structure: Structure) in structure.fields.isEmpty ? nil : structure }
-  if output == nil {
+  if output == nil, walk.read.lacks(.member(of: name)) {
     walk.refuse(
       "\(name) declares no struct Output; a method's answer is written struct Output { … } inside it, with no fields when it answers nothing",
       file: declared.file, line: declared.line)
   }
   for part in [declared.input, declared.output].compactMap(\.self)
-  where part.properties.isEmpty && !part.comment.isEmpty {
+  where part.properties.isEmpty && !part.comment.isEmpty
+    && walk.read.lacks(.member(of: "\(part.name)"))
+  {
     walk.refuse(
       "\(part.name) has a comment and no field, so no type is generated to hold it; write it on \(name)",
       file: declared.file, line: part.line)
@@ -312,9 +319,11 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
     }
   case .signedIn, .signedOut:
     guard let input else {
-      walk.refuse(
-        "\(name) declares no struct Input; what a method takes is written struct Input { … } inside it, with no fields when it takes nothing",
-        file: declared.file, line: declared.line)
+      if walk.read.lacks(.member(of: name)) {
+        walk.refuse(
+          "\(name) declares no struct Input; what a method takes is written struct Input { … } inside it, with no fields when it takes nothing",
+          file: declared.file, line: declared.line)
+      }
       return nil
     }
     let call: Method.Call =
@@ -581,7 +590,9 @@ private struct Walk {
       }
     }
     for key in declaration.codingKeys ?? []
-    where !declaration.properties.contains(where: { $0.name == key.name }) {
+    where !declaration.properties.contains(where: { $0.name == key.name })
+      && read.lacks(.member(of: "\(name)"))
+    {
       refuse(
         "\(name)'s CodingKeys has a case \(key.name), and \(name) has no field \(key.name); take the case out or declare var \(key.name)",
         file: file, line: key.line)
@@ -594,7 +605,7 @@ private struct Walk {
     -> [KnownValue]
   {
     let name = declaration.name.own
-    if cases.isEmpty {
+    if cases.isEmpty, read.lacks(.member(of: name)) {
       refuse(
         "\(name) has no case; give it one for each value known today, case name or case name = \"wire_value\", or write its fields as String and take it out",
         file: declaration.file, line: declaration.line)
@@ -735,14 +746,15 @@ private struct Walk {
       return
         "has the wire value \"\", which is no value; take the case out, and write a field that may have none as \(name)?"
     }
-    return endsALiteral(value)
-      ? "has the wire value \"\(value)\", which holds a quote or a dollar sign; take the case out: a value with no case is read and kept all the same"
+    return cannotStandBetweenQuotes(value)
+      ? "has the wire value \"\(value)\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same"
       : nil
   }
 
-  /// Whether a text between plain quotes is another text, in Swift or in Kotlin.
-  private func endsALiteral(_ text: String) -> Bool {
-    text.contains { "\"$".contains($0) }
+  /// Whether a text between plain quotes is another text, in Swift or in Kotlin, or does not compile: Swift takes a tab
+  /// between triple quotes alone. Every other control character its parser refuses in the schema.
+  private func cannotStandBetweenQuotes(_ text: String) -> Bool {
+    text.contains { "\"$\t".contains($0) }
   }
 
   private func keyLine(of property: Property, in declaration: StructDeclaration) -> Int {
@@ -756,9 +768,11 @@ private struct Walk {
     let line = keyLine(of: property, in: declaration)
     guard let keys = declaration.codingKeys else { return property.name }
     guard let key = keys.first(where: { $0.name == property.name }) else {
-      refuse(
-        "\(field) has no case in \(declaration.name)'s CodingKeys, so it is not on the wire; give it a case, or take it out of the schema struct",
-        file: declaration.file, line: line)
+      if read.lacks(.member(of: "\(declaration.name)")) {
+        refuse(
+          "\(field) has no case in \(declaration.name)'s CodingKeys, so it is not on the wire; give it a case, or take it out of the schema struct",
+          file: declaration.file, line: line)
+      }
       return nil
     }
     guard let jsonName = key.value else {
@@ -767,9 +781,9 @@ private struct Walk {
         file: declaration.file, line: line)
       return nil
     }
-    if jsonName.isEmpty || endsALiteral(jsonName) {
+    if jsonName.isEmpty || cannotStandBetweenQuotes(jsonName) {
       refuse(
-        "\(field)'s JSON name \"\(jsonName)\" is empty or holds a quote or a dollar sign; write a name that is not empty and holds neither",
+        "\(field)'s JSON name \"\(jsonName)\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them",
         file: declaration.file, line: line)
       return nil
     }

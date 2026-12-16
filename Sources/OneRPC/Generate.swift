@@ -139,6 +139,10 @@ private func folderFault(_ written: String, in value: String, write: String) -> 
   if written.isEmpty {
     return "\(value) is \"\"; write \(write)"
   }
+  if written.hasPrefix("/") {
+    return
+      "\(value) \"\(written)\" begins with /, and a folder is read from the root, which it may leave with ../; write \(write)"
+  }
   return written.hasSuffix("/")
     ? nil : "\(value) \"\(written)\" does not end in /; write \(write)"
 }
@@ -180,7 +184,7 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
   let (sources, notUTF8) = try schemaSources(root: root, schemaFolder: folder)
   let files = sources.sorted { $0.key < $1.key }.map { (file: $0.key, text: $0.value) }
   try refuseAVersionInside(folder, root: root)
-  let released = try Released(in: folder, root: root)
+  let released = try Released(in: folder, pathPrefix: config.pathPrefix, root: root)
   let read = declarations(sources: files, notUTF8: notUTF8)
   let found: Schema
   do throws(Refusal) {
@@ -188,7 +192,7 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
   } catch {
     throw Refusal(error, after: released?.gone(from: read) ?? [])
   }
-  try released?.refuseChanges(of: found, pathPrefix: config.pathPrefix, read: read)
+  try released?.refuseChanges(of: found, read: read)
   return found
 }
 

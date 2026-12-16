@@ -223,16 +223,25 @@ struct Declarations {
   var methods: [MethodDeclaration] = []
   var faults: [Fault] = []
   private(set) var unread: [Unread] = []
+  /// The methods, structs and enums with members under #if, by name: "Put", "Put.Input".
+  private var partlyUnread: Set<String> = []
 
   fileprivate mutating func refuse(_ name: Unread.Name, could: Set<Unread.Could>, by fault: Fault) {
     faults.append(fault)
     unread.append(Unread(name: name, could: could))
   }
 
-  /// What stands under #if is not read, and may hold a struct that nothing else does.
+  /// A file that is not read, or what stands under #if: any declaration may be in it.
+  fileprivate mutating func leaveAnythingUnread() {
+    unread.append(Unread(name: .any, could: [.beMethod, .beErrorBody, .holdFields]))
+  }
+
+  /// What stands under #if is not read, and may hold a struct that nothing else does, declare one, or be the member
+  /// that name is found to lack.
   fileprivate mutating func readNothingUnderIf(of members: [DeclSyntax], in name: String) {
     if members.contains(where: { $0.is(IfConfigDeclSyntax.self) }) {
-      unread.append(Unread(name: .one(name), could: [.holdFields]))
+      leaveAnythingUnread()
+      partlyUnread.insert(name)
     }
   }
 
@@ -241,6 +250,7 @@ struct Declarations {
     methods += other.methods
     faults += other.faults
     unread += other.unread
+    partlyUnread.formUnion(other.partlyUnread)
   }
 
   var firsts: [StructDeclaration] {
@@ -253,6 +263,8 @@ struct Declarations {
     case errorBody
     case holder
     case structure(String)
+    /// A field, a case, an Input or an Output that the declaration of this name does not show.
+    case member(of: String)
   }
 
   func lacks(_ sought: Sought) -> Bool {
@@ -267,13 +279,16 @@ struct Declarations {
     case .structure(let name):
       !structs.contains { $0.name == .shared(name) }
         && !unread.contains { $0.name == .any || $0.name == .one(name) }
+    case .member(let name):
+      !partlyUnread.contains(name)
     }
   }
 }
 
 func unreadable(_ fault: Fault) -> Declarations {
   var unreadable = Declarations()
-  unreadable.refuse(.any, could: [.beMethod, .beErrorBody, .holdFields], by: fault)
+  unreadable.faults.append(fault)
+  unreadable.leaveAnythingUnread()
   return unreadable
 }
 
@@ -360,13 +375,17 @@ private struct Reader {
     } else if let node = declaration.as(VariableDeclSyntax.self) {
       let names = node.bindings.map(\.pattern.trimmedDescription).joined(separator: ", ")
       fault(unread("\(node.bindingSpecifier.text) \(names)"), at: node)
+    } else if declaration.is(IfConfigDeclSyntax.self) {
+      fault(
+        unread("the code \(quoted(declaration))", write: removal(of: declaration)), at: declaration)
+      found.leaveAnythingUnread()
     } else {
       fault(unread("the code \(quoted(declaration))"), at: declaration)
     }
   }
 
-  private func unread(_ what: String) -> String {
-    "\(what) is at the schema's top level, where nothing reads it; \(topRule); take it out"
+  private func unread(_ what: String, write: String = "take it out") -> String {
+    "\(what) is at the schema's top level, where nothing reads it; \(topRule); \(write)"
   }
 
   private func quoted(_ node: some SyntaxProtocol) -> String {
@@ -480,6 +499,7 @@ private struct Reader {
       "\(name) is written \(written); a method says who calls it, \(Marker.written(for: name))"
     let members = node.memberBlock.members.map(\.decl)
     let structs = members.compactMap { $0.as(StructDeclSyntax.self) }
+    found.readNothingUnderIf(of: members, in: name)
     guard hasMarker(inherited) else {
       if Inheritance(inherited) == .errorBody {
         refuse(
@@ -506,7 +526,6 @@ private struct Reader {
               "an enum of known values holds cases alone, each written case name or case name = \"wire_value\""
           ) { .knownValues($0) })
       } else if inherited.isEmpty, firstHolding(node) != nil {
-        found.readNothingUnderIf(of: members, in: name)
         found.structs.append(
           enumDeclared(
             node, what: "an enum of structs", written: choiceWritten(for: name),
@@ -517,7 +536,6 @@ private struct Reader {
           whole: name, could: firstHolding(node) == nil ? [] : [.holdFields],
           "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), a field's known values, \(knownValuesWritten(for: name)), : String alone, or an enum of structs, \(choiceWritten(for: name)), which inherits nothing",
           line: line)
-        found.readNothingUnderIf(of: members, in: name)
         for member in members {
           refuseNested(member, inside: .shared(name))
         }
@@ -618,6 +636,7 @@ private struct Reader {
         return
       }
       keysLine = line(of: member)
+      found.readNothingUnderIf(of: keys.memberBlock.members.map(\.decl), in: "\(name)")
       let isOfStrings = keys.inheritanceClause?.inheritedTypes.contains {
         $0.type.trimmedDescription == "String"
       }

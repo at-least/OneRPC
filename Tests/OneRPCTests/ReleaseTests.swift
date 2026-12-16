@@ -221,10 +221,13 @@ struct ReleaseTests {
     #expect(try project.text(of: record) == before)
   }
 
-  @Test func aCopyOfAReleasedSchemaUnderAnotherPrefixIsToldToLeaveTheRecordOut() throws {
+  /// The second copy lacks a released method and has a fault of its own: the record is not this version's, so neither is
+  /// told.
+  @Test(arguments: [notes, "enum Ping: Get {}"])
+  func aCopyOfAReleasedSchemaUnderAnotherPrefixIsToldToLeaveTheRecordOut(copy: String) throws {
     let project = try Project(notes)
     try carryOut(["release"], of: [config()], root: project.root) { _ in }
-    try project.write(notes, to: "Schema/v2/Notes.swift")
+    try project.write(copy, to: "Schema/v2/Notes.swift")
     try project.write(try project.text(of: record), to: "Schema/v2/API.released.txt")
     #expect(
       project.refusal(version: "v2")
