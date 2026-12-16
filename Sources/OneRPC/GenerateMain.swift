@@ -63,23 +63,3 @@ private func refuseOneFileOfTwo(_ configs: [CheckedConfig], root: URL) throws {
     }
   }
 }
-
-// these two go with 0.23.0
-
-@available(
-  *, unavailable,
-  message:
-    "end the generate program with generateMain([config()], root: root()), which reads its words itself"
-)
-public func write(_ config: Config, root: URL) throws {
-  fatalError("unavailable")
-}
-
-@available(
-  *, unavailable,
-  message:
-    "end the generate program with generateMain([config()], root: root()), which reads its words itself"
-)
-public func release(_ config: Config, root: URL) throws {
-  fatalError("unavailable")
-}

@@ -77,7 +77,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.22.0"))],
+  dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.23.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
