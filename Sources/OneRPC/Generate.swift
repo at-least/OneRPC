@@ -12,6 +12,11 @@ struct CheckedConfig {
   let typeScriptPath: String?
   let server: (path: String, module: String)?
 
+  /// Every file generate writes, by its path relative to the root.
+  var paths: [String] {
+    [apiPath] + [kotlin?.path, typeScriptPath, server?.path].compactMap(\.self)
+  }
+
   fileprivate init(
     pathPrefix: String, schemaFolder: String, apiPath: String,
     kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?,
@@ -143,8 +148,26 @@ private func folderFault(_ written: String, in value: String, write: String) -> 
     return
       "\(value) \"\(written)\" begins with /, and a folder is read from the root, which it may leave with ../; write \(write)"
   }
-  return written.hasSuffix("/")
-    ? nil : "\(value) \"\(written)\" does not end in /; write \(write)"
+  guard written.hasSuffix("/") else {
+    return "\(value) \"\(written)\" does not end in /; write \(write)"
+  }
+  let plain = plainFolder(written)
+  return written == plain
+    ? nil
+    : "\(value) \"\(written)\" is another spelling of \"\(plain)\", and a folder is written one way; write \"\(plain)\""
+}
+
+/// The folder with no step that leads nowhere: no empty one, no . and no .. after a name. The root itself is ./.
+private func plainFolder(_ written: String) -> String {
+  var steps: [Substring] = []
+  for step in written.split(separator: "/") where step != "." {
+    if step == "..", let last = steps.last, last != ".." {
+      steps.removeLast()
+    } else {
+      steps.append(step)
+    }
+  }
+  return steps.isEmpty ? "./" : steps.map { $0 + "/" }.joined()
 }
 
 private func packageFault(_ package: String) -> String? {
@@ -174,8 +197,11 @@ private func isIdentifier(_ name: String) -> Bool {
 }
 
 public func generate(_ config: Config, root: URL) throws -> [String: String] {
-  let checked = try checked(config)
-  return generated(checked, from: try readSchema(checked, root: root))
+  try generate(try checked(config), root: root)
+}
+
+func generate(_ config: CheckedConfig, root: URL) throws -> [String: String] {
+  generated(config, from: try readSchema(config, root: root))
 }
 
 /// The schema, which changes nothing of what is released.

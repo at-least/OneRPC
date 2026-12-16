@@ -35,26 +35,32 @@ private func files(
   guard !configs.isEmpty else {
     throw Refusal("generateMain is given no Config; give it one for each version of the API")
   }
+  let checked = try configs.map { try checked($0) }
+  try refuseOneFileOfTwo(checked, root: root)
   switch words {
   case []:
-    var found: [(path: String, text: String)] = []
-    for config in configs {
-      for (path, text) in try generate(config, root: root).sorted(by: { $0.key < $1.key }) {
-        guard !found.contains(where: { $0.path == path }) else {
-          throw Refusal(
-            "two Configs write \(path), and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"
-          )
-        }
-        found.append((path, text))
-      }
+    return try checked.flatMap { config in
+      try generate(config, root: root).sorted { $0.key < $1.key }
+        .map { (path: $0.key, text: $0.value) }
     }
-    return found
   case ["release"]:
-    return try configs.map { try record(of: $0, root: root) }
+    return try checked.map { try record(of: $0, root: root) }
   default:
     throw Refusal(
       "the generate program does not take \"\(words.joined(separator: " "))\", and wrote nothing; give it no word to write the files, or the one word release, before a build that ships, to write the schema's wire down as released"
     )
+  }
+}
+
+/// By the file each path is of: one that leaves the root and comes back names a file by another path.
+private func refuseOneFileOfTwo(_ configs: [CheckedConfig], root: URL) throws {
+  var found: Set<String> = []
+  for path in configs.flatMap({ $0.paths.sorted() }) {
+    guard found.insert(root.appending(path: path).standardizedFileURL.path).inserted else {
+      throw Refusal(
+        "two Configs write \(path), and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"
+      )
+    }
   }
 }
 

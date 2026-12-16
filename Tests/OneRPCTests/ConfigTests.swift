@@ -143,6 +143,22 @@ struct ConfigTests {
       ])
   }
 
+  /// Two spellings of one folder would be two files to what compares their paths, and one on the disk.
+  @Test(arguments: [
+    ("./web/", "web/"), ("web//", "web/"), ("src/../web/", "web/"), ("web/./api/", "web/api/"),
+    (".././web/", "../web/"), ("../a/../../web/", "../../web/"), ("web/../", "./"), (".//", "./"),
+  ])
+  func aFolderOfAnotherSpellingIsRefusedWithTheOneToWrite(written: String, plain: String) {
+    var config = config()
+    config.typeScript = TypeScript(folder: written)
+    #expect(
+      faults(of: config) == [
+        "typeScript.folder \"\(written)\" is another spelling of \"\(plain)\", and a folder is written one way; write \"\(plain)\""
+      ])
+    config.typeScript = TypeScript(folder: plain)
+    #expect(faults(of: config) == [])
+  }
+
   @Test func eachValuesFaultIsToldInTheOrderTheConfigDeclaresThem() {
     let config = Config(
       version: "", module: "", kotlin: Kotlin(sourceRoot: "", package: ""),

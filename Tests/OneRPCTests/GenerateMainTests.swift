@@ -151,6 +151,21 @@ struct GenerateMainTests {
     #expect(try project.text(of: record) == alone.text(of: record))
   }
 
+  /// The folder's own name is in no Config, so the path that leaves the root and comes back is a spelling of its own.
+  @Test func twoConfigsThatWriteOneFileByAPathThatLeavesTheRootAreRefused() throws {
+    let project = try Project()
+    var two = both
+    two[0].typeScript = TypeScript(folder: "web/")
+    two[1].typeScript = TypeScript(folder: "../\(project.root.lastPathComponent)/web/")
+    #expect(try project.refusal([], of: two).hasPrefix("OneRPC: two Configs write "))
+  }
+
+  /// What is refused of the Configs is refused before a release is written down too.
+  @Test func twoConfigsThatWriteOneFileAreRefusedForTheWordRelease() throws {
+    let same = [config(version: "v1", module: "One"), config(version: "v2", module: "One")]
+    #expect(try Project().refusal(["release"], of: same).hasPrefix("OneRPC: two Configs write "))
+  }
+
   @Test func noConfigIsRefused() throws {
     #expect(try Project().refusal([], of: []).contains("is given no Config"))
   }

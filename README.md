@@ -482,7 +482,8 @@ under the root given, the source roots the Kotlin file and the server's go under
   and functions, and an app that takes the library can name none of them. Left out, it is `.public`.
 - `typeScript`: `TypeScript(folder:)`, the folder `API.generated.ts` is written in, which ends in `/` and may leave
   root: `"web/src/api/"`. Each version has a folder of its own. `typeScript: nil` writes no TypeScript file.
-- Each of the folders is written from root, never from `/`: one outside root begins with `../`.
+- Each of the folders is written from root, never from `/`: one outside root begins with `../`. It is written one way,
+  with no `.`, no empty step and no `..` after a name; root itself is `./`.
 - The files' names are fixed, so tools and agents can tell a generated file by its name, and generating overwrites no
   other file.
 
