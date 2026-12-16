@@ -15,7 +15,7 @@ let package = Package(
   name: "onerpc-gate",
   platforms: [.macOS(.v26)],
   dependencies: [
-    .package(url: "https://github.com/at-least/OneGate.git", exact: "0.28.1")
+    .package(url: "https://github.com/at-least/OneGate.git", exact: "0.28.2")
   ],
   targets: [
     .target(
