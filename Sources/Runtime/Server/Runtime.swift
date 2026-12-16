@@ -117,7 +117,8 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     do {
       return try JSONDecoder().decode(Input.self, from: body)
     } catch {
-      throw .unanswered(.unreadableInput(method: method, why: OneRPCWire.whyUnread(error)))
+      let why = OneRPCWire.whyUnread(error, of: body)
+      throw .unanswered(.unreadableInput(method: method, why: why))
     }
   }
 

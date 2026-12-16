@@ -119,7 +119,7 @@ test("anAnswerThatIsNotItsStatussIsThrownAsUnreadableWithItsPlaceAndPrintsNothin
   const answers: readonly (readonly [status: number, body: string, why: string])[] = [
     [502, "912345678, a proxy's page", "the body: expected JSON"],
     [401, '{"message":"912345678"}', "code: missing"],
-    [200, "", "the body: expected JSON"],
+    [200, "", "the body: empty, where a JSON object goes"],
     [200, '{"name":"912345678"', "the body: expected JSON"],
     [200, '["912345678"]', "the body: expected an object"],
     [200, "null", "the body: expected an object, found null"],

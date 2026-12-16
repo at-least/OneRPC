@@ -183,6 +183,8 @@ enum WhoAmI: SignedIn {
 
   struct Output {
     var name: String
+    /// When the caller signed in.
+    var since: Date
   }
 }
 

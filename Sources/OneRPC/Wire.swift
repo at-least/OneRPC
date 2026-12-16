@@ -99,8 +99,6 @@ let takenNames: Set<String> = [
   "Record", "RawValue", "API",
   // the JVM class of Api.generated.kt's functions, which the file's own name gives
   "Api_generatedKt",
-  // what refuses a retired name in Kotlin
-  "Deprecated", "DeprecationLevel", "ReplaceWith",
 ]
 
 /// Whether a name is one OneRPC keeps for the generated files: each that begins with its own, in capitals or not, used

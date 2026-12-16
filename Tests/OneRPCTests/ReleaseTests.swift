@@ -1,6 +1,7 @@
 import Foundation
-import OneRPC
 import Testing
+
+@testable import OneRPC
 
 private let record = "Schema/v1/API.released.txt"
 
@@ -66,10 +67,10 @@ private final class Project {
 struct ReleaseTests {
   @Test func releaseWritesEachThingTheWireHolds() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     #expect(
       try project.text(of: record) == """
-        // What the released apps send and read, written by OneRPC's release(). DO NOT EDIT.
+        // What the released apps send and read, written by OneRPC's generateMain for the word release. DO NOT EDIT.
         // generate refuses a schema that changes it; a new method or a new document is no change.
         Catalog: Document
         Catalog.all: [Note]
@@ -144,7 +145,7 @@ struct ReleaseTests {
     was: String, now: String, line: Int, what: String
   ) throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(notes.replacing(was, with: now))
     let refusal = project.refusal()
     #expect(
@@ -155,7 +156,7 @@ struct ReleaseTests {
 
   @Test func aReleasedMethodTakenOutIsRefusedOnce() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(
       notes.replacing("enum ListNotes: Get { struct Output { var notes: [Note] } }\n", with: ""))
     let refusal = project.refusal()
@@ -191,18 +192,18 @@ struct ReleaseTests {
   ])
   func whatNoInstalledAppSeesIsNoChange(what: String, schema: String) throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(schema)
     #expect(project.refusal() == "generate refused nothing", "\(what)")
   }
 
   @Test func theNextReleaseAddsWhatIsNewAndFreezesItToo() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     let more = notes + "\nenum Count: Get { struct Output { var all: Int } }"
     try project.write(more)
     #expect(!(try project.text(of: record)).contains("Count"))
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     #expect(try project.text(of: record).contains("\nCount: Get\nCount.Output.all: Int\n"))
     try project.write(more.replacing("var all: Int", with: "var all: Double"))
     #expect(
@@ -211,16 +212,18 @@ struct ReleaseTests {
 
   @Test func releaseRefusesAChangeAndLeavesTheRecordAsItIs() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     let before = try project.text(of: record)
     try project.write(notes.replacing("var id: String\n", with: "var id: Int\n"))
-    #expect(throws: Refusal.self) { try release(config(), root: project.root) }
+    #expect(throws: Refusal.self) {
+      try carryOut(["release"], of: [config()], root: project.root) { _ in }
+    }
     #expect(try project.text(of: record) == before)
   }
 
   @Test func aCopyOfAReleasedSchemaUnderAnotherPrefixIsToldToLeaveTheRecordOut() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(notes, to: "Schema/v2/Notes.swift")
     try project.write(try project.text(of: record), to: "Schema/v2/API.released.txt")
     #expect(
@@ -231,17 +234,17 @@ struct ReleaseTests {
 
   @Test func aLineReleaseDoesNotWriteIsRefusedWithItsPlace() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(try project.text(of: record) + "=======\n", to: record)
     #expect(
       project.refusal()
-        == "OneRPC: \(record):24: \"=======\" is no line release() writes; restore the file as it was committed"
+        == "OneRPC: \(record):24: \"=======\" is no line of a release's record; restore the file as it was committed"
     )
   }
 
   @Test func theErrorBodysChangeIsANewVersionAloneAsTheSchemaHasOne() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(
       notes.replacing("var code: String }", with: "var code: String; var why: String? }"))
     #expect(
@@ -253,7 +256,7 @@ struct ReleaseTests {
   /// Windows and git's autocrlf write them.
   @Test func aRecordWithCarriageReturnsHoldsWhatItHeld() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(try project.text(of: record).replacing("\n", with: "\r\n"), to: record)
     #expect(project.refusal() == "generate refused nothing")
     try project.write(notes.replacing("var id: String\n", with: "var id: Int\n"))
@@ -265,14 +268,14 @@ struct ReleaseTests {
     try project.write("", to: record)
     #expect(
       project.refusal()
-        == "OneRPC: \(record) has no line pathPrefix, which release() writes; restore the file as it was committed"
+        == "OneRPC: \(record) has no line pathPrefix, which every release's record has; restore the file as it was committed"
     )
   }
 
   @Test func aJSONNameOfOtherBytesIsAnotherName() throws {
     let accented = notes.replacing("\"due: at\"", with: "\"\u{E9}\"")
     let project = try Project(accented)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(notes.replacing("\"due: at\"", with: "\"e\u{301}\""))
     #expect(project.refusal().contains("is gone and is released as Date?"))
   }
@@ -286,7 +289,7 @@ struct ReleaseTests {
       enum Ping: SignedOut { struct Input {}; struct Output {} }
       """
     let project = try Project(alone)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(
       alone.replacing(
         "enum PutNote: SignedIn { struct Input { var note: Note }; struct Output {} }\n", with: ""))
@@ -299,7 +302,7 @@ struct ReleaseTests {
 
   @Test func aVersionsFolderInsideAnothersIsRefused() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(try project.text(of: record), to: "Schema/v1/v2/API.released.txt")
     #expect(
       project.refusal()
@@ -309,7 +312,7 @@ struct ReleaseTests {
 
   @Test func twoVersionsBesideEachOtherAreEachTheirOwn() throws {
     let project = try Project(notes)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(
       notes.replacing("var id: String\n", with: "var id: Int\n"), to: "Schema/v2/Notes.swift")
     _ = try generate(config(version: "v2"), root: project.root)
@@ -337,7 +340,7 @@ struct ReleaseTests {
     was: String, now: String, line: Int, what: String
   ) throws {
     let project = try Project(logins)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     let written = try project.text(of: record)
     #expect(
       written.contains("Login: enum\nLogin.apple: Apple\nLogin.google: Google\n"), "\(written)")
@@ -354,7 +357,7 @@ struct ReleaseTests {
     let answers = "\nenum Me: Get { struct Output { var login: Login } }"
     let sent = logins.replacing(answers, with: "")
     let project = try Project(sent)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     let phone = { (schema: String) in
       schema.replacing("apple(Apple)\n", with: "apple(Apple), phone(Phone)\n")
         + "\nstruct Phone { var number: String }"
@@ -363,7 +366,7 @@ struct ReleaseTests {
     #expect(project.refusal() == "generate refused nothing")
     // an app that calls Me is built with the case
     try project.write(phone(logins))
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     #expect(try project.text(of: record).contains("\nLogin.phone: Phone\n"))
     try project.write(
       phone(logins).replacing("phone(Phone)\n", with: "phone(Phone), mail(Phone)\n"))
@@ -379,7 +382,7 @@ struct ReleaseTests {
   func everyOtherChangeOfWhatAnInputHoldsIsRefused(was: String, now: String, what: String) throws {
     let sent = logins.replacing("\nenum Me: Get { struct Output { var login: Login } }", with: "")
     let project = try Project(sent)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(sent.replacing(was, with: now))
     #expect(project.refusal().contains(what), "\(project.refusal())")
   }
@@ -393,7 +396,7 @@ struct ReleaseTests {
   func aCaseMoreOfAnEnumAnInstalledAppReadsIsRefusedHoweverItIsHeld(reader: String) throws {
     let held = logins.replacing("enum Me: Get { struct Output { var login: Login } }", with: reader)
     let project = try Project(held)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(held.replacing("apple(Apple)\n", with: "apple(Apple), phone(Apple)\n"))
     #expect(project.refusal().contains("Login.phone is added and Login is released"))
   }
@@ -402,7 +405,7 @@ struct ReleaseTests {
     let held = logins.replacing("\nenum Me: Get { struct Output { var login: Login } }", with: "")
       .replacing("var code: String }\nenum", with: "var code: String; var login: Login? }\nenum")
     let project = try Project(held)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(held.replacing("apple(Apple)\n", with: "apple(Apple), phone(Apple)\n"))
     #expect(project.refusal().contains("Login.phone is added and Login is released"))
   }
@@ -413,14 +416,14 @@ struct ReleaseTests {
     let known =
       "enum Login: String { case google, apple }\nstruct Both: Document { var google: Google; var apple: Apple }"
     let project = try Project(logins.replacing(structs, with: known))
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(logins)
     #expect(project.refusal().contains("Login is enum and is released as String; put it back"))
   }
 
   @Test func aReleasedDeclarationThatIsRefusedIsNotToldAsGone() throws {
     let project = try Project(logins)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(logins.replacing("enum Login {", with: "enum Login: Codable {"))
     let refusal = project.refusal()
     #expect(refusal.contains("Login is written enum Login: Codable"), "\(refusal)")
@@ -429,7 +432,7 @@ struct ReleaseTests {
 
   @Test func aReleasedEnumOfStructsIsNoLackOfItselfBesideAnotherFault() throws {
     let project = try Project(logins)
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     try project.write(logins + "\nstruct Alone {}")
     let refusal = project.refusal()
     #expect(refusal.hasPrefix("OneRPC: Schema/v1/Notes.swift:9: Alone is declared"), "\(refusal)")
@@ -441,7 +444,7 @@ struct ReleaseTests {
     let project = try Project(
       notes.replacing("\"due: at\"", with: "\"due\(separator)at\"")
         .replacing("\"the web\"", with: "\"the\(separator)web\""))
-    try release(config(), root: project.root)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
     #expect(project.refusal() == "generate refused nothing")
   }
 }

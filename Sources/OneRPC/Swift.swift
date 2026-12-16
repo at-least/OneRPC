@@ -57,8 +57,13 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
   for choice in schema.choices {
     out += declaration(of: choice) + "\n"
   }
-  for method in schema.methods where !method.structures.isEmpty {
-    let declarations = method.structures.map { declaration(of: $0, indent: "    ") }
+  for method in schema.methods {
+    let path = """
+          /// Relative to the server's base URL, as pathPrefix is.
+          public static let path = API.pathPrefix + "\(method.name)"
+
+      """
+    let declarations = [path] + method.structures.map { declaration(of: $0, indent: "    ") }
     out +=
       "  public enum \(method.name): Sendable {\n" + declarations.joined(separator: "\n")
       + "  }\n\n"

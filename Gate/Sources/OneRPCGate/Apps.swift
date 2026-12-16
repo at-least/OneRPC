@@ -198,7 +198,8 @@ extension Repository {
   }
 
   /// The package README.md tells a consumer to write, made of its own code blocks with its dependency pointed at
-  /// this checkout, and its commands run as they are written. It stays in .build/readme/ with its build products.
+  /// this checkout, and its commands run as they are written; then its program is given
+  /// a misspelt release, to be refused, and release. It stays in .build/readme/ with its build products.
   func readmePackagePasses() throws -> String {
     let files = FileManager.default
     let consumer = path(".build/readme/server")
@@ -238,8 +239,23 @@ extension Repository {
         "mend README.md's code blocks, whose package (in .build/readme/server) is to build, generate and pass its "
         + "one test",
       passed: { swiftTestsPassed($0, counts: [1]) })
+    let record = "\(consumer)/Schema/v1/API.released.txt"
+    let (misspelt, said) = try attempt(["swift", "run", "generate", "relase"], in: consumer)
+    guard misspelt == .exited(1), said.contains("does not take \"relase\"") else {
+      throw Refused(
+        "swift run generate relase in .build/readme/server is to be refused, and ended \(misspelt); it said:\n\(said)"
+      )
+    }
+    try passing(
+      ["swift", "run", "generate", "release"], in: consumer,
+      fix: "mend generateMain, whose word release is to write Schema/v1/API.released.txt")
+    guard files.fileExists(atPath: record) else {
+      throw Refused(
+        "swift run generate release in .build/readme/server passed and wrote no \(record)")
+    }
     return
-      "the package of README.md's code blocks generates, and its test of the generated files passes"
+      "the package of README.md's code blocks generates, its test of the generated files passes, and its program "
+      + "refuses a misspelt release and writes the record for release"
   }
 
   /// `./gradlew test` in a copy of integration/kotlin: every test its files declare ran, and none failed.

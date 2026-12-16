@@ -169,6 +169,19 @@ struct APIClientTests {
     }
   }
 
+  @Test func aNullWhereATimeGoesIsToldAsFoundNull() async {
+    let body = #"{"name":"ann","since":null}"#
+    let problem =
+      "expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null"
+    await #expect(
+      throws: OneRPCCallError<Offline>.unreadableAnswer(
+        method: "WhoAmI", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
+        why: OneRPCMisfit(place: "since", problem: problem))
+    ) {
+      try await Transport(status: 200, body: body).whoAmI()
+    }
+  }
+
   @Test(arguments: ["a proxy's page", "", "[]", "7", "null", #""gone""#])
   func anotherStatusWhoseBodyIsNoJSONObjectIsThrownAsUnreadableWithTheAnswer(body: String) async {
     let transport = Transport(status: 502, body: body)
@@ -188,6 +201,7 @@ struct APIClientTests {
   /// A token or a phone in an answer is not in the error an app logs.
   @Test(arguments: [
     ("912345678, a proxy's page", "the body: not JSON, or a number its field cannot hold"),
+    ("", "the body: empty, where a JSON object goes"),
     (#"{"url_path":"912345678""#, "the body: not JSON, or a number its field cannot hold"),
     (
       output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": "912345678.5"]))]"]))]"),
@@ -252,7 +266,7 @@ struct APIClientTests {
     struct Quoting: Error { let body = "912345678" }
     let unprinted = "by an error of type Quoting, not printed as it may quote the body"
     #expect(
-      OneRPCWire.whyUnread(Quoting())
+      OneRPCWire.whyUnread(Quoting(), of: Data("{}".utf8))
         == OneRPCMisfit(place: nil, problem: "not read, \(unprinted)"))
     #expect(
       OneRPCWire.whyUnwritten(Quoting())
@@ -279,8 +293,10 @@ struct APIClientTests {
         .post(name: "Ping", body: Data("{}".utf8)),
         .post(name: "DropNote", body: Data(#"{"id":"n1"}"#.utf8)),
       ])
-    let named = Transport(status: 200, body: #"{"name":"ann"}"#)
-    #expect(try await named.whoAmI() == API.WhoAmI.Output(name: "ann"))
+    let named = Transport(status: 200, body: #"{"name":"ann","since":1500}"#)
+    #expect(
+      try await named.whoAmI()
+        == API.WhoAmI.Output(name: "ann", since: Date(timeIntervalSince1970: 1.5)))
     #expect(await named.sent.requests == [.post(name: "WhoAmI", body: Data("{}".utf8))])
   }
 

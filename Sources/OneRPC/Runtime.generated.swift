@@ -153,7 +153,8 @@ extension OneRPCCallError {
     do {
       return try JSONDecoder().decode(Body.self, from: response.body)
     } catch {
-      throw .unreadableAnswer(method: method, response: response, why: OneRPCWire.whyUnread(error))
+      let why = OneRPCWire.whyUnread(error, of: response.body)
+      throw .unreadableAnswer(method: method, response: response, why: why)
     }
   }
 }
@@ -182,9 +183,12 @@ public enum OneRPCWire: Sendable {
   /// each of them, and a server that counts it in microseconds, or takes its Date back to an Int64, has room for it.
   fileprivate static let times: ClosedRange<Int64> = -377_705_116_800_000...253_402_300_799_999
 
+  /// What whyUnread says goes where a time does.
+  private static let kindOfTime =
+    "a time as the milliseconds since 1970, in the years -9999 to 9999"
+
   /// What whyUnread says of a value that is no time.
-  fileprivate static let notATime =
-    "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
+  fileprivate static let notATime = "expected \(kindOfTime)"
 
   /// What whyUnwritten says of a Date outside times.
   fileprivate static let timeOutside = "a time outside the years -9999 to 9999"
@@ -199,10 +203,22 @@ public enum OneRPCWire: Sendable {
     return OneRPCMisfit(place: place(context.codingPath), problem: problem)
   }
 
-  /// Why a body is not read.
+  // goes with 0.23.0
+  @available(
+    *, unavailable, message: "write whyUnread(error, of: body), the bytes that were not read"
+  )
   public static func whyUnread(_ error: any Error) -> OneRPCMisfit {
+    fatalError("unavailable")
+  }
+
+  /// Why a body is not read, by the decoder's error, which tells a body of no bytes as any that is no JSON.
+  public static func whyUnread(_ error: any Error, of body: Data) -> OneRPCMisfit {
+    guard !body.isEmpty else {
+      return OneRPCMisfit(place: nil, problem: "empty, where a JSON object goes")
+    }
     func kind(_ type: Any.Type) -> String {
       switch type {
+      case is Date.Type: kindOfTime
       case is String.Type: "a string"
       case is Bool.Type: "true or false"
       case is any Numeric.Type: "a number"
@@ -256,6 +272,10 @@ public enum OneRPCWire: Sendable {
 extension KeyedDecodingContainer {
   /// A time of OneRPCWire.times; a missing or null key is refused.
   fileprivate func time(forKey key: Key) throws -> Date {
+    if contains(key), try decodeNil(forKey: key) {
+      throw DecodingError.valueNotFound(
+        Date.self, .init(codingPath: codingPath + [key], debugDescription: "null"))
+    }
     let refusal = DecodingError.dataCorruptedError(
       forKey: key, in: self, debugDescription: OneRPCWire.notATime)
     let milliseconds: Int64
@@ -414,7 +434,8 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     do {
       return try JSONDecoder().decode(Input.self, from: body)
     } catch {
-      throw .unanswered(.unreadableInput(method: method, why: OneRPCWire.whyUnread(error)))
+      let why = OneRPCWire.whyUnread(error, of: body)
+      throw .unanswered(.unreadableInput(method: method, why: why))
     }
   }
 
@@ -541,7 +562,8 @@ private fun <T : Any> Decoder.literal(
     val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
     val read = element?.takeUnless { it.isString }?.content?.let(value)
     if (read != null) return read
-    require(refusal == null) { refusal + pathOfTheValueRead() }
+    val found = if (element is kotlinx.serialization.json.JsonNull) ONERPC_FOUND_NULL else ""
+    require(refusal == null) { refusal + found + pathOfTheValueRead() }
     // refuses what follows the value, in a message with the value's path, which a message from here
     // has not
     decodeLong()
@@ -563,6 +585,9 @@ private fun Decoder.pathOfTheValueRead(): String =
 /** What a value that is no time is told. */
 private const val ONERPC_NOT_A_TIME =
     "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
+
+/** What follows it where the value is null. */
+private const val ONERPC_FOUND_NULL = ", found null"
 
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
 private val ONERPC_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
@@ -686,16 +711,7 @@ public class OneRPCUnreadableAnswer(
     public val method: String,
     public val response: OneRPCResponse,
     public val why: OneRPCMisfit,
-) : OneRPCCallException("$method's answer of status ${response.status} is not read: $why") {
-    // these two go with 0.22.0
-    @Deprecated("Write why.place.", ReplaceWith("why.place"), DeprecationLevel.ERROR)
-    public val place: String?
-        get() = why.place
-
-    @Deprecated("Write why.problem.", ReplaceWith("why.problem"), DeprecationLevel.ERROR)
-    public val expected: String
-        get() = why.problem
-}
+) : OneRPCCallException("$method's answer of status ${response.status} is not read: $why")
 
 private val oneRPCErrorBodySerializer = serializer<OneRPCErrorBody>()
 
@@ -714,7 +730,9 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
     try {
         OneRPCJson.decodeFromString(serializer, response.body)
     } catch (e: IllegalArgumentException) {
-        throw OneRPCUnreadableAnswer(method, response, misfit(e, serializer))
+        val empty = OneRPCMisfit(null, "empty, where a JSON object goes")
+        val why = if (response.body.isEmpty()) empty else misfit(e, serializer)
+        throw OneRPCUnreadableAnswer(method, response, why)
     }
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -722,6 +740,8 @@ private fun misfit(e: IllegalArgumentException, serializer: KSerializer<*>): One
     val problem =
         when {
             e is kotlinx.serialization.MissingFieldException -> "missing"
+            e.message.orEmpty().startsWith(ONERPC_NOT_A_TIME + ONERPC_FOUND_NULL) ->
+                ONERPC_NOT_A_TIME + ONERPC_FOUND_NULL
             e.message.orEmpty().startsWith(ONERPC_NOT_A_TIME) -> ONERPC_NOT_A_TIME
             // the decoder tells the rest apart in its message alone, which quotes the body
             else -> "not JSON of what goes there"
@@ -910,6 +930,9 @@ function oneRPCType<T>(from: (json: unknown) => T, to: (value: T) => string): On
 }
 
 function parsed(text: string): unknown {
+  if (text === "") {
+    throw new OneRPCWireError("", "empty, where a JSON object goes");
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -983,7 +1006,7 @@ const read = {
     if (typeof json === "number" && Number.isInteger(json) && isTime(json)) {
       return new Date(json);
     }
-    throw new OneRPCWireError("", "expected a time as the milliseconds since 1970, in the years -9999 to 9999");
+    throw expected("a time as the milliseconds since 1970, in the years -9999 to 9999", json);
   },
   fields: (json: unknown): OneRPCFields => {
     if (isFields(json)) {

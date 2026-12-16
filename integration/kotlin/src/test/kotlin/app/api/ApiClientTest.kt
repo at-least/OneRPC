@@ -3,6 +3,7 @@ package app.api
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
+import kotlin.time.Instant
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -179,8 +180,25 @@ class ApiClientTest {
                 }
             assertEquals("ListShelves", thrown.method)
             assertEquals(OneRPCResponse(502, body), thrown.response)
-            assertEquals(OneRPCMisfit(null, "not JSON of what goes there"), thrown.why)
+            val problem =
+                if (body.isEmpty()) {
+                    "empty, where a JSON object goes"
+                } else {
+                    "not JSON of what goes there"
+                }
+            assertEquals(OneRPCMisfit(null, problem), thrown.why)
         }
+    }
+
+    @Test
+    fun aNullWhereATimeGoesIsToldAsFoundNull() {
+        val thrown =
+            assertThrows(OneRPCUnreadableAnswer::class.java) {
+                result { transport(200, """{"name":"ann","since":null}""").whoAmI() }
+            }
+        val problem =
+            "expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null"
+        assertEquals(OneRPCMisfit("since", problem), thrown.why)
     }
 
     @Test
@@ -279,8 +297,11 @@ class ApiClientTest {
         val pinged: Unit = result { transport(200, "{}").ping() }
         val dropped: Unit = result { transport(200, "{}").dropNote(DropNote.Input(id = "n1")) }
         assertEquals(pinged, dropped)
-        val output = result { transport(200, """{"name":"ann"}""").whoAmI() }
-        assertEquals(WhoAmI.Output(name = "ann"), output)
+        val output = result { transport(200, """{"name":"ann","since":1500}""").whoAmI() }
+        assertEquals(
+            WhoAmI.Output(name = "ann", since = Instant.fromEpochMilliseconds(1500L)),
+            output,
+        )
         assertEquals(
             listOf(
                 OneRPCRequest(OneRPCVerb.POST, "Ping", "{}"),

@@ -60,12 +60,19 @@ GitHub's machines run the whole gate for each push to main or to a branch `mac/<
   to a branch `mac/<subject>`, for the Mac's word before main has it. Once `gate passed` holds for the commit, main
   fast-forwards to it: GitHub does not run it again, as the pass is noted on the commit.
 
+## A version's tag
+
+- The message of a version's tag says whether the wire changed, what is sent or read: "The wire is as in 0.21.1", or
+  each request and answer that differs. It also says what a project changes to move up, and gives each refusal and each
+  `why` whose text changed, old and new, as projects' tests compare those texts.
+
 ## Removing a public name
 
 - A public name taken out or renamed, of the module or of what every generated file holds (`Sources/Runtime/`,
   `Runtime.kt`, `Runtime.ts`), stays for one minor version as a declaration that does not compile where it is used and
-  names what to write: `@available(*, unavailable, renamed: "OneRPCSignedInTransport")` in Swift, `@Deprecated("…",
-  ReplaceWith("…"), DeprecationLevel.ERROR)` in Kotlin, and in TypeScript the two lines below. The next minor version
+  names what to write: `@available(*, unavailable, renamed: "OneRPCSignedInTransport")` in Swift, `@kotlin.Deprecated("…",
+  kotlin.ReplaceWith("…"), kotlin.DeprecationLevel.ERROR)` in Kotlin, in full as a schema may have a struct named
+  `Deprecated`, and in TypeScript the two lines below. The next minor version
   takes it out. Without it a project that moves up is told only that the type is not found.
 
   ```ts

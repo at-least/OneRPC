@@ -107,7 +107,8 @@ private fun <T : Any> Decoder.literal(
     val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
     val read = element?.takeUnless { it.isString }?.content?.let(value)
     if (read != null) return read
-    require(refusal == null) { refusal + pathOfTheValueRead() }
+    val found = if (element is kotlinx.serialization.json.JsonNull) ONERPC_FOUND_NULL else ""
+    require(refusal == null) { refusal + found + pathOfTheValueRead() }
     // refuses what follows the value, in a message with the value's path, which a message from here
     // has not
     decodeLong()
@@ -129,6 +130,9 @@ private fun Decoder.pathOfTheValueRead(): String =
 /** What a value that is no time is told. */
 private const val ONERPC_NOT_A_TIME =
     "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
+
+/** What follows it where the value is null. */
+private const val ONERPC_FOUND_NULL = ", found null"
 
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
 private val ONERPC_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
@@ -252,16 +256,7 @@ public class OneRPCUnreadableAnswer(
     public val method: String,
     public val response: OneRPCResponse,
     public val why: OneRPCMisfit,
-) : OneRPCCallException("$method's answer of status ${response.status} is not read: $why") {
-    // these two go with 0.22.0
-    @Deprecated("Write why.place.", ReplaceWith("why.place"), DeprecationLevel.ERROR)
-    public val place: String?
-        get() = why.place
-
-    @Deprecated("Write why.problem.", ReplaceWith("why.problem"), DeprecationLevel.ERROR)
-    public val expected: String
-        get() = why.problem
-}
+) : OneRPCCallException("$method's answer of status ${response.status} is not read: $why")
 
 private val oneRPCErrorBodySerializer = serializer<OneRPCErrorBody>()
 
@@ -280,7 +275,9 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
     try {
         OneRPCJson.decodeFromString(serializer, response.body)
     } catch (e: IllegalArgumentException) {
-        throw OneRPCUnreadableAnswer(method, response, misfit(e, serializer))
+        val empty = OneRPCMisfit(null, "empty, where a JSON object goes")
+        val why = if (response.body.isEmpty()) empty else misfit(e, serializer)
+        throw OneRPCUnreadableAnswer(method, response, why)
     }
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -288,6 +285,8 @@ private fun misfit(e: IllegalArgumentException, serializer: KSerializer<*>): One
     val problem =
         when {
             e is kotlinx.serialization.MissingFieldException -> "missing"
+            e.message.orEmpty().startsWith(ONERPC_NOT_A_TIME + ONERPC_FOUND_NULL) ->
+                ONERPC_NOT_A_TIME + ONERPC_FOUND_NULL
             e.message.orEmpty().startsWith(ONERPC_NOT_A_TIME) -> ONERPC_NOT_A_TIME
             // the decoder tells the rest apart in its message alone, which quotes the body
             else -> "not JSON of what goes there"

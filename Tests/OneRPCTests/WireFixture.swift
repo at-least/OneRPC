@@ -566,11 +566,12 @@ struct WireFixture {
               let json = \#(Self.swiftRawString(Self.documentJSON))
               #expect(try String(decoding: catalog.json(), as: UTF8.self) == json)
               #expect(try decoded(API.Catalog.self, json) == catalog)
+              let noTime = #"{"updated":null,"title":"","albums":[]}"#
               do {
-                  _ = try decoded(API.Catalog.self, #"{"updated":null,"title":"","albums":[]}"#)
+                  _ = try decoded(API.Catalog.self, noTime)
                   Issue.record("a catalog was read with no time")
               } catch {
-                  #expect(OneRPCWire.whyUnread(error).description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999")
+                  #expect(OneRPCWire.whyUnread(error, of: Data(noTime.utf8)).description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
               }
               catalog.albums[0].rating = .nan
               #expect(throws: EncodingError.self) { try catalog.json() }
@@ -841,7 +842,8 @@ struct WireFixture {
                   val thrown = assertThrows(time, IllegalArgumentException::class.java) {
                       decoded(serializer<Catalog>(), """{"updated":$time,"title":"","albums":[]}""")
                   }
-                  assertEquals("expected a time as the milliseconds since 1970, in the years -9999 to 9999 at path: $.updated", thrown.message)
+                  val found = if (time == "null") ", found null" else ""
+                  assertEquals("expected a time as the milliseconds since 1970, in the years -9999 to 9999$found at path: $.updated", thrown.message)
               }
           }
 

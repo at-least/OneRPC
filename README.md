@@ -77,7 +77,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.21.1"))],
+  dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.22.0"))],
   targets: [
     .target(name: "API"),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
@@ -106,17 +106,13 @@ func root() -> URL {
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 }
 
-do {
-  if CommandLine.arguments.contains("release") {
-    try release(config(), root: root())
-  } else {
-    try write(config(), root: root())
-  }
-} catch {
-  print(error)
-  exit(1)
-}
+generateMain([config()], root: root())
 ```
+
+   `generateMain` is the whole program. With no word it writes the files; with the one word `release` it writes the
+   schema's wire down as released ([Versions](#versions)). It prints each file it wrote. Any other word, and any fault
+   of a `Config` or a schema, is refused on standard error with exit status 1 before a file is written, so a misspelt
+   `release` does not pass for one.
 
 4. A test reads the same `config()` and `root()` and fails while a generated file differs from what the schema
    generates. It binds the paths first, so its failure prints them:
@@ -491,8 +487,9 @@ under the root given, the source roots the Kotlin file and the server's go under
 
 ## Refusals
 
-What `generate`, `write` and `staleFiles` cannot write they refuse by throwing one `Refusal`, every fault on a line
-of its own (a file that cannot be read or written throws Foundation's own error): the `Config`'s by its values'
+What cannot be written is refused: `generateMain` prints why and ends with exit status 1, and `staleFiles` and
+`generate`, which gives the files' texts by their paths, throw a `Refusal`. Each has every fault on a line of its own (a
+file that cannot be read or written is told in Foundation's own error): the `Config`'s by its values'
 order, and with one the schema is not read; else the schema's by file path then line, each with the way to write it:
 
 ```
@@ -534,16 +531,20 @@ OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put i
 
 ```swift
 // Schema/v1 and Schema/v2, each a Config
-for version in ["v1", "v2"] {
-  try write(
+func configs() -> [Config] {
+  ["v1", "v2"].map { version in
     Config(
       version: version, module: "API" + version,
       kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api." + version),
       typeScript: TypeScript(folder: "web/src/api/" + version + "/"),
-      server: Server(sourceRoot: "Sources/")),
-    root: root())
+      server: Server(sourceRoot: "Sources/"))
+  }
 }
+
+generateMain(configs(), root: root())
 ```
+
+The test of the generated files then asks `staleFiles` for each of `configs()`. `release` writes each version's record.
 
 The server gives a path to the version whose prefix it has. Each version's handlers are in a file that imports that
 version's two modules alone, and names `API.Note` and `oneRPCAnswer` as they are; a file of both, which turns one
@@ -604,8 +605,17 @@ let output = try await Session(server: server, token: token).putNote(API.PutNote
 - `send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log.
 - The function writes its input and reads its output itself, so the wire format is no coder of the app's.
 - A method whose `Input` has no field has a function that takes no input, `ping()`, and posts `{}`; one whose `Output`
-  has no field has a function that returns nothing, and reads any JSON object as its answer. No type is generated for
-  either.
+  has no field has a function that returns nothing, and reads any JSON object as its answer. No `Input` or `Output` is
+  generated for either.
+
+Where no server answered over HTTP, what `send` does decides the error the caller gets:
+
+- No answer came (offline, a timeout, the app's own transport that found the device locked), or one that is not HTTP's,
+  with no status: `send` throws the app's own error. In Swift the call throws `.sendFailed` with it, and in Kotlin that
+  error as it is.
+- `send` returns a `OneRPCResponse` only for a status and a body a server answered. One made up in its place, a 502 with
+  an empty body, is read as a server's answer: the call throws `.unreadableAnswer`, in Kotlin `OneRPCUnreadableAnswer`,
+  which hides the reason `send` knew.
 
 A Kotlin client function suspends in `send` alone, starts no thread and needs no coroutine library. With a `send` that
 blocks and never suspends, a call made by the standard library's `startCoroutine` with an `EmptyCoroutineContext` has
@@ -647,7 +657,8 @@ do {
 ### The app's own JSON
 
 The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
-of an error of reading or writing a body, and `Nothing`, what a body with no field is read as. `OneRPCWire.encoder`
+of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), and `Nothing`, what a
+body with no field is read as. `OneRPCWire.encoder`
 writes what the wire tests hold, so a project may store its own JSON with it, and a change of how it writes is a change
 of the wire.
 
@@ -847,6 +858,8 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 | `.unanswered(.unreadableInput)` | the body is not the method's input, or for a method with no input no JSON object | 400 | `Failure.body(of:)` |
 | `.unanswered(.unwritableOutput)` | the output is one JSON cannot hold: a `Double` that is no number, or a time outside the years -9999 to 9999 | 500 | `Failure.body(of:)` |
 
+- A method's path is `API.PutNote.path`, `v1/PutNote`, for a server that treats one method apart before it reads the
+  body (a larger bound, a compressed body): it compares the request's path with `"/" + API.PutNote.path`.
 - An output's keys are sorted and `/` is written as it is, the same bytes each time.
 - `allowedVerb` is what the server sends as the `Allow` header of a 405, and nil for every other answer.
 - The `why` of `.unreadableInput` and `.unwritableOutput` is a `OneRPCMisfit`.
@@ -862,14 +875,15 @@ of the body. Printed, it is both: `note.marks[1]: expected a number`.
   names the field fills it with `why.place`. It is nil, and printed `the body`, for a fault of the body itself (`the
   body: expected an object`) and where the decoder gives no place.
 - `problem` is what is wrong there: `missing`, `expected a string, found null` or, for a time, `expected a time as the
-  milliseconds since 1970, in the years -9999 to 9999`.
+  milliseconds since 1970, in the years -9999 to 9999`, with `, found null` after it for a null. A body of no bytes is
+  `empty, where a JSON object goes`.
 
 Foundation's decoder gives no place in `the body: not JSON, or a number its field cannot hold`, which is also a fraction
 for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.
 
 In Kotlin `place` is null for the body itself and where its syntax is wrong, and `problem` is `missing`, what a time is,
-or `not JSON of what goes there`, as Kotlin's decoder tells the rest apart only in a message that quotes the body. In
-TypeScript `why` is one text of both parts.
+what an empty body is, or `not JSON of what goes there`, as Kotlin's decoder tells the rest apart only in a message that
+quotes the body. In TypeScript `why` is one text of both parts.
 
 ## The generated files
 

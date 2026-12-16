@@ -42,7 +42,7 @@ test("everyTypeRoundTripsItsSample", () => {
   roundTrips(OneRPCJson.ListShelves.Output, "{\"last_marker\":{},\"marker\":{},\"markers\":[{}],\"shelves\":[{\"aliases\":[\"ListShelves.Output.shelves[0].aliases[0]\"],\"attachment\":{\"link\":{\"url\":\"ListShelves.Output.shelves[0].attachment.link.url\"}},\"heights\":[77.33333333333333],\"labels\":[\"ListShelves.Output.shelves[0].labels[0]\"],\"name\":\"ListShelves.Output.shelves[0].name\",\"notes\":[{\"body\":\"ListShelves.Output.shelves[0].notes[0].body\",\"due\":1797206700030,\"edits\":[9007199254740957],\"flags\":[true],\"id\":\"ListShelves.Output.shelves[0].notes[0].id\",\"length\":9007199254740967,\"limit\":9007199254740961,\"locked\":true,\"marks\":[9007199254740935],\"origin\":{\"app\":\"ListShelves.Output.shelves[0].notes[0].origin.app\",\"last\":\"ListShelves.Output.shelves[0].notes[0].origin.last\",\"others\":[\"ListShelves.Output.shelves[0].notes[0].origin.others[0]\"],\"reason\":{\"word\":\"ListShelves.Output.shelves[0].notes[0].origin.reason.word\"}},\"pinned\":true,\"revision\":9007199254740965,\"tags\":[\"ListShelves.Output.shelves[0].notes[0].tags[0]\"],\"title\":\"ListShelves.Output.shelves[0].notes[0].title\",\"views\":9007199254740939,\"words\":9007199254740943}],\"opened\":1798172818152,\"rating\":75.33333333333333,\"rows\":[[{\"body\":\"ListShelves.Output.shelves[0].rows[0][0].body\",\"due\":1797792706104,\"edits\":[9007199254740809],\"flags\":[true],\"id\":\"ListShelves.Output.shelves[0].rows[0][0].id\",\"length\":9007199254740819,\"limit\":9007199254740813,\"locked\":true,\"marks\":[9007199254740787],\"origin\":{\"app\":\"ListShelves.Output.shelves[0].rows[0][0].origin.app\",\"last\":\"ListShelves.Output.shelves[0].rows[0][0].origin.last\",\"others\":[\"ListShelves.Output.shelves[0].rows[0][0].origin.others[0]\"],\"reason\":{\"word\":\"ListShelves.Output.shelves[0].rows[0][0].origin.reason.word\"}},\"pinned\":true,\"revision\":9007199254740817,\"tags\":[\"ListShelves.Output.shelves[0].rows[0][0].tags[0]\"],\"title\":\"ListShelves.Output.shelves[0].rows[0][0].title\",\"views\":9007199254740791,\"words\":9007199254740795}]],\"slots\":[{\"body\":\"ListShelves.Output.shelves[0].slots[0].body\",\"due\":1798069871139,\"edits\":[9007199254740739],\"flags\":[true],\"id\":\"ListShelves.Output.shelves[0].slots[0].id\",\"length\":9007199254740749,\"limit\":9007199254740743,\"locked\":true,\"marks\":[9007199254740717],\"origin\":{\"app\":\"ListShelves.Output.shelves[0].slots[0].origin.app\",\"last\":\"ListShelves.Output.shelves[0].slots[0].origin.last\",\"others\":[\"ListShelves.Output.shelves[0].slots[0].origin.others[0]\"],\"reason\":{\"word\":\"ListShelves.Output.shelves[0].slots[0].origin.reason.word\"}},\"pinned\":true,\"revision\":9007199254740747,\"tags\":[\"ListShelves.Output.shelves[0].slots[0].tags[0]\"],\"title\":\"ListShelves.Output.shelves[0].slots[0].title\",\"views\":9007199254740721,\"words\":9007199254740725}],\"top\":{\"body\":\"ListShelves.Output.shelves[0].top.body\",\"due\":1797475946064,\"edits\":[9007199254740889],\"flags\":[true],\"id\":\"ListShelves.Output.shelves[0].top.id\",\"length\":9007199254740899,\"limit\":9007199254740893,\"locked\":true,\"marks\":[9007199254740867],\"origin\":{\"app\":\"ListShelves.Output.shelves[0].top.origin.app\",\"last\":\"ListShelves.Output.shelves[0].top.origin.last\",\"others\":[\"ListShelves.Output.shelves[0].top.origin.others[0]\"],\"reason\":{\"word\":\"ListShelves.Output.shelves[0].top.origin.reason.word\"}},\"pinned\":true,\"revision\":9007199254740897,\"tags\":[\"ListShelves.Output.shelves[0].top.tags[0]\"],\"title\":\"ListShelves.Output.shelves[0].top.title\",\"views\":9007199254740871,\"words\":9007199254740875},\"weight\":73.33333333333333}],\"url_path\":\"ListShelves.Output.url_path\"}");
   roundTrips(OneRPCJson.Is.Input, "{\"class\":\"Is.Input.class\",\"default\":\"Is.Input.default\",\"val\":\"Is.Input.val\"}");
   roundTrips(OneRPCJson.DropNote.Input, "{\"id\":\"DropNote.Input.id\"}");
-  roundTrips(OneRPCJson.WhoAmI.Output, "{\"name\":\"WhoAmI.Output.name\"}");
+  roundTrips(OneRPCJson.WhoAmI.Output, "{\"name\":\"WhoAmI.Output.name\",\"since\":1797000806004}");
 });
 
 // An optional key that is missing or null is undefined, and a key this build does not know is skipped.
@@ -68,7 +68,7 @@ test("everyTypeReadsAMissingOrNullOptionalAsUndefinedAndSkipsAnUnknownKey", () =
   reads(OneRPCJson.ListShelves.Output, ["{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"last_marker\":null,\"markers\":[]}", "{\"zz_key_this_build_does_not_know\":1,\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":[]}"], { shelves: [], urlPath: "", marker: {}, markers: [] });
   reads(OneRPCJson.Is.Input, ["{\"default\":\"\",\"val\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"val\":\"\",\"class\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"default\":\"\",\"val\":\"\",\"class\":\"\"}"], { default: "", val: "", class: "" });
   reads(OneRPCJson.DropNote.Input, ["{\"id\":\"\"}", "{\"id\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"id\":\"\"}"], { id: "" });
-  reads(OneRPCJson.WhoAmI.Output, ["{\"name\":\"\"}", "{\"name\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\"}"], { name: "" });
+  reads(OneRPCJson.WhoAmI.Output, ["{\"name\":\"\",\"since\":0}", "{\"name\":\"\",\"since\":0}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\",\"since\":0}"], { name: "", since: new Date(0) });
 });
 
 // A key of a field that is not optional is refused when it is missing and when it is null.
@@ -93,7 +93,7 @@ test("noTypeIsReadWithoutAFieldThatIsNotOptional", () => {
   refuses(OneRPCJson.ListShelves.Output, ["{\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":null,\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":null,\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":null,\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{}}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":null}"]);
   refuses(OneRPCJson.Is.Input, ["{\"val\":\"\",\"class\":\"\"}", "{\"default\":null,\"val\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"val\":null,\"class\":\"\"}", "{\"default\":\"\",\"val\":\"\"}", "{\"default\":\"\",\"val\":\"\",\"class\":null}"]);
   refuses(OneRPCJson.DropNote.Input, ["{}", "{\"id\":null}"]);
-  refuses(OneRPCJson.WhoAmI.Output, ["{}", "{\"name\":null}"]);
+  refuses(OneRPCJson.WhoAmI.Output, ["{\"since\":0}", "{\"name\":null,\"since\":0}", "{\"name\":\"\"}", "{\"name\":\"\",\"since\":null}"]);
 });
 
 // A number, true or false in quotes is a string, in a list and an optional too.
@@ -105,6 +105,7 @@ test("noTypeIsReadWithANumberOrABooleanInQuotes", () => {
   refuses(OneRPCJson.Album, ["{\"title\":\"\",\"rating\":\"1\",\"isReissue\":false}", "{\"title\":\"\",\"rating\":0,\"isReissue\":\"true\"}", "{\"title\":\"\",\"rating\":0,\"isReissue\":false,\"released\":\"1\"}"]);
   refuses(OneRPCJson.Catalog, ["{\"updated\":\"1\",\"title\":\"\",\"albums\":[]}"]);
   refuses(OneRPCJson.PutDraft.Input, ["{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":\"1\"}"]);
+  refuses(OneRPCJson.WhoAmI.Output, ["{\"name\":\"\",\"since\":\"1\"}"]);
 });
 
 // One JSON number has many spellings, and each is read as it; Swift's and Kotlin's tests have the same lists.
@@ -183,7 +184,7 @@ test("aDocumentIsReadFromTheBytesSwiftWrites", () => {
   assert.equal(read.albums[1]?.released, undefined);
   for (const time of ["null", "\"2026-12-15T09:25:43.123Z\"", "1796976001456.5"]) {
     assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`), {
-      message: "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999",
+      message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999${time === "null" ? ", found null" : ""}`,
     });
   }
 });

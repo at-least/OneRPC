@@ -138,6 +138,9 @@ function oneRPCType<T>(from: (json: unknown) => T, to: (value: T) => string): On
 }
 
 function parsed(text: string): unknown {
+  if (text === "") {
+    throw new OneRPCWireError("", "empty, where a JSON object goes");
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -211,7 +214,7 @@ const read = {
     if (typeof json === "number" && Number.isInteger(json) && isTime(json)) {
       return new Date(json);
     }
-    throw new OneRPCWireError("", "expected a time as the milliseconds since 1970, in the years -9999 to 9999");
+    throw expected("a time as the milliseconds since 1970, in the years -9999 to 9999", json);
   },
   fields: (json: unknown): OneRPCFields => {
     if (isFields(json)) {

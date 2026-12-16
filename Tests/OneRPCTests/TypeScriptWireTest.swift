@@ -223,7 +223,7 @@ extension WireFixture {
         assert.equal(read.albums[1]?.released, undefined);
         for (const time of ["null", "\"2026-12-15T09:25:43.123Z\"", "1796976001456.5"]) {
           assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`), {
-            message: "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999",
+            message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999${time === "null" ? ", found null" : ""}`,
           });
         }
       });

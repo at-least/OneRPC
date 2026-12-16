@@ -128,8 +128,8 @@ class ApiWireTest {
         each("{\"id\":\"\"}", "{\"id\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"id\":\"\"}") { json ->
             assertEquals("DropNote.Input from $json", DropNote.Input(id = ""), decoded(serializer<DropNote.Input>(), json))
         }
-        each("{\"name\":\"\"}", "{\"name\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\"}") { json ->
-            assertEquals("WhoAmI.Output from $json", WhoAmI.Output(name = ""), decoded(serializer<WhoAmI.Output>(), json))
+        each("{\"name\":\"\",\"since\":0}", "{\"name\":\"\",\"since\":0}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\",\"since\":0}") { json ->
+            assertEquals("WhoAmI.Output from $json", WhoAmI.Output(name = "", since = Instant.fromEpochMilliseconds(0L)), decoded(serializer<WhoAmI.Output>(), json))
         }
     }
 
@@ -196,7 +196,7 @@ class ApiWireTest {
         each("{}", "{\"id\":null}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<DropNote.Input>(), json) }
         }
-        each("{}", "{\"name\":null}") { json ->
+        each("{\"since\":0}", "{\"name\":null,\"since\":0}", "{\"name\":\"\"}", "{\"name\":\"\",\"since\":null}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<WhoAmI.Output>(), json) }
         }
     }
@@ -224,6 +224,9 @@ class ApiWireTest {
         }
         each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":\"1\"}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<PutDraft.Input>(), json) }
+        }
+        each("{\"name\":\"\",\"since\":\"1\"}") { json ->
+            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<WhoAmI.Output>(), json) }
         }
     }
 
@@ -327,7 +330,8 @@ class ApiWireTest {
             val thrown = assertThrows(time, IllegalArgumentException::class.java) {
                 decoded(serializer<Catalog>(), """{"updated":$time,"title":"","albums":[]}""")
             }
-            assertEquals("expected a time as the milliseconds since 1970, in the years -9999 to 9999 at path: $.updated", thrown.message)
+            val found = if (time == "null") ", found null" else ""
+            assertEquals("expected a time as the milliseconds since 1970, in the years -9999 to 9999$found at path: $.updated", thrown.message)
         }
     }
 

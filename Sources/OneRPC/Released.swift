@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 private let releasedFileName = "API.released.txt"
 
@@ -110,7 +110,7 @@ struct Released {
     let path = root.appending(path: file)
     guard FileManager.default.fileExists(atPath: path.path) else { return nil }
     var lines: [WireLine] = []
-    // at the line ends release() writes or a checkout makes of them, "\r\n" being one Character: isNewline is true of
+    // at the line ends a release writes or a checkout makes of them, "\r\n" being one Character: isNewline is true of
     // U+2028, U+2029 and U+0085 too, which a JSON name and a known value may hold
     let written = try String(contentsOf: path, encoding: .utf8)
       .split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
@@ -118,7 +118,7 @@ struct Released {
       guard let line = WireLine(text) else {
         throw Refusal([
           Fault(
-            "\"\(text)\" is no line release() writes; restore the file as it was committed",
+            "\"\(text)\" is no line of a release's record; restore the file as it was committed",
             file: file, line: index + 1)
         ])
       }
@@ -126,7 +126,7 @@ struct Released {
     }
     guard let prefix = lines.first(where: { $0.name == prefixName })?.type else {
       throw Refusal(
-        "\(file) has no line \(prefixName), which release() writes; restore the file as it was committed"
+        "\(file) has no line \(prefixName), which every release's record has; restore the file as it was committed"
       )
     }
     self.prefix = prefix
@@ -255,17 +255,17 @@ func refuseAVersionInside(_ schemaFolder: String, root: URL) throws {
   }
 }
 
-/// Writes down what the schema generates as released: from then on generate refuses a change of any of it. An app that
-/// ships calls it before its build, each time: what is already released stays as it is, and what is new is added.
-public func release(_ config: Config, root: URL) throws {
+/// What the schema generates, to be written down as released, and the record's path: from then on generate refuses a
+/// change of any of it. A project asks for it before each build that ships: what is already released stays as it is, and
+/// what is new is added.
+func record(of config: Config, root: URL) throws -> (path: String, text: String) {
   let checked = try checked(config)
   let schema = try readSchema(checked, root: root)
   let lines = wireLines(of: schema, pathPrefix: checked.pathPrefix).map { $0.text + "\n" }.joined()
   let text = """
-    // What the released apps send and read, written by OneRPC's release(). DO NOT EDIT.
+    // What the released apps send and read, written by OneRPC's generateMain for the word release. DO NOT EDIT.
     // generate refuses a schema that changes it; a new method or a new document is no change.
 
     """
-  try Data((text + lines).utf8).write(
-    to: root.appending(path: checked.schemaFolder + releasedFileName), options: .atomic)
+  return (checked.schemaFolder + releasedFileName, text + lines)
 }

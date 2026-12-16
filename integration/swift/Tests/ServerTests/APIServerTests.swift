@@ -112,7 +112,7 @@ private struct SignedIn: OneRPCSignedInHandler {
   }
 
   func whoAmI(as identity: String) async throws(Failure) -> API.WhoAmI.Output {
-    API.WhoAmI.Output(name: identity)
+    API.WhoAmI.Output(name: identity, since: Date(timeIntervalSince1970: 1.5))
   }
 }
 
@@ -230,7 +230,9 @@ struct APIServerTests {
     try await client.ping()
     try await client.is(API.Is.Input(default: "d", val: "v", class: "c"))
     try await client.dropNote(API.DropNote.Input(id: "n1"))
-    #expect(try await client.whoAmI() == API.WhoAmI.Output(name: "ann"))
+    #expect(
+      try await client.whoAmI()
+        == API.WhoAmI.Output(name: "ann", since: Date(timeIntervalSince1970: 1.5)))
     #expect(try await client.listShelves().urlPath == "shelves")
     let full = errorBody("shelfIsFull", message: "take a note out first")
     await #expect(
@@ -330,6 +332,7 @@ struct APIServerTests {
 
   @Test(arguments: [
     ("no JSON", "the body: not JSON, or a number its field cannot hold"),
+    ("", "the body: empty, where a JSON object goes"),
     (
       input(note: noteJSON(["words": "1.5"])),
       "the body: not JSON, or a number its field cannot hold"
@@ -432,7 +435,9 @@ struct APIServerTests {
     }
     #expect(ping.response == OneRPCResponse(status: 200, body: Data("{}".utf8)))
     #expect(ping.outcome == .output(method: "Ping"))
-    #expect(whoAmI.response == OneRPCResponse(status: 200, body: Data(#"{"name":"ann"}"#.utf8)))
+    #expect(
+      whoAmI.response
+        == OneRPCResponse(status: 200, body: Data(#"{"name":"ann","since":1500}"#.utf8)))
     #expect(whoAmI.outcome == .output(method: "WhoAmI"))
   }
 
@@ -550,9 +555,17 @@ struct APIServerTests {
     #expect(text(answer.response) == want)
   }
 
+  /// A server's router names a method's route by it.
+  @Test func eachMethodGivesThePathItsRequestHas() {
+    #expect(API.PutNote.path == "v1/PutNote")
+    #expect(API.PutNote.path == OneRPCRequest.post(name: "PutNote", body: Data()).path)
+    #expect(API.ListShelves.path == OneRPCRequest.get(name: "ListShelves").path)
+    #expect(API.Ping.path == "v1/Ping")
+  }
+
   @Test func theOutputIsWrittenWithASlashAsItIs() async {
     let answer = await answered(to: .post(name: "WhoAmI", body: Data("{}".utf8)), identity: "a/b")
-    #expect(text(answer.response) == #"{"name":"a/b"}"#)
+    #expect(text(answer.response) == #"{"name":"a/b","since":1500}"#)
   }
 
   @Test func anOutputJSONCannotHoldIsAnswered500() async {
