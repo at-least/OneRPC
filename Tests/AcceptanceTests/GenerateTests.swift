@@ -2719,4 +2719,42 @@ struct GenerateTests {
         == "OneRPC: \(fixtureFolder)A.swift:1: a schema struct is named \(name); begin its name with a capital letter A to Z\(example)"
     )
   }
+
+  @Test(arguments: [
+    ["Schema/v1/shared", "../../shared"], ["Schema/v1/B.swift", "../../shared/B.swift"],
+    ["Schema/v1/gone", "nowhere"],
+  ])
+  func aLinkInASchemasFolderIsRefusedWithWhatToPutInItsPlace(link: [String]) throws {
+    let folder = FileManager.default.temporaryDirectory.appending(
+      path: "OneRPC-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try put(
+      [
+        "\(fixtureFolder)A.swift": "struct E: Error { var code: String }",
+        "shared/B.swift": "enum Linked: SignedOut \(emptyTypes)",
+      ], under: folder)
+    try FileManager.default.createSymbolicLink(
+      atPath: folder.appending(path: link[0]).path, withDestinationPath: link[1])
+    let refusal = #expect(throws: Refusal.self) {
+      _ = try generate(withKotlin(), root: folder)
+    }
+    #expect(refusal?.description == Self.linked(link[0], to: link[1]))
+  }
+
+  @Test func aVersionsFolderThatIsALinkIsRefused() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(
+      path: "OneRPC-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try put(["Schema/v0/A.swift": "struct E: Error { var code: String }"], under: folder)
+    try FileManager.default.createSymbolicLink(
+      atPath: folder.appending(path: "Schema/v1").path, withDestinationPath: "v0")
+    let refusal = #expect(throws: Refusal.self) {
+      _ = try generate(withKotlin(), root: folder)
+    }
+    #expect(refusal?.description == Self.linked("Schema/v1", to: "v0"))
+  }
+
+  private static func linked(_ path: String, to place: String) -> String {
+    "OneRPC: \(path) is a link to \(place), and a version's schema is files of its own, as one is released and changes no more while another does; put a copy of what it names in its place"
+  }
 }

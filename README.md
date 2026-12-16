@@ -466,7 +466,7 @@ A `Config` names the API's version and its module, which give the paths of the s
 under the root given, the source roots the Kotlin file and the server's go under, and the TypeScript file's folder:
 
 - `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is
-  `Schema/v1/`, read with its subfolders, and every method's path starts with `v1/`, which the Swift file holds as
+  `Schema/v1/`, read with its subfolders (a link in it is refused: each version has files of its own), and every method's path starts with `v1/`, which the Swift file holds as
   `API.pathPrefix`.
 - `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
   reserves: `Sources/API/API.generated.swift` for `"API"`.

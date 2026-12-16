@@ -230,6 +230,19 @@ public func staleFiles(_ config: Config, root: URL) throws -> [String] {
   }.map(\.key)
 }
 
+/// The walk of a folder does not go into a linked one, whose declarations would be left out with no word.
+private func refuseLinks(in paths: [String], root: URL) throws {
+  let faults = paths.compactMap { path in
+    (try? FileManager.default.destinationOfSymbolicLink(atPath: root.appending(path: path).path))
+      .map {
+        Fault(
+          "\(path) is a link to \($0), and a version's schema is files of its own, as one is released and changes no more while another does; put a copy of what it names in its place"
+        )
+      }
+  }
+  guard faults.isEmpty else { throw Refusal(faults) }
+}
+
 private func schemaSources(root: URL, schemaFolder name: String) throws
   -> (sources: [String: String], notUTF8: [String])
 {
@@ -242,10 +255,11 @@ private func schemaSources(root: URL, schemaFolder name: String) throws
       "version \"\(name.split(separator: "/").last ?? "")\": \(name) is no folder under root \(root.path); write the schema there, or the version of a folder under Schema/"
     )
   }
+  let paths = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
+  try refuseLinks(in: [String(name.dropLast())] + paths.sorted().map { name + $0 }, root: root)
   var sources: [String: String] = [:]
   var notUTF8: [String] = []
-  for path in try FileManager.default.subpathsOfDirectory(atPath: folder.path)
-  where path.hasSuffix(".swift") {
+  for path in paths where path.hasSuffix(".swift") {
     let file = folder.appending(path: path)
     guard try file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory != true else { continue }
     let data = try Data(contentsOf: file)
