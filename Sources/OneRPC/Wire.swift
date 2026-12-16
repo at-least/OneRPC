@@ -1,3 +1,6 @@
+import SwiftParser
+import SwiftSyntax
+
 /// Every switch over it names each case, with no default, so the compiler asks about a case added later.
 enum FieldType: Equatable {
   case time
@@ -336,6 +339,11 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   }
 }
 
+/// A case's name as the schema writes it: between backticks where Swift reserves it.
+private func caseName(_ name: String) -> String {
+  Parser.parse(source: "enum E { case \(name) }").hasError ? "`\(name)`" : name
+}
+
 private enum Named {
   case method
   case structure
@@ -429,39 +437,41 @@ private struct Walk {
   }
 
   mutating func refuseName(_ name: String, of kind: Named, file: String, line: Int) {
+    if let fault = nameFault(of: name, kind) {
+      refuse(fault, file: file, line: line)
+    }
+  }
+
+  private func nameFault(of name: String, _ kind: Named) -> String? {
     if name.contains("`") {
-      refuse(
-        "\(kind.words) is named \(name), a word Swift reserves; give it another name", file: file,
-        line: line)
+      "\(kind.words) is named \(name), a word Swift reserves; give it another name"
     } else if isOwnName(name) {
-      refuse(
-        "\(kind.words) is named \(name); the generated files' own names begin with OneRPC, so begin its name with another word",
-        file: file, line: line)
+      "\(kind.words) is named \(name); the generated files' own names begin with OneRPC, so begin its name with another word"
     } else if takenNames.contains(name) {
-      refuse(
-        "\(kind.words) is named \(name), a name the generated files use; give it another name",
-        file: file, line: line)
+      "\(kind.words) is named \(name), a name the generated files use; give it another name"
     } else if name.first.map({ $0.isASCII && $0.isUppercase }) != true {
-      let capital = name.prefix(1).uppercased() + name.dropFirst()
-      let example = capital.first.map { $0.isASCII && $0.isUppercase } == true ? ", \(capital)" : ""
-      refuse(
-        "\(kind.words) is named \(name); begin its name with a capital letter A to Z\(example)",
-        file: file, line: line)
+      "\(kind.words) is named \(name); begin its name with a capital letter A to Z\(capitalExample(of: name, kind))"
     } else if kind == .method,
       !name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") })
     {
-      refuse(
-        "a method is named \(name); its name is its path, so it is ASCII letters, digits and _",
-        file: file, line: line)
+      "a method is named \(name); its name is its path, so it is ASCII letters, digits and _"
     } else if kind == .method, let caller = languagesCaller(of: lowercasingFirst(name)) {
-      refuse(
-        "a method is named \(name); its function would be \(lowercasingFirst(name)), which \(caller), so give it another name",
-        file: file, line: line)
+      "a method is named \(name); its function would be \(lowercasingFirst(name)), which \(caller), so give it another name"
     } else if !isNameInBothLanguages(name) {
-      refuse(
-        "\(kind.words) is named \(name), which is no name in Kotlin; write it in letters, digits and _",
-        file: file, line: line)
+      "\(kind.words) is named \(name), which is no name in Kotlin; write it in letters, digits and _"
+    } else {
+      nil
     }
+  }
+
+  /// The name with a capital letter where it is free, as a name a refusal gives is written as it is.
+  private func capitalExample(of name: String, _ kind: Named) -> String {
+    let capital = name.prefix(1).uppercased() + name.dropFirst()
+    guard capital.first.map({ $0.isASCII && $0.isUppercase }) == true else { return "" }
+    let isFree =
+      nameFault(of: capital, kind) == nil && declared[.shared(capital)] == nil
+      && !methodNames.contains(capital)
+    return isFree ? ", \(capital)" : ", and not \(capital), which is taken"
   }
 
   mutating func visit(_ declaration: StructDeclaration) {
@@ -542,34 +552,28 @@ private struct Walk {
           "\(name).\(property.name) is declared here and at \(others.joined(separator: " and at ")); take one out",
           file: file, line: property.line)
       }
+      let example = keyExample(of: property, in: declaration)
       if property.name.first?.isUppercase == true {
         refuse(
-          "\(name).\(property.name) begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (case \(lowercasingFirst(property.name)) = \"\(property.name)\")",
+          "\(name).\(property.name) begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (\(example))",
           file: file, line: property.line)
       } else if property.name.hasPrefix("_") {
         refuse(
-          "\(name).\(property.name) begins with _, as the names JavaScript and OneRPC keep for members of their own do; begin it with a small letter, and write its JSON name in CodingKeys (case name = \"\(property.name)\")",
+          "\(name).\(property.name) begins with _, as the names JavaScript and OneRPC keep for members of their own do; begin it with a small letter, and write its JSON name in CodingKeys (\(example))",
           file: file, line: property.line)
       } else if !isNameInBothLanguages(property.name) {
         refuse(
-          "\(name).\(property.name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, and write its JSON name in CodingKeys (case name = \"\(property.name)\")",
+          "\(name).\(property.name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, and write its JSON name in CodingKeys (\(example))",
           file: file, line: property.line)
       }
-      let languagesOwn: String? =
-        switch property.name {
-        case "hashValue": "the generated type is Hashable, which has a hashValue of its own"
-        case "self": "Swift reads a value's .self as the value"
-        case "json" where declaration.inheritance == .document:
-          "the generated document has a function json() of its own"
-        default: nil
-        }
+      let languagesOwn = languagesOwn(property.name, in: declaration)
       if let languagesOwn {
         refuse(
           "\(name).\(property.name) is a property; \(languagesOwn), so give it another name",
           file: file, line: property.line)
       } else if everyObjectsNames.contains(property.name) {
         refuse(
-          "\(name).\(property.name) is a property; every JavaScript object has a \(property.name) of its own, so give it another name, and write its JSON name in CodingKeys (case name = \"\(property.name)\")",
+          "\(name).\(property.name) is a property; every JavaScript object has a \(property.name) of its own, so give it another name, and write its JSON name in CodingKeys (\(example))",
           file: file, line: property.line)
       }
       let type = fieldType(of: property, in: declaration)
@@ -600,6 +604,26 @@ private struct Walk {
     return Structure(name: name, comment: declaration.comment, fields: fields)
   }
 
+  private func languagesOwn(_ field: String, in declaration: StructDeclaration) -> String? {
+    switch field {
+    case "hashValue": "the generated type is Hashable, which has a hashValue of its own"
+    case "self": "Swift reads a value's .self as the value"
+    case "json" where declaration.inheritance == .document:
+      "the generated document has a function json() of its own"
+    default: nil
+    }
+  }
+
+  /// The case a refused field's JSON name is written in, by a name the field may have.
+  private func keyExample(of property: Property, in declaration: StructDeclaration) -> String {
+    let small = lowercasingFirst(property.name)
+    let isFree =
+      small.first?.isUppercase == false && !small.hasPrefix("_") && isNameInBothLanguages(small)
+      && languagesOwn(small, in: declaration) == nil && !everyObjectsNames.contains(small)
+      && !declaration.properties.contains { $0.name == small }
+    return "case \(isFree ? caseName(small) : "name") = \"\(property.name)\""
+  }
+
   /// The cases with no fault.
   private mutating func values(of cases: [EnumCase], in declaration: StructDeclaration)
     -> [KnownValue]
@@ -613,7 +637,8 @@ private struct Walk {
     var values: [KnownValue] = []
     for written in cases {
       let place = "\(name).\(written.name)"
-      if let fault = nameFault(of: written) ?? valueFault(of: written, in: name) {
+      if let fault = constantFault(of: written, beside: cases) ?? valueFault(of: written, in: name)
+      {
         refuse("\(place) \(fault)", file: declaration.file, line: written.line)
       } else if let value = written.value {
         if let other = values.first(where: { $0.wireValue == value }) {
@@ -714,21 +739,25 @@ private struct Walk {
     }
   }
 
-  private func nameFault(of written: EnumCase) -> String? {
+  private func constantFault(of written: EnumCase, beside cases: [EnumCase]) -> String? {
     let value = written.value ?? written.name
-    let small = lowercasingFirst(written.name)
     if !isConstantName(written.name) {
+      let small = lowercasingFirst(written.name)
+      let isFree =
+        isConstantName(small) && constantsOwn(small) == nil && !cases.contains { $0.name == small }
       return
-        "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _, and write its wire value beside it (case \(isConstantName(small) ? small : "name") = \"\(value)\")"
+        "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _, and write its wire value beside it (case \(isFree ? caseName(small) : "name") = \"\(value)\")"
     }
-    let own: String? =
-      switch written.name {
-      case "rawValue": "the generated type has a rawValue of its own"
-      case "known": "the generated type has a list known of its own"
-      default: swiftsOwnName(written.name)
-      }
-    return own.map {
+    return constantsOwn(written.name).map {
       "is a case; \($0), so give it another name and write its wire value beside it (case name = \"\(value)\")"
+    }
+  }
+
+  private func constantsOwn(_ name: String) -> String? {
+    switch name {
+    case "rawValue": "the generated type has a rawValue of its own"
+    case "known": "the generated type has a list known of its own"
+    default: swiftsOwnName(name)
     }
   }
 

@@ -2661,4 +2661,62 @@ struct GenerateTests {
       "struct A { var a: Int; private enum CodingKeys: String, CodingKey { case a = \"b\" } }\n"
     _ = try generate(withKotlin(), schema: ["A.swift": source + Self.holding("A")])
   }
+
+  /// What a refusal says to write is taken: the case it gives is written as it is, and the enum then generates.
+  @Test(arguments: [
+    ("None", "case name = \"None\""), ("Some", "case name = \"Some\""),
+    ("Known", "case name = \"Known\""), ("RawValue", "case name = \"RawValue\""),
+    ("Default", "case `default` = \"Default\""), ("True", "case `true` = \"True\""),
+    ("Google", "case google = \"Google\""),
+  ])
+  func theCaseARefusalOfAKnownValuesNameGivesIsOneGenerateTakes(name: String, told: String) throws {
+    let written = { (kind: String) in
+      ["A.swift": "enum Kind: String { \(kind) }\n" + Self.holding("Kind")]
+    }
+    #expect(
+      refusal(of: withKotlin(), schema: written("case \(name)"), errorBody: true)
+        .contains("(\(told))"))
+    _ = try generate(withKotlin(), schema: written(told))
+  }
+
+  /// The same of a field, whose property takes the name of the case.
+  @Test(arguments: [
+    ("Default", "`default`"), ("Class", "`class`"), ("HashValue", "name"), ("ToString", "name"),
+    ("Title", "title"),
+  ])
+  func theCaseARefusalOfAFieldsNameGivesIsOneGenerateTakes(name: String, told: String) throws {
+    let key = "case \(told) = \"\(name)\""
+    #expect(
+      refusal(
+        of: withKotlin(),
+        schema: ["A.swift": "struct A { var \(name): Int }\n" + Self.holding("A")], errorBody: true
+      ).contains("(\(key))"))
+    let source =
+      "struct A {\n  var \(told): Int\n  enum CodingKeys: String, CodingKey { \(key) }\n}\n"
+    _ = try generate(withKotlin(), schema: ["A.swift": source + Self.holding("A")])
+  }
+
+  /// Another field or case has the name, and a document's json is its function.
+  @Test func aNameTakenInItsOwnDeclarationIsNotGivenByARefusal() {
+    for source in [
+      "struct A { var title: Int; var Title: Int }", "struct A: Document { var Json: Int }",
+      "enum A: String { case title, Title }",
+    ] {
+      let refused = refusal(
+        of: withKotlin(), schema: ["A.swift": source + "\n" + Self.holding("A")], errorBody: true)
+      #expect(refused.contains("(case name = "), "\(refused)")
+    }
+  }
+
+  @Test(arguments: [
+    ("date", ", and not Date, which is taken"), ("list", ", and not List, which is taken"),
+    ("put", ", and not Put, which is taken"), ("note", ", Note"), ("été", ""),
+  ])
+  func aTypesNameIsRefusedWithTheCapitalOneWhereItIsFree(name: String, example: String) {
+    let source = "struct \(name) { var a: Int }\n" + Self.holding(name)
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
+        == "OneRPC: \(fixtureFolder)A.swift:1: a schema struct is named \(name); begin its name with a capital letter A to Z\(example)"
+    )
+  }
 }
