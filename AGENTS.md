@@ -69,13 +69,16 @@ GitHub's machines run the whole gate for each push to main or to a branch `mac/<
 ## Removing a public name
 
 - A public name taken out or renamed, of the module or of what every generated file holds (`Sources/Runtime/`,
-  `Runtime.kt`, `Runtime.ts`), stays for one minor version as a declaration that does not compile where it is used and
+  `Runtime.kt`, `Runtime.ts`), stays as a declaration that does not compile where it is used and
   names what to write: `@available(*, unavailable, renamed: "OneRPCSignedInTransport")` in Swift, `@kotlin.Deprecated("…",
   kotlin.ReplaceWith("…"), kotlin.DeprecationLevel.ERROR)` in Kotlin, in full as a schema may have a struct named
-  `Deprecated`, and in TypeScript the two lines below. The next minor version
-  takes it out. Without it a project that moves up is told only that the type is not found.
+  `Deprecated`, and in TypeScript the two lines below. Without it a project that moves up is told only that the type is
+  not found.
 
   ```ts
   export declare const OneRPCSession: new (renamed: "write OneRPCSignedInClient") => never;
   export type OneRPCSession = "write OneRPCSignedInClient";
   ```
+- The module's own is taken out by the next minor version. A runtime's is taken out by the first minor version after
+  its own that changes that language's runtime for another reason, and by none before: to take it out alone changes
+  each project's generated file, and runs each project's tests of it, for nothing the project uses.
