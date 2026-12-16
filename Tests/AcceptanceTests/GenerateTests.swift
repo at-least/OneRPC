@@ -1189,7 +1189,7 @@ struct GenerateTests {
     ),
     (
       "\n@frozen\nstruct A<T> {}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:3: A is written with generic parameters, A<T>; take <T> out and write each field's own type"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:3: A is written with @frozen; a schema struct is written struct A { var field: Type } alone, and the generated type is public\nOneRPC: \(fixtureFolder)Wire/A.swift:3: A is written with generic parameters, A<T>; take <T> out and write each field's own type"
     ),
     (
       "struct A { var kind: Kind }\nstruct Kind {}\nextension A {}",
@@ -2611,5 +2611,54 @@ struct GenerateTests {
     let refused = refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
     #expect(refused.contains("A.swift:2: B is a class"))
     #expect(!refused.contains("Either"), "\(refused)")
+  }
+
+  private static func holding(_ type: String) -> String {
+    "enum Put: SignedIn { struct Input { var held: \(type) }; struct Output {} }"
+  }
+
+  private static func alone(_ name: String, _ extra: String, _ what: String) -> String {
+    "OneRPC: \(fixtureFolder)A.swift:1: \(name) is written with \(extra); \(what) alone, and the generated type is public"
+  }
+
+  @Test(arguments: ["public", "private", "@available(*, deprecated)"])
+  func anAttributeOrAModifierOfAMethodOrAStructIsRefused(extra: String) {
+    let method = "a method is written enum Put: SignedIn"
+    let fields = "{ var field: Type }"
+    for (source, want) in [
+      ("\(extra) enum Put: SignedIn \(emptyTypes)", Self.alone("Put", extra, method)),
+      (
+        "enum Put: SignedIn { \(extra) struct Input {}; struct Output {} }",
+        Self.alone("Put.Input", extra, "a schema struct is written struct Input \(fields)")
+      ),
+      (
+        "\(extra) struct A { var a: Int }\n" + Self.holding("A"),
+        Self.alone("A", extra, "a schema struct is written struct A \(fields)")
+      ),
+      (
+        "\(extra) struct A: Document { var a: Int }\n" + Self.holding("A"),
+        Self.alone("A", extra, "a schema struct is written struct A: Document \(fields)")
+      ),
+    ] {
+      #expect(
+        refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true) == want, "\(source)"
+      )
+    }
+  }
+
+  @Test func aWhereClauseOfAStructIsRefused() {
+    let source = "struct A: Document where Int: Sendable { var a: Int }\n" + Self.holding("A")
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true)
+        == Self.alone(
+          "A", "where Int: Sendable",
+          "a schema struct is written struct A: Document { var field: Type }"))
+  }
+
+  /// Swift's own habit, and the generated type has a CodingKeys of its own.
+  @Test func aPrivateCodingKeysIsRead() throws {
+    let source =
+      "struct A { var a: Int; private enum CodingKeys: String, CodingKey { case a = \"b\" } }\n"
+    _ = try generate(withKotlin(), schema: ["A.swift": source + Self.holding("A")])
   }
 }

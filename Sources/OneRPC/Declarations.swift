@@ -430,12 +430,35 @@ private struct Reader {
     }
   }
 
+  /// A declaration is read by its name, what it inherits and what it holds. No generated file would have what else is
+  /// written on it: the method would not be deprecated, nor the struct private.
+  private mutating func refuseBeside(
+    _ name: String, attributes: AttributeListSyntax, modifiers: DeclModifierListSyntax,
+    generics: GenericParameterClauseSyntax? = nil, requirements: GenericWhereClauseSyntax?,
+    what: String, written: String, line: Int
+  ) {
+    let beside =
+      attributes.map(\.trimmedDescription) + modifiers.map(\.trimmedDescription)
+      + [generics?.trimmedDescription, requirements?.trimmedDescription].compactMap(\.self)
+    for extra in beside {
+      fault(
+        "\(name) is written with \(extra); \(what) is written \(written) alone, and the generated type is public",
+        line: line)
+    }
+  }
+
   private mutating func structDeclared(_ node: StructDeclSyntax, named name: StructName)
     -> StructDeclaration
   {
     var declared = StructDeclaration(
       name: name, file: file, line: line(of: node.structKeyword), comment: comment(on: node))
-    declared.inheritance = Inheritance(inherited(node.inheritanceClause))
+    let inherited = inherited(node.inheritanceClause)
+    declared.inheritance = Inheritance(inherited)
+    let after = inherited.isEmpty ? "" : ": " + inherited.joined(separator: ", ")
+    refuseBeside(
+      "\(name)", attributes: node.attributes, modifiers: node.modifiers,
+      requirements: node.genericWhereClause, what: "a schema struct",
+      written: "struct \(name.own)\(after) { var field: Type }", line: declared.line)
     if let generic = node.genericParameterClause?.trimmedDescription {
       fault(
         "\(name) is written with generic parameters, \(name)\(generic); take \(generic) out and write each field's own type",
@@ -551,6 +574,10 @@ private struct Reader {
     }
     var declared = MethodDeclaration(
       name: name, file: file, line: line, comment: comment(on: node))
+    refuseBeside(
+      name, attributes: node.attributes, modifiers: node.modifiers,
+      requirements: node.genericWhereClause, what: "a method",
+      written: written, line: line)
     if inherited.count == 1 {
       declared.marker = Marker(rawValue: inherited[0])
     } else {
@@ -600,14 +627,10 @@ private struct Reader {
     let name = node.name.text
     var declared = StructDeclaration(
       name: .shared(name), file: file, line: line(of: node.enumKeyword), comment: comment(on: node))
-    let beside =
-      node.attributes.map(\.trimmedDescription) + node.modifiers.map(\.trimmedDescription)
-      + [node.genericParameterClause?.trimmedDescription].compactMap(\.self)
-    for extra in beside {
-      fault(
-        "\(name) is written with \(extra); \(what) is written \(written) alone, and the generated type is public",
-        line: declared.line)
-    }
+    refuseBeside(
+      name, attributes: node.attributes, modifiers: node.modifiers,
+      generics: node.genericParameterClause, requirements: node.genericWhereClause, what: what,
+      written: written, line: declared.line)
     let members = node.memberBlock.members.map(\.decl).filter {
       !refuseNested($0, inside: .shared(name))
     }

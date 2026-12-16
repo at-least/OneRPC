@@ -168,6 +168,8 @@ property's own name, or its raw value in a `CodingKeys` enum the struct declares
   error body reaches is refused, as a struct is.
 - `enum Name { case a(Struct), b(Other) }` is one of several structs ([Enums of structs](#enums-of-structs)). It and
   its structs are reached as any other.
+- No struct, enum, method or field is written with an attribute or a modifier (`@available`, `private`): no generated
+  file would hold it, and each generated type is public.
 - A file's top level holds `import` lines, schema structs, the two kinds of enum and methods, nothing else: a struct
   or an enum inside another declaration is refused, and so is an enum that inherits anything but `String` or a
   method's kind.
