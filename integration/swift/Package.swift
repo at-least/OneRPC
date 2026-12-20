@@ -15,6 +15,11 @@ let library: [SwiftSetting] = strict + [.treatWarning("ExplicitSendable", as: .e
 let package = Package(
   name: "App",
   platforms: [.macOS(.v15)],
+  // what integration/refused is built against
+  products: [
+    .library(name: "App", targets: ["App"]),
+    .library(name: "AppServer", targets: ["AppServer"]),
+  ],
   targets: [
     .target(name: "App", swiftSettings: library),
     .target(name: "AppServer", dependencies: ["App"], swiftSettings: library),

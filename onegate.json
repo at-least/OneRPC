@@ -1,0 +1,190 @@
+{
+  "systems": ["linux", "macOS"],
+  "parts": [
+    {
+      "part": "onerpc",
+      "only-on": "linux",
+      "checks": [
+        {
+          "check": "acceptance",
+          "why": "the acceptance tests use what a consumer can",
+          "refuse-lines": { "pattern": "@testable", "among": ["Tests/AcceptanceTests"] },
+          "fix": "a test that needs what is not public is a unit test: move it to Tests/OneRPCTests"
+        },
+        {
+          "check": "build",
+          "run": ["swift", "build", "--build-tests"],
+          "fix": "mend the build's errors above"
+        },
+        {
+          "check": "kotlin-lint",
+          "why": "runtime and main both declare the runtime in app.api, and read together each declaration is a second one, which leaves detekt's types unresolved, so each source set is read as Gradle compiles it",
+          "detekt": {
+            "source-sets": [
+              ["integration/kotlin/src/runtime"],
+              ["integration/kotlin/src/main", "integration/kotlin/src/test"]
+            ],
+            "jars": [
+              {
+                "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.4.10/kotlin-stdlib-2.4.10.jar",
+                "sha256": "4ec0293bc3751423b203f1d8493251c57c42e73eb6377a6b8560d0974ff0a6df",
+                "file": "integration/kotlin/build.gradle.kts",
+                "holds": "kotlin(\"jvm\") version \"2.4.10\""
+              },
+              {
+                "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.11.0/kotlinx-serialization-core-jvm-1.11.0.jar",
+                "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+                "file": "integration/kotlin/build.gradle.kts",
+                "holds": "\"org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0\""
+              },
+              {
+                "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.11.0/kotlinx-serialization-json-jvm-1.11.0.jar",
+                "sha256": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+                "file": "integration/kotlin/build.gradle.kts",
+                "holds": "\"org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0\""
+              },
+              {
+                "url": "https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar",
+                "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+                "file": "integration/kotlin/build.gradle.kts",
+                "holds": "\"junit:junit:4.13.2\""
+              }
+            ],
+            "jvm-target": "21",
+            "plant": { "kotlin-package": "app.api", "folder": "integration/kotlin/src/main/kotlin/app/api" }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "step": "test",
+          "why": "its tests read what they compare with across the repository",
+          "swift-test": { "package": ".", "targets": ["AcceptanceTests", "OneRPCTests"] },
+          "environment": { "ONERPC_UPDATE": "0" },
+          "always-runs": true
+        }
+      ]
+    },
+    {
+      "part": "apps",
+      "why": "the Swift apps' Foundation is each system's own, so their tests run on both; the other programs answer the same on both",
+      "checks": [
+        {
+          "check": "swift-tests-run-on-both",
+          "why": "a test an #if or the manifest leaves out is in no list of that system's tests, and its run passes",
+          "refuse-lines": {
+            "pattern": "^\\s*#if\\b|\\bexclude:|\\bsources:",
+            "among": [
+              "integration/reduced/Package.swift",
+              "integration/reduced/Tests",
+              "integration/swift/Package.swift",
+              "integration/swift/Tests"
+            ]
+          },
+          "fix": "have both systems build and run every test of the file"
+        },
+        {
+          "check": "typescript-tests-run",
+          "why": "node passes a run whose tests were skipped or are still to be written",
+          "refuse-lines": { "pattern": "\\b(skip|todo)\\b", "among": ["integration/typescript/test"] },
+          "only-on": "linux",
+          "fix": "have the test run and pass, or delete it; a line that names no such test is worded another way"
+        },
+        {
+          "check": "swift-build",
+          "run": ["swift", "build", "--build-tests", "--package-path", "integration/swift"],
+          "fix": "mend integration/swift's errors above"
+        },
+        {
+          "check": "reduced-build",
+          "run": ["swift", "build", "--build-tests", "--package-path", "integration/reduced"],
+          "fix": "mend integration/reduced's errors above: an API that lacks a kind of method has a file its empty handler, its call of oneRPCAnswer or its transport does not fit"
+        },
+        {
+          "check": "checks-build",
+          "run": ["swift", "build", "--build-tests", "--package-path", "checks"],
+          "only-on": "linux",
+          "fix": "mend the errors above of checks, the programs of this repository that the gate runs"
+        },
+        {
+          "check": "checks-test",
+          "swift-test": { "package": "checks", "targets": ["ReadmePackageTests"] },
+          "only-on": "linux"
+        }
+      ],
+      "steps": [
+        {
+          "step": "generated",
+          "run": ["swift", "test", "--filter", "theIntegrationProjectsHoldWhatTheModuleWritesNow"],
+          "environment": { "ONERPC_UPDATE": "0" },
+          "prints": ["Test run with 1 test "],
+          "only-on": "linux",
+          "always-runs": true,
+          "fix": "integration/ is stale: the module's tests run with ONERPC_UPDATE=1 rewrite it; or mend the module's test above"
+        },
+        {
+          "step": "swift",
+          "swift-test": { "package": "integration/swift", "targets": ["AppTests", "ServerTests"] },
+          "reads": ["integration/swift", "integration/wire.json"]
+        },
+        {
+          "step": "misused-transports",
+          "why": "a signed-out transport has no signed-in method's function, and a signed-in transport no signed-out one's",
+          "run": ["swift", "build", "--package-path", "integration/refused", "--target", "MisusedTransports"],
+          "must-fail": true,
+          "prints": [
+            "value of type 'Guest' has no member 'whoAmI'",
+            "value of type 'Session' has no member 'listShelves'"
+          ],
+          "only-on": "linux",
+          "reads": ["integration/refused", "integration/swift"],
+          "fix": "a signed-in method called on a signed-out transport, or a signed-out one on a signed-in transport, compiled, or the build failed of something else: mend what the writer writes, or the target"
+        },
+        {
+          "step": "missing-conformances",
+          "why": "a server that lacks the function of a method, or the body of a request no handler answers, is told so by the compiler",
+          "run": ["swift", "build", "--package-path", "integration/refused", "--target", "MissingConformances"],
+          "must-fail": true,
+          "prints": [
+            "protocol requires function 'putDraft",
+            "protocol requires function 'putNote",
+            "protocol requires function 'body(of:)"
+          ],
+          "only-on": "linux",
+          "reads": ["integration/refused", "integration/swift"],
+          "fix": "a handler with no function for a method, or a failure with no body(of:), compiled, or the build failed of something else: mend what the writer writes, or the target"
+        },
+        {
+          "step": "reduced",
+          "why": "each API that lacks a kind of method builds with an empty handler and transport of it, and one module answers two versions",
+          "swift-test": { "package": "integration/reduced", "targets": ["TwoVersionsTests"] },
+          "reads": ["integration/reduced"]
+        },
+        {
+          "step": "readme",
+          "run": ["swift", "run", "--skip-build", "--package-path", "checks", "readme-package"],
+          "tested-by": ["checks-test"],
+          "only-on": "linux",
+          "always-runs": true,
+          "fix": "mend what the last line above names"
+        },
+        {
+          "step": "kotlin",
+          "gradle-test": {
+            "project": "integration/kotlin",
+            "task": "test",
+            "sources": ["integration/kotlin/src/test"]
+          },
+          "only-on": "linux",
+          "reads": ["integration/kotlin", "integration/wire.json"]
+        },
+        {
+          "step": "typescript",
+          "node-test": { "among": ["integration/typescript/test"] },
+          "only-on": "linux",
+          "reads": ["integration/typescript"]
+        }
+      ]
+    }
+  ]
+}

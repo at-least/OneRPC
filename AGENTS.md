@@ -5,11 +5,11 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
 ## Documents
 
 - README.md says nothing of how OneRPC is built or tested, and this file nothing of how it is used. What a test or a
-  step of the gate checks is said by its name and its comment, in no document.
+  step of the gate checks is said by its name and by its `why` in `onegate.json`, in no document.
 - README.md's code blocks are a package the gate builds and runs (the step `readme`): a block is a file of it when its
-  first line is `// <path>.swift`, and `consumerFiles` in `Gate/Sources/OneRPCGate/Readings.swift` finds the manifest
-  and the commands. Its other code blocks are compiled by nobody: check them by hand against the runtime when a name
-  in them changes.
+  first line is `// <path>.swift`, and `consumerFiles` in `checks/Sources/readme-package/ConsumerFiles.swift` finds the
+  manifest and the commands. Its other code blocks are compiled by nobody: check them by hand against the runtime when a
+  name in them changes.
 
 ## Where things are
 
@@ -32,8 +32,12 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
   odd just below 2^53.
 - `integration/reduced`: two APIs that lack a kind of method, the versions `v1` and `v2` of its `Schema/`. Its
   `TwoVersions`, written by hand, answers both side by side, as a server of two versions does.
-- `Gate/`: the gate, a package of its own on [OneGate](https://github.com/at-least/OneGate). `Gate.swift` lists its
-  parts and `Apps.swift` the steps of `apps`, with the system that runs each and the files it reads.
+- `integration/refused`: what a compiler has to refuse of the files in `integration/swift`, a target for each kind of
+  mistake. No target of it builds, and the gate holds each to the errors it fails with.
+- `onegate.json`: the gate, which [OneGate](https://github.com/at-least/OneGate)'s program `onegate` runs, with the
+  system that runs each step and the files it reads. `onegate.Dockerfile` is what a whole run on Linux runs in.
+- `checks/`: what the gate runs of this repository's own that `onegate.json` cannot say, a package of its own, so that a
+  project which takes OneRPC does not resolve what it depends on.
 
 ## After a change of the runtime or of a writer
 
@@ -44,21 +48,25 @@ built with the text the first run wrote. The gate checks these files and never r
 ## Gate
 
 ```
-gate test          # before each commit, on this machine's system
-gate test --all    # before a tag, once on a machine of one's own
-gate passed        # before a tag: GitHub's machines passed HEAD, on Linux and on macOS
+onegate test          # before each commit, on this machine's system
+onegate test --all    # before a tag, once on a machine of one's own
+onegate passed        # before a tag: HEAD passed the whole gate, on Linux and on macOS
 ```
 
-GitHub's machines run the whole gate for each push to main or to a branch `mac/<subject>`
-(`.github/workflows/gate.yml`).
+Each push to main has the whole gate run: Linux's on GitHub's machine (`.github/workflows/gate.yml`), macOS's on the
+mini, by its `onegate test-main`.
 
 ## On macOS
 
 - Linux runs every step, the Mac `swift` and `reduced` alone: the apps' Foundation is the system's own, and a wire test
-  can pass on Linux and fail on the Mac. On Linux `gate test` so gives no word of the Mac's.
-- A change to `integration/swift`, `integration/reduced`, `integration/wire.json` or `Sources/Runtime/` is pushed first
-  to a branch `mac/<subject>`, for the Mac's word before main has it. Once `gate passed` holds for the commit, main
-  fast-forwards to it: GitHub does not run it again, as the pass is noted on the commit.
+  can pass on Linux and fail on the Mac. On Linux `onegate test` so gives no word of the Mac's.
+- A change to `integration/swift`, `integration/reduced`, `integration/wire.json` or `Sources/Runtime/` is run on the
+  mini before main has it, from lab in a copy of the tree, uncommitted files too:
+
+  ```
+  rsync -a --delete --exclude .build --exclude build --exclude node_modules ./ mini:.cache/onegate-gate/OneRPC/
+  ssh mini 'zsh -lc "cd .cache/onegate-gate/OneRPC && onegate test"'
+  ```
 
 ## A version's tag
 

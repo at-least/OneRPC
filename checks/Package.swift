@@ -1,0 +1,27 @@
+// swift-tools-version: 6.2
+// What the gate runs of this repository's own that onegate.json cannot say. Its own package: an app that takes OneRPC
+// does not resolve what this depends on.
+import PackageDescription
+
+let strict: [SwiftSetting] = [
+  .treatAllWarnings(as: .error), .enableUpcomingFeature("ExistentialAny"),
+  .enableUpcomingFeature("MemberImportVisibility"),
+  .enableUpcomingFeature("InternalImportsByDefault"),
+  .strictMemorySafety(),
+]
+
+let package = Package(
+  name: "onerpc-checks",
+  platforms: [.macOS(.v15)],
+  dependencies: [
+    .package(url: "https://github.com/at-least/ProcessRunner.git", exact: "0.1.0")
+  ],
+  targets: [
+    .executableTarget(
+      name: "readme-package",
+      dependencies: [.product(name: "ProcessRunner", package: "ProcessRunner")],
+      swiftSettings: strict),
+    .testTarget(
+      name: "ReadmePackageTests", dependencies: ["readme-package"], swiftSettings: strict),
+  ]
+)

@@ -1,11 +1,11 @@
 name: gate
 on:
   push:
-    branches: [main, "mac/**"]
+    branches: [main]
 permissions:
   contents: write
 jobs:
   gate:
-    uses: at-least/OneGate/.github/workflows/gate-on-github.yml@v0.28.2
+    uses: at-least/OneGate/.github/workflows/gate-on-github.yml@released
     with:
-      systems: '["Linux", "macOS"]'
+      systems: '["Linux"]'
