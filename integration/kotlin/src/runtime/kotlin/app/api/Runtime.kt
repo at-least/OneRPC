@@ -345,8 +345,8 @@ private fun <I> body(input: I, method: String, serializer: KSerializer<I>): Stri
 // OneRPC writes what is above into every Kotlin file as it is, with the file's package, and for a
 // library internal in place of each top-level public. Below is what it writes for the schema of
 // stubSchema in Tests/OneRPCTests/IntegrationTests.swift, which ONERPC_UPDATE=1 swift test
-// writes here: a method of each kind of caller, one enum of structs and the error body, so that
-// each part above is called.
+// writes here: it declares ONERPC_PATH_PREFIX and OneRPCErrorBody, which the part above names, and
+// uses the imports that part does not.
 
 /** What every method's path starts with, relative to the server's base URL. */
 private const val ONERPC_PATH_PREFIX = "v1/"

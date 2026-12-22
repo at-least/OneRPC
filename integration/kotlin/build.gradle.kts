@@ -17,7 +17,7 @@ val app by sourceSets.creating { kotlin.srcDir("src/main/kotlin") }
 
 configurations[app.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 
-// Runtime.kt, written into every Kotlin file as it is, with the smallest API's part below it: an
+// Runtime.kt, written into every Kotlin file as it is, with a small API's part below it: an
 // API that lacks a shape leaves a private part of it uncalled, which this build, taking warnings as
 // errors, shows warns of nothing
 val runtime by sourceSets.creating

@@ -225,11 +225,12 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling, and Foundation
   (Swift 6.4) only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
   `Int64` and drops some fractions. Neither app writes such a spelling.
-- Each language reads with its platform's decoder, and these differ on what none of OneRPC's files writes. Kotlin skips
-  what stands under a key the schema does not name with no look at whether it is JSON (`{"extra":{bad}}`), and reads a
-  string with half of a character (`"\uD83D"`) as it is, where Swift and TypeScript read neither body. Swift skips a byte
-  order mark before the body, which Kotlin and TypeScript refuse. What TypeScript's does is under
-  [TypeScript](#typescript).
+- Each language reads with its platform's decoder, and these differ on what none of OneRPC's files writes. Three things
+  Kotlin reads are in bodies neither Swift nor TypeScript reads: what stands under a key the schema does not name is
+  skipped with no look at whether it is JSON (`{"extra":{bad}}`); in what stands under the case of an enum of structs a
+  second time, a word with no quotes passes for a value (`{"link":{"url":"u"},"link":bad}`); and a string with half of a
+  character (`"\uD83D"`) is read as it is. Swift skips a byte order mark before the body, which Kotlin and TypeScript
+  refuse. What TypeScript's does is under [TypeScript](#typescript).
 
 ### Time
 

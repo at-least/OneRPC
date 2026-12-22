@@ -434,12 +434,27 @@ class ApiClientTest {
         assertEquals("OneRPCRequest(POST v1/PutNote, 9 characters)", "$request")
     }
 
-    // The next three are what README.md says Kotlin's decoder does apart from the others.
+    // From here on is what README.md says Kotlin's decoder does apart from the others.
     @Test
     fun whatStandsUnderAnUnknownKeyIsSkippedWithNoLookAtWhetherItIsJSON() {
         val body = """{"name":"ann","since":1500,"extra":{bad}}"""
         assertEquals("ann", result { transport(200, body).whoAmI() }.name)
         result { transport(200, """{"x": unquoted}""").ping() }
+    }
+
+    @Test
+    fun aWordWithNoQuotesPassesForAValueUnderACaseWrittenASecondTimeAndOtherTextThatIsNoJSONIsRefused() {
+        fun board(second: String) =
+            """{"first":{"link":{"url":"u"},"link":$second},"all":[],"slots":[]}"""
+        for (second in listOf("bad", "123abc", """{"url":[bad]}""")) {
+            val read = OneRPCJson.decodeFromString(serializer<Board>(), board(second))
+            assertEquals(second, Attachment.link(Link("u")), read.first)
+        }
+        for (second in listOf("{bad}", "[1 2]", """{"url" 1}""")) {
+            assertThrows(second, IllegalArgumentException::class.java) {
+                OneRPCJson.decodeFromString(serializer<Board>(), board(second))
+            }
+        }
     }
 
     @Test

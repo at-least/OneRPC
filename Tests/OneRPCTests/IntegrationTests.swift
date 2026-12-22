@@ -130,9 +130,10 @@ func typeScriptRuntimeWithStub() throws -> String {
 let kotlinRuntimeFile = "integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt"
 let kotlinRuntimeEnd = "// OneRPC writes what is above into every Kotlin file as it is"
 
-/// The schema whose part Runtime.kt and Runtime.ts end with: a method of each kind of caller, an enum of structs and the error body, so that the
-/// runtime and each of its imports are called where the source set compiles and detekt reads them. Its names are one letter long,
-/// so that each line the writer writes for it fits the standard's 100 columns, as Runtime.kt is held to the standard.
+/// The schema whose part Runtime.kt and Runtime.ts end with: a method of each kind of caller, an enum of structs and the
+/// error body, so that what a runtime takes from a schema's part is declared, and each of Runtime.kt's imports is used,
+/// where the source set compiles and detekt reads them. Its names are one letter long, so that each line the writer
+/// writes for it fits the standard's 100 columns, as Runtime.kt is held to the standard.
 let stubSchema = """
   struct E: Error { var code: String }
   enum C { case e(E), f(E) }

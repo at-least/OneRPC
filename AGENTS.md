@@ -18,9 +18,9 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
 - The runtime is what every generated file holds whatever the schema, kept as code this repository compiles:
   - Swift: `Sources/Runtime/API/Runtime.swift` and `Sources/Runtime/Server/Runtime.swift`, each a target of its own,
     which every API file and every server file ends with. `Stub.swift` beside the first stands for a schema's part.
-  - Kotlin: `integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt`, above the line in it that says so; below is the
-    smallest schema's part, so that each of its parts is called. That part is what the writer writes for a schema of
-    one-letter names, whose lines fit the layout's width. A generated file takes its own package and, for a library,
+  - Kotlin: `integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt`, above the line in it that says so; below is a small
+    schema's part, which declares what the runtime names of a schema's. That part is what the writer writes for a schema
+    of one-letter names, whose lines fit the layout's width. A generated file takes its own package and, for a library,
     `internal` in place of each top-level `public`.
   - TypeScript: `integration/typescript/src/Runtime.ts`, with the same schema's part below the same line.
 - `integration/swift/Schema/v1/Wire.swift`: the schema the wire format is tested on. Its fields hold every shape
