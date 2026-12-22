@@ -698,10 +698,10 @@ private fun Decoder.notOneCase(cases: SerialDescriptor, hasSeveral: Boolean): On
 }
 
 /**
- * " at path: $.updated", which [place] reads; nothing where the library tells none. It tells a path
- * only where a read fails, so two are asked for: a JsonElement, which is read again, is not both an
- * object and a list, and in a text neither follows a value, but in one that is no JSON. The path of
- * a JsonElement begins at the innermost object or list of it.
+ * " at path: $.updated", which [oneRPCWhyUnread] reads; nothing where the library tells none. It
+ * tells a path only where a read fails, so two are asked for: a JsonElement, which is read again,
+ * is not both an object and a list, and in a text neither follows a value, but in one that is no
+ * JSON. The path of a JsonElement begins at the innermost object or list of it.
  */
 private fun Decoder.pathOfTheValueRead(): String =
     try {
