@@ -61,14 +61,7 @@ mini, by its `onegate test-main`.
 - `onegate.json` says which steps the Mac runs, those not `only-on` Linux, and why it runs them. `onegate test` on Linux
   gives no word of the Mac's.
 - A change to a file such a step `reads` is run on the mini before main has it, once the generated files are written
-  again: in a copy of the tree there, uncommitted files too, a new folder for each run, which stays when the gate fails
-  and is then removed by hand:
-
-  ```
-  at=$(ssh mini mktemp -d)
-  rsync -a --exclude .build --exclude build --exclude node_modules ./ "mini:$at/OneRPC/"
-  ssh mini "zsh -lc 'cd $at/OneRPC && onegate test'" && ssh mini "rm -rf $at"
-  ```
+  again: `on-mini onegate test` in the checkout on boss, which takes along what is not committed yet.
 
 ## A version's tag
 
