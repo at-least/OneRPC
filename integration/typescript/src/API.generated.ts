@@ -786,6 +786,8 @@ export namespace PutNote {
 
   /** The shelf with the note on it. */
   export interface Output {
+    /** How many notes are on it. */
+    readonly noteCount?: number | undefined;
     readonly shelf: Shelf;
   }
 }
@@ -1337,12 +1339,16 @@ function PutNote$Input$write(value: PutNote.Input): string {
 function PutNote$Output$read(json: unknown): PutNote.Output {
   const fields = read.fields(json);
   return {
+    noteCount: read.optionalField(fields, "shelf.notes", read.whole),
     shelf: read.field(fields, "shelf", Shelf$read),
   };
 }
 
 function PutNote$Output$write(value: PutNote.Output): string {
-  return write.fields([write.field("shelf", value.shelf, Shelf$write)]);
+  return write.fields([
+    write.optionalField("shelf.notes", value.noteCount, write.whole),
+    write.field("shelf", value.shelf, Shelf$write),
+  ]);
 }
 
 function PutDraft$Input$read(json: unknown): PutDraft.Input {

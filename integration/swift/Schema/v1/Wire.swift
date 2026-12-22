@@ -113,7 +113,15 @@ enum PutNote: SignedIn {
 
   /// The shelf with the note on it.
   struct Output {
+    // named on the wire as a path through the field below, and before it, as the first that fits is not the one taken
+    /// How many notes are on it.
+    var noteCount: Int?
     var shelf: Shelf
+
+    enum CodingKeys: String, CodingKey {
+      case noteCount = "shelf.notes"
+      case shelf
+    }
   }
 }
 

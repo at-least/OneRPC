@@ -1063,15 +1063,20 @@ public enum API: Sendable {
 
     /// The shelf with the note on it.
     public struct Output: Codable, Hashable, Sendable {
+      /// How many notes are on it.
+      public var noteCount: Int?
       public var shelf: Shelf
 
       public init(
+        noteCount: Int? = nil,
         shelf: Shelf
       ) {
+        self.noteCount = noteCount
         self.shelf = shelf
       }
 
       enum CodingKeys: String, CodingKey {
+        case noteCount = "shelf.notes"
         case shelf = "shelf"
       }
     }

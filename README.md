@@ -892,8 +892,8 @@ Foundation's decoder gives no place in `the body: not JSON, or a number its fiel
 for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.
 
 In Kotlin `place` is null for the body itself and where its syntax is wrong, and `problem` is `missing`, what a time is,
-what an empty body is, or `not JSON of what goes there`, as Kotlin's decoder tells the rest apart only in a message that
-quotes the body. In TypeScript `why` is one text of both parts.
+what an empty body is, or `not JSON of what goes there`, as Kotlin's decoder tells most of the rest apart only in a
+message that quotes the body. In TypeScript `why` is one text of both parts.
 
 ## The generated files
 

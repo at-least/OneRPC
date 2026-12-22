@@ -101,35 +101,37 @@ private object OneRPCBooleanSerializer : KSerializer<Boolean> {
 }
 
 /**
- * What [value] makes of a JSON number, true or false, refused in the words of [refusal] where it
- * has some. A number in quotes is a string and refused, as Swift refuses it, though
- * kotlinx.serialization's own decodeLong, decodeDouble and decodeBoolean take it.
+ * What [value] makes of a JSON number, true or false, refused in the words of [refusal]. A number
+ * in quotes is a string and refused, as Swift refuses it, though kotlinx.serialization's own
+ * decodeLong, decodeDouble and decodeBoolean take it.
  */
 private fun <T : Any> Decoder.literal(
-    refusal: String? = null,
+    refusal: String = "a value the field cannot hold",
     value: (text: String) -> T?,
 ): T {
     val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
     val read = element?.takeUnless { it.isString }?.content?.let(value)
     if (read != null) return read
     val found = if (element is kotlinx.serialization.json.JsonNull) ONERPC_FOUND_NULL else ""
-    require(refusal == null) { refusal + found + pathOfTheValueRead() }
-    // refuses what follows the value, in a message with the value's path, which a message from here
-    // has not
-    decodeLong()
-    throw IllegalArgumentException("not the number, true or false that goes here")
+    throw kotlinx.serialization.SerializationException(refusal + found + pathOfTheValueRead())
 }
 
 /**
- * " at path: $.updated", in the library's words, which [place] reads; nothing where it has none.
+ * " at path: $.updated", which [place] reads; nothing where the library tells none. It tells a path
+ * only where a read fails, so two are asked for: a JsonElement, which is read again, is not both an
+ * object and a list, and in a text neither follows a value, but in one that is no JSON. The path of
+ * a JsonElement begins at the innermost object or list of it.
  */
 private fun Decoder.pathOfTheValueRead(): String =
     try {
-        decodeLong()
+        beginStructure(serializer<OneRPCNothing>().descriptor)
+        beginStructure(serializer<List<Long>>().descriptor)
         ""
     } catch (expected: IllegalArgumentException) {
         val message = expected.message.orEmpty().substringBefore("\nJSON input:")
-        message.lastIndexOf(" at path: $").takeIf { it >= 0 }?.let(message::substring).orEmpty()
+        // kotlinx.serialization says element for a JsonElement before its 1.11
+        val path = ".* at (?:path|element): ([$].*)".toRegex().find(message)?.groupValues?.get(1)
+        path?.let { " at path: $it" }.orEmpty()
     }
 
 /** What a value that is no time is told. */
@@ -293,7 +295,7 @@ private fun misfit(e: IllegalArgumentException, serializer: KSerializer<*>): One
             e.message.orEmpty().startsWith(ONERPC_NOT_A_TIME + ONERPC_FOUND_NULL) ->
                 ONERPC_NOT_A_TIME + ONERPC_FOUND_NULL
             e.message.orEmpty().startsWith(ONERPC_NOT_A_TIME) -> ONERPC_NOT_A_TIME
-            // the decoder tells the rest apart in its message alone, which quotes the body
+            // the decoder tells most of the rest apart in its message alone, which quotes the body
             else -> "not JSON of what goes there"
         }
     return OneRPCMisfit(place(e, serializer), problem)
@@ -305,25 +307,33 @@ private fun misfit(e: IllegalArgumentException, serializer: KSerializer<*>): One
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): String? {
-    var rest =
+    val path =
         e.message.orEmpty().substringBefore("\nJSON input:").substringAfterLast("at path: $", "")
-    var type = serializer.descriptor
-    var place = ""
-    while (rest.isNotEmpty()) {
-        val index = "^\\[[0-9]+]".toRegex().find(rest)?.value
-        val isList = type.kind == kotlinx.serialization.descriptors.StructureKind.LIST
-        val names = (0 until type.elementsCount).map { type.getElementName(it) }
-        val name = names.filter { rest.startsWith(".$it") }.maxByOrNull { it.length }
-        val key = if (isList) index else name?.let { ".$it" }
-        if (key == null) break
-        place += key
-        rest = rest.removePrefix(key)
-        type = type.getElementDescriptor(if (isList) 0 else names.indexOf(name))
-    }
     // the path of a missing key is its holder's
     val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
-    if (missing != null) place += ".$missing"
+    val place = serializer.descriptor.startOf(path) + missing?.let { ".$it" }.orEmpty()
     return place.removePrefix(".").ifEmpty { null }
+}
+
+/**
+ * The longest start of [path] that is a path in this type. Each field whose name [path] starts with
+ * is followed, as a JSON name may hold a dot: shelf.notes[0].id is in the field shelf though a
+ * field shelf.notes stands beside it.
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private fun SerialDescriptor.startOf(path: String): String {
+    val isList = kind == kotlinx.serialization.descriptors.StructureKind.LIST
+    val index = "^\\[[0-9]+]".toRegex().find(path)?.value
+    val fields = (0 until elementsCount).map { ".${getElementName(it)}" }
+    val steps = if (isList) listOfNotNull(index) else fields
+    return steps
+        .withIndex()
+        .filter { (_, step) -> path.startsWith(step) }
+        .map { (element, step) ->
+            step + getElementDescriptor(element).startOf(path.removePrefix(step))
+        }
+        .maxByOrNull { it.length }
+        .orEmpty()
 }
 
 private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
@@ -913,6 +923,8 @@ internal object PutNote {
     /** The shelf with the note on it. */
     @Serializable
     public data class Output(
+        /** How many notes are on it. */
+        @SerialName("shelf.notes") @Serializable(with = OneRPCLongSerializer::class) public val noteCount: Long? = null,
         @SerialName("shelf") public val shelf: Shelf,
     )
 }

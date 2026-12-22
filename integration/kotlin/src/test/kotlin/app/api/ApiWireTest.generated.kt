@@ -110,7 +110,7 @@ class ApiWireTest {
         each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"shelf\":\"\"}") { json ->
             assertEquals("PutNote.Input from $json", PutNote.Input(note = Note(id = "", body = "", pinned = false, tags = emptyList(), length = 0L, revision = 0L, edits = emptyList(), flags = emptyList(), words = 0L, marks = emptyList()), shelf = ""), decoded(serializer<PutNote.Input>(), json))
         }
-        each("{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"zz_key_this_build_does_not_know\":1,\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}") { json ->
+        each("{\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"shelf.notes\":null,\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}", "{\"zz_key_this_build_does_not_know\":1,\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}") { json ->
             assertEquals("PutNote.Output from $json", PutNote.Output(shelf = Shelf(name = "", notes = emptyList(), weight = 0.0, heights = emptyList(), rows = emptyList(), slots = emptyList())), decoded(serializer<PutNote.Output>(), json))
         }
         each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}", "{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0,\"attachment\":null}", "{\"zz_key_this_build_does_not_know\":1,\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":0}") { json ->
@@ -221,6 +221,9 @@ class ApiWireTest {
         }
         each("{\"updated\":\"1\",\"title\":\"\",\"albums\":[]}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<Catalog>(), json) }
+        }
+        each("{\"shelf.notes\":\"1\",\"shelf\":{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}}") { json ->
+            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<PutNote.Output>(), json) }
         }
         each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":\"1\"}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<PutDraft.Input>(), json) }

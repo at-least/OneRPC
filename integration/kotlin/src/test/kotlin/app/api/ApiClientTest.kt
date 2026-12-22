@@ -103,11 +103,14 @@ class ApiClientTest {
         val output = result {
             transport(
                     200,
-                    OneRPCJson.encodeToString(serializer<PutNote.Output>(), PutNote.Output(shelf)),
+                    OneRPCJson.encodeToString(
+                        serializer<PutNote.Output>(),
+                        PutNote.Output(shelf = shelf),
+                    ),
                 )
                 .putNote(input)
         }
-        assertEquals(PutNote.Output(shelf), output)
+        assertEquals(PutNote.Output(shelf = shelf), output)
         assertEquals(1, sent.size)
         assertEquals(OneRPCVerb.POST, sent[0].verb)
         assertEquals("PutNote", sent[0].name)
@@ -241,7 +244,8 @@ class ApiClientTest {
                 """{"shelves":[{"weight":"at path: ${'$'}912345678\nJSON input:"}]}""" to
                     "shelves[0].weight",
                 """{"shelves":[{"weight":"912345678\nJSON input:"}]}""" to "shelves[0].weight",
-                """{"shelves":[{"weight":"912345678" 912345678}]}""" to null,
+                """{"shelves":[{"weight":"912345678" 912345678}]}""" to "shelves[0].weight",
+                """{"shelves":[{"weight":"912345678"{912345678}]}""" to "shelves[0].weight",
                 """{"shelves":[{"heights":[1,"912345678"]}]}""" to "shelves[0].heights[1]",
                 """{"url_path":{"912345678":1}}""" to "url_path",
                 """{"shelves":[{"attachment":{"912345678":{"url":"912345678"}}}]}""" to
@@ -271,6 +275,92 @@ class ApiClientTest {
                 thrown.message,
             )
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
+        }
+    }
+
+    @Test
+    fun aFieldIsToldByItsWholePathWhereAnotherFieldsJsonNameIsTheStartOfThatPath() {
+        val places =
+            mapOf(
+                """{"shelf":{"notes":[{"id":1}]}}""" to "shelf.notes[0].id",
+                """{"shelf":{"notes":[{}]}}""" to "shelf.notes[0].id",
+                """{"shelf.notes":"one"}""" to "shelf.notes",
+            )
+        for ((body, place) in places) {
+            val thrown =
+                assertThrows(body, OneRPCUnreadableAnswer::class.java) {
+                    result {
+                        transport(200, body).putNote(PutNote.Input(note = note("n1"), shelf = ""))
+                    }
+                }
+            assertEquals(body, place, thrown.why.place)
+        }
+    }
+
+    /** What an app reads of its own with OneRPCJson, from a text or from a JsonElement it holds. */
+    @Test
+    fun aNumberATimeOrABooleanThatIsRefusedIsToldWithItsPathFromATextAndFromAJsonElement() {
+        val time = "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
+        val value = "a value the field cannot hold"
+        val refused =
+            listOf(
+                Triple(serializer<Catalog>(), """{"updated":"1500"}""", "$time at path: $.updated"),
+                Triple(
+                    serializer<Catalog>(),
+                    """{"updated":253402300800000}""",
+                    "$time at path: $.updated",
+                ),
+                Triple(serializer<Photo>(), """{"width":"5"}""", "$value at path: $.width"),
+                Triple(serializer<Photo>(), """{"width":1.5}""", "$value at path: $.width"),
+                Triple(
+                    serializer<Photo>(),
+                    """{"width":null}""",
+                    "$value, found null at path: $.width",
+                ),
+                Triple(serializer<Photo>(), """{"width":{}}""", "$value at path: $.width"),
+                Triple(serializer<Album>(), """{"rating":"5"}""", "$value at path: $.rating"),
+                Triple(serializer<Album>(), """{"isReissue":1}""", "$value at path: $.isReissue"),
+                Triple(
+                    serializer<Album>(),
+                    """{"isReissue":"true"}""",
+                    "$value at path: $.isReissue",
+                ),
+            )
+        for ((type, json, told) in refused) {
+            val fromText =
+                assertThrows(json, IllegalArgumentException::class.java) {
+                    OneRPCJson.decodeFromString(type, json)
+                }
+            val element = OneRPCJson.parseToJsonElement(json)
+            val fromElement =
+                assertThrows(json, IllegalArgumentException::class.java) {
+                    OneRPCJson.decodeFromJsonElement(type, element)
+                }
+            assertEquals(json, told, fromText.message)
+            assertEquals(json, told, fromElement.message)
+        }
+    }
+
+    @Test
+    fun aJsonElementsPathIsTheLibrarysWhichBeginsAtTheInnermostObject() {
+        val catalog = """{"albums":[{"rating":"5"}]}"""
+        val thrown =
+            assertThrows(IllegalArgumentException::class.java) {
+                val element = OneRPCJson.parseToJsonElement(catalog)
+                OneRPCJson.decodeFromJsonElement(serializer<Catalog>(), element)
+            }
+        assertEquals("a value the field cannot hold at path: $.rating", thrown.message)
+    }
+
+    /**
+     * It ended in an IndexOutOfBoundsException, which an app that reads its own JSON does not
+     * catch.
+     */
+    @Test
+    fun aJsonElementThatIsAnEnumOfStructsWithNoCaseIsRefused() {
+        val nothing = OneRPCJson.parseToJsonElement("{}")
+        assertThrows(IllegalArgumentException::class.java) {
+            OneRPCJson.decodeFromJsonElement(serializer<Attachment>(), nothing)
         }
     }
 
