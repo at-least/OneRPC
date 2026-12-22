@@ -405,17 +405,32 @@ struct APIClientTests {
     }
   }
 
-  /// The decoder takes one of the two, the string or the number: the number is found only where it took that.
+  /// The decoder takes one of the two, the string or the number: the refused one is found only where it took that.
   @Test func theKindFoundUnderAKeyWrittenTwiceIsOfTheValueTheDecoderTook() {
-    var refusals: [OneRPCMisfit] = []
-    for fields in [#""url":"u","url":1"#, #""url":1,"url":"u""#] {
-      let body = Data("{\(fields)}".utf8)
-      do { _ = try JSONDecoder().decode(API.Link.self, from: body) } catch {
-        refusals.append(OneRPCWire.whyUnread(error, of: body))
+    func refusals<Read: Decodable>(_: Read.Type) -> [String] {
+      [#"{"url":"u","url":1}"#, #"{"url":1,"url":"u"}"#].compactMap { text in
+        let body = Data(text.utf8)
+        do { _ = try JSONDecoder().decode(Read.self, from: body) } catch {
+          return OneRPCWire.whyUnread(error, of: body).description
+        }
+        return nil
       }
     }
+    #expect(refusals(API.Link.self) == ["url: expected a string, found a number"])
+    // the decoder reads a dictionary of a project's own in another way than an object's fields
     #expect(
-      refusals == [OneRPCMisfit(place: "url", problem: "expected a string, found a number")])
+      refusals([String: Int].self)
+        == ["url: expected a whole number from -2^63 to 2^63 - 1, found a string"])
+  }
+
+  /// A type's refusal may be a typeMismatch of something else than the kind, as of two keys in an enum whose Codable
+  /// Swift writes: "expected an object" alone would read as if another kind had been found.
+  @Test func theKindFoundIsToldWhereItIsTheKindThatGoesThereToo() {
+    let error = DecodingError.typeMismatch(
+      API.Link.self, .init(codingPath: [], debugDescription: "One key goes there."))
+    #expect(
+      OneRPCWire.whyUnread(error, of: Data("{}".utf8))
+        == OneRPCMisfit(place: nil, problem: "expected an object, found an object"))
   }
 
   /// The body beside an error may be another than the one it was thrown for.

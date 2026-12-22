@@ -671,9 +671,11 @@ do {
 
 The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
 of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), and `Nothing`, what a
-body with no field is read as. `OneRPCWire.encoder`
-writes what the wire tests hold, so a project may store its own JSON with it, and a change of how it writes is a change
-of the wire.
+body with no field is read as. `whyUnread` reads the kind of what was found from `body` itself, at the place the error
+names, as a `JSONDecoder` with no setting reads it: given an error of another body, or of a decoder set to read other
+keys than the body's (`convertFromSnakeCase`) or more than JSON (`allowsJSON5`), it says what goes there alone,
+`firstName: expected a string`. `OneRPCWire.encoder` writes what the wire tests hold, so a project may store its own JSON
+with it, and a change of how it writes is a change of the wire.
 
 ## TypeScript
 
