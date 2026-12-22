@@ -331,27 +331,45 @@ class ApiClientTest {
         }
     }
 
+    /**
+     * A class the app wrote itself, each of whose first two fields has the path of one in shelf.
+     */
     @Serializable
     private data class Sign(
         @SerialName("shelf.title") val title: String? = null,
+        @SerialName("shelf.gain") val gain: Gain? = null,
         val shelf: Shelf = Shelf(),
     ) {
-        @Serializable data class Shelf(val title: List<String> = emptyList())
+        @Serializable
+        data class Shelf(
+            val title: List<String> = emptyList(),
+            val gain: List<String> = emptyList(),
+        )
     }
 
-    /** Where both values are of another kind, the text does not say which the library refused. */
     @Test
-    fun ofTwoFieldsOfOnePathTheFirstDeclaredIsToldWhereBothValuesAreOfAnotherKind() {
+    fun ofTwoFieldsOfOnePathANullThatMayStandAtTheFirstIsNotToldAsTheRefusedValue() {
+        val found = "expected an array, found a number"
         val whys =
             mapOf(
                 """{"shelf.title":null,"shelf":{"title":912345678}}""" to
-                    OneRPCMisfit("shelf.title", "expected an array, found a number"),
-                """{"shelf":{"title":true},"shelf.title":912345678}""" to
-                    OneRPCMisfit("shelf.title", "expected a string, found a number"),
+                    OneRPCMisfit("shelf.title", found),
+                """{"shelf.gain":null,"shelf":{"gain":912345678}}""" to
+                    OneRPCMisfit("shelf.gain", found),
             )
         for ((text, why) in whys) {
             assertEquals(text, why, whyUnread(text, serializer<Sign>()))
         }
+    }
+
+    /** The library's error does not say which of the two it refused. */
+    @Test
+    fun ofTwoFieldsOfOnePathTheFirstDeclaredIsToldWhereBothValuesAreOfAnotherKind() {
+        val text = """{"shelf":{"title":true},"shelf.title":912345678}"""
+        assertEquals(
+            OneRPCMisfit("shelf.title", "expected a string, found a number"),
+            whyUnread(text, serializer<Sign>()),
+        )
     }
 
     /**
@@ -554,6 +572,12 @@ class ApiClientTest {
         LIGHT,
     }
 
+    @JvmInline @Serializable private value class Gain(val level: ULong)
+
+    @JvmInline @Serializable private value class Room(val size: Size)
+
+    @Serializable private data class Size(val seats: Int)
+
     /** A class the app wrote itself: the library reads its number and boolean, not the runtime. */
     @Serializable
     private data class Settings(
@@ -561,6 +585,8 @@ class ApiClientTest {
         val muted: Boolean = false,
         val title: String = "",
         val theme: Theme = Theme.DARK,
+        val gain: Gain = Gain(0u),
+        val room: Room = Room(Size(seats = 0)),
     )
 
     /**
@@ -579,6 +605,10 @@ class ApiClientTest {
                     OneRPCMisfit("muted", "expected true or false, found a string"),
                 """{"title":[912345678]}""" to
                     OneRPCMisfit("title", "expected a string, found an array"),
+                // a value class is written as what it holds
+                """{"gain":"loud"}""" to OneRPCMisfit("gain", "expected a number, found a string"),
+                """{"room":{"seats":"many"}}""" to
+                    OneRPCMisfit("room.seats", "expected a number, found a string"),
                 """{"theme":912345678}""" to OneRPCMisfit("theme", notJson),
                 """{"theme":"912345678"}""" to OneRPCMisfit(null, notJson),
             )

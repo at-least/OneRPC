@@ -378,10 +378,8 @@ private class OneRPCReached(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     fun otherKind(): String? {
         if (type.nullable in ONERPC_OWN_TYPES) return null
-        // a known value is a class of its own around its string
-        val kind = if (type.isInline) type.getElementDescriptor(0).kind else type.kind
         val wanted =
-            when (kind) {
+            when (type.kind) {
                 PrimitiveKind.STRING -> "a string"
                 // these are of a class the app wrote itself: a schema's are the runtime's own
                 PrimitiveKind.BOOLEAN -> ONERPC_TRUE_OR_FALSE
@@ -422,6 +420,11 @@ private val ONERPC_OWN_TYPES =
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 private fun SerialDescriptor.reached(path: String, json: JsonElement?): OneRPCReached {
+    // a value class is written as what it holds: a known value is one, around its string
+    if (isInline) {
+        val held = getElementDescriptor(0)
+        return (if (isNullable) held.nullable else held).reached(path, json)
+    }
     fun inside(step: String, element: Int, value: JsonElement?): OneRPCReached? {
         if (!path.startsWith(step)) return null
         val rest = getElementDescriptor(element).reached(path.removePrefix(step), value)
