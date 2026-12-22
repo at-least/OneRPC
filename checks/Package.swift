@@ -14,7 +14,7 @@ let package = Package(
   name: "onerpc-checks",
   platforms: [.macOS(.v15)],
   dependencies: [
-    .package(url: "https://github.com/at-least/ProcessRunner.git", exact: "0.1.0")
+    .package(url: "https://github.com/at-least/ProcessRunner.git", exact: "0.4.0")
   ],
   targets: [
     .executableTarget(
@@ -22,6 +22,8 @@ let package = Package(
       dependencies: [.product(name: "ProcessRunner", package: "ProcessRunner")],
       swiftSettings: strict),
     .testTarget(
-      name: "ReadmePackageTests", dependencies: ["readme-package"], swiftSettings: strict),
+      name: "ReadmePackageTests",
+      dependencies: ["readme-package", .product(name: "ProcessRunner", package: "ProcessRunner")],
+      swiftSettings: strict),
   ]
 )
