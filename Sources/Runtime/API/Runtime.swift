@@ -235,11 +235,11 @@ public enum OneRPCWire: Sendable {
       kind =
         if value.decodeNil() {
           "null"
-        } else if Self.isKind(of: Bool.self, value) {
+        } else if (try? value.decode(Bool.self)) != nil {
           "true or false"
-        } else if Self.isKind(of: String.self, value) {
+        } else if Self.isKind(of: String.self, in: value) {
           "a string"
-        } else if Self.isKind(of: Nothing.self, value) {
+        } else if Self.isKind(of: Nothing.self, in: value) {
           "an object"
         } else if (try? holder.unkeyedContainer()) != nil {
           "an array"
@@ -249,10 +249,11 @@ public enum OneRPCWire: Sendable {
         }
     }
 
-    /// Whether a value is of the kind Kind is read from. One that is, and has a wrong escape in it, is refused too, but
-    /// with no typeMismatch: the decoder looks inside a string, or at an object's keys, only once it reads one.
+    /// Whether a value is of the kind Kind is read from, a string or an object. One that is, and has a wrong escape in
+    /// it, is refused too, but with no typeMismatch: the decoder looks inside a string, or at an object's keys, only
+    /// once it reads one. A Bool has no inside, so it is one only where the decoder reads it.
     private static func isKind<Kind: Decodable>(
-      of kind: Kind.Type, _ value: any SingleValueDecodingContainer
+      of kind: Kind.Type, in value: any SingleValueDecodingContainer
     ) -> Bool {
       do { _ = try value.decode(kind) } catch DecodingError.typeMismatch { return false } catch {}
       return true
