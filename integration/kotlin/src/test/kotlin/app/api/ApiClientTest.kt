@@ -5,6 +5,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.time.Instant
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
@@ -440,6 +441,77 @@ class ApiClientTest {
             }
         assertEquals(shelf, "shelves[0].$why", thrown.why.toString())
         assertFalse(printed(thrown), printed(thrown).contains("912345678"))
+    }
+
+    /** The one function says it for a text the app read itself and for a call's answer. */
+    @Test
+    fun whyATextOfTheAppsOwnIsNotReadIsWhatACallSaysOfAnAnswerOfThatText() {
+        val time = "a time as the milliseconds since 1970, in the years -9999 to 9999"
+        val whys =
+            mapOf(
+                // refused by kotlinx.serialization
+                """{"url_path":{"912345678":1}}""" to
+                    OneRPCMisfit("url_path", "expected a string, found an object"),
+                """{"shelves":"912345678"}""" to
+                    OneRPCMisfit("shelves", "expected an array, found a string"),
+                """{"shelves":[["912345678"]]}""" to
+                    OneRPCMisfit("shelves[0]", "expected an object, found an array"),
+                """["912345678"]""" to OneRPCMisfit(null, "expected an object, found an array"),
+                """{"shelves":[{"attachment":{"link":{"912345678":1}}}]}""" to
+                    OneRPCMisfit("shelves[0].attachment.link.url", "missing"),
+                "912345678, a proxy's page" to OneRPCMisfit(null, "not JSON of what goes there"),
+                """{"url_path":"912345678",""" to
+                    OneRPCMisfit("url_path", "not JSON of what goes there"),
+                "" to OneRPCMisfit(null, "empty, where a JSON object goes"),
+                // refused by the runtime
+                """{"shelves":[{"weight":"912345678"}]}""" to
+                    OneRPCMisfit(
+                        "shelves[0].weight",
+                        "expected a number a Double holds, found a string",
+                    ),
+                """{"shelves":[{"opened":"912345678"}]}""" to
+                    OneRPCMisfit("shelves[0].opened", "expected $time, found a string"),
+                """{"shelves":[{"notes":[{"pinned":912345678}]}]}""" to
+                    OneRPCMisfit(
+                        "shelves[0].notes[0].pinned",
+                        "expected true or false, found a number",
+                    ),
+            )
+        for ((text, why) in whys) {
+            val told = whyUnread(text, serializer<ListShelves.Output>())
+            assertEquals(text, why, told)
+            assertFalse("$told", "$told".contains("912345678"))
+            val thrown =
+                assertThrows(text, OneRPCUnreadableAnswer::class.java) {
+                    result { transport(200, text).listShelves() }
+                }
+            assertEquals(text, thrown.why, told)
+        }
+    }
+
+    /** What an app does with a text of its own, one that is refused. */
+    private fun whyUnread(text: String, serializer: KSerializer<*>): OneRPCMisfit {
+        val thrown =
+            assertThrows(text, IllegalArgumentException::class.java) {
+                OneRPCJson.decodeFromString(serializer, text)
+            }
+        return oneRPCWhyUnread(thrown, text, serializer)
+    }
+
+    /** A class the app wrote itself, whose number the library reads and not the runtime. */
+    @Serializable private data class Settings(val volume: Long, val title: String)
+
+    @Test
+    fun aNumberOfAClassTheAppWroteIsNotToldAsOneWhereAnObjectGoes() {
+        val problem = "not JSON of what goes there"
+        assertEquals(
+            OneRPCMisfit("volume", problem),
+            whyUnread("""{"volume":"loud 912345678"}""", serializer<Settings>()),
+        )
+        assertEquals(
+            OneRPCMisfit("title", "expected a string, found an array"),
+            whyUnread("""{"title":[912345678]}""", serializer<Settings>()),
+        )
     }
 
     @Test

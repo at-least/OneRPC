@@ -863,24 +863,32 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
     try {
         OneRPCJson.decodeFromString(serializer, response.body)
     } catch (e: IllegalArgumentException) {
-        val empty = OneRPCMisfit(null, "empty, where a JSON object goes")
-        val why = if (response.body.isEmpty()) empty else misfit(e, response.body, serializer)
+        // no cause: the library's message quotes the body
+        val why = oneRPCWhyUnread(e, response.body, serializer)
         throw OneRPCUnreadableAnswer(method, response, why)
     }
 
 /**
- * The library's message quotes the body, so it is no cause, and of the path in it only the schema's
- * own names and the indices are taken: a value can hold a text that looks like a path. What was
- * found there is read from the body again.
+ * Why [body] was not read, of the [error] that OneRPCJson.decodeFromString threw for it with
+ * [serializer]: what a call's [OneRPCUnreadableAnswer] says of the same body. It quotes nothing of
+ * the body, which the error's own message may hold, so a log takes this and never that message. It
+ * is for a text alone: the path in an error of decodeFromJsonElement begins at the innermost
+ * object.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-private fun misfit(
-    e: IllegalArgumentException,
+public fun oneRPCWhyUnread(
+    error: IllegalArgumentException,
     body: String,
     serializer: KSerializer<*>,
 ): OneRPCMisfit {
+    if (body.isEmpty()) return OneRPCMisfit(null, "empty, where a JSON object goes")
+    // only the schema's own names and the indices are taken of the path in the message: a value can
+    // hold a text that looks like a path
     val path =
-        e.message.orEmpty().substringBefore("\nJSON input:").substringAfterLast("at path: $", "")
+        error.message
+            .orEmpty()
+            .substringBefore("\nJSON input:")
+            .substringAfterLast("at path: $", "")
     val json =
         try {
             OneRPCJson.parseToJsonElement(body)
@@ -889,12 +897,13 @@ private fun misfit(
         }
     val reached = serializer.descriptor.reached(path, json)
     // the path of a missing key is its holder's
-    val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
+    val missing =
+        (error as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
     val place = reached.path + missing?.let { ".$it" }.orEmpty()
     val problem =
         when {
             missing != null -> "missing"
-            e is OneRPCValueNotRead -> e.problem
+            error is OneRPCValueNotRead -> error.problem
             else -> reached.otherKind() ?: "not JSON of what goes there"
         }
     return OneRPCMisfit(place.removePrefix(".").ifEmpty { null }, problem)
@@ -908,7 +917,8 @@ private class OneRPCReached(
 ) {
     /**
      * What goes here and the kind of what was found, for a string, a list or a struct, whose
-     * refusal is the library's; null where the kind is the wanted one or the body is not JSON.
+     * refusal is the library's; null where the kind is the wanted one, the body is not JSON, or
+     * what goes here is none of the three.
      */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     fun otherKind(): String? {
@@ -918,7 +928,9 @@ private class OneRPCReached(
             when (kind) {
                 PrimitiveKind.STRING -> "a string"
                 kotlinx.serialization.descriptors.StructureKind.LIST -> "an array"
-                else -> "an object"
+                is kotlinx.serialization.descriptors.StructureKind -> "an object"
+                // of a class the app wrote itself, whose numbers and booleans the library reads
+                else -> return null
             }
         val found = value?.let(::kindFound)
         return if (found == null || found == wanted) null else "expected $wanted, found $found"

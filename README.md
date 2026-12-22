@@ -421,6 +421,10 @@ let catalog = try JSONDecoder().decode(API.Catalog.self, from: bytes)
 val catalog = OneRPCJson.decodeFromString(serializer<Catalog>(), text)
 ```
 
+Why a document was not read is told by `OneRPCWire.whyUnread(error, of: bytes)` in Swift and by
+`oneRPCWhyUnread(error, text, serializer)` in Kotlin. A log takes that and never the caught error's own message, which
+may hold the JSON that was read ([The app's own JSON](#the-apps-own-json)).
+
 An app skips a key it does not know, and does not read a document that lacks a field of its schema's. Kotlin only
 reads a document: it sorts no keys, so its bytes are others. So are those TypeScript writes, in the schema's order.
 
@@ -669,12 +673,35 @@ do {
 
 ### The app's own JSON
 
+An app that reads JSON itself, a document or what it stored, learns why one was not read as a `OneRPCMisfit`
+([Why a body does not fit](#why-a-body-does-not-fit)), the same that a call's unreadable answer gives for that body. It
+is made of the error caught and the JSON that was read: `OneRPCWire.whyUnread(error, of: bytes)` in Swift, and in Kotlin
+`oneRPCWhyUnread(error, text, serializer)`, with the serializer the text was read with. The caught error's own message
+may hold the JSON, a phone or a token in it, so a log takes the misfit and never the message, nor the error itself,
+which prints it:
+
+```kotlin
+val serializer = serializer<Catalog>()
+val catalog =
+  try {
+    OneRPCJson.decodeFromString(serializer, text)
+  } catch (error: IllegalArgumentException) {
+    log("the catalog is not read: ${oneRPCWhyUnread(error, text, serializer)}")
+    null
+  }
+```
+
+It logs `the catalog is not read: albums[0].title: expected a string, found a number`. `oneRPCWhyUnread` is for a text
+that `OneRPCJson.decodeFromString` read: the path in an error of `decodeFromJsonElement` begins at the innermost object,
+so the place would be wrong. A number or a boolean of a class the app wrote itself is told as `not JSON of what goes
+there`, with no kind.
+
 The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
 of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), and `Nothing`, what a
 body with no field is read as. `whyUnread` reads the kind of what was found from `body` itself, at the place the error
 names, as a `JSONDecoder` with no setting reads it: given an error of another body, or of a decoder set to read other
 keys than the body's (`convertFromSnakeCase`) or more than JSON (`allowsJSON5`), it says what goes there alone,
-`firstName: expected a string`. `OneRPCWire.encoder` writes what the wire tests hold, so a project may store its own JSON
+`firstName: expected a string`. `OneRPCWire.encoder` writes the JSON a call sends, so a project may store its own JSON
 with it, and a change of how it writes is a change of the wire.
 
 ## TypeScript
