@@ -578,6 +578,13 @@ class ApiClientTest {
 
     @Serializable private data class Size(val seats: Int)
 
+    @Serializable
+    private sealed interface Sound {
+        @Serializable
+        @SerialName("tone")
+        data class Tone(val pitch: Double, val length: Int = 0) : Sound
+    }
+
     /** A class the app wrote itself: the library reads its number and boolean, not the runtime. */
     @Serializable
     private data class Settings(
@@ -585,35 +592,83 @@ class ApiClientTest {
         val muted: Boolean = false,
         val title: String = "",
         val theme: Theme = Theme.DARK,
+        val mark: Char = ' ',
         val gain: Gain = Gain(0u),
         val room: Room = Room(Size(seats = 0)),
+        val plays: Map<String, Long> = emptyMap(),
+        val sound: Sound? = null,
+        val pitch: String = "",
     )
 
-    /**
-     * As Swift tells it. README.md says each of these: what is told of an enum class is what the
-     * library's message gives, which writes the path of an unknown value in another way.
-     */
+    /** Swift tells the first four in the same words. */
     @Test
-    fun aNumberOrABooleanOfAClassTheAppWroteIsToldWithTheKindFoundAndNoRange() {
-        val notJson = "not JSON of what goes there"
+    fun ofAClassTheAppWroteWhatGoesThereAndTheKindFoundAreToldWithNoRange() {
+        val aNumber = "expected a number, found a string"
         val whys =
             mapOf(
-                """{"volume":"912345678"}""" to
-                    OneRPCMisfit("volume", "expected a number, found a string"),
-                """{"volume":912345678}""" to OneRPCMisfit("volume", notJson),
+                """{"volume":"912345678"}""" to OneRPCMisfit("volume", aNumber),
                 """{"volume":1,"muted":"912345678"}""" to
                     OneRPCMisfit("muted", "expected true or false, found a string"),
                 """{"title":[912345678]}""" to
                     OneRPCMisfit("title", "expected a string, found an array"),
+                """{"theme":912345678}""" to
+                    OneRPCMisfit("theme", "expected a string, found a number"),
+                """{"mark":912345678}""" to
+                    OneRPCMisfit("mark", "expected a string, found a number"),
                 // a value class is written as what it holds
-                """{"gain":"loud"}""" to OneRPCMisfit("gain", "expected a number, found a string"),
-                """{"room":{"seats":"many"}}""" to
-                    OneRPCMisfit("room.seats", "expected a number, found a string"),
-                """{"theme":912345678}""" to OneRPCMisfit("theme", notJson),
-                """{"theme":"912345678"}""" to OneRPCMisfit(null, notJson),
+                """{"gain":"loud"}""" to OneRPCMisfit("gain", aNumber),
+                """{"room":{"seats":"many"}}""" to OneRPCMisfit("room.seats", aNumber),
+                """{"plays":912345678}""" to
+                    OneRPCMisfit("plays", "expected an object, found a number"),
             )
         for ((text, why) in whys) {
             assertEquals(text, why, whyUnread(text, serializer<Settings>()))
+        }
+    }
+
+    /**
+     * README.md says each of these. The library writes the path of a value an enum class does not
+     * know in another way, and the path of what stands in a sealed class begins there where the
+     * class's type is not its first key.
+     */
+    @Test
+    fun ofAClassTheAppWroteWhatNoMoreIsKnownOfIsNotJsonOfWhatGoesThereThoughTheTextIsJson() {
+        val places =
+            mapOf(
+                """{"volume":912345678}""" to "volume",
+                """{"plays":{"912345678":"many"}}""" to "plays",
+                """{"sound":912345678}""" to "sound",
+                """{"sound":{"type":"tone","pitch":"high"}}""" to "sound",
+                """{"theme":"912345678"}""" to null,
+                """{"sound":{"length":"long","type":"tone","pitch":1}}""" to null,
+                """{"sound":{"pitch":"high","type":"tone"}}""" to "pitch",
+            )
+        for ((text, place) in places) {
+            val why = OneRPCMisfit(place, "not JSON of what goes there")
+            assertEquals(text, why, whyUnread(text, serializer<Settings>()))
+        }
+    }
+
+    @Serializable
+    private data class Prices(
+        val rate: Double = 0.0,
+        val items: List<String> = emptyList(),
+        val sold: Map<String, Long> = emptyMap(),
+    )
+
+    /**
+     * A bound of oneRPCWhyUnread, which its comment tells, and nothing wanted: the library quotes
+     * the value before the path, or the key in it, and what follows "JSON input:" is not looked at.
+     */
+    @Test
+    fun ofAClassTheAppWroteAValueOrAKeyWrittenAsTheLibrarysPathNamesThePlace() {
+        val why = OneRPCMisfit("items[912345678]", "not JSON of what goes there")
+        for (text in
+            listOf(
+                """{"rate":"at path: $.items[912345678]\nJSON input:","items":[]}""",
+                """{"sold":{"at path: $.items[912345678]":"many"}}""",
+            )) {
+            assertEquals(text, why, whyUnread(text, serializer<Prices>()))
         }
     }
 

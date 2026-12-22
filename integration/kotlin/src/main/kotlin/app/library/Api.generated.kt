@@ -325,9 +325,9 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
  * Why [body] was not read, of the [error] that OneRPCJson.decodeFromString threw for it with
  * [serializer]: what a call's [OneRPCUnreadableAnswer] says of the same body. The error's own
  * message may hold the body, so a log takes this and never that message. It quotes nothing of the
- * body where [serializer] is of the schema's types; of a class the app wrote itself a value written
- * as the library's own path can name the place. It is for a text alone: the path in an error of
- * decodeFromJsonElement begins at the innermost object.
+ * body where [serializer] is of the schema's types; of a class the app wrote itself a value, or a
+ * key of a Map, written as the library's own path can name the place. It is for a text alone: the
+ * path in an error of decodeFromJsonElement begins at the innermost object.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 internal fun oneRPCWhyUnread(
@@ -380,7 +380,9 @@ private class OneRPCReached(
         if (type.nullable in ONERPC_OWN_TYPES) return null
         val wanted =
             when (type.kind) {
-                PrimitiveKind.STRING -> "a string"
+                PrimitiveKind.STRING,
+                PrimitiveKind.CHAR,
+                kotlinx.serialization.descriptors.SerialKind.ENUM -> "a string"
                 // these are of a class the app wrote itself: a schema's are the runtime's own
                 PrimitiveKind.BOOLEAN -> ONERPC_TRUE_OR_FALSE
                 PrimitiveKind.BYTE,
@@ -391,7 +393,7 @@ private class OneRPCReached(
                 PrimitiveKind.DOUBLE -> "a number"
                 kotlinx.serialization.descriptors.StructureKind.LIST -> "an array"
                 is kotlinx.serialization.descriptors.StructureKind -> "an object"
-                // an enum class or a Char of such a class, which refuses strings too
+                // a sealed, a polymorphic or a contextual type
                 else -> return null
             }
         if (type.isNullable && value is kotlinx.serialization.json.JsonNull) return null
@@ -416,7 +418,8 @@ private val ONERPC_OWN_TYPES =
  * whose name [path] starts with is followed, as a JSON name may hold a dot: shelf.notes[0].id is in
  * the field shelf though a field shelf.notes stands beside it. Of two fields that the whole path
  * names, the refused one is that whose value is of another kind than goes there. Where the values
- * of both are, the error does not say which it is, and the first declared is told.
+ * of both are, the error does not say which it is, and the first declared is told: so it is with a
+ * number in quotes too, which the library reads as the number where the app wrote the class itself.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 private fun SerialDescriptor.reached(path: String, json: JsonElement?): OneRPCReached {
