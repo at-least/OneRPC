@@ -462,6 +462,8 @@ class ApiClientTest {
                 "912345678, a proxy's page" to OneRPCMisfit(null, "not JSON of what goes there"),
                 """{"url_path":"912345678",""" to
                     OneRPCMisfit("url_path", "not JSON of what goes there"),
+                """{"url_path":"912345678","shelves":[{"weight":""" to
+                    OneRPCMisfit("shelves[0].weight", "not JSON of what goes there"),
                 "" to OneRPCMisfit(null, "empty, where a JSON object goes"),
                 // refused by the runtime
                 """{"shelves":[{"weight":"912345678"}]}""" to
@@ -498,20 +500,42 @@ class ApiClientTest {
         return oneRPCWhyUnread(thrown, text, serializer)
     }
 
-    /** A class the app wrote itself, whose number the library reads and not the runtime. */
-    @Serializable private data class Settings(val volume: Long, val title: String)
+    private enum class Theme {
+        DARK,
+        LIGHT,
+    }
 
+    /** A class the app wrote itself: the library reads its number and boolean, not the runtime. */
+    @Serializable
+    private data class Settings(
+        val volume: Byte = 0,
+        val muted: Boolean = false,
+        val title: String = "",
+        val theme: Theme = Theme.DARK,
+    )
+
+    /**
+     * As Swift tells it. README.md says each of these: what is told of an enum class is what the
+     * library's message gives, which writes the path of an unknown value in another way.
+     */
     @Test
-    fun aNumberOfAClassTheAppWroteIsNotToldAsOneWhereAnObjectGoes() {
-        val problem = "not JSON of what goes there"
-        assertEquals(
-            OneRPCMisfit("volume", problem),
-            whyUnread("""{"volume":"loud 912345678"}""", serializer<Settings>()),
-        )
-        assertEquals(
-            OneRPCMisfit("title", "expected a string, found an array"),
-            whyUnread("""{"title":[912345678]}""", serializer<Settings>()),
-        )
+    fun aNumberOrABooleanOfAClassTheAppWroteIsToldWithTheKindFoundAndNoRange() {
+        val notJson = "not JSON of what goes there"
+        val whys =
+            mapOf(
+                """{"volume":"912345678"}""" to
+                    OneRPCMisfit("volume", "expected a number, found a string"),
+                """{"volume":912345678}""" to OneRPCMisfit("volume", notJson),
+                """{"volume":1,"muted":"912345678"}""" to
+                    OneRPCMisfit("muted", "expected true or false, found a string"),
+                """{"title":[912345678]}""" to
+                    OneRPCMisfit("title", "expected a string, found an array"),
+                """{"theme":912345678}""" to OneRPCMisfit("theme", notJson),
+                """{"theme":"912345678"}""" to OneRPCMisfit(null, notJson),
+            )
+        for ((text, why) in whys) {
+            assertEquals(text, why, whyUnread(text, serializer<Settings>()))
+        }
     }
 
     @Test

@@ -693,8 +693,12 @@ val catalog =
 
 It logs `the catalog is not read: albums[0].title: expected a string, found a number`. `oneRPCWhyUnread` is for a text
 that `OneRPCJson.decodeFromString` read: the path in an error of `decodeFromJsonElement` begins at the innermost object,
-so the place would be wrong. A number or a boolean of a class the app wrote itself is told as `not JSON of what goes
-there`, with no kind.
+so the place would be wrong.
+
+Of a class the app wrote itself, a number or a boolean that is not read is told with its kind and no range, `expected a
+number, found a string`, and a number its field cannot hold as `not JSON of what goes there`. Those words are told of an
+enum class of its own too, and with no place where the value is a string it does not know: `the body: not JSON of what
+goes there`.
 
 The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
 of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), and `Nothing`, what a

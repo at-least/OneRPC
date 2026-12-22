@@ -870,10 +870,11 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
 
 /**
  * Why [body] was not read, of the [error] that OneRPCJson.decodeFromString threw for it with
- * [serializer]: what a call's [OneRPCUnreadableAnswer] says of the same body. It quotes nothing of
- * the body, which the error's own message may hold, so a log takes this and never that message. It
- * is for a text alone: the path in an error of decodeFromJsonElement begins at the innermost
- * object.
+ * [serializer]: what a call's [OneRPCUnreadableAnswer] says of the same body. The error's own
+ * message may hold the body, so a log takes this and never that message. It quotes nothing of the
+ * body where [serializer] is of the schema's types; of a class the app wrote itself a value written
+ * as the library's own path can name the place. It is for a text alone: the path in an error of
+ * decodeFromJsonElement begins at the innermost object.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 public fun oneRPCWhyUnread(
@@ -916,9 +917,9 @@ private class OneRPCReached(
     val value: JsonElement?,
 ) {
     /**
-     * What goes here and the kind of what was found, for a string, a list or a struct, whose
-     * refusal is the library's; null where the kind is the wanted one, the body is not JSON, or
-     * what goes here is none of the three.
+     * What goes here and the kind of what was found, where the refusal is the library's; null where
+     * the kind is the wanted one, the body is not JSON, or what goes here has no kind of JSON to
+     * name.
      */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     fun otherKind(): String? {
@@ -927,9 +928,18 @@ private class OneRPCReached(
         val wanted =
             when (kind) {
                 PrimitiveKind.STRING -> "a string"
+                // these are of a class the app wrote itself, which the library reads; a schema's
+                // are the runtime's to refuse, and come here only of a body that is not JSON
+                PrimitiveKind.BOOLEAN -> ONERPC_TRUE_OR_FALSE
+                PrimitiveKind.BYTE,
+                PrimitiveKind.SHORT,
+                PrimitiveKind.INT,
+                PrimitiveKind.LONG,
+                PrimitiveKind.FLOAT,
+                PrimitiveKind.DOUBLE -> "a number"
                 kotlinx.serialization.descriptors.StructureKind.LIST -> "an array"
                 is kotlinx.serialization.descriptors.StructureKind -> "an object"
-                // of a class the app wrote itself, whose numbers and booleans the library reads
+                // an enum class or a Char of such a class, which refuses strings too
                 else -> return null
             }
         val found = value?.let(::kindFound)
