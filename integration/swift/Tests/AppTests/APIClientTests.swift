@@ -33,6 +33,35 @@ private struct Transport: OneRPCSignedOutTransport, OneRPCSignedInTransport {
 private let oneAttachment =
   "expected an object with one of the keys (link, photo, shelves, in, init, val, hashValue, serializer, descriptor, value, encode)"
 
+/// A value of each kind JSON has, and how a refusal names the kind.
+private let kinds = [
+  (#""912345678""#, "a string"), ("912345678", "a number"), ("true", "true or false"),
+  ("null", "null"), (#"{"912345678":1}"#, "an object"), ("[912345678]", "an array"),
+]
+
+/// A step of the path a DecodingError gives.
+enum Step: CodingKey {
+  case key(String)
+  case index(Int)
+
+  init(stringValue: String) { self = .key(stringValue) }
+  init(intValue: Int) { self = .index(intValue) }
+
+  var stringValue: String {
+    switch self {
+    case .key(let key): key
+    case .index(let index): "Index \(index)"
+    }
+  }
+
+  var intValue: Int? {
+    switch self {
+    case .key: nil
+    case .index(let index): index
+    }
+  }
+}
+
 private func note(id: String, due: Date? = nil) -> API.Note {
   API.Note(
     id: id, body: "", pinned: false, tags: [], length: 0, revision: 0, limit: nil, edits: [],
@@ -269,8 +298,7 @@ struct APIClientTests {
     ) { try await Transport(status: 200, body: body).listShelves() }
   }
 
-  /// What goes there and the kind of what was found are both said, and the value never. The kind is a word of
-  /// Foundation's own error, so a system that words it otherwise fails here.
+  /// What goes there and the kind of what was found are both said, and the value never.
   @Test(arguments: [
     ("name", "a string", ["a string"]), ("weight", "a number a Double holds", ["a number"]),
     ("notes", "an array", ["an array"]),
@@ -285,10 +313,6 @@ struct APIClientTests {
   func aRefusalSaysWhatGoesThereAndTheKindFoundInItsPlace(
     place: String, wanted: String, taken: [String]
   ) {
-    let kinds = [
-      (#""912345678""#, "a string"), ("912345678", "a number"), ("true", "true or false"),
-      ("null", "null"), (#"{"912345678":1}"#, "an object"), ("[912345678]", "an array"),
-    ]
     let noteField = place.hasPrefix("notes[0].") ? String(place.dropFirst("notes[0].".count)) : nil
     for (value, found) in kinds where !taken.contains(found) {
       let given =
@@ -303,6 +327,113 @@ struct APIClientTests {
             == OneRPCMisfit(place: place, problem: "expected \(wanted), found \(found)"))
       }
     }
+  }
+
+  /// A system's Foundation may word its error as it likes: the kind is read from the body.
+  @Test(arguments: kinds)
+  func theKindFoundIsTheBodysWhateverTheErrorsOwnWordsAre(value: String, found: String) {
+    let places: [(body: String, path: [Step], place: String?)] = [
+      (value, [], nil),
+      (#"{"other":[],"title":\#(value)}"#, [.key("title")], "title"),
+      // a value of each kind stands before the item, as each is stepped over
+      (
+        #"{"tags":["a",1,true,null,{"a":1},[1],\#(value),"a"]}"#, [.key("tags"), .index(6)],
+        "tags[6]"
+      ),
+      ("[[],[\(value)]]", [.index(1), .index(0)], "[1][0]"),
+      (
+        #"{"attachment":{"link":{"url":\#(value)}}}"#,
+        [.key("attachment"), .key("link"), .key("url")], "attachment.link.url"
+      ),
+    ]
+    for (body, path, place) in places {
+      let error = DecodingError.typeMismatch(
+        Date.self,
+        .init(codingPath: path, debugDescription: "Another type, a dictionary, was there.")
+      )
+      #expect(
+        OneRPCWire.whyUnread(error, of: Data(body.utf8))
+          == OneRPCMisfit(
+            place: place,
+            problem:
+              "expected a time as the milliseconds since 1970, in the years -9999 to 9999, found \(found)"
+          ), "\(body)")
+    }
+  }
+
+  /// Foundation's decoder reads no Double from it, and it is a number all the same.
+  @Test func aNumberPastWhatADoubleHoldsIsFoundAsANumber() {
+    let body = Data(shelfJSON(["name": "1e999"]).utf8)
+    do {
+      let read = try JSONDecoder().decode(API.Shelf.self, from: body)
+      Issue.record("a shelf whose name is 1e999 was read, as \(read), and is to be refused")
+    } catch {
+      #expect(
+        OneRPCWire.whyUnread(error, of: body)
+          == OneRPCMisfit(place: "name", problem: "expected a string, found a number"))
+    }
+  }
+
+  /// Foundation's decoder looks inside a string, or at an object's keys, only once it reads one: a wrong escape there is
+  /// no typeMismatch, and the value is a string or an object all the same.
+  @Test(arguments: [
+    (#""\ud800""#, "a string"), (#""\q""#, "a string"), (#"{"\ud800":1}"#, "an object"),
+  ])
+  func aStringOrAnObjectWithAWrongEscapeInItIsFoundAsWhatItIs(value: String, found: String) {
+    let body = Data(shelfJSON(["weight": value]).utf8)
+    do {
+      let read = try JSONDecoder().decode(API.Shelf.self, from: body)
+      Issue.record("a shelf whose weight is \(value) was read, as \(read), and is to be refused")
+    } catch {
+      #expect(
+        OneRPCWire.whyUnread(error, of: body)
+          == OneRPCMisfit(
+            place: "weight", problem: "expected a number a Double holds, found \(found)"))
+    }
+  }
+
+  /// A project may read a document of its own with keys that are numbers.
+  @Test func theKindFoundUnderAKeyThatIsANumberIsTold() {
+    let body = Data(#"{"7":true}"#.utf8)
+    do {
+      let read = try JSONDecoder().decode([Int: String].self, from: body)
+      Issue.record("true was read as a string, in \(read), and is to be refused")
+    } catch {
+      #expect(
+        OneRPCWire.whyUnread(error, of: body)
+          == OneRPCMisfit(place: "[7]", problem: "expected a string, found true or false"))
+    }
+  }
+
+  /// The decoder takes one of the two, the string or the number: the number is found only where it took that.
+  @Test func theKindFoundUnderAKeyWrittenTwiceIsOfTheValueTheDecoderTook() {
+    var refusals: [OneRPCMisfit] = []
+    for fields in [#""url":"u","url":1"#, #""url":1,"url":"u""#] {
+      let body = Data("{\(fields)}".utf8)
+      do { _ = try JSONDecoder().decode(API.Link.self, from: body) } catch {
+        refusals.append(OneRPCWire.whyUnread(error, of: body))
+      }
+    }
+    #expect(
+      refusals == [OneRPCMisfit(place: "url", problem: "expected a string, found a number")])
+  }
+
+  /// The body beside an error may be another than the one it was thrown for.
+  @Test(arguments: [
+    ("{}", [Step.key("notes")]), (#"{"notes":[1]}"#, [.key("notes"), .index(1)]),
+    (#"{"notes":[1]}"#, [.key("notes"), .index(-1)]),
+    (#"{"notes":[1]}"#, [.key("notes"), .key("words")]),
+    (#"{"notes":1}"#, [.key("notes"), .index(0)]),
+    (#"{"notes":null}"#, [.key("notes"), .key("a")]),
+    ("no JSON", [.key("notes")]), ("no JSON", []),
+  ])
+  func aPlaceTheBodyHasNoValueAtIsToldWithNoKindFound(body: String, path: [Step]) {
+    let error = DecodingError.typeMismatch(
+      String.self,
+      .init(
+        codingPath: path,
+        debugDescription: "Expected to decode String but found a number instead."))
+    #expect(OneRPCWire.whyUnread(error, of: Data(body.utf8)).problem == "expected a string")
   }
 
   /// No method's body is an enum of structs, but a project may read one by itself.
