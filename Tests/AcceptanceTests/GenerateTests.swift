@@ -13,6 +13,7 @@ private let fixtureRoot = root.appending(path: "integration/swift/")
 
 private let apiFile = "Sources/App/API.generated.swift"
 private let kotlinFile = "android/app/src/main/java/app/api/Api.generated.kt"
+private let typeScriptFile = "web/src/API.generated.ts"
 private let serverFile = "Sources/AppServer/API.server.generated.swift"
 
 private func withKotlin() -> Config {
@@ -222,7 +223,9 @@ struct GenerateTests {
 
       """
     #expect(swift.contains(want), "the Swift file is\n\(swift)")
-    #expect(!swift.contains("init() {}\n    }"), "the Swift file is\n\(swift)")
+    #expect(
+      swift.components(separatedBy: "init() {}").count == 2,
+      "E alone, which has no field, takes nothing; the Swift file is\n\(swift)")
   }
 
   /// Code that holds a transport of one kind has no function of the other's methods, and send knows from its
@@ -468,15 +471,24 @@ struct GenerateTests {
     }
   }
 
-  /// The projects' own gates tell a generated file by these, to leave it out of what they hold a written one to.
-  @Test func aGeneratedFileIsToldByItsNameAndItsFirstLine() throws {
+  /// What the integration schema generates: a file of each kind a Config may ask for.
+  private func aFileOfEachKind() throws -> [String: String] {
     var config = withKotlin()
+    config.typeScript = TypeScript(folder: "web/src/")
     config.server = Server(sourceRoot: "Sources/")
     let written = try generate(config, root: fixtureRoot)
-    #expect(written.count == 3)
+    try #require(
+      Set(written.keys) == [apiFile, kotlinFile, typeScriptFile, serverFile])
+    return written
+  }
+
+  /// The projects' own gates tell a generated file by these, to leave it out of what they hold a written one to.
+  @Test func aGeneratedFileIsToldByItsNameAndItsFirstLine() throws {
     let why = "the gates of the projects that use OneRPC read it; tell them before a change"
-    for (path, text) in written {
-      let isNamed = path.hasSuffix(".generated.swift") || path.hasSuffix(".generated.kt")
+    for (path, text) in try aFileOfEachKind() {
+      let isNamed = [".generated.swift", ".generated.kt", ".generated.ts"].contains {
+        path.hasSuffix($0)
+      }
       #expect(isNamed, "\(path) has another ending; \(why)")
       #expect(
         text.prefix { $0 != "\n" }
@@ -493,9 +505,7 @@ struct GenerateTests {
       // add no test of it here.
 
       """
-    let written = try generate(withKotlin(), root: fixtureRoot)
-    #expect(written.count == 2)
-    for (path, text) in written {
+    for (path, text) in try aFileOfEachKind() {
       #expect(text.hasPrefix(header), "\(path)")
     }
   }
@@ -796,7 +806,7 @@ struct GenerateTests {
         }
         """
       ])
-    let typeScript = try #require(written["web/src/API.generated.ts"])
+    let typeScript = try #require(written[typeScriptFile])
     for text in [
       "/** A note, not *\\/ and /*, @ ts-ignore. */\nexport interface Note {\n  /** Its id. */\n  readonly id: string;\n  readonly due?: Date | undefined;\n}\n",
       "/** Who wrote it. */\nexport type Writer =\n  /** A person. */\n  | \"person\"\n  | \"an agent\"\n  | OneRPCUnknown;\n",
@@ -1547,14 +1557,16 @@ struct GenerateTests {
     #expect(kotlin.contains("\n@Serializable\npublic data class Refused(\n"))
   }
 
-  @Test func theStructWrittenErrorIsWhatAClientThrowsAndWhatAServersFailureGives() throws {
+  /// The name by which each client's error, and the server's OneRPCFailure, take the schema's error body.
+  @Test func theStructWrittenErrorIsOneRPCErrorBodyInEachLanguage() throws {
     var config = withKotlin()
-    config.server = Server(sourceRoot: "Sources/")
+    config.typeScript = TypeScript(folder: "web/src/")
     let source = "struct Refused: Error { var code: String }\nenum Put: SignedIn \(emptyTypes)"
     let written = try generate(config, schema: ["A.swift": source], errorBody: false)
     for (file, want) in [
       (apiFile, "public typealias OneRPCErrorBody = API.Refused\n"),
       (kotlinFile, "\npublic typealias OneRPCErrorBody = Refused\n"),
+      (typeScriptFile, "\nexport type OneRPCErrorBody = Refused;\n"),
     ] {
       let text = try #require(written[file])
       #expect(text.contains(want), "\(file) is\n\(text)")
@@ -2553,7 +2565,7 @@ struct GenerateTests {
           schema: [
             "A.swift":
               "struct E: Error { var kind: Kind }\nenum Put: Get { struct Output {} }\nenum Kind: String {\n  case a = \"\"\"\n    a\(character)b\n    \"\"\"\n}"
-          ])
+          ], errorBody: false)
       }
     }
   }
