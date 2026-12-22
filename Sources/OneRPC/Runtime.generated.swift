@@ -53,7 +53,7 @@ public struct OneRPCMisfit: Hashable, Sendable {
   /// The field, by the body's JSON keys: note.tags[1]. Nil when it is the body itself, and when no field is known: the
   /// body is not JSON, a number is a fraction or past what its field holds, or the error is none of a coder's.
   public let place: String?
-  /// What is wrong there, with no place in it: expected a string.
+  /// What is wrong there, with no place in it: expected a string, found a number.
   public let problem: String
 
   public init(place: String?, problem: String) {
@@ -63,7 +63,7 @@ public struct OneRPCMisfit: Hashable, Sendable {
 }
 
 extension OneRPCMisfit: CustomStringConvertible {
-  /// note.tags[1]: expected a string, or with no place, the body: expected an object.
+  /// note.tags[1]: expected a string, found a number, or with no place, the body: expected an object, found an array.
   public var description: String { "\(place ?? "the body"): \(problem)" }
 }
 
@@ -187,19 +187,45 @@ public enum OneRPCWire: Sendable {
   private static let kindOfTime =
     "a time as the milliseconds since 1970, in the years -9999 to 9999"
 
-  /// What whyUnread says of a value that is no time.
-  fileprivate static let notATime = "expected \(kindOfTime)"
+  /// What a DecodingError of this file's own carries: whyUnread takes its words, and none of another error's, which may
+  /// quote the body.
+  fileprivate struct ValueNotRead: Error {
+    let problem: String
+
+    /// A number, and none that is a time.
+    static var noTime: ValueNotRead {
+      ValueNotRead(problem: "expected \(kindOfTime), found another number")
+    }
+
+    /// An enum of structs whose object has the key of no case, or those of two.
+    static func notOneCase(of keys: String, hasSeveral: Bool) -> ValueNotRead {
+      ValueNotRead(
+        problem:
+          "expected an object with one of the keys (\(keys)), found \(hasSeveral ? "more than one" : "none") of them"
+      )
+    }
+
+    func thrown(at path: [any CodingKey]) -> DecodingError {
+      .dataCorrupted(.init(codingPath: path, debugDescription: problem, underlyingError: self))
+    }
+  }
 
   /// What whyUnwritten says of a Date outside times.
   fileprivate static let timeOutside = "a time outside the years -9999 to 9999"
 
   /// Why a value is not written as JSON.
   public static func whyUnwritten(_ error: any Error) -> OneRPCMisfit {
-    guard case .invalidValue(_, let context) = error as? EncodingError else {
+    guard case .invalidValue(let value, let context) = error as? EncodingError else {
       return OneRPCMisfit(place: nil, problem: "not written, by \(unprinted(error))")
     }
     let problem =
-      context.debugDescription == timeOutside ? timeOutside : "a value the field cannot hold"
+      if context.debugDescription == timeOutside {
+        timeOutside
+      } else if let number = value as? Double, !number.isFinite {
+        "expected a number JSON can hold, found NaN or an infinity"
+      } else {
+        "a value the field cannot hold"
+      }
     return OneRPCMisfit(place: place(context.codingPath), problem: problem)
   }
 
@@ -213,6 +239,9 @@ public enum OneRPCWire: Sendable {
       case is Date.Type: kindOfTime
       case is String.Type: "a string"
       case is Bool.Type: "true or false"
+      case is Int.Type, is Int64.Type: "a whole number from -2^63 to 2^63 - 1"
+      case is Double.Type: "a number a Double holds"
+      // of a document of the project's own
       case is any Numeric.Type: "a number"
       case is [Any].Type: "an array"
       default: "an object"
@@ -225,20 +254,36 @@ public enum OneRPCWire: Sendable {
       return OneRPCMisfit(
         place: place(context.codingPath), problem: "expected \(kind(type)), found null")
     case .typeMismatch(let type, let context):
-      return OneRPCMisfit(place: place(context.codingPath), problem: "expected \(kind(type))")
-    // a decoder may give a number of the wrong size or a fraction this error, with no path
-    case .dataCorrupted(let context) where context.codingPath.isEmpty:
-      return OneRPCMisfit(place: nil, problem: "not JSON, or a number its field cannot hold")
-    case .dataCorrupted(let context):
-      let isTime = context.debugDescription == notATime
       return OneRPCMisfit(
         place: place(context.codingPath),
-        problem: isTime ? notATime : "a value the field cannot hold")
+        problem: "expected \(kind(type))\(found(context.debugDescription))")
+    case .dataCorrupted(let context):
+      let problem =
+        if let ours = context.underlyingError as? ValueNotRead {
+          ours.problem
+        } else if context.codingPath.isEmpty {
+          // a decoder may give a number of the wrong size or a fraction this error, with no path
+          "not JSON, or a number its field cannot hold"
+        } else {
+          "a value the field cannot hold"
+        }
+      return OneRPCMisfit(place: place(context.codingPath), problem: problem)
     case .keyNotFound(let key, let context):
       return OneRPCMisfit(place: place(context.codingPath + [key]), problem: "missing")
     @unknown default:
       return unknown
     }
+  }
+
+  /// ", found a string", of the decoder's "Expected to decode Int but found a string instead.", by its last word but one:
+  /// "number" was "a number" in an older system. A word that is none of these is not told.
+  private static func found(_ description: String) -> String {
+    let kinds = [
+      "string": "a string", "number": "a number", "bool": "true or false", "null": "null",
+      "array": "an array", "dictionary": "an object",
+    ]
+    let kind = description.split(separator: " ").dropLast().last.flatMap { kinds[String($0)] }
+    return kind.map { ", found \($0)" } ?? ""
   }
 
   /// An error of no kind a coder is known to throw, by its type alone.
@@ -268,12 +313,14 @@ extension KeyedDecodingContainer {
       throw DecodingError.valueNotFound(
         Date.self, .init(codingPath: codingPath + [key], debugDescription: "null"))
     }
-    let refusal = DecodingError.dataCorruptedError(
-      forKey: key, in: self, debugDescription: OneRPCWire.notATime)
+    let refusal = OneRPCWire.ValueNotRead.noTime.thrown(at: codingPath + [key])
     let milliseconds: Int64
     do { milliseconds = try decode(Int64.self, forKey: key) } catch {
-      // a fraction, or a number no Int64 holds, is an error of Foundation's own, not a DecodingError
       if case DecodingError.keyNotFound = error { throw error }
+      if case DecodingError.typeMismatch(_, let context) = error {
+        throw DecodingError.typeMismatch(Date.self, context)
+      }
+      // a fraction, or a number no Int64 holds, is an error of Foundation's own, not a DecodingError
       throw refusal
     }
     guard OneRPCWire.times.contains(milliseconds) else { throw refusal }
@@ -494,7 +541,7 @@ public object OneRPCTimeSerializer : KSerializer<kotlin.time.Instant> {
 
     override fun deserialize(decoder: Decoder): kotlin.time.Instant =
         kotlin.time.Instant.fromEpochMilliseconds(
-            decoder.literal(ONERPC_NOT_A_TIME) { text ->
+            decoder.literal(ONERPC_WANTED_TIME) { text ->
                 whole(text)?.takeIf { it in ONERPC_TIMES }
             },
         )
@@ -508,7 +555,8 @@ private object OneRPCLongSerializer : KSerializer<Long> {
         encoder.encodeLong(value)
     }
 
-    override fun deserialize(decoder: Decoder): Long = decoder.literal { whole(it) }
+    override fun deserialize(decoder: Decoder): Long =
+        decoder.literal("a whole number from -2^63 to 2^63 - 1") { whole(it) }
 }
 
 private object OneRPCDoubleSerializer : KSerializer<Double> {
@@ -519,11 +567,12 @@ private object OneRPCDoubleSerializer : KSerializer<Double> {
         encoder.encodeDouble(value)
     }
 
-    override fun deserialize(decoder: Decoder): Double = decoder.literal {
-        it.takeIf(ONERPC_NUMBER::matches)?.toDouble()?.takeIf { read ->
-            read.isFinite() && (read != 0.0 || isZero(it))
+    override fun deserialize(decoder: Decoder): Double =
+        decoder.literal("a number a Double holds") {
+            it.takeIf(ONERPC_NUMBER::matches)?.toDouble()?.takeIf { read ->
+                read.isFinite() && (read != 0.0 || isZero(it))
+            }
         }
-    }
 
     /** False for 1e-400, which is no zero and too small for a Double: Swift refuses it. */
     private fun isZero(number: String) = number.takeWhile { it !in "eE" }.none { it in '1'..'9' }
@@ -537,25 +586,56 @@ private object OneRPCBooleanSerializer : KSerializer<Boolean> {
         encoder.encodeBoolean(value)
     }
 
-    override fun deserialize(decoder: Decoder): Boolean = decoder.literal {
-        it.toBooleanStrictOrNull()
-    }
+    override fun deserialize(decoder: Decoder): Boolean =
+        decoder.literal(ONERPC_TRUE_OR_FALSE) { it.toBooleanStrictOrNull() }
 }
 
 /**
- * What [value] makes of a JSON number, true or false, refused in the words of [refusal]. A number
- * in quotes is a string and refused, as Swift refuses it, though kotlinx.serialization's own
+ * What a value is refused with here, in place of the library's own refusal, whose message quotes
+ * the body: [problem] says what goes there and the kind of what was found, so a [OneRPCMisfit]
+ * takes it.
+ */
+private class OneRPCValueNotRead(val problem: String, path: String) :
+    kotlinx.serialization.SerializationException(problem + path)
+
+/**
+ * What [value] makes of a JSON number, true or false; [wanted] says what goes there. A number in
+ * quotes is a string and refused, as Swift refuses it, though kotlinx.serialization's own
  * decodeLong, decodeDouble and decodeBoolean take it.
  */
-private fun <T : Any> Decoder.literal(
-    refusal: String = "a value the field cannot hold",
-    value: (text: String) -> T?,
-): T {
-    val element = (this as JsonDecoder).decodeJsonElement() as? JsonPrimitive
-    val read = element?.takeUnless { it.isString }?.content?.let(value)
-    if (read != null) return read
-    val found = if (element is kotlinx.serialization.json.JsonNull) ONERPC_FOUND_NULL else ""
-    throw kotlinx.serialization.SerializationException(refusal + found + pathOfTheValueRead())
+private fun <T : Any> Decoder.literal(wanted: String, value: (text: String) -> T?): T {
+    val element = (this as JsonDecoder).decodeJsonElement()
+    val text = (element as? JsonPrimitive)?.takeUnless { it.isString }?.content
+    text?.let(value)?.let {
+        return it
+    }
+    val kind = kindFound(element)
+    // where a number or a time goes, it is one of another size, or a fraction
+    val isAnother = kind == "a number" && wanted != ONERPC_TRUE_OR_FALSE
+    val found = if (isAnother) "another number" else kind
+    throw OneRPCValueNotRead("expected $wanted, found $found", pathOfTheValueRead())
+}
+
+/** The kind of a value, as a refusal names what it found: the value itself may be a token. */
+private fun kindFound(element: JsonElement): String =
+    when {
+        element is kotlinx.serialization.json.JsonNull -> "null"
+        element is kotlinx.serialization.json.JsonArray -> "an array"
+        element !is JsonPrimitive -> "an object"
+        element.isString -> "a string"
+        element.content.toBooleanStrictOrNull() != null -> ONERPC_TRUE_OR_FALSE
+        ONERPC_NUMBER.matches(element.content) -> "a number"
+        else -> "something that is no JSON"
+    }
+
+/** The refusal of an enum of structs whose object has the key of no case, or those of two. */
+private fun Decoder.notOneCase(cases: SerialDescriptor, hasSeveral: Boolean): OneRPCValueNotRead {
+    val keys = (0 until cases.elementsCount).joinToString { cases.getElementName(it) }
+    val found = if (hasSeveral) "more than one" else "none"
+    return OneRPCValueNotRead(
+        "expected an object with one of the keys ($keys), found $found of them",
+        pathOfTheValueRead(),
+    )
 }
 
 /**
@@ -576,12 +656,12 @@ private fun Decoder.pathOfTheValueRead(): String =
         path?.let { " at path: $it" }.orEmpty()
     }
 
-/** What a value that is no time is told. */
-private const val ONERPC_NOT_A_TIME =
-    "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
+/** What a refusal says goes where a time does. */
+private const val ONERPC_WANTED_TIME =
+    "a time as the milliseconds since 1970, in the years -9999 to 9999"
 
-/** What follows it where the value is null. */
-private const val ONERPC_FOUND_NULL = ", found null"
+/** What a refusal calls a boolean, wanted and found. */
+private const val ONERPC_TRUE_OR_FALSE = "true or false"
 
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
 private val ONERPC_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
@@ -662,11 +742,11 @@ public fun interface OneRPCSignedInTransport {
  */
 public data class OneRPCMisfit(
     /**
-     * The field, by the body's JSON keys: note.tags[1]. Null when it is the body itself, and when
-     * no field is known, as of a body that is not JSON.
+     * The field, by the body's JSON keys: note.tags[1]. Null when it is the body itself, or none is
+     * known. In a body that is not JSON it is the field reached, where there is one.
      */
     public val place: String?,
-    /** What is wrong there, with no place in it: missing. */
+    /** What is wrong there, with no place in it: expected a string, found a number. */
     public val problem: String,
 ) {
     /** note.origin.app: missing, or with no place, the body: not JSON of what goes there. */
@@ -725,57 +805,91 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
         OneRPCJson.decodeFromString(serializer, response.body)
     } catch (e: IllegalArgumentException) {
         val empty = OneRPCMisfit(null, "empty, where a JSON object goes")
-        val why = if (response.body.isEmpty()) empty else misfit(e, serializer)
+        val why = if (response.body.isEmpty()) empty else misfit(e, response.body, serializer)
         throw OneRPCUnreadableAnswer(method, response, why)
     }
 
-@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-private fun misfit(e: IllegalArgumentException, serializer: KSerializer<*>): OneRPCMisfit {
-    val problem =
-        when {
-            e is kotlinx.serialization.MissingFieldException -> "missing"
-            e.message.orEmpty().startsWith(ONERPC_NOT_A_TIME + ONERPC_FOUND_NULL) ->
-                ONERPC_NOT_A_TIME + ONERPC_FOUND_NULL
-            e.message.orEmpty().startsWith(ONERPC_NOT_A_TIME) -> ONERPC_NOT_A_TIME
-            // the decoder tells most of the rest apart in its message alone, which quotes the body
-            else -> "not JSON of what goes there"
-        }
-    return OneRPCMisfit(place(e, serializer), problem)
-}
-
 /**
- * The decoder's message quotes the body, so it is no cause, and of the path in it only the schema's
- * own names and the indices are taken: a value can hold a text that looks like a path.
+ * The library's message quotes the body, so it is no cause, and of the path in it only the schema's
+ * own names and the indices are taken: a value can hold a text that looks like a path. What was
+ * found there is read from the body again.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-private fun place(e: IllegalArgumentException, serializer: KSerializer<*>): String? {
+private fun misfit(
+    e: IllegalArgumentException,
+    body: String,
+    serializer: KSerializer<*>,
+): OneRPCMisfit {
     val path =
         e.message.orEmpty().substringBefore("\nJSON input:").substringAfterLast("at path: $", "")
+    val json =
+        try {
+            OneRPCJson.parseToJsonElement(body)
+        } catch (expected: IllegalArgumentException) {
+            null
+        }
+    val reached = serializer.descriptor.reached(path, json)
     // the path of a missing key is its holder's
     val missing = (e as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
-    val place = serializer.descriptor.startOf(path) + missing?.let { ".$it" }.orEmpty()
-    return place.removePrefix(".").ifEmpty { null }
+    val place = reached.path + missing?.let { ".$it" }.orEmpty()
+    val problem =
+        when {
+            missing != null -> "missing"
+            e is OneRPCValueNotRead -> e.problem
+            else -> reached.otherKind() ?: "not JSON of what goes there"
+        }
+    return OneRPCMisfit(place.removePrefix(".").ifEmpty { null }, problem)
+}
+
+/** Where in a body reading stopped: the [type] that goes there, and what the body has there. */
+private class OneRPCReached(
+    val path: String,
+    val type: SerialDescriptor,
+    val value: JsonElement?,
+) {
+    /**
+     * What goes here and the kind of what was found, for a string, a list or a struct, whose
+     * refusal is the library's; null where the kind is the wanted one or the body is not JSON.
+     */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    fun otherKind(): String? {
+        // a known value is a class of its own around its string
+        val kind = if (type.isInline) type.getElementDescriptor(0).kind else type.kind
+        val wanted =
+            when (kind) {
+                PrimitiveKind.STRING -> "a string"
+                kotlinx.serialization.descriptors.StructureKind.LIST -> "an array"
+                else -> "an object"
+            }
+        val found = value?.let(::kindFound)
+        return if (found == null || found == wanted) null else "expected $wanted, found $found"
+    }
 }
 
 /**
- * The longest start of [path] that is a path in this type. Each field whose name [path] starts with
- * is followed, as a JSON name may hold a dot: shelf.notes[0].id is in the field shelf though a
- * field shelf.notes stands beside it.
+ * The longest start of [path] that is a path in this type, and what [json] has there. Each field
+ * whose name [path] starts with is followed, as a JSON name may hold a dot: shelf.notes[0].id is in
+ * the field shelf though a field shelf.notes stands beside it.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-private fun SerialDescriptor.startOf(path: String): String {
-    val isList = kind == kotlinx.serialization.descriptors.StructureKind.LIST
-    val index = "^\\[[0-9]+]".toRegex().find(path)?.value
-    val fields = (0 until elementsCount).map { ".${getElementName(it)}" }
-    val steps = if (isList) listOfNotNull(index) else fields
-    return steps
-        .withIndex()
-        .filter { (_, step) -> path.startsWith(step) }
-        .map { (element, step) ->
-            step + getElementDescriptor(element).startOf(path.removePrefix(step))
+private fun SerialDescriptor.reached(path: String, json: JsonElement?): OneRPCReached {
+    fun inside(step: String, element: Int, value: JsonElement?): OneRPCReached? {
+        if (!path.startsWith(step)) return null
+        val rest = getElementDescriptor(element).reached(path.removePrefix(step), value)
+        return OneRPCReached(step + rest.path, rest.type, rest.value)
+    }
+    val further =
+        if (kind == kotlinx.serialization.descriptors.StructureKind.LIST) {
+            val items = json as? kotlinx.serialization.json.JsonArray
+            val index = "^\\[([0-9]+)]".toRegex().find(path)?.groupValues?.get(1)?.toIntOrNull()
+            listOf(index?.let { inside("[$it]", 0, items?.getOrNull(it)) })
+        } else {
+            val fields = json as? kotlinx.serialization.json.JsonObject
+            (0 until elementsCount).map {
+                inside(".${getElementName(it)}", it, fields?.get(getElementName(it)))
+            }
         }
-        .maxByOrNull { it.length }
-        .orEmpty()
+    return further.filterNotNull().maxByOrNull { it.path.length } ?: OneRPCReached("", this, json)
 }
 
 private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
@@ -837,7 +951,7 @@ export interface OneRPCUnknown {
 
 /**
  * A text that is not read as a type of the schema, or a value JSON cannot hold. The message says where and what goes
- * there, shelves[0].name: expected a string, and quotes nothing of the value, which may hold a token.
+ * there, shelves[0].name: expected a string, found a number, and quotes nothing of the value, which may hold a token.
  */
 export class OneRPCWireError extends Error {
   readonly #path: string;
@@ -905,7 +1019,7 @@ export class OneRPCRefused extends OneRPCCallError {
  * Printed, it shows nothing of the response, whose body may hold a token.
  */
 export class OneRPCUnreadableAnswer extends OneRPCCallError {
-  /** Where reading stopped, and what goes there: shelves[0].name: expected a string. */
+  /** Where reading stopped, and what goes there: shelves[0].name: expected a string, found a number. */
   readonly why: string;
   readonly #response: OneRPCResponse;
 
@@ -958,8 +1072,40 @@ function at<T>(place: string, work: () => T): T {
   }
 }
 
+/** The kind of a value, as a refusal names what it found: the value itself may be a token. */
+function kindFound(value: unknown): string {
+  if (value === null) {
+    return "null";
+  }
+  if (value === undefined) {
+    return "no value";
+  }
+  if (typeof value === "boolean") {
+    return "true or false";
+  }
+  if (typeof value === "object") {
+    return Array.isArray(value) ? "an array" : "an object";
+  }
+  return `a ${typeof value}`;
+}
+
+function unfit(what: string, found: string): OneRPCWireError {
+  return new OneRPCWireError("", `expected ${what}, found ${found}`);
+}
+
 function expected(what: string, json: unknown): OneRPCWireError {
-  return new OneRPCWireError("", `expected ${what}${json === null ? ", found null" : ""}`);
+  return unfit(what, kindFound(json));
+}
+
+/** Where a number goes, a number that is refused is one of another size, or a fraction. */
+function expectedNumber(what: string, json: unknown): OneRPCWireError {
+  return unfit(what, typeof json === "number" ? "another number" : kindFound(json));
+}
+
+/** The same of a value to write, which may be a number that JSON has none for. */
+function expectedToWrite(what: string, value: unknown): OneRPCWireError {
+  const isNone = typeof value === "number" && !Number.isFinite(value);
+  return isNone ? unfit(what, "NaN or an infinity") : expectedNumber(what, value);
 }
 
 const wholeNumber = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
@@ -995,20 +1141,20 @@ const read = {
     if (typeof json === "number" && Number.isSafeInteger(json)) {
       return json + 0;
     }
-    throw expected(wholeNumber, json);
+    throw expectedNumber(wholeNumber, json);
   },
   double: (json: unknown): number => {
     // 1e999 is parsed as Infinity
     if (typeof json === "number" && Number.isFinite(json)) {
       return json;
     }
-    throw expected("a number", json);
+    throw expectedNumber("a number a Double holds", json);
   },
   time: (json: unknown): Date => {
     if (typeof json === "number" && Number.isInteger(json) && isTime(json)) {
       return new Date(json);
     }
-    throw expected("a time as the milliseconds since 1970, in the years -9999 to 9999", json);
+    throw expectedNumber("a time as the milliseconds since 1970, in the years -9999 to 9999", json);
   },
   fields: (json: unknown): OneRPCFields => {
     if (isFields(json)) {
@@ -1051,7 +1197,8 @@ const read = {
   oneOf: <T extends string>(fields: OneRPCFields, cases: readonly T[]): T => {
     const [first, ...others] = cases.filter((key) => Object.hasOwn(fields, key));
     if (first === undefined || others.length > 0) {
-      throw new OneRPCWireError("", "a value the field cannot hold");
+      const found = first === undefined ? "none of them" : "more than one of them";
+      throw unfit(`an object with one of the keys (${cases.join(", ")})`, found);
     }
     return first;
   },
@@ -1068,11 +1215,11 @@ const write = {
     if (Number.isSafeInteger(value)) {
       return String(value);
     }
-    throw expected(wholeNumber, value);
+    throw expectedToWrite(wholeNumber, value);
   },
   double: (value: number): string => {
     if (!Number.isFinite(value)) {
-      throw expected("a number JSON can hold", value);
+      throw expectedToWrite("a number JSON can hold", value);
     }
     return Object.is(value, -0) ? "-0" : String(value);
   },

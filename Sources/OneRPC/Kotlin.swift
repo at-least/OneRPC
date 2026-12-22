@@ -255,7 +255,8 @@ private func declaration(of choice: Choice, visibility: String) -> String {
                             hasAnother = hasAnother || index != first
                         }
                     }
-                    read?.takeUnless { hasAnother } ?: decoder.literal { null }
+                    read?.takeUnless { hasAnother }
+                        ?: throw decoder.notOneCase(descriptor, hasSeveral = read != null)
                 }
 
             private fun CompositeDecoder.decodeCase(index: Int): \(name) =

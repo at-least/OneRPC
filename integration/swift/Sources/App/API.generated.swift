@@ -1401,7 +1401,7 @@ extension API.Attachment {
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     guard let key = c.allKeys.first, c.allKeys.count == 1 else {
-      throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of Attachment"))
+      throw OneRPCWire.ValueNotRead.notOneCase(of: "link, photo, shelves, in, init, val, hashValue, serializer, descriptor, value, encode", hasSeveral: !c.allKeys.isEmpty).thrown(at: c.codingPath)
     }
     switch key {
     case .link: self = .link(try c.decode(API.Link.self, forKey: .link))
@@ -1447,7 +1447,7 @@ extension API.Inheritance {
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     guard let key = c.allKeys.first, c.allKeys.count == 1 else {
-      throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of Inheritance"))
+      throw OneRPCWire.ValueNotRead.notOneCase(of: "toString, constructor, valueOf", hasSeveral: !c.allKeys.isEmpty).thrown(at: c.codingPath)
     }
     switch key {
     case .toString: self = .toString(try c.decode(API.Extra.self, forKey: .toString))
@@ -1590,7 +1590,7 @@ public struct OneRPCMisfit: Hashable, Sendable {
   /// The field, by the body's JSON keys: note.tags[1]. Nil when it is the body itself, and when no field is known: the
   /// body is not JSON, a number is a fraction or past what its field holds, or the error is none of a coder's.
   public let place: String?
-  /// What is wrong there, with no place in it: expected a string.
+  /// What is wrong there, with no place in it: expected a string, found a number.
   public let problem: String
 
   public init(place: String?, problem: String) {
@@ -1600,7 +1600,7 @@ public struct OneRPCMisfit: Hashable, Sendable {
 }
 
 extension OneRPCMisfit: CustomStringConvertible {
-  /// note.tags[1]: expected a string, or with no place, the body: expected an object.
+  /// note.tags[1]: expected a string, found a number, or with no place, the body: expected an object, found an array.
   public var description: String { "\(place ?? "the body"): \(problem)" }
 }
 
@@ -1724,19 +1724,45 @@ public enum OneRPCWire: Sendable {
   private static let kindOfTime =
     "a time as the milliseconds since 1970, in the years -9999 to 9999"
 
-  /// What whyUnread says of a value that is no time.
-  fileprivate static let notATime = "expected \(kindOfTime)"
+  /// What a DecodingError of this file's own carries: whyUnread takes its words, and none of another error's, which may
+  /// quote the body.
+  fileprivate struct ValueNotRead: Error {
+    let problem: String
+
+    /// A number, and none that is a time.
+    static var noTime: ValueNotRead {
+      ValueNotRead(problem: "expected \(kindOfTime), found another number")
+    }
+
+    /// An enum of structs whose object has the key of no case, or those of two.
+    static func notOneCase(of keys: String, hasSeveral: Bool) -> ValueNotRead {
+      ValueNotRead(
+        problem:
+          "expected an object with one of the keys (\(keys)), found \(hasSeveral ? "more than one" : "none") of them"
+      )
+    }
+
+    func thrown(at path: [any CodingKey]) -> DecodingError {
+      .dataCorrupted(.init(codingPath: path, debugDescription: problem, underlyingError: self))
+    }
+  }
 
   /// What whyUnwritten says of a Date outside times.
   fileprivate static let timeOutside = "a time outside the years -9999 to 9999"
 
   /// Why a value is not written as JSON.
   public static func whyUnwritten(_ error: any Error) -> OneRPCMisfit {
-    guard case .invalidValue(_, let context) = error as? EncodingError else {
+    guard case .invalidValue(let value, let context) = error as? EncodingError else {
       return OneRPCMisfit(place: nil, problem: "not written, by \(unprinted(error))")
     }
     let problem =
-      context.debugDescription == timeOutside ? timeOutside : "a value the field cannot hold"
+      if context.debugDescription == timeOutside {
+        timeOutside
+      } else if let number = value as? Double, !number.isFinite {
+        "expected a number JSON can hold, found NaN or an infinity"
+      } else {
+        "a value the field cannot hold"
+      }
     return OneRPCMisfit(place: place(context.codingPath), problem: problem)
   }
 
@@ -1750,6 +1776,9 @@ public enum OneRPCWire: Sendable {
       case is Date.Type: kindOfTime
       case is String.Type: "a string"
       case is Bool.Type: "true or false"
+      case is Int.Type, is Int64.Type: "a whole number from -2^63 to 2^63 - 1"
+      case is Double.Type: "a number a Double holds"
+      // of a document of the project's own
       case is any Numeric.Type: "a number"
       case is [Any].Type: "an array"
       default: "an object"
@@ -1762,20 +1791,36 @@ public enum OneRPCWire: Sendable {
       return OneRPCMisfit(
         place: place(context.codingPath), problem: "expected \(kind(type)), found null")
     case .typeMismatch(let type, let context):
-      return OneRPCMisfit(place: place(context.codingPath), problem: "expected \(kind(type))")
-    // a decoder may give a number of the wrong size or a fraction this error, with no path
-    case .dataCorrupted(let context) where context.codingPath.isEmpty:
-      return OneRPCMisfit(place: nil, problem: "not JSON, or a number its field cannot hold")
-    case .dataCorrupted(let context):
-      let isTime = context.debugDescription == notATime
       return OneRPCMisfit(
         place: place(context.codingPath),
-        problem: isTime ? notATime : "a value the field cannot hold")
+        problem: "expected \(kind(type))\(found(context.debugDescription))")
+    case .dataCorrupted(let context):
+      let problem =
+        if let ours = context.underlyingError as? ValueNotRead {
+          ours.problem
+        } else if context.codingPath.isEmpty {
+          // a decoder may give a number of the wrong size or a fraction this error, with no path
+          "not JSON, or a number its field cannot hold"
+        } else {
+          "a value the field cannot hold"
+        }
+      return OneRPCMisfit(place: place(context.codingPath), problem: problem)
     case .keyNotFound(let key, let context):
       return OneRPCMisfit(place: place(context.codingPath + [key]), problem: "missing")
     @unknown default:
       return unknown
     }
+  }
+
+  /// ", found a string", of the decoder's "Expected to decode Int but found a string instead.", by its last word but one:
+  /// "number" was "a number" in an older system. A word that is none of these is not told.
+  private static func found(_ description: String) -> String {
+    let kinds = [
+      "string": "a string", "number": "a number", "bool": "true or false", "null": "null",
+      "array": "an array", "dictionary": "an object",
+    ]
+    let kind = description.split(separator: " ").dropLast().last.flatMap { kinds[String($0)] }
+    return kind.map { ", found \($0)" } ?? ""
   }
 
   /// An error of no kind a coder is known to throw, by its type alone.
@@ -1805,12 +1850,14 @@ extension KeyedDecodingContainer {
       throw DecodingError.valueNotFound(
         Date.self, .init(codingPath: codingPath + [key], debugDescription: "null"))
     }
-    let refusal = DecodingError.dataCorruptedError(
-      forKey: key, in: self, debugDescription: OneRPCWire.notATime)
+    let refusal = OneRPCWire.ValueNotRead.noTime.thrown(at: codingPath + [key])
     let milliseconds: Int64
     do { milliseconds = try decode(Int64.self, forKey: key) } catch {
-      // a fraction, or a number no Int64 holds, is an error of Foundation's own, not a DecodingError
       if case DecodingError.keyNotFound = error { throw error }
+      if case DecodingError.typeMismatch(_, let context) = error {
+        throw DecodingError.typeMismatch(Date.self, context)
+      }
+      // a fraction, or a number no Int64 holds, is an error of Foundation's own, not a DecodingError
       throw refusal
     }
     guard OneRPCWire.times.contains(milliseconds) else { throw refusal }

@@ -183,6 +183,7 @@ private func declaration(of choice: Choice) -> String {
 
 /// Swift's own coding would put the struct one key deeper, under "_0".
 private func choiceCoding(of choice: Choice) -> String {
+  let names = choice.cases.map(\.name).joined(separator: ", ")
   var keys = ""
   var read = ""
   var written = ""
@@ -202,7 +203,7 @@ private func choiceCoding(of choice: Choice) -> String {
       public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let key = c.allKeys.first, c.allKeys.count == 1 else {
-          throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "not one case of \(choice.name)"))
+          throw OneRPCWire.ValueNotRead.notOneCase(of: "\(names)", hasSeveral: !c.allKeys.isEmpty).thrown(at: c.codingPath)
         }
         switch key {
     \(read)    }

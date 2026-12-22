@@ -30,6 +30,9 @@ private struct Transport: OneRPCSignedOutTransport, OneRPCSignedInTransport {
   }
 }
 
+private let oneAttachment =
+  "expected an object with one of the keys (link, photo, shelves, in, init, val, hashValue, serializer, descriptor, value, encode)"
+
 private func note(id: String, due: Date? = nil) -> API.Note {
   API.Note(
     id: id, body: "", pinned: false, tags: [], length: 0, revision: 0, limit: nil, edits: [],
@@ -207,24 +210,24 @@ struct APIClientTests {
       output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": "912345678.5"]))]"]))]"),
       "the body: not JSON, or a number its field cannot hold"
     ),
-    (#"["912345678"]"#, "the body: expected an object"),
-    (output(urlPath: #"{"912345678":1}"#), "url_path: expected a string"),
+    (#"["912345678"]"#, "the body: expected an object, found an array"),
+    (output(urlPath: #"{"912345678":1}"#), "url_path: expected a string, found an object"),
     (
       output(
         shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": #""912345678""#]))]"]))]"),
-      "shelves[0].notes[0].words: expected a number"
+      "shelves[0].notes[0].words: expected a whole number from -2^63 to 2^63 - 1, found a string"
     ),
     (
       output(shelves: "[\(shelfJSON(["opened": #""912345678""#]))]"),
-      "shelves[0].opened: expected a time as the milliseconds since 1970, in the years -9999 to 9999"
+      "shelves[0].opened: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string"
     ),
     (
       output(shelves: "[\(shelfJSON(["attachment": #"{"912345678":{"url":"912345678"}}"#]))]"),
-      "shelves[0].attachment: a value the field cannot hold"
+      "shelves[0].attachment: \(oneAttachment), found none of them"
     ),
     (
       output(shelves: "[\(shelfJSON(["attachment": #"{"link":{"url":912345678}}"#]))]"),
-      "shelves[0].attachment.link.url: expected a string"
+      "shelves[0].attachment.link.url: expected a string, found a number"
     ),
   ])
   func a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndTheErrorPrintsNothingOfIt(
@@ -247,18 +250,87 @@ struct APIClientTests {
   }
 
   @Test(arguments: [
-    "912345678.5", "91234567800000000000", #"{"a":912345678}"#, "[912345678]", "true",
+    ("912345678.5", "another number"), ("91234567800000000000", "another number"),
+    (#"{"a":912345678}"#, "an object"), ("[912345678]", "an array"), ("true", "true or false"),
   ])
-  func a200WithNoTimeWhereATimeGoesIsThrownWithItsPlaceAndWhatGoesThere(time: String) async {
+  func a200WithNoTimeWhereATimeGoesIsThrownWithItsPlaceAndWhatGoesThere(
+    time: String, found: String
+  ) async {
     let body = output(shelves: "[\(shelfJSON(["opened": time]))]")
     await #expect(
       throws: OneRPCCallError<Offline>.unreadableAnswer(
         method: "ListShelves", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
         why: OneRPCMisfit(
           place: "shelves[0].opened",
-          problem: "expected a time as the milliseconds since 1970, in the years -9999 to 9999")
+          problem:
+            "expected a time as the milliseconds since 1970, in the years -9999 to 9999, found \(found)"
+        )
       )
     ) { try await Transport(status: 200, body: body).listShelves() }
+  }
+
+  /// What goes there and the kind of what was found are both said, and the value never. The kind is a word of
+  /// Foundation's own error, so a system that words it otherwise fails here.
+  @Test(arguments: [
+    ("name", "a string", ["a string"]), ("weight", "a number a Double holds", ["a number"]),
+    ("notes", "an array", ["an array"]),
+    (
+      "opened", "a time as the milliseconds since 1970, in the years -9999 to 9999",
+      ["a number", "null"]
+    ),
+    ("notes[0].words", "a whole number from -2^63 to 2^63 - 1", ["a number"]),
+    ("notes[0].pinned", "true or false", ["true or false"]),
+    ("notes[0].origin", "an object", ["an object", "null"]),
+  ])
+  func aRefusalSaysWhatGoesThereAndTheKindFoundInItsPlace(
+    place: String, wanted: String, taken: [String]
+  ) {
+    let kinds = [
+      (#""912345678""#, "a string"), ("912345678", "a number"), ("true", "true or false"),
+      ("null", "null"), (#"{"912345678":1}"#, "an object"), ("[912345678]", "an array"),
+    ]
+    let noteField = place.hasPrefix("notes[0].") ? String(place.dropFirst("notes[0].".count)) : nil
+    for (value, found) in kinds where !taken.contains(found) {
+      let given =
+        noteField.map { ["notes": "[\(noteJSON([$0: value]))]"] } ?? [place: value]
+      let body = Data(shelfJSON(given).utf8)
+      do {
+        _ = try JSONDecoder().decode(API.Shelf.self, from: body)
+        Issue.record("a shelf was read with \(found) at \(place)")
+      } catch {
+        #expect(
+          OneRPCWire.whyUnread(error, of: body)
+            == OneRPCMisfit(place: place, problem: "expected \(wanted), found \(found)"))
+      }
+    }
+  }
+
+  /// No method's body is an enum of structs, but a project may read one by itself.
+  @Test func anEnumOfStructsThatIsTheWholeBodyIsToldWithTheKeysOfItsCases() {
+    for (body, found) in [
+      ("{}", "none"), (#"{"link":{"url":"u"},"photo":{"width":1}}"#, "more than one"),
+    ] {
+      let body = Data(body.utf8)
+      do {
+        let read = try JSONDecoder().decode(API.Attachment.self, from: body)
+        Issue.record("\(read) was read")
+      } catch {
+        #expect(
+          OneRPCWire.whyUnread(error, of: body)
+            == OneRPCMisfit(place: nil, problem: "\(oneAttachment), found \(found) of them"))
+      }
+    }
+  }
+
+  /// A type of the project's own may refuse a Double that JSON has a number for.
+  @Test func onlyADoubleThatIsNoNumberIsToldAsNaNOrAnInfinity() {
+    func why(_ value: Double) -> String {
+      let context = EncodingError.Context(codingPath: [], debugDescription: "")
+      return OneRPCWire.whyUnwritten(EncodingError.invalidValue(value, context)).problem
+    }
+    #expect(why(.nan) == "expected a number JSON can hold, found NaN or an infinity")
+    #expect(why(-.infinity) == "expected a number JSON can hold, found NaN or an infinity")
+    #expect(why(-5) == "a value the field cannot hold")
   }
 
   /// A project gives these what its own reading or writing of a document threw, which may quote the document.

@@ -4,6 +4,8 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.time.Instant
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,7 +159,7 @@ class ApiClientTest {
                 OneRPCResponse(502, """{"message":"bad gateway"}""") to
                     OneRPCMisfit("code", "missing"),
                 OneRPCResponse(401, """{"code":null}""") to
-                    OneRPCMisfit("code", "not JSON of what goes there"),
+                    OneRPCMisfit("code", "expected a string, found null"),
                 OneRPCResponse(200, "{}") to OneRPCMisfit("shelves", "missing"),
                 OneRPCResponse(200, """{"message":"sign in"}""") to
                     OneRPCMisfit("shelves", "missing"),
@@ -176,19 +178,22 @@ class ApiClientTest {
 
     @Test
     fun anotherStatusWhoseBodyIsNoJsonObjectIsThrownAsUnreadableWithTheAnswer() {
-        for (body in listOf("a proxy's page", "", "[]", "7", "null", "\"gone\"")) {
+        val bodies =
+            mapOf(
+                "a proxy's page" to "not JSON of what goes there",
+                "" to "empty, where a JSON object goes",
+                "[]" to "expected an object, found an array",
+                "7" to "expected an object, found a number",
+                "null" to "expected an object, found null",
+                "\"gone\"" to "expected an object, found a string",
+            )
+        for ((body, problem) in bodies) {
             val thrown =
                 assertThrows(OneRPCUnreadableAnswer::class.java) {
                     result { transport(502, body).listShelves() }
                 }
             assertEquals("ListShelves", thrown.method)
             assertEquals(OneRPCResponse(502, body), thrown.response)
-            val problem =
-                if (body.isEmpty()) {
-                    "empty, where a JSON object goes"
-                } else {
-                    "not JSON of what goes there"
-                }
             assertEquals(OneRPCMisfit(null, problem), thrown.why)
         }
     }
@@ -206,15 +211,16 @@ class ApiClientTest {
 
     @Test
     fun a200WithNoTimeWhereATimeGoesIsThrownAsUnreadableWithItsPlaceAndQuotesNothingOfIt() {
-        for (time in
-            listOf(
-                "\"912345678\"",
-                "912345678.5",
-                "91234567800000000000",
-                "{\"a\":912345678}",
-                "[912345678]",
-                "true",
-            )) {
+        val times =
+            mapOf(
+                "\"912345678\"" to "a string",
+                "912345678.5" to "another number",
+                "91234567800000000000" to "another number",
+                "{\"a\":912345678}" to "an object",
+                "[912345678]" to "an array",
+                "true" to "true or false",
+            )
+        for ((time, found) in times) {
             val answer = """{"shelves":[{"opened":$time}]}"""
             val thrown =
                 assertThrows(answer, OneRPCUnreadableAnswer::class.java) {
@@ -224,7 +230,8 @@ class ApiClientTest {
             assertEquals("shelves[0].opened", thrown.why.place)
             assertEquals(
                 "ListShelves's answer of status 200 is not read: shelves[0].opened: " +
-                    "expected a time as the milliseconds since 1970, in the years -9999 to 9999",
+                    "expected a time as the milliseconds since 1970, in the years -9999 to 9999, " +
+                    "found $found",
                 thrown.message,
             )
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
@@ -297,48 +304,142 @@ class ApiClientTest {
         }
     }
 
-    /** What an app reads of its own with OneRPCJson, from a text or from a JsonElement it holds. */
+    /**
+     * What goes there and the kind of what was found are both said, and the value never: it may be
+     * a token. An app reads JSON of its own with OneRPCJson, from a text or from a JsonElement.
+     */
     @Test
-    fun aNumberATimeOrABooleanThatIsRefusedIsToldWithItsPathFromATextAndFromAJsonElement() {
-        val time = "expected a time as the milliseconds since 1970, in the years -9999 to 9999"
-        val value = "a value the field cannot hold"
-        val refused =
-            listOf(
-                Triple(serializer<Catalog>(), """{"updated":"1500"}""", "$time at path: $.updated"),
-                Triple(
-                    serializer<Catalog>(),
-                    """{"updated":253402300800000}""",
-                    "$time at path: $.updated",
-                ),
-                Triple(serializer<Photo>(), """{"width":"5"}""", "$value at path: $.width"),
-                Triple(serializer<Photo>(), """{"width":1.5}""", "$value at path: $.width"),
-                Triple(
-                    serializer<Photo>(),
-                    """{"width":null}""",
-                    "$value, found null at path: $.width",
-                ),
-                Triple(serializer<Photo>(), """{"width":{}}""", "$value at path: $.width"),
-                Triple(serializer<Album>(), """{"rating":"5"}""", "$value at path: $.rating"),
-                Triple(serializer<Album>(), """{"isReissue":1}""", "$value at path: $.isReissue"),
-                Triple(
-                    serializer<Album>(),
-                    """{"isReissue":"true"}""",
-                    "$value at path: $.isReissue",
-                ),
+    fun aRefusedNumberTimeOrBooleanIsToldWithWhatGoesThereTheKindFoundAndItsPath() {
+        val kinds =
+            mapOf(
+                "\"912345678\"" to "a string",
+                "null" to "null",
+                "{\"912345678\":1}" to "an object",
+                "[912345678]" to "an array",
             )
-        for ((type, json, told) in refused) {
-            val fromText =
-                assertThrows(json, IllegalArgumentException::class.java) {
-                    OneRPCJson.decodeFromString(type, json)
-                }
-            val element = OneRPCJson.parseToJsonElement(json)
-            val fromElement =
-                assertThrows(json, IllegalArgumentException::class.java) {
-                    OneRPCJson.decodeFromJsonElement(type, element)
-                }
-            assertEquals(json, told, fromText.message)
-            assertEquals(json, told, fromElement.message)
+        val fraction = mapOf("912345678.5" to "another number")
+        val tooLarge = mapOf("91234567800000000000" to "another number")
+        val outOfADouble = mapOf("912345678e400" to "another number")
+        val flag = mapOf("true" to "true or false")
+        val whole = "a whole number from -2^63 to 2^63 - 1"
+        val time = "a time as the milliseconds since 1970, in the years -9999 to 9999"
+        val fields =
+            listOf(
+                Refused(serializer<Photo>(), "width", whole, kinds + flag + fraction + tooLarge),
+                Refused(
+                    serializer<Album>(),
+                    "rating",
+                    "a number a Double holds",
+                    kinds + flag + outOfADouble,
+                ),
+                Refused(
+                    serializer<Album>(),
+                    "isReissue",
+                    "true or false",
+                    kinds + ("912345678" to "a number"),
+                ),
+                Refused(serializer<Catalog>(), "updated", time, kinds + flag + fraction + tooLarge),
+            )
+        for ((type, field, wanted, values) in fields) {
+            for ((value, found) in values) {
+                val json = """{"$field":$value}"""
+                val told = "expected $wanted, found $found at path: $.$field"
+                val fromText =
+                    assertThrows(json, SerializationException::class.java) {
+                        OneRPCJson.decodeFromString(type, json)
+                    }
+                val element = OneRPCJson.parseToJsonElement(json)
+                val fromElement =
+                    assertThrows(json, SerializationException::class.java) {
+                        OneRPCJson.decodeFromJsonElement(type, element)
+                    }
+                assertEquals(json, told, fromText.message)
+                assertEquals(json, told, fromElement.message)
+            }
         }
+    }
+
+    private data class Refused(
+        val type: KSerializer<*>,
+        val field: String,
+        val wanted: String,
+        val found: Map<String, String>,
+    )
+
+    /** What goes there and the kind of what was found are both said, and the value never. */
+    @Test
+    fun anAnswersWhySaysWhatGoesThereAndTheKindFoundInItsPlace() {
+        val kinds =
+            mapOf(
+                "\"912345678\"" to "a string",
+                "912345678" to "a number",
+                "true" to "true or false",
+                "null" to "null",
+                "{\"912345678\":1}" to "an object",
+                "[912345678]" to "an array",
+                "bad912345678" to "something that is no JSON",
+            )
+        val time = "a time as the milliseconds since 1970, in the years -9999 to 9999"
+        val shelf =
+            mapOf(
+                "name" to "a string",
+                "weight" to "a number a Double holds",
+                "notes" to "an array",
+                "opened" to time,
+                "attachment" to "an object",
+            )
+        val note =
+            mapOf(
+                "words" to "a whole number from -2^63 to 2^63 - 1",
+                "pinned" to "true or false",
+                "origin" to "an object",
+            )
+        val optional = setOf("opened", "attachment", "origin")
+        fun told(field: String, wanted: String) = kinds.filter { (value, found) ->
+            val isNumber = found == "a number" && ("number" in wanted || "a time" in wanted)
+            found != wanted && !isNumber && !(value == "null" && field in optional)
+        }
+        for ((field, wanted) in shelf) {
+            for ((value, found) in told(field, wanted)) {
+                assertWhy("""{"$field":$value}""", "$field: expected $wanted, found $found")
+            }
+        }
+        for ((field, wanted) in note) {
+            for ((value, found) in told(field, wanted)) {
+                val why = "notes[0].$field: expected $wanted, found $found"
+                assertWhy("""{"notes":[{"$field":$value}]}""", why)
+            }
+        }
+        assertWhy(
+            """{"notes":[{"words":912345678.5}]}""",
+            "notes[0].words: expected a whole number from -2^63 to 2^63 - 1, found another number",
+        )
+        assertWhy("""{"notes":[912345678]}""", "notes[0]: expected an object, found a number")
+        val origin = """{"notes":[{"origin":{"app":912345678}}]}"""
+        assertWhy(origin, "notes[0].origin.app: expected a string, found a number")
+    }
+
+    @Test
+    fun anEnumOfStructsWithNotOneCaseIsToldWithTheKeysOfItsCases() {
+        val wanted =
+            "attachment: expected an object with one of the keys (link, photo, shelves, in, init, " +
+                "val, hashValue, serializer, descriptor, value, encode), found"
+        assertWhy("""{"attachment":{}}""", "$wanted none of them")
+        assertWhy("""{"attachment":{"912345678":{}}}""", "$wanted none of them")
+        assertWhy(
+            """{"attachment":{"link":{"url":"912345678"},"photo":{"width":1}}}""",
+            "$wanted more than one of them",
+        )
+    }
+
+    /** That of an answer whose first shelf is [shelf]; no 912345678 of it is printed. */
+    private fun assertWhy(shelf: String, why: String) {
+        val thrown =
+            assertThrows(shelf, OneRPCUnreadableAnswer::class.java) {
+                result { transport(200, """{"shelves":[$shelf]}""").listShelves() }
+            }
+        assertEquals(shelf, "shelves[0].$why", thrown.why.toString())
+        assertFalse(printed(thrown), printed(thrown).contains("912345678"))
     }
 
     @Test
@@ -349,7 +450,8 @@ class ApiClientTest {
                 val element = OneRPCJson.parseToJsonElement(catalog)
                 OneRPCJson.decodeFromJsonElement(serializer<Catalog>(), element)
             }
-        assertEquals("a value the field cannot hold at path: $.rating", thrown.message)
+        val told = "expected a number a Double holds, found a string at path: $.rating"
+        assertEquals(told, thrown.message)
     }
 
     /**

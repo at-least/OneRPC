@@ -97,7 +97,7 @@ let takenNames: Set<String> = [
   "List", "Json", "KSerializer", "SerialName", "Serializable", "SerialDescriptor",
   "PrimitiveSerialDescriptor", "PrimitiveKind", "ArithmeticException", "Any", "JsonDecoder",
   "JsonPrimitive", "IllegalArgumentException", "Exception", "Companion", "CompositeDecoder",
-  "JsonElement", "DecodingError", "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET",
+  "JsonElement", "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET",
   "POST", "Input", "Output", "Array", "Error", "JSON", "Number", "Object", "Promise", "Readonly",
   "Record", "RawValue", "API",
   // the JVM class of Api.generated.kt's functions, which the file's own name gives

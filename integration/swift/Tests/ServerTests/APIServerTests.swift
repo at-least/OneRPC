@@ -3,6 +3,11 @@ import AppServer
 import Foundation
 import Testing
 
+private let oneAttachment =
+  "expected an object with one of the keys (link, photo, shelves, in, init, val, hashValue, serializer, descriptor, value, encode)"
+
+private let noNumber = "expected a number JSON can hold, found NaN or an infinity"
+
 private func errorBody(_ code: String, message: String = "") -> API.ErrorBody {
   API.ErrorBody(code: code, message: message, retryAfter: 0)
 }
@@ -337,13 +342,19 @@ struct APIServerTests {
       input(note: noteJSON(["words": "1.5"])),
       "the body: not JSON, or a number its field cannot hold"
     ),
-    ("[]", "the body: expected an object"),
-    (input(note: "7"), "note: expected an object"),
-    (input(note: noteJSON(["marks": #"[1,"two"]"#])), "note.marks[1]: expected a number"),
+    ("[]", "the body: expected an object, found an array"),
+    (input(note: "7"), "note: expected an object, found a number"),
+    (
+      input(note: noteJSON(["marks": #"[1,"two"]"#])),
+      "note.marks[1]: expected a whole number from -2^63 to 2^63 - 1, found a string"
+    ),
     (
       input(note: noteJSON(["tags": #"["a",null]"#])), "note.tags[1]: expected a string, found null"
     ),
-    (input(note: noteJSON(["origin": #"{"app":7}"#])), "note.origin.app: expected a string"),
+    (
+      input(note: noteJSON(["origin": #"{"app":7}"#])),
+      "note.origin.app: expected a string, found a number"
+    ),
     (
       input(note: noteJSON(["origin": #"{"app":"notes","others":[null]}"#])),
       "note.origin.others[0]: expected a string, found null"
@@ -365,14 +376,14 @@ struct APIServerTests {
   }
 
   @Test(arguments: [
-    ("{}", OneRPCMisfit(place: "attachment", problem: "a value the field cannot hold")),
+    ("{}", OneRPCMisfit(place: "attachment", problem: "\(oneAttachment), found none of them")),
     (
       #"{"slate":{"url":"u"}}"#,
-      OneRPCMisfit(place: "attachment", problem: "a value the field cannot hold")
+      OneRPCMisfit(place: "attachment", problem: "\(oneAttachment), found none of them")
     ),
     (
       #"{"link":{"url":"u"},"photo":{"width":1}}"#,
-      OneRPCMisfit(place: "attachment", problem: "a value the field cannot hold")
+      OneRPCMisfit(place: "attachment", problem: "\(oneAttachment), found more than one of them")
     ),
     (#"{"link":{}}"#, OneRPCMisfit(place: "attachment.link.url", problem: "missing")),
   ])
@@ -526,7 +537,7 @@ struct APIServerTests {
     #expect(answer.outcome == .failed(method: "PutNote", .holdsNoNumber))
     #expect(
       answer.unwritableErrorBody
-        == OneRPCMisfit(place: "retryAfter", problem: "a value the field cannot hold"))
+        == OneRPCMisfit(place: "retryAfter", problem: noNumber))
   }
 
   @Test func aFailuresResponseIsTheOneItIsAnsweredWithWhenThrown() {
@@ -580,7 +591,7 @@ struct APIServerTests {
       Issue.record("the outcome is \(answer.outcome)")
       return
     }
-    #expect(why.description == "shelves[0].weight: a value the field cannot hold")
+    #expect(why.description == "shelves[0].weight: \(noNumber)")
     #expect(answer.unwritableErrorBody == nil)
   }
 
@@ -590,7 +601,7 @@ struct APIServerTests {
     #expect(answer.outcome == .unanswered(.noSuchMethod(path: "/v1/HoldsNoNumber")))
     #expect(
       answer.unwritableErrorBody
-        == OneRPCMisfit(place: "retryAfter", problem: "a value the field cannot hold"))
+        == OneRPCMisfit(place: "retryAfter", problem: noNumber))
   }
 
   @Test func anInputWithALeadingByteOrderMarkIsRead() async {

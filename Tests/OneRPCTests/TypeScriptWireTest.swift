@@ -156,7 +156,7 @@ extension WireFixture {
       try self.typeScriptBuilt(keyed, setting: [int.name: value])
     }
     let refusedWhole =
-      "expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds"
+      "expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found"
     out += #"""
       });
 
@@ -166,21 +166,26 @@ extension WireFixture {
           const json = OneRPCJson.\#(keyed.name).write(\#(try aWhole("largest")));
           assert.equal(OneRPCJson.\#(keyed.name).read(json).\#(int.name), largest);
         }
-        const why = { message: "\#(int.jsonName): \#(refusedWhole)" };
+        const why = { message: "\#(int.jsonName): \#(refusedWhole) another number" };
         for (const json of [\#(try (Self.spellingsOfOddLarge + ["9007199254740992", "-9007199254740992", "9223372036854775807"]).map(whole).joined(separator: ", "))]) {
           assert.throws(() => OneRPCJson.\#(keyed.name).read(json), why, json);
         }
         // a whole number has one zero, which JSON may write -0
         assert.ok(Object.is(OneRPCJson.\#(keyed.name).read(\#(try whole("-0"))).\#(int.name), 0));
-        for (const past of [Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, 5.5, NaN, Infinity]) {
+        for (const past of [Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, 5.5]) {
           assert.throws(() => OneRPCJson.\#(keyed.name).write(\#(try aWhole("past"))), why, String(past));
+        }
+        for (const none of [NaN, Infinity]) {
+          assert.throws(() => OneRPCJson.\#(keyed.name).write(\#(try aWhole("none"))), {
+            message: "\#(int.jsonName): \#(refusedWhole) NaN or an infinity",
+          });
         }
       });
 
       test("aDoubleThatIsNoNumberIsNotWritten", () => {
         for (const none of [NaN, Infinity, -Infinity]) {
           assert.throws(() => OneRPCJson.\#(weighed.name).write(\#(try typeScriptBuilt(weighed, setting: [double.name: "none"]))), {
-            message: "\#(double.jsonName): expected a number JSON can hold",
+            message: "\#(double.jsonName): expected a number JSON can hold, found NaN or an infinity",
           });
         }
       });
@@ -221,9 +226,13 @@ extension WireFixture {
         assert.equal(read.updated.getTime(), 1796976001456);
         assert.equal(read.cover, undefined);
         assert.equal(read.albums[1]?.released, undefined);
-        for (const time of ["null", "\"2026-12-15T09:25:43.123Z\"", "1796976001456.5"]) {
+        for (const [time, found] of [
+          ["null", "null"],
+          ["\"2026-12-15T09:25:43.123Z\"", "a string"],
+          ["1796976001456.5", "another number"],
+        ] as const) {
           assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`), {
-            message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999${time === "null" ? ", found null" : ""}`,
+            message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found ${found}`,
           });
         }
       });

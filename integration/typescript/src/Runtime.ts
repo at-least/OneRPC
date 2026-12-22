@@ -43,7 +43,7 @@ export interface OneRPCUnknown {
 
 /**
  * A text that is not read as a type of the schema, or a value JSON cannot hold. The message says where and what goes
- * there, shelves[0].name: expected a string, and quotes nothing of the value, which may hold a token.
+ * there, shelves[0].name: expected a string, found a number, and quotes nothing of the value, which may hold a token.
  */
 export class OneRPCWireError extends Error {
   readonly #path: string;
@@ -111,7 +111,7 @@ export class OneRPCRefused extends OneRPCCallError {
  * Printed, it shows nothing of the response, whose body may hold a token.
  */
 export class OneRPCUnreadableAnswer extends OneRPCCallError {
-  /** Where reading stopped, and what goes there: shelves[0].name: expected a string. */
+  /** Where reading stopped, and what goes there: shelves[0].name: expected a string, found a number. */
   readonly why: string;
   readonly #response: OneRPCResponse;
 
@@ -164,8 +164,40 @@ function at<T>(place: string, work: () => T): T {
   }
 }
 
+/** The kind of a value, as a refusal names what it found: the value itself may be a token. */
+function kindFound(value: unknown): string {
+  if (value === null) {
+    return "null";
+  }
+  if (value === undefined) {
+    return "no value";
+  }
+  if (typeof value === "boolean") {
+    return "true or false";
+  }
+  if (typeof value === "object") {
+    return Array.isArray(value) ? "an array" : "an object";
+  }
+  return `a ${typeof value}`;
+}
+
+function unfit(what: string, found: string): OneRPCWireError {
+  return new OneRPCWireError("", `expected ${what}, found ${found}`);
+}
+
 function expected(what: string, json: unknown): OneRPCWireError {
-  return new OneRPCWireError("", `expected ${what}${json === null ? ", found null" : ""}`);
+  return unfit(what, kindFound(json));
+}
+
+/** Where a number goes, a number that is refused is one of another size, or a fraction. */
+function expectedNumber(what: string, json: unknown): OneRPCWireError {
+  return unfit(what, typeof json === "number" ? "another number" : kindFound(json));
+}
+
+/** The same of a value to write, which may be a number that JSON has none for. */
+function expectedToWrite(what: string, value: unknown): OneRPCWireError {
+  const isNone = typeof value === "number" && !Number.isFinite(value);
+  return isNone ? unfit(what, "NaN or an infinity") : expectedNumber(what, value);
 }
 
 const wholeNumber = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
@@ -201,20 +233,20 @@ const read = {
     if (typeof json === "number" && Number.isSafeInteger(json)) {
       return json + 0;
     }
-    throw expected(wholeNumber, json);
+    throw expectedNumber(wholeNumber, json);
   },
   double: (json: unknown): number => {
     // 1e999 is parsed as Infinity
     if (typeof json === "number" && Number.isFinite(json)) {
       return json;
     }
-    throw expected("a number", json);
+    throw expectedNumber("a number a Double holds", json);
   },
   time: (json: unknown): Date => {
     if (typeof json === "number" && Number.isInteger(json) && isTime(json)) {
       return new Date(json);
     }
-    throw expected("a time as the milliseconds since 1970, in the years -9999 to 9999", json);
+    throw expectedNumber("a time as the milliseconds since 1970, in the years -9999 to 9999", json);
   },
   fields: (json: unknown): OneRPCFields => {
     if (isFields(json)) {
@@ -257,7 +289,8 @@ const read = {
   oneOf: <T extends string>(fields: OneRPCFields, cases: readonly T[]): T => {
     const [first, ...others] = cases.filter((key) => Object.hasOwn(fields, key));
     if (first === undefined || others.length > 0) {
-      throw new OneRPCWireError("", "a value the field cannot hold");
+      const found = first === undefined ? "none of them" : "more than one of them";
+      throw unfit(`an object with one of the keys (${cases.join(", ")})`, found);
     }
     return first;
   },
@@ -274,11 +307,11 @@ const write = {
     if (Number.isSafeInteger(value)) {
       return String(value);
     }
-    throw expected(wholeNumber, value);
+    throw expectedToWrite(wholeNumber, value);
   },
   double: (value: number): string => {
     if (!Number.isFinite(value)) {
-      throw expected("a number JSON can hold", value);
+      throw expectedToWrite("a number JSON can hold", value);
     }
     return Object.is(value, -0) ? "-0" : String(value);
   },

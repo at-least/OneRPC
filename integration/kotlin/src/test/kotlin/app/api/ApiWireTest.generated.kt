@@ -333,8 +333,8 @@ class ApiWireTest {
             val thrown = assertThrows(time, IllegalArgumentException::class.java) {
                 decoded(serializer<Catalog>(), """{"updated":$time,"title":"","albums":[]}""")
             }
-            val found = if (time == "null") ", found null" else ""
-            assertEquals("expected a time as the milliseconds since 1970, in the years -9999 to 9999$found at path: $.updated", thrown.message)
+            val found = if (time == "null") "null" else "a string"
+            assertEquals("expected a time as the milliseconds since 1970, in the years -9999 to 9999, found $found at path: $.updated", thrown.message)
         }
     }
 

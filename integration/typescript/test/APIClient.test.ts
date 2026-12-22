@@ -4,6 +4,7 @@ import { inspect } from "node:util";
 import {
   type Note,
   OneRPCCallError,
+  OneRPCJson,
   OneRPCRefused,
   OneRPCRequest,
   type OneRPCSend,
@@ -116,27 +117,42 @@ test("anotherStatusThan200IsThrownAsTheErrorBody", async () => {
 
 test("anAnswerThatIsNotItsStatussIsThrownAsUnreadableWithItsPlaceAndPrintsNothingOfIt", async () => {
   const opened = "expected a time as the milliseconds since 1970, in the years -9999 to 9999";
+  const oneAttachment =
+    "expected an object with one of the keys (link, photo, shelves, in, init, val, hashValue, serializer, descriptor, value, encode)";
   const answers: readonly (readonly [status: number, body: string, why: string])[] = [
     [502, "912345678, a proxy's page", "the body: expected JSON"],
     [401, '{"message":"912345678"}', "code: missing"],
     [200, "", "the body: empty, where a JSON object goes"],
     [200, '{"name":"912345678"', "the body: expected JSON"],
-    [200, '["912345678"]', "the body: expected an object"],
+    [200, '["912345678"]', "the body: expected an object, found an array"],
     [200, "null", "the body: expected an object, found null"],
-    [200, '{"shelves":{"912345678":1}}', "shelves: expected an array"],
+    [200, '{"shelves":{"912345678":1}}', "shelves: expected an array, found an object"],
     [200, '{"shelves":[null]}', "shelves[0]: expected an object, found null"],
-    [200, '{"shelves":[{"name":912345678}]}', "shelves[0].name: expected a string"],
-    [200, `{"shelves":[${JSON.stringify({ ...shelf, opened: "912345678" })}]}`, `shelves[0].opened: ${opened}`],
-    [200, `{"shelves":[${JSON.stringify({ ...shelf, opened: 912345678.5 })}]}`, `shelves[0].opened: ${opened}`],
+    [200, '{"shelves":[{"name":912345678}]}', "shelves[0].name: expected a string, found a number"],
+    [
+      200,
+      `{"shelves":[${JSON.stringify({ ...shelf, opened: "912345678" })}]}`,
+      `shelves[0].opened: ${opened}, found a string`,
+    ],
+    [
+      200,
+      `{"shelves":[${JSON.stringify({ ...shelf, opened: 912345678.5 })}]}`,
+      `shelves[0].opened: ${opened}, found another number`,
+    ],
     [
       200,
       `{"shelves":[${JSON.stringify({ ...shelf, rows: [[{ ...note, words: 912345678.5 }]] })}]}`,
-      "shelves[0].rows[0][0].words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds",
+      "shelves[0].rows[0][0].words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number",
     ],
     [
       200,
       `{"shelves":[${JSON.stringify({ ...shelf, attachment: { 912345678: {} } })}]}`,
-      "shelves[0].attachment: a value the field cannot hold",
+      `shelves[0].attachment: ${oneAttachment}, found none of them`,
+    ],
+    [
+      200,
+      `{"shelves":[${JSON.stringify({ ...shelf, attachment: { link: { url: "912345678" }, photo: { width: 1 } } })}]}`,
+      `shelves[0].attachment: ${oneAttachment}, found more than one of them`,
     ],
   ];
   for (const [status, body, why] of answers) {
@@ -149,6 +165,70 @@ test("anAnswerThatIsNotItsStatussIsThrownAsUnreadableWithItsPlaceAndPrintsNothin
     assert.deepEqual(error.response, { status, body });
     assert.ok(!printed(error).includes("912345678"), printed(error));
   }
+});
+
+// What goes there and the kind of what was found are both said, and the value never.
+test("aRefusalSaysWhatGoesThereAndTheKindFoundInItsPlace", () => {
+  const kinds: readonly (readonly [value: unknown, found: string])[] = [
+    ["912345678", "a string"],
+    [912345678, "a number"],
+    [true, "true or false"],
+    [null, "null"],
+    [{ 912345678: 1 }, "an object"],
+    [[912345678], "an array"],
+  ];
+  const whole = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
+  const time = "a time as the milliseconds since 1970, in the years -9999 to 9999";
+  const fields: readonly (readonly [field: string, wanted: string, taken: readonly string[]])[] = [
+    ["name", "a string", ["a string"]],
+    ["weight", "a number a Double holds", ["a number"]],
+    ["notes", "an array", ["an array"]],
+    ["opened", time, ["a number", "null"]],
+    ["notes[0].words", whole, ["a number"]],
+    ["notes[0].pinned", "true or false", ["true or false"]],
+    ["notes[0].origin", "an object", ["an object", "null"]],
+  ];
+  for (const [place, wanted, taken] of fields) {
+    const [field, inNote] = place.split("notes[0].");
+    for (const [value, found] of kinds.filter((kind) => !taken.includes(kind[1]))) {
+      const given = inNote === undefined ? { [String(field)]: value } : { notes: [{ ...note, [inNote]: value }] };
+      assert.throws(() => OneRPCJson.Shelf.read(JSON.stringify({ ...shelf, ...given })), {
+        message: `${place}: expected ${wanted}, found ${found}`,
+      });
+    }
+  }
+  const tooLarge = `{"name":"","notes":[],"weight":912345678e400,"heights":[],"rows":[],"slots":[]}`;
+  assert.throws(() => OneRPCJson.Shelf.read(tooLarge), {
+    message: "weight: expected a number a Double holds, found another number",
+  });
+});
+
+// A caller whose values are not typed can give a number field anything; parseInt of no number gives NaN.
+test("aValueThatIsNotWrittenIsToldWithTheKindFound", () => {
+  const values: readonly (readonly [value: unknown, found: string])[] = [
+    [NaN, "NaN or an infinity"],
+    [-Infinity, "NaN or an infinity"],
+    [null, "null"],
+    [undefined, "no value"],
+    ["912345678", "a string"],
+    [912345678n, "a bigint"],
+    [true, "true or false"],
+    [[], "an array"],
+    [{}, "an object"],
+  ];
+  const whole = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
+  for (const [value, found] of values) {
+    const untyped: Record<string, unknown> = { ...shelf, weight: value };
+    assert.throws(() => Reflect.apply(OneRPCJson.Shelf.write, undefined, [untyped]), {
+      message: `weight: expected a number JSON can hold, found ${found}`,
+    });
+    assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [{ ...note, words: value }]), {
+      message: `words: expected ${whole}, found ${found}`,
+    });
+  }
+  assert.throws(() => OneRPCJson.Note.write({ ...note, words: 1.5 }), {
+    message: `words: expected ${whole}, found another number`,
+  });
 });
 
 test("anInputJSONCannotHoldIsThrownAndNothingIsSent", async () => {

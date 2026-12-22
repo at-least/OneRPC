@@ -245,8 +245,9 @@ read as no time; a body that lacks a `Date` is not read. Every Kotlin file start
 `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
 
 - A text is refused, of digits too, and so is a fraction of a millisecond. The refusal says what goes there, in each
-  language: `note.due: expected a time as the milliseconds since 1970, in the years -9999 to 9999`. The seconds since
-  1970 are such a number too and are read, as a day of January 1970: a body written by hand takes milliseconds.
+  language: `note.due: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string`. The
+  seconds since 1970 are such a number too and are read, as a day of January 1970: a body written by hand takes
+  milliseconds.
 - A time is in the years -9999 to 9999 in UTC, the year 0 being 1 BC: both refuse to read or write one outside them,
   so a server that counts it in microseconds, or takes its `Date` back to an `Int64`, has room for each it is given.
   Swift's `Date.distantPast` and `Date.distantFuture` are inside, and Kotlin's `DISTANT_PAST` and `DISTANT_FUTURE`
@@ -371,9 +372,9 @@ when (credential) {
 - The `switch` and the `when` have no `default` and no `else`, so a case added in a new version of the API does not
   compile until each has an answer for it.
 - A body with no key of a case, only a key that is none, or the keys of two is not read: the place is the field's
-  (`credential: a value the field cannot hold`). With the keys of two, of which the first's struct is not read either,
-  Kotlin gives the place in that struct (`credential.apple.idToken`). A key that is no case's beside the one that is is
-  skipped, as in a struct.
+  (`credential: expected an object with one of the keys (google, apple), found none of them`). With the keys of two, of
+  which the first's struct is not read either, Kotlin gives the place in that struct (`credential.apple.idToken`). A key
+  that is no case's beside the one that is is skipped, as in a struct.
 - Each case holds one schema struct, with no label. One with nothing to say holds a struct with no fields, `struct
   Skipped {}`, and is `{"skipped":{}}`. Two values, a `String`, a list or another enum go in a field of a struct.
 - A case's name is its JSON key. It begins with a small letter and is ASCII letters, digits and `_`, and is not
@@ -881,21 +882,23 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 ## Why a body does not fit
 
 A `OneRPCMisfit` says why a body does not fit the schema, to the server and to the app, in two parts that quote no value
-of the body. Printed, it is both: `note.marks[1]: expected a number`.
+of the body. Printed, it is both: `note.title: expected a string, found a number`.
 
 - `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
   names the field fills it with `why.place`. It is nil, and printed `the body`, for a fault of the body itself (`the
-  body: expected an object`) and where the decoder gives no place.
-- `problem` is what is wrong there: `missing`, `expected a string, found null` or, for a time, `expected a time as the
-  milliseconds since 1970, in the years -9999 to 9999`, with `, found null` after it for a null. A body of no bytes is
-  `empty, where a JSON object goes`.
+  body: expected an object, found an array`) and where the decoder gives no place.
+- `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
+  goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number found
+  where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`.
 
 Foundation's decoder gives no place in `the body: not JSON, or a number its field cannot hold`, which is also a fraction
 for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.
 
-In Kotlin `place` is null for the body itself and where its syntax is wrong, and `problem` is `missing`, what a time is,
-what an empty body is, or `not JSON of what goes there`, as Kotlin's decoder tells most of the rest apart only in a
-message that quotes the body. In TypeScript `why` is one text of both parts.
+Kotlin and TypeScript say the same words, but for these. Both give a fraction for an `Int`, and a number its field
+cannot hold, their place and `found another number`. A body that is not JSON is `not JSON of what goes there` in Kotlin,
+at the field reached where there is one, and `expected JSON` in TypeScript; Kotlin's decoder reads a word with no quotes
+as a value, and tells one as `found something that is no JSON`. TypeScript's whole number is one `from -(2^53 - 1) to
+2^53 - 1, which is all a number here holds`, and its `why` is one text of both parts.
 
 ## The generated files
 

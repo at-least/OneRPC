@@ -128,21 +128,26 @@ test("aWholeNumberPastWhatANumberHoldsIsRefusedReadAndWritten", () => {
     const json = OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: largest, marks: [] });
     assert.equal(OneRPCJson.Note.read(json).words, largest);
   }
-  const why = { message: "words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds" };
+  const why = { message: "words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number" };
   for (const json of ["{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740993,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740993.0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9.007199254740993e15,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740992,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":-9007199254740992,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9223372036854775807,\"marks\":[]}"]) {
     assert.throws(() => OneRPCJson.Note.read(json), why, json);
   }
   // a whole number has one zero, which JSON may write -0
   assert.ok(Object.is(OneRPCJson.Note.read("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":-0,\"marks\":[]}").words, 0));
-  for (const past of [Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, 5.5, NaN, Infinity]) {
+  for (const past of [Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, 5.5]) {
     assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: past, marks: [] }), why, String(past));
+  }
+  for (const none of [NaN, Infinity]) {
+    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: none, marks: [] }), {
+      message: "words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found NaN or an infinity",
+    });
   }
 });
 
 test("aDoubleThatIsNoNumberIsNotWritten", () => {
   for (const none of [NaN, Infinity, -Infinity]) {
     assert.throws(() => OneRPCJson.Shelf.write({ name: "", notes: [], weight: none, heights: [], rows: [], slots: [] }), {
-      message: "weight: expected a number JSON can hold",
+      message: "weight: expected a number JSON can hold, found NaN or an infinity",
     });
   }
 });
@@ -183,9 +188,13 @@ test("aDocumentIsReadFromTheBytesSwiftWrites", () => {
   assert.equal(read.updated.getTime(), 1796976001456);
   assert.equal(read.cover, undefined);
   assert.equal(read.albums[1]?.released, undefined);
-  for (const time of ["null", "\"2026-12-15T09:25:43.123Z\"", "1796976001456.5"]) {
+  for (const [time, found] of [
+    ["null", "null"],
+    ["\"2026-12-15T09:25:43.123Z\"", "a string"],
+    ["1796976001456.5", "another number"],
+  ] as const) {
     assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`), {
-      message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999${time === "null" ? ", found null" : ""}`,
+      message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found ${found}`,
     });
   }
 });
