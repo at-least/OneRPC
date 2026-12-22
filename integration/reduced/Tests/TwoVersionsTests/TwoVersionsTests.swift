@@ -26,6 +26,11 @@ struct TwoVersionsTests {
     #expect(answer == nil)
   }
 
+  @Test func aFileOfBothVersionsTurnsTheOldersOutputIntoTheNewers() {
+    let older = SignedOutAlone.API.ListNotes.Output(notes: ["milk"])
+    #expect(newer(older) == SignedInAlone.API.PutNote.Output(notes: ["milk"]))
+  }
+
   @Test func eachVersionsClientCallsItsMethodThroughTheServer() async throws {
     #expect(try await V1.called().notes == ["older"])
     #expect(try await V1.signedIn().token == "ann's token")

@@ -1,7 +1,8 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// the strictest a consumer compiles the generated files with; integration/reduced is a consumer without these features
+// the strictest a consumer compiles the generated files with; the package of README.md's code blocks, which the gate's
+// step readme builds, is a consumer with none of these
 let strict: [SwiftSetting] = [
   .treatAllWarnings(as: .error), .enableUpcomingFeature("ExistentialAny"),
   .enableUpcomingFeature("MemberImportVisibility"),

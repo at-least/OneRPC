@@ -3,7 +3,7 @@ import SignedOutAlone
 import SignedOutAloneServer
 
 /// The older version, which has no signed-in method: its handler of them is empty and its closure never called.
-/// Its signed-out methods are a get and a post, built here with no upcoming feature.
+/// Its signed-out methods are a get and a post.
 enum V1 {
   static func answer(verb: String, path: String, body: Data, caller: String) async -> OneRPCResponse
   {

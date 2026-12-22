@@ -80,6 +80,7 @@ let package = Package(
   dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.23.0"))],
   targets: [
     .target(name: "API"),
+    .target(name: "APIServer", dependencies: ["API"]),
     .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
     .testTarget(name: "GenerateTests", dependencies: ["generate"]),
   ]
@@ -97,7 +98,7 @@ func config() -> Config {
   Config(
     version: "v1", module: "API",
     kotlin: Kotlin(sourceRoot: "android/app/src/main/java/", package: "app.api"),
-    typeScript: nil, server: nil)
+    typeScript: nil, server: Server(sourceRoot: "Sources/"))
 }
 
 /// The package's folder. A function: a global of main.swift is not initialized when the test imports it.
@@ -135,7 +136,7 @@ import Testing
 
 ```sh
 # once, before the first run: SwiftPM refuses a target whose folder is missing
-mkdir -p Sources/API
+mkdir -p Sources/API Sources/APIServer
 swift run generate
 swift test
 ```
