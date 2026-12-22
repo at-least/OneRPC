@@ -563,6 +563,7 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.descriptors.nullable
 import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
@@ -917,19 +918,20 @@ private class OneRPCReached(
     val value: JsonElement?,
 ) {
     /**
-     * What goes here and the kind of what was found, where the refusal is the library's; null where
-     * the kind is the wanted one, the body is not JSON, or what goes here has no kind of JSON to
-     * name.
+     * What goes here and the kind of what was found, where the two differ. It is null for a null
+     * that may stand here, where the body is not JSON, where what goes here has no kind of JSON to
+     * name, and for the runtime's own types, whose refusal is a [OneRPCValueNotRead] that says both
+     * itself.
      */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     fun otherKind(): String? {
+        if (type.nullable in ONERPC_OWN_TYPES) return null
         // a known value is a class of its own around its string
         val kind = if (type.isInline) type.getElementDescriptor(0).kind else type.kind
         val wanted =
             when (kind) {
                 PrimitiveKind.STRING -> "a string"
-                // these are of a class the app wrote itself, which the library reads; a schema's
-                // are the runtime's to refuse, and come here only of a body that is not JSON
+                // these are of a class the app wrote itself: a schema's are the runtime's own
                 PrimitiveKind.BOOLEAN -> ONERPC_TRUE_OR_FALSE
                 PrimitiveKind.BYTE,
                 PrimitiveKind.SHORT,
@@ -942,15 +944,29 @@ private class OneRPCReached(
                 // an enum class or a Char of such a class, which refuses strings too
                 else -> return null
             }
+        if (type.isNullable && value is kotlinx.serialization.json.JsonNull) return null
         val found = value?.let(::kindFound)
         return if (found == null || found == wanted) null else "expected $wanted, found $found"
     }
 }
 
+/** Those the runtime reads and refuses itself, each as its nullable type. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private val ONERPC_OWN_TYPES =
+    listOf(
+            OneRPCTimeSerializer,
+            OneRPCLongSerializer,
+            OneRPCDoubleSerializer,
+            OneRPCBooleanSerializer,
+        )
+        .map { it.descriptor.nullable }
+
 /**
  * The longest start of [path] that is a path in this type, and what [json] has there. Each field
  * whose name [path] starts with is followed, as a JSON name may hold a dot: shelf.notes[0].id is in
- * the field shelf though a field shelf.notes stands beside it.
+ * the field shelf though a field shelf.notes stands beside it. Of two fields that the whole path
+ * names, the refused one is that whose value is of another kind than goes there. Where the values
+ * of both are, the error does not say which it is, and the first declared is told.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 private fun SerialDescriptor.reached(path: String, json: JsonElement?): OneRPCReached {
@@ -970,7 +986,9 @@ private fun SerialDescriptor.reached(path: String, json: JsonElement?): OneRPCRe
                 inside(".${getElementName(it)}", it, fields?.get(getElementName(it)))
             }
         }
-    return further.filterNotNull().maxByOrNull { it.path.length } ?: OneRPCReached("", this, json)
+    // of equals it takes the first
+    val refused = compareBy<OneRPCReached>({ it.path.length }, { it.otherKind() != null })
+    return further.filterNotNull().maxWithOrNull(refused) ?: OneRPCReached("", this, json)
 }
 
 private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =

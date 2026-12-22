@@ -5,6 +5,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.time.Instant
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.serializer
@@ -302,6 +303,54 @@ class ApiClientTest {
                     }
                 }
             assertEquals(body, place, thrown.why.place)
+        }
+    }
+
+    /** PutNote's answer has a field shelf.notes, a number, beside notes in shelf, a list. */
+    @Test
+    fun ofTwoFieldsOfOnePathTheOneWhoseValueWasRefusedIsTold() {
+        val list = OneRPCMisfit("shelf.notes", "expected an array, found a string")
+        val number = "expected a whole number from -2^63 to 2^63 - 1, found a string"
+        val whys =
+            mapOf(
+                """{"shelf.notes":null,"shelf":{"name":"s","notes":"912345678"}}""" to list,
+                """{"shelf.notes":1,"shelf":{"name":"s","notes":"912345678"}}""" to list,
+                // the list is refused before the number is read, which the runtime would refuse
+                """{"shelf":{"name":"s","notes":"912345678"},"shelf.notes":"one"}""" to list,
+                """{"shelf.notes":"912345678","shelf":{"name":"s","notes":[]}}""" to
+                    OneRPCMisfit("shelf.notes", number),
+            )
+        for ((body, why) in whys) {
+            val thrown =
+                assertThrows(body, OneRPCUnreadableAnswer::class.java) {
+                    result {
+                        transport(200, body).putNote(PutNote.Input(note = note("n1"), shelf = ""))
+                    }
+                }
+            assertEquals(body, why, thrown.why)
+        }
+    }
+
+    @Serializable
+    private data class Sign(
+        @SerialName("shelf.title") val title: String? = null,
+        val shelf: Shelf = Shelf(),
+    ) {
+        @Serializable data class Shelf(val title: List<String> = emptyList())
+    }
+
+    /** Where both values are of another kind, the text does not say which the library refused. */
+    @Test
+    fun ofTwoFieldsOfOnePathTheFirstDeclaredIsToldWhereBothValuesAreOfAnotherKind() {
+        val whys =
+            mapOf(
+                """{"shelf.title":null,"shelf":{"title":912345678}}""" to
+                    OneRPCMisfit("shelf.title", "expected an array, found a number"),
+                """{"shelf":{"title":true},"shelf.title":912345678}""" to
+                    OneRPCMisfit("shelf.title", "expected a string, found a number"),
+            )
+        for ((text, why) in whys) {
+            assertEquals(text, why, whyUnread(text, serializer<Sign>()))
         }
     }
 
