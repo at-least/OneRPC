@@ -8,8 +8,9 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
   step of the gate checks is said by its name and by its `why` in `one-gate.json`, in no document.
 - README.md's code blocks are a package the gate builds and runs (the step `readme`): a block is a file of it when its
   first line is `// <path>.swift`, and `consumerFiles` in `checks/Sources/readme-package/ConsumerFiles.swift` finds the
-  manifest and the commands. Its other code blocks are compiled by nobody: check them by hand against the runtime when a
-  name in them changes.
+  manifest and the commands. Each Kotlin and each TypeScript block stands in a file of `integration/` too, which the gate
+  compiles, and `Tests/OneRPCTests/ReadmeTests.swift` compares the two. What is left, the Swift blocks with no path, is
+  compiled by nobody: check them by hand against the runtime when a name in them changes.
 
 ## Where things are
 
@@ -30,6 +31,8 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
   time's sample is one a narrower reader changes (an odd `Int` or `Int64` above 2^53, a `Double` a third past an
   integer, a time off the whole second). TypeScript's wire tests hold samples of their own, whose whole numbers are as
   odd just below 2^53.
+- `app/readme/` among `integration/kotlin`'s tests and `src/readme/` in `integration/typescript`: README.md's Kotlin and
+  TypeScript blocks, and beside them the API they are compiled with, generated from README.md's own schema.
 - `integration/reduced`: two APIs that lack a kind of method, the versions `v1` and `v2` of its `Schema/`. Its
   `TwoVersions`, written by hand, answers both side by side, as a server of two versions does.
 - `integration/refused`: what a compiler has to refuse of the files in `integration/swift`, a target for each kind of

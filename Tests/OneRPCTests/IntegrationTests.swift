@@ -100,7 +100,7 @@ func runtimeLiterals() throws -> String {
 }
 
 let typeScriptRuntimeFile = "integration/typescript/src/Runtime.ts"
-private let typeScriptRuntimeEnd =
+let typeScriptRuntimeEnd =
   "// OneRPC writes what is above into every TypeScript file as it is."
 
 /// Runtime.ts's lines above the comment that ends the runtime, with no blank one at the end, and the comment.
@@ -306,6 +306,7 @@ struct IntegrationTests {
       integrationTypeScriptFile: try #require(written[integrationTypeScriptFile]),
       typeScriptRuntimeFile: try typeScriptRuntimeWithStub(),
     ]
+    files.merge(try readmeAPI()) { _, new in new }
     for name in reducedAPIs {
       let written = try generated(reduced(name), under: "integration/reduced/")
       #expect(written.count == 3, "\(name) has not an API file of each app and a server file")

@@ -1,5 +1,7 @@
 package app.api
 
+import app.readme.StoredNote
+import app.readme.StoredNotes
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -824,11 +826,6 @@ class ApiClientTest {
         )
     }
 
-    // README.md's two classes of JSON an older version of the app stored, as they stand there.
-    @Serializable data class StoredNotes(val notes: List<StoredNote>)
-
-    @Serializable data class StoredNote(val id: Long, val title: String, val due: Long? = null)
-
     /** README.md says each of these. */
     @Test
     fun anOldShapeReadByAClassOfTheAppsOwnIsToldWithThePlaceAndTheKind() {
@@ -1050,6 +1047,21 @@ class ApiClientTest {
         for (key in listOf("api\u212Aey", "api\\u212Aey")) {
             val read = OneRPCJson.decodeFromString(serializer<Words>(), """{"id":"a","$key":"b"}""")
             assertEquals(key, Words(id = "a"), read)
+        }
+    }
+
+    @Test
+    fun aControlCharacterWithNoEscapeInAStringIsReadAsItIs() {
+        for (character in listOf("\n", "\t", "\u0001")) {
+            val body = """{"name":"a${character}b","since":0}"""
+            assertEquals("a${character}b", result { transport(200, body).whoAmI() }.name)
+        }
+    }
+
+    @Test
+    fun anObjectWithNoCommaBetweenTwoFieldsIsRead() {
+        for (body in listOf("""{"name":"ann" "since":0}""", """{"since":0"name":"ann"}""")) {
+            assertEquals(body, "ann", result { transport(200, body).whoAmI() }.name)
         }
     }
 

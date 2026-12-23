@@ -227,14 +227,15 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling, and Foundation
   (Swift 6.4) only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
   `Int64` and drops some fractions. Neither app writes such a spelling.
-- Each language reads with its platform's decoder, and these differ on what none of OneRPC's files writes. Three things
-  Kotlin reads are in bodies neither Swift nor TypeScript reads: what stands under a key the schema does not name is
-  skipped with no look at whether it is JSON (`{"extra":{bad}}`); in what stands under the case of an enum of structs a
-  second time, a word with no quotes passes for a value (`{"link":{"url":"u"},"link":bad}`); and a string with half of a
-  character (`"\uD83D"`) is read as it is. Swift skips a byte order mark before the body, which Kotlin and TypeScript
-  refuse. Swift reads a key that is canonically equal to a field's as the field's, as `apiKey` with U+212A, the Kelvin
-  sign, for its K, and Kotlin and TypeScript skip it as one the schema does not name. What TypeScript's does is under
-  [TypeScript](#typescript).
+- Each language reads with its platform's decoder, and these differ on what none of OneRPC's files writes. Kotlin reads
+  some bodies that neither Swift nor TypeScript reads: what stands under a key the schema does not name is skipped with
+  no look at whether it is JSON (`{"extra":{bad}}`); in what stands under the case of an enum of structs a second time, a
+  word with no quotes passes for a value (`{"link":{"url":"u"},"link":bad}`); a string with half of a character
+  (`"\uD83D"`) is read as it is; so is one with a control character that has no escape, as a line break, a tab or U+0001
+  itself between the quotes; and between two fields of an object the comma may be missing (`{"name":"a" "since":0}`).
+  Swift skips a byte order mark before the body, which Kotlin and TypeScript refuse. Swift reads a key that is
+  canonically equal to a field's as the field's, as `apiKey` with U+212A, the Kelvin sign, for its K, and Kotlin and
+  TypeScript skip it as one the schema does not name. What TypeScript's does is under [TypeScript](#typescript).
 
 ### Time
 
@@ -751,12 +752,12 @@ export. A web app makes a client of each kind of caller from a function that sen
 
 ```ts
 import {
+  type Note,
   OneRPCRefused,
   type OneRPCRequest,
   type OneRPCResponse,
   OneRPCSignedInClient,
   OneRPCSignedOutClient,
-  type Note,
 } from "./api/API.generated.ts";
 
 async function http(request: OneRPCRequest, token?: string): Promise<OneRPCResponse> {
@@ -968,8 +969,11 @@ at the field reached where there is one, and `expected JSON` in TypeScript; Kotl
 as a value, and tells one as `found something that is no JSON`, or as `a value the field cannot hold` where no kind can
 be told. Where a string, an array or an object goes, Kotlin tells a value of another kind as `a value the field cannot
 hold` if its key, or one above it, is written twice; what stands where a number, a boolean or a time of the schema goes
-is told as of a key written once. TypeScript's whole number is one
-`from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`, and its `why` is one text of both parts.
+is told as of a key written once. In TypeScript a whole number is `a whole number from -(2^53 - 1) to 2^53 - 1, which is
+all a number here holds`. A string with half of a character is told with its place, `name: a string with half of a
+character`, where Swift says `the body: not JSON, or a number its field cannot hold`. Of a value to write that the types
+do not allow, it says `an item never set` for a hole in an array and, where a number goes, `found no value` for
+`undefined` and `found a bigint` or the like, by the value's `typeof`. Its `why` is one text of both parts.
 
 ## The generated files
 

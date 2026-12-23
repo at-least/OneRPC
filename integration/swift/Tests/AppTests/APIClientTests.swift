@@ -652,6 +652,35 @@ struct APIClientTests {
     #expect(try JSONDecoder().decode(API.Words.self, from: body) == API.Words(id: "a", apiKey: "b"))
   }
 
+  /// README.md says of each that Kotlin reads it: a control character with no escape, and a missing comma.
+  @Test(arguments: [
+    "{\"name\":\"a\nb\",\"since\":0}", "{\"name\":\"a\tb\",\"since\":0}",
+    "{\"name\":\"a\u{1}b\",\"since\":0}", #"{"name":"a" "since":0}"#,
+  ])
+  func aBodyThatIsNoJSONAndThatKotlinReadsIsRefused(body: String) async {
+    let problem = "not JSON, or a number its field cannot hold"
+    await #expect(
+      throws: OneRPCCallError<Offline>.unreadableAnswer(
+        method: "WhoAmI", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
+        why: OneRPCMisfit(place: nil, problem: problem))
+    ) {
+      try await Transport(status: 200, body: body).whoAmI()
+    }
+  }
+
+  /// The same of half of a character, which TypeScript tells with its place.
+  @Test func aStringWithHalfOfACharacterIsRefusedWithNoPlace() async {
+    let body = #"{"name":"\uD83D","since":0}"#
+    let problem = "not JSON, or a number its field cannot hold"
+    await #expect(
+      throws: OneRPCCallError<Offline>.unreadableAnswer(
+        method: "WhoAmI", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
+        why: OneRPCMisfit(place: nil, problem: problem))
+    ) {
+      try await Transport(status: 200, body: body).whoAmI()
+    }
+  }
+
   /// Foundation skips it, as README.md says, and the other languages' decoders do not.
   @Test func aBodyWithALeadingByteOrderMarkIsRead() async throws {
     try await Transport(status: 200, body: "\u{FEFF}{}").ping()

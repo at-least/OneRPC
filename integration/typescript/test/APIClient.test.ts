@@ -303,6 +303,14 @@ test("aStringWithHalfOfACharacterIsNeitherSentNorRead", async () => {
   assert.equal(error.why, "name: a string with half of a character");
 });
 
+// README.md says of each that Kotlin reads it: a control character with no escape, and a missing comma
+test("aBodyThatIsNoJSONAndThatKotlinReadsIsRefused", () => {
+  const names = ["a\nb", "a\tb", "a\u0001b"];
+  for (const body of [...names.map((name) => `{"name":"${name}","since":0}`), '{"name":"a" "since":0}']) {
+    assert.throws(() => OneRPCJson.WhoAmI.Output.read(body), { message: "the body: expected JSON" });
+  }
+});
+
 // README.md says it, and that Swift reads the key as the field's
 test("aKeyThatIsCanonicallyEqualToAFieldsIsSkipped", () => {
   for (const key of ["api\u212Aey", "api\\u212Aey"]) {
