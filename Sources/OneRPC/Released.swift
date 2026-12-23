@@ -267,7 +267,7 @@ private func places(in read: Declarations) -> Places {
 func refuseAVersionInside(_ schemaFolder: String, root: URL) throws {
   let folder = root.appending(path: schemaFolder)
   let paths = (try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? []
-  if let inner = paths.sorted().first(where: { $0.hasSuffix("/" + releasedFileName) }) {
+  if let inner = paths.sorted().first(where: { endsByBytes($0, in: "/" + releasedFileName) }) {
     throw Refusal(
       "\(schemaFolder) holds \(schemaFolder)\(inner), another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one"
     )

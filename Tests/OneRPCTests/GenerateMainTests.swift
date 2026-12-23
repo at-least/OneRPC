@@ -157,6 +157,16 @@ struct GenerateMainTests {
     #expect(methods == ["Ping", "First", "Second"])
   }
 
+  /// To Swift the letter U+0D4E and the . after it are one Character, and to a file system they are not.
+  @Test func aSchemaFileWhoseNameEndsInALetterJoinedToTheDotIsRead() throws {
+    let project = try Project()
+    try project.put(
+      "enum Login: SignedOut { struct Input {}; struct Output {} }",
+      at: "Schema/v1/Login\u{D4E}.swift")
+    _ = try project.says([], of: [both[0]])
+    #expect(try project.text(of: paths[0]).contains("public enum Login:"))
+  }
+
   @Test func aHandWrittenFileOfTheModulesFolderIsLeftAsItIs() throws {
     let project = try Project()
     try project.put("// written by hand\n", at: "Sources/One/Placeholder.swift")

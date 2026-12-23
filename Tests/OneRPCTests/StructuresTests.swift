@@ -443,6 +443,21 @@ struct StructuresTests {
     }
   }
 
+  /// To Swift the letter U+0D4E and the ? after it are one Character.
+  @Test(arguments: ["A", "A\u{D4E}"])
+  func anOptionalOfAnOptionalIsRefusedWithTheOptionalToWrite(type: String) {
+    #expect(
+      throws: Refusal([
+        Fault(
+          "P.Output.a has type \(type)??, an optional of an optional, which JSON cannot tell from an optional; write \(type)?",
+          file: file, line: 3)
+      ])
+    ) {
+      _ = try schema(
+        "\(errorBody)\nstruct \(type) {}\nenum P: Get { struct Output { var a: \(type)?? } }")
+    }
+  }
+
   @Test func aListOfTimesIsRefused() {
     let source = "\(errorBody)\nenum P: Get { struct Output { var t: Date; var ts: [Date] } }"
     #expect(

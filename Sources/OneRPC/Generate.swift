@@ -150,13 +150,19 @@ private func folderFault(_ written: String, in value: String, write: String) -> 
     return
       "\(value) \"\(written)\" begins with /, and a folder is read from the root, which it may leave with ../; write \(write)"
   }
-  guard written.hasSuffix("/") else {
+  guard endsByBytes(written, in: "/") else {
     return "\(value) \"\(written)\" does not end in /; write \(write)"
   }
   let plain = plainFolder(written)
   return written == plain
     ? nil
     : "\(value) \"\(written)\" is another spelling of \"\(plain)\", and a folder is written one way; write \"\(plain)\""
+}
+
+/// Whether text ends in end as a file system and a compiler read it. hasSuffix compares Characters, and a letter such as
+/// U+0D4E is one Character with the . or the / after it.
+func endsByBytes(_ text: String, in end: String) -> Bool {
+  text.utf8.reversed().starts(with: end.utf8.reversed())
 }
 
 /// The folder with no step that leads nowhere: no empty one, no . and no .. after a name. The root itself is ./.
@@ -269,7 +275,7 @@ private func schemaSources(root: URL, schemaFolder name: String) throws
   try refuseLinks(in: [String(name.dropLast())] + paths.sorted().map { name + $0 }, root: root)
   var sources: [(file: String, text: String)] = []
   var notUTF8: [String] = []
-  for path in paths where path.hasSuffix(".swift") {
+  for path in paths where endsByBytes(path, in: ".swift") {
     let file = folder.appending(path: path)
     guard try file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory != true else { continue }
     let data = try Data(contentsOf: file)

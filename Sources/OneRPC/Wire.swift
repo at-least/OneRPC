@@ -861,13 +861,14 @@ private struct Walk {
       return nil
     }
     if written.hasOptionalOfOptional {
-      var once = property.typeText
-      while once.contains("??") {
-        once = once.replacing("??", with: "?")
+      // by scalars: a letter such as U+0D4E is one Character with the ? after it
+      var once = property.typeText.unicodeScalars
+      while once.contains("??".unicodeScalars) {
+        once = once.replacing("??".unicodeScalars, with: "?".unicodeScalars)
       }
       faults.append(
         fault(
-          "\(field) has type \(property.typeText), an optional of an optional, which JSON cannot tell from an optional; write \(once)"
+          "\(field) has type \(property.typeText), an optional of an optional, which JSON cannot tell from an optional; write \(String(once))"
         ))
       return nil
     }

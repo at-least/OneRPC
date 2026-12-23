@@ -163,6 +163,7 @@ struct ConfigTests {
     ("./web/", "web/"), ("web//", "web/"), ("src/../web/", "web/"), ("web/./api/", "web/api/"),
     (".././web/", "../web/"), ("../a/../../web/", "../../web/"), ("web/../", "./"), (".//", "./"),
     ("./\u{302}web/", "\u{302}web/"), ("web/\u{302}a/../", "web/"),
+    ("./web/api\u{D4E}/", "web/api\u{D4E}/"),
   ])
   func aFolderOfAnotherSpellingIsRefusedWithTheOneToWrite(written: String, plain: String) {
     var config = config()

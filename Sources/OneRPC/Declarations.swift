@@ -55,7 +55,7 @@ enum Inheritance: Equatable {
 
   fileprivate var namesError: Bool {
     guard case .other(let written) = self else { return false }
-    return written.contains { $0 == "Error" || $0.hasSuffix(".Error") }
+    return written.contains { $0 == "Error" || endsByBytes($0, in: ".Error") }
   }
 }
 

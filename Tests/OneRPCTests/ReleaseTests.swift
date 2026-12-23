@@ -351,13 +351,15 @@ struct ReleaseTests {
       ), "the refusal is\n\(refusal)")
   }
 
-  @Test func aVersionsFolderInsideAnothersIsRefused() throws {
+  /// To Swift the letter U+0D4E and the / after it are one Character.
+  @Test(arguments: ["v2", "a\u{D4E}"])
+  func aVersionsFolderInsideAnothersIsRefused(inner: String) throws {
     let project = try Project(notes)
     try carryOut(["release"], of: [config()], root: project.root) { _ in }
-    try project.write(try project.text(of: record), to: "Schema/v1/v2/API.released.txt")
+    try project.write(try project.text(of: record), to: "Schema/v1/\(inner)/API.released.txt")
     #expect(
       project.refusal()
-        == "OneRPC: Schema/v1/ holds Schema/v1/v2/API.released.txt, another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one"
+        == "OneRPC: Schema/v1/ holds Schema/v1/\(inner)/API.released.txt, another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one"
     )
   }
 

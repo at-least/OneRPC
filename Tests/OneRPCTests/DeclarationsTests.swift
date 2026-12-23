@@ -177,6 +177,7 @@ struct DeclarationsTests {
 
   @Test(arguments: [
     "struct E: Error {}", "struct E: Error, Codable {}", "struct E: Swift.Error {}",
+    "struct E: Module\u{D4E}.Error {}",
   ])
   func aStructThatInheritsErrorInAnyWayIsNoLackOfAnErrorBody(source: String) {
     #expect(declarations(in: source, file: "A.swift").lacks(.errorBody) == false)
