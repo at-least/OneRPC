@@ -20,23 +20,23 @@ public func generateMain(_ configs: [Config], root: URL) -> Never {
 func carryOut(
   _ words: [String], of configs: [Config], root: URL, say: (String) -> Void
 ) throws {
-  for (path, text) in try files(for: words, of: configs, root: root) {
-    if try holds(text, at: path, root: root) {
-      say("OneRPC: unchanged \(path)")
+  for generated in try files(for: words, of: configs, root: root) {
+    if try holds(generated.text, at: generated.path, root: root) {
+      say("OneRPC: unchanged \(generated.path)")
       continue
     }
-    let file = root.appending(path: path)
+    let file = root.appending(path: generated.path)
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     // an atomic write puts a file in a link's place, and what the link names would stay as it was
-    try Data(text.utf8).write(to: file.resolvingSymlinksInPath(), options: .atomic)
-    say("OneRPC: wrote \(path)")
+    try Data(generated.text.utf8).write(to: file.resolvingSymlinksInPath(), options: .atomic)
+    say("OneRPC: wrote \(generated.path)")
   }
 }
 
 private func files(
   for words: [String], of configs: [Config], root: URL
-) throws -> [(path: String, text: String)] {
+) throws -> [GeneratedFile] {
   guard !configs.isEmpty else {
     throw Refusal("generateMain is given no Config; give it one for each version of the API")
   }
@@ -44,10 +44,7 @@ private func files(
   try refuseOneFileOfTwo(checked, root: root)
   switch words {
   case []:
-    return try checked.flatMap { config in
-      try generate(config, root: root).sorted { $0.key < $1.key }
-        .map { (path: $0.key, text: $0.value) }
-    }
+    return try checked.flatMap { try generate($0, root: root) }
   case ["release"]:
     return try checked.map { try record(of: $0, root: root) }
   default:
@@ -60,7 +57,7 @@ private func files(
 /// By the file each path is of: one that leaves the root and comes back names a file by another path.
 private func refuseOneFileOfTwo(_ configs: [CheckedConfig], root: URL) throws {
   var found: Set<String> = []
-  for path in configs.flatMap({ $0.paths.sorted() }) {
+  for path in configs.flatMap({ $0.plannedFiles.map(\.path) }) {
     guard found.insert(root.appending(path: path).standardizedFileURL.path).inserted else {
       throw Refusal(
         "two Configs write \(path), and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"

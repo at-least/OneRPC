@@ -7,50 +7,44 @@ import SwiftSyntax
 struct CheckedConfig {
   let pathPrefix: String
   let schemaFolder: String
-  let apiPath: String
-  let kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?
-  let typeScriptPath: String?
-  let server: (path: String, module: String)?
+  /// Every file generate writes, in the order of their paths.
+  let plannedFiles: [PlannedFile]
+}
 
-  /// Every file generate writes, by its path relative to the root.
-  var paths: [String] {
-    [apiPath] + [kotlin?.path, typeScriptPath, server?.path].compactMap(\.self)
+/// A file generate writes for a Config. Its path is known before a schema is read.
+enum PlannedFile: Equatable {
+  case api(path: String)
+  case kotlin(path: String, package: String, visibility: Kotlin.Visibility)
+  case typeScript(path: String)
+  case server(path: String, module: String)
+
+  /// Relative to the root.
+  var path: String {
+    switch self {
+    case .api(let path), .kotlin(let path, _, _), .typeScript(let path), .server(let path, _): path
+    }
   }
 
-  fileprivate init(
-    pathPrefix: String, schemaFolder: String, apiPath: String,
-    kotlin: (path: String, package: String, visibility: Kotlin.Visibility)?,
-    typeScriptPath: String?,
-    server: (path: String, module: String)?
-  ) {
-    self.pathPrefix = pathPrefix
-    self.schemaFolder = schemaFolder
-    self.apiPath = apiPath
-    self.kotlin = kotlin
-    self.typeScriptPath = typeScriptPath
-    self.server = server
+  func text(of schema: Schema, pathPrefix: String, schemaFolder: String) -> String {
+    switch self {
+    case .api:
+      swiftText(schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder)
+    case .kotlin(_, let package, let visibility):
+      kotlinText(
+        schema, package: package, visibility: visibility, pathPrefix: pathPrefix,
+        schemaFolder: schemaFolder)
+    case .typeScript:
+      typeScriptText(schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder)
+    case .server(_, let module):
+      serverText(schema, module: module, schemaFolder: schemaFolder)
+    }
   }
 }
 
-private func generated(_ config: CheckedConfig, from found: Schema) -> [String: String] {
-  var written = [
-    config.apiPath: swiftText(
-      found, pathPrefix: config.pathPrefix, schemaFolder: config.schemaFolder)
-  ]
-  if let kotlin = config.kotlin {
-    written[kotlin.path] = kotlinText(
-      found, package: kotlin.package, visibility: kotlin.visibility, pathPrefix: config.pathPrefix,
-      schemaFolder: config.schemaFolder)
-  }
-  if let path = config.typeScriptPath {
-    written[path] = typeScriptText(
-      found, pathPrefix: config.pathPrefix, schemaFolder: config.schemaFolder)
-  }
-  if let server = config.server {
-    written[server.path] = serverText(
-      found, module: server.module, schemaFolder: config.schemaFolder)
-  }
-  return written
+/// A file's path, relative to the root, and what stands in it.
+struct GeneratedFile {
+  let path: String
+  let text: String
 }
 
 /// It names no address and no version of OneRPC, so a project's files change when what they do changes.
@@ -82,8 +76,7 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
   }
   let version = found { () throws(Wrong) in try checkedVersion(config.version) }
   let module = found { () throws(Wrong) in try checkedModule(config.module) }
-  let kotlin = config.kotlin.flatMap {
-    kotlin -> (path: String, package: String, visibility: Kotlin.Visibility)? in
+  let kotlin = config.kotlin.flatMap { kotlin -> PlannedFile? in
     let sourceRoot = found { () throws(Wrong) in
       try checkedFolder(
         kotlin.sourceRoot, in: "kotlin.sourceRoot",
@@ -92,10 +85,9 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
     // looked at before either is used, so that the faults of both are told
     let names = found { () throws(Wrong) in try packageNames(kotlin.package) }
     guard let sourceRoot, let names else { return nil }
-    return (
-      sourceRoot + names.map { $0 + "/" }.joined() + kotlinFileName,
-      names.joined(separator: "."), kotlin.visibility
-    )
+    return .kotlin(
+      path: sourceRoot + names.map { $0 + "/" }.joined() + kotlinFileName,
+      package: names.joined(separator: "."), visibility: kotlin.visibility)
   }
   let typeScriptFolder = config.typeScript.flatMap { typeScript in
     found { () throws(Wrong) in
@@ -112,11 +104,17 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
     }
   }
   guard faults.isEmpty, let version, let module else { throw Refusal(faults) }
+  let files: [PlannedFile?] = [
+    .api(path: "Sources/\(module)/" + apiFileName),
+    kotlin,
+    typeScriptFolder.map { .typeScript(path: $0 + typeScriptFileName) },
+    serverSourceRoot.map {
+      .server(path: $0 + "\(module)Server/" + serverFileName, module: module)
+    },
+  ]
   return CheckedConfig(
     pathPrefix: version + "/", schemaFolder: "Schema/\(version)/",
-    apiPath: "Sources/\(module)/" + apiFileName, kotlin: kotlin,
-    typeScriptPath: typeScriptFolder.map { $0 + typeScriptFileName },
-    server: serverSourceRoot.map { ($0 + "\(module)Server/" + serverFileName, module) })
+    plannedFiles: files.compactMap(\.self).sorted { $0.path < $1.path })
 }
 
 /// A folder's name, and the first folder of every path the server answers.
@@ -230,11 +228,19 @@ private func isIdentifier(_ name: String) -> Bool {
 }
 
 public func generate(_ config: Config, root: URL) throws -> [String: String] {
-  try generate(try checked(config), root: root)
+  let files = try generate(try checked(config), root: root)
+  return Dictionary(uniqueKeysWithValues: files.map { ($0.path, $0.text) })
 }
 
-func generate(_ config: CheckedConfig, root: URL) throws -> [String: String] {
-  generated(config, from: try readSchema(config, root: root))
+/// In the order of the files' paths.
+func generate(_ config: CheckedConfig, root: URL) throws -> [GeneratedFile] {
+  let schema = try readSchema(config, root: root)
+  return config.plannedFiles.map {
+    GeneratedFile(
+      path: $0.path,
+      text: $0.text(
+        of: schema, pathPrefix: config.pathPrefix, schemaFolder: config.schemaFolder))
+  }
 }
 
 /// The schema, which changes nothing of what is released.
@@ -255,8 +261,8 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
 }
 
 public func staleFiles(_ config: Config, root: URL) throws -> [String] {
-  try generate(config, root: root).sorted { $0.key < $1.key }
-    .filter { path, text in try !holds(text, at: path, root: root) }.map(\.key)
+  try generate(try checked(config), root: root)
+    .filter { try !holds($0.text, at: $0.path, root: root) }.map(\.path)
 }
 
 /// Whether the file at path, or what a link there names, holds text byte for byte: what staleFiles calls stale is what

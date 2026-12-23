@@ -28,22 +28,33 @@ private func faults(of config: Config) -> [String] {
   }
 }
 
+private func paths(of config: Config) throws -> [String] {
+  try checked(config).plannedFiles.map(\.path)
+}
+
 struct ConfigTests {
   @Test func theFilesPathsFollowFromTheVersionTheModuleAndTheSourceRoots() throws {
     let checked = try checked(config())
     #expect(checked.pathPrefix == "v1/")
     #expect(checked.schemaFolder == "Schema/v1/")
-    #expect(checked.apiPath == "Sources/API/API.generated.swift")
-    #expect(checked.server?.path == "Sources/APIServer/API.server.generated.swift")
-    #expect(checked.server?.module == "API")
-    #expect(checked.kotlin?.path == "android/app/api/Api.generated.kt")
-    #expect(checked.typeScriptPath == "web/src/api/API.generated.ts")
+    #expect(
+      checked.plannedFiles == [
+        .api(path: "Sources/API/API.generated.swift"),
+        .server(path: "Sources/APIServer/API.server.generated.swift", module: "API"),
+        .kotlin(
+          path: "android/app/api/Api.generated.kt", package: "app.api", visibility: .public),
+        .typeScript(path: "web/src/api/API.generated.ts"),
+      ])
   }
 
   @Test func noServerWritesNoServerFile() throws {
     var config = config()
     config.server = nil
-    #expect(try checked(config).server == nil)
+    #expect(
+      try paths(of: config) == [
+        "Sources/API/API.generated.swift", "android/app/api/Api.generated.kt",
+        "web/src/api/API.generated.ts",
+      ])
   }
 
   @Test(arguments: [
@@ -109,13 +120,13 @@ struct ConfigTests {
     var config = config()
     config.kotlin?.sourceRoot = "../android/app/src/main/java/"
     #expect(
-      try checked(config).kotlin?.path == "../android/app/src/main/java/app/api/Api.generated.kt")
+      try paths(of: config).contains("../android/app/src/main/java/app/api/Api.generated.kt"))
   }
 
   @Test func aTypeScriptFolderMayLeaveTheRoot() throws {
     var config = config()
     config.typeScript = TypeScript(folder: "../web/src/")
-    #expect(try checked(config).typeScriptPath == "../web/src/API.generated.ts")
+    #expect(try paths(of: config).contains("../web/src/API.generated.ts"))
   }
 
   @Test func aTypeScriptFolderThatDoesNotEndInASlashIsRefused() {
@@ -131,8 +142,8 @@ struct ConfigTests {
     var config = config()
     config.server = Server(sourceRoot: "../../server/Sources/")
     #expect(
-      try checked(config).server?.path
-        == "../../server/Sources/APIServer/API.server.generated.swift")
+      try paths(of: config)
+        .contains("../../server/Sources/APIServer/API.server.generated.swift"))
   }
 
   @Test func aServerSourceRootThatIsNoFolderIsRefused() {

@@ -84,6 +84,51 @@ private let records = ["Schema/v1/API.released.txt", "Schema/v2/API.released.txt
 
 private let both = [config(version: "v1", module: "One"), config(version: "v2", module: "Two")]
 
+/// Two Configs that each write every kind of file, with the paths of each in their order. The second's stand before the
+/// first's, and no Config's files are in the order it declares them.
+private let ofEveryKind: [(config: Config, paths: [String])] = [("v1", "Two"), ("v2", "One")].map {
+  version, module in
+  let config = Config(
+    version: version, module: module,
+    kotlin: Kotlin(sourceRoot: "Android/", package: "app.\(module)"),
+    typeScript: TypeScript(folder: "Web/\(module)/"), server: Server(sourceRoot: "Sources/"))
+  return (
+    config,
+    [
+      "Android/app/\(module)/Api.generated.kt", "Sources/\(module)/API.generated.swift",
+      "Sources/\(module)Server/API.server.generated.swift", "Web/\(module)/API.generated.ts",
+    ]
+  )
+}
+
+/// Two Configs that write one file of a kind, and its path. Two that write one server's file are of one module and
+/// write one API file too: the server's is the one told, as its path stands first here.
+private let ofOneFile: [(configs: [Config], path: String)] = {
+  func two(_ modules: [String], _ change: (inout Config) -> Void = { _ in }) -> [Config] {
+    zip(["v1", "v2"], modules).map { version, module in
+      var config = Config(
+        version: version, module: module, kotlin: nil, typeScript: nil, server: nil)
+      change(&config)
+      return config
+    }
+  }
+  return [
+    (two(["One", "One"]), "Sources/One/API.generated.swift"),
+    (
+      two(["One", "Two"]) { $0.kotlin = Kotlin(sourceRoot: "android/", package: "app.api") },
+      "android/app/api/Api.generated.kt"
+    ),
+    (
+      two(["One", "Two"]) { $0.typeScript = TypeScript(folder: "web/") },
+      "web/API.generated.ts"
+    ),
+    (
+      two(["One", "One"]) { $0.server = Server(sourceRoot: "Server/") },
+      "Server/OneServer/API.server.generated.swift"
+    ),
+  ]
+}()
+
 struct GenerateMainTests {
   @Test func noWordWritesTheFilesOfEveryConfigAndSaysEach() throws {
     let project = try Project()
@@ -92,6 +137,21 @@ struct GenerateMainTests {
       #expect(try staleFiles(config, root: project.root) == [])
     }
     #expect(try project.text(of: paths[2]).contains("pathPrefix = \"v2/\""))
+  }
+
+  @Test func theFilesOfEveryKindAreSaidInTheOrderOfTheConfigsThenOfTheirPaths() throws {
+    let project = try Project()
+    let configs = ofEveryKind.map(\.config)
+    let paths = ofEveryKind.flatMap(\.paths)
+    #expect(try project.says([], of: configs) == paths.map { "OneRPC: wrote \($0)" })
+    #expect(try project.says([], of: configs) == paths.map { "OneRPC: unchanged \($0)" })
+  }
+
+  @Test func staleFilesNamesTheFilesOfEveryKindInTheOrderOfTheirPaths() throws {
+    let project = try Project()
+    for (config, paths) in ofEveryKind {
+      #expect(try staleFiles(config, root: project.root) == paths)
+    }
   }
 
   /// Its date stays, so a build does not take it for a change.
@@ -223,6 +283,15 @@ struct GenerateMainTests {
     #expect(
       try Project().refusal([], of: same)
         == "OneRPC: two Configs write Sources/One/API.generated.swift, and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"
+    )
+  }
+
+  @Test(arguments: ofOneFile)
+  func twoConfigsThatWriteOneFileOfAKindAreRefusedByItsPath(configs: [Config], path: String) throws
+  {
+    #expect(
+      try Project().refusal([], of: configs)
+        == "OneRPC: two Configs write \(path), and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"
     )
   }
 

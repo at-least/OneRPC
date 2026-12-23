@@ -275,7 +275,7 @@ func refuseAVersionInside(_ schemaFolder: String, root: URL) throws {
 /// What the schema generates, to be written down as released, and the record's path: from then on generate refuses a
 /// change of any of it. A project asks for it before each build that ships: what is already released stays as it is, and
 /// what is new is added.
-func record(of config: CheckedConfig, root: URL) throws -> (path: String, text: String) {
+func record(of config: CheckedConfig, root: URL) throws -> GeneratedFile {
   let schema = try readSchema(config, root: root)
   let lines = ([prefixLine(config.pathPrefix)] + wireLines(of: schema))
     .sorted { $0.name < $1.name }.map { $0.text + "\n" }.joined()
@@ -284,5 +284,5 @@ func record(of config: CheckedConfig, root: URL) throws -> (path: String, text: 
     // generate refuses a schema that changes it; a new method or a new document is no change.
 
     """
-  return (config.schemaFolder + releasedFileName, text + lines)
+  return GeneratedFile(path: config.schemaFolder + releasedFileName, text: text + lines)
 }
