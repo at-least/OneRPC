@@ -716,8 +716,9 @@ refused at a `Long`, both unlike in a type of the schema.
 
 Of a text that ends inside a number in quotes at a `Long` or an `Int` of such a class, as `{"notes":[{"id":"1`,
 kotlinx.serialization (seen at 1.11.0 and 1.13.0) throws a `StringIndexOutOfBoundsException`, which is no
-`IllegalArgumentException`, so an app that reads a file which may be cut off catches that too; at a type of
-the schema such a text is refused with an `IllegalArgumentException`, as any other is.
+`IllegalArgumentException`. An app that reads a file which may be cut off catches it in a `catch` of its own, beside the
+example's: `oneRPCWhyUnread` takes an `IllegalArgumentException` alone, so a `catch` widened to both does not compile. At
+a type of the schema such a text is refused with an `IllegalArgumentException`, as any other is.
 
 In Kotlin, of a class the app wrote itself, a number or a boolean that is not read is told with the kind found and no
 range, `expected a number, found a string`. Where the library reads the text and no more can be told, the problem is `a
