@@ -119,7 +119,8 @@ struct Fault: Equatable {
   }
 }
 
-/// Why a check gives nothing of a value, thrown in its place.
+/// Why a check gives nothing of a value, thrown in its place. For a value of a Config, text is the whole refusal. For a
+/// case, it is the words after what names the case, which the caller writes before them.
 struct Wrong: Error {
   let text: String
 }

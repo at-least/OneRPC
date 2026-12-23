@@ -116,12 +116,12 @@ struct Property {
   let comment: [String]
   let isEscaped: Bool
   /// nil where none is written after the field's own name.
-  let quoted: QuotedType?
+  let typeWithText: TypeWithText?
   let attributes: [String]
 }
 
 /// A type and its text in the schema, which a refusal quotes.
-struct QuotedType {
+struct TypeWithText {
   let type: WrittenType
   let text: String
 
@@ -140,7 +140,7 @@ struct EnumCase {
   let place: SchemaPlace
 
   /// The string on the wire.
-  func wireString() throws(Wrong) -> String {
+  func wireValue() throws(Wrong) -> String {
     switch rawValue {
     case .none: return name
     case .string(let value, written: _): return value
@@ -152,12 +152,12 @@ struct EnumCase {
     }
   }
 
-  /// The string on the wire; nil for a raw value that is no plain string.
-  var value: String? { try? wireString() }
+  /// The wire value, or nil for a raw value that is no plain string.
+  var value: String? { try? wireValue() }
 
   /// What stands between a case's parentheses; isPlain for a type alone, with no label and no default.
   struct Held {
-    let quoted: QuotedType
+    let typeWithText: TypeWithText
     let isPlain: Bool
   }
 }
@@ -809,7 +809,8 @@ private struct Reader {
         Property(
           name: name, place: place, comment: comment(on: variable),
           isEscaped: written.hasPrefix("`"),
-          quoted: (binding.typeAnnotation?.type).map(QuotedType.init), attributes: attributes))
+          typeWithText: (binding.typeAnnotation?.type).map(TypeWithText.init),
+          attributes: attributes))
     }
   }
 
@@ -847,7 +848,7 @@ private struct Reader {
               comment: comment(on: declaration), rawValue: RawValue(element.rawValue?.value),
               held: element.parameterClause?.parameters.map {
                 EnumCase.Held(
-                  quoted: QuotedType($0.type),
+                  typeWithText: TypeWithText($0.type),
                   isPlain: $0.firstName == nil && $0.defaultValue == nil && $0.modifiers.isEmpty)
               } ?? [], place: place))
         }

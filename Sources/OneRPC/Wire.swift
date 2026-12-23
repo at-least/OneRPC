@@ -371,7 +371,7 @@ private enum Named {
 
 extension Property {
   fileprivate var mayBeLeftOut: Bool {
-    if case .optional = quoted?.type { true } else { false }
+    if case .optional = typeWithText?.type { true } else { false }
   }
 }
 
@@ -498,7 +498,7 @@ private struct Walk {
           values: values(of: cases, in: declaration)))
       return
     case .choice(let cases):
-      reach(cases.flatMap(\.held).map(\.quoted.type))
+      reach(cases.flatMap(\.held).map(\.typeWithText.type))
       choices.append(
         Choice(
           name: declaration.name.own, comment: declaration.comment,
@@ -513,7 +513,7 @@ private struct Walk {
   }
 
   mutating func reach(from declaration: StructDeclaration) {
-    reach(declaration.properties.compactMap(\.quoted?.type))
+    reach(declaration.properties.compactMap(\.typeWithText?.type))
   }
 
   private mutating func reach(_ types: [WrittenType]) {
@@ -648,7 +648,7 @@ private struct Walk {
     for written in cases {
       do throws(Wrong) {
         let constant = try constantName(of: written, beside: cases)
-        let value = try checkedValue(of: written, in: name)
+        let value = try checkedWireValue(of: written, in: name)
         if let other = values.first(where: { $0.wireValue == value }) {
           refuse(
             "\(name).\(other.name) and \(name).\(constant) have one wire value, \"\(value)\"; take one out",
@@ -720,15 +720,15 @@ private struct Walk {
           "holds \(written.held.count) values; hold them in the fields of one schema struct, \(example)"
       )
     }
-    let text = held.quoted.text
+    let text = held.typeWithText.text
     guard held.isPlain else {
       throw Wrong(
         text: "is written with more than its struct's type; write case \(own)(\(text)) alone")
     }
-    if held.quoted.type == .methodPart {
+    if held.typeWithText.type == .methodPart {
       throw Wrong(text: "holds \(text)\(methodsOwn)")
     }
-    guard case .named(let type) = held.quoted.type else {
+    guard case .named(let type) = held.typeWithText.type else {
       throw Wrong(
         text: "holds \(text), which is no schema struct; hold it in a field of one, \(example)")
     }
@@ -776,7 +776,7 @@ private struct Walk {
   {
     let value = written.value ?? written.name
     let other = freeName(beside: cases.map(\.name))
-    let wireValue = { (name: String, comma: String) in
+    let wireValueToWrite = { (name: String, comma: String) in
       value.isEmpty || cannotStandBetweenQuotes(value)
         ? "" : "\(comma) and write its wire value beside it (case \(name) = \"\(value)\")"
     }
@@ -786,11 +786,11 @@ private struct Walk {
         isConstantName(small) && constantsOwn(small) == nil && !cases.contains { $0.name == small }
       throw Wrong(
         text:
-          "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _\(wireValue(isFree ? caseName(small) : other, ","))"
+          "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _\(wireValueToWrite(isFree ? caseName(small) : other, ","))"
       )
     }
     if let own = constantsOwn(written.name) {
-      throw Wrong(text: "is a case; \(own), so give it another name\(wireValue(other, ""))")
+      throw Wrong(text: "is a case; \(own), so give it another name\(wireValueToWrite(other, ""))")
     }
     return written.name
   }
@@ -808,9 +808,8 @@ private struct Walk {
       && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
   }
 
-  /// The string on the wire.
-  private func checkedValue(of written: EnumCase, in name: String) throws(Wrong) -> String {
-    let value = try written.wireString()
+  private func checkedWireValue(of written: EnumCase, in name: String) throws(Wrong) -> String {
+    let value = try written.wireValue()
     if value.isEmpty {
       throw Wrong(
         text:
@@ -853,7 +852,7 @@ private struct Walk {
     }
     let jsonName: String
     do throws(Wrong) {
-      jsonName = try key.wireString()
+      jsonName = try key.wireValue()
     } catch {
       refuse("\(field)'s case in CodingKeys \(error.text)", at: place)
       return nil
@@ -881,7 +880,7 @@ private struct Walk {
         ))
       return nil
     }
-    guard let written = property.quoted else {
+    guard let written = property.typeWithText else {
       faults.append(
         fault(
           "\(field) has no type written after its own name; write it (var \(property.name): Int)"))
