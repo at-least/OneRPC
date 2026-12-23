@@ -891,10 +891,9 @@ private struct Walk {
     if type == .date {
       return FieldType(value: .time, isOptional: isOptional)
     }
-    return wireItem(
-      written.type,
-      of: FieldWritten(place: property.place, name: field, typeText: written.text)
-    ).map { FieldType(value: .wire($0.type), isOptional: $0.isOptional) }
+    return wire(
+      type, of: FieldWritten(place: property.place, name: field, typeText: written.text)
+    ).map { FieldType(value: .wire($0), isOptional: isOptional) }
   }
 
   /// A field as a refusal of its type names it.
@@ -904,29 +903,27 @@ private struct Walk {
     let typeText: String
   }
 
-  /// What a list holds, or a field that holds no time.
-  private mutating func wireItem(_ written: WrittenType, of field: FieldWritten) -> Wire.Item? {
+  /// The type with its ? taken off already, by withoutOptional: one that is still there is a second.
+  private mutating func wire(_ type: WrittenType, of field: FieldWritten) -> Wire? {
     func fault(_ text: String) -> Fault {
       Fault("\(field.name) has type \(field.typeText)\(text)", at: field.place)
     }
-    let (type, isOptional) = written.withoutOptional
-    func item(_ wire: Wire) -> Wire.Item {
-      Wire.Item(type: wire, isOptional: isOptional)
-    }
     switch type {
-    case .string: return item(.string)
-    case .bool: return item(.bool)
-    case .int: return item(.int)
-    case .int64: return item(.int64)
-    case .double: return item(.double)
-    case .list(let inner): return wireItem(inner, of: field).map { item(.list($0)) }
+    case .string: return .string
+    case .bool: return .bool
+    case .int: return .int
+    case .int64: return .int64
+    case .double: return .double
+    case .list(let inner):
+      let (item, isOptional) = inner.withoutOptional
+      return wire(item, of: field).map { .list(Wire.Item(type: $0, isOptional: isOptional)) }
     case .named(let name):
       if let held = declared[.shared(name)] {
         // the declaration's spelling: two of one name are equal here, and are two names to a compiler
         switch held.kind {
-        case .structure: return item(.structure(held.name.own))
-        case .knownValues: return item(.known(held.name.own))
-        case .choice: return item(.choice(held.name.own))
+        case .structure: return .structure(held.name.own)
+        case .knownValues: return .known(held.name.own)
+        case .choice: return .choice(held.name.own)
         }
       }
       if Part(rawValue: name) != nil || methodNames.contains(name) {

@@ -1082,6 +1082,10 @@ struct GenerateTests {
       "OneRPC: \(fixtureFolder)Wire/A.swift:2: A.at has type [Date]?, a list of times, which the apps cannot read; write a list of a schema struct that holds the Date"
     ),
     (
+      "struct A { var rows: [[Int]??] }",
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.rows has type [[Int]??], an optional of an optional, which JSON cannot tell from an optional; write [[Int]?]"
+    ),
+    (
       "import Foundation\nstruct A { var at: Date?? }",
       "OneRPC: \(fixtureFolder)Wire/A.swift:2: A.at has type Date??, an optional of an optional, which JSON cannot tell from an optional; write Date?"
     ),
