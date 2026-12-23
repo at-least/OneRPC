@@ -702,21 +702,20 @@ it, gets a class of the app's own with the fields the app needs, and is read by 
 class's serializer:
 
 ```kotlin
-@Serializable
-data class StoredNotes(val notes: List<StoredNote>)
+@Serializable data class StoredNotes(val notes: List<StoredNote>)
 
-@Serializable
-data class StoredNote(val id: Long, val title: String, val due: Long? = null)
+@Serializable data class StoredNote(val id: Long, val title: String, val due: Long? = null)
 ```
 
-Of `{"notes":[{"id":"one","title":"a"}]}` it is then told `notes[0].id: expected a number, found a string`. A field
-whose key may be missing or null is nullable and has a default, as `due`: without the default a missing key is refused,
-and a null is refused where the type is not nullable. A key the class does not name is skipped, and what stands under it
-is not looked at. A number in quotes is read as the number.
+Of `{"notes":[{"id":"one","title":"a"}]}`, `oneRPCWhyUnread` with `serializer<StoredNotes>()` then says `notes[0].id:
+expected a number, found a string`. A field whose key may be missing or null is nullable and has a default, as `due`:
+without the default a missing key is refused, and a null is refused where the type is not nullable. A key the class does
+not name is skipped, whatever kind of value stands under it. A number in quotes is read as the number, and `5.0` is
+refused at a `Long`, both unlike in a type of the schema.
 
 In Kotlin, of a class the app wrote itself, a number or a boolean that is not read is told with the kind found and no
-range, `expected a number, found a string`. Where the text is JSON and no more can be told, the problem is `a value the
-field cannot hold`:
+range, `expected a number, found a string`. Where the library reads the text and no more can be told, the problem is `a
+value the field cannot hold`, as:
 
 - of a number its field cannot hold, and of a string of several characters at a `Char`
 - of a value an enum class does not know, which has no place either: `the body: a value the field cannot hold`
@@ -956,9 +955,11 @@ for an `Int` and a number past `Int64`. The texts are the same on Linux and the 
 Kotlin and TypeScript say the same words, but for these. Both give a fraction for an `Int`, and a number its field
 cannot hold, their place and `found another number`. A body that is not JSON is `not JSON of what goes there` in Kotlin,
 at the field reached where there is one, and `expected JSON` in TypeScript; Kotlin's decoder reads a word with no quotes
-as a value, and tells one as `found something that is no JSON`. Of a key written twice, whose first value was refused
-and whose last may stand there, Kotlin says `a value the field cannot hold`. TypeScript's whole number is one `from
--(2^53 - 1) to 2^53 - 1, which is all a number here holds`, and its `why` is one text of both parts.
+as a value, and tells one as `found something that is no JSON`, or as `a value the field cannot hold` where no kind can
+be told. Where a string, an array or an object goes, Kotlin tells a value of another kind as `a value the field cannot
+hold` if its key, or one above it, is written twice and the last value may stand there; what stands where a number, a
+boolean or a time of the schema goes is told as of a key written once. TypeScript's whole number is one
+`from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`, and its `why` is one text of both parts.
 
 ## The generated files
 
