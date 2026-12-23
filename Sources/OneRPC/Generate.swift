@@ -68,91 +68,55 @@ func lowercasingFirst(_ name: String) -> String {
   name.prefix(1).lowercased() + name.dropFirst()
 }
 
+/// What generate uses of a Config. Each value's first fault is told, in the order the Config declares them.
 func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
-  do throws(Wrongs) {
-    return try check(config)
-  } catch {
-    throw Refusal(error.texts.map { Fault($0) })
-  }
-}
-
-/// Each value's first fault, in the order the Config declares them.
-func faults(of config: Config) -> [String] {
-  do throws(Wrongs) {
-    _ = try check(config)
-    return []
-  } catch {
-    return error.texts
-  }
-}
-
-private struct Wrongs: Error {
-  let texts: [String]
-}
-
-/// What generate uses of a Config, made of what each value's check gives.
-private func check(_ config: Config) throws(Wrongs) -> CheckedConfig {
-  var faults: [String] = []
-  func result<Value>(of check: () throws(Wrong) -> Value) -> Result<Value, Wrong> {
+  var faults: [Fault] = []
+  /// nil only beside a fault, so with no fault a nil is a value the Config does not name.
+  func found<Value>(_ check: () throws(Wrong) -> Value) -> Value? {
     do throws(Wrong) {
-      return .success(try check())
+      return try check()
     } catch {
-      faults.append(error.text)
-      return .failure(error)
+      faults.append(Fault(error.text))
+      return nil
     }
   }
-  // every value is checked before the first is used, so that each one's fault is told
-  let version = result { () throws(Wrong) in try checkedVersion(config.version) }
-  let module = result { () throws(Wrong) in try checkedModule(config.module) }
-  let kotlin = config.kotlin.map { kotlin in
-    (
-      sourceRoot: result { () throws(Wrong) in
-        try checkedFolder(
-          kotlin.sourceRoot, in: "kotlin.sourceRoot",
-          write: "the Kotlin source root, \"android/app/src/main/java/\"")
-      },
-      packageNames: result { () throws(Wrong) in try packageNames(kotlin.package) },
-      visibility: kotlin.visibility
+  let version = found { () throws(Wrong) in try checkedVersion(config.version) }
+  let module = found { () throws(Wrong) in try checkedModule(config.module) }
+  let kotlin = config.kotlin.flatMap {
+    kotlin -> (path: String, package: String, visibility: Kotlin.Visibility)? in
+    let sourceRoot = found { () throws(Wrong) in
+      try checkedFolder(
+        kotlin.sourceRoot, in: "kotlin.sourceRoot",
+        write: "the Kotlin source root, \"android/app/src/main/java/\"")
+    }
+    // looked at before either is used, so that the faults of both are told
+    let names = found { () throws(Wrong) in try packageNames(kotlin.package) }
+    guard let sourceRoot, let names else { return nil }
+    return (
+      sourceRoot + names.map { $0 + "/" }.joined() + kotlinFileName,
+      names.joined(separator: "."), kotlin.visibility
     )
   }
-  let typeScriptFolder = config.typeScript.map { typeScript in
-    result { () throws(Wrong) in
+  let typeScriptFolder = config.typeScript.flatMap { typeScript in
+    found { () throws(Wrong) in
       try checkedFolder(
         typeScript.folder, in: "typeScript.folder",
         write: "the folder of the web app's source the file goes in, \"web/src/api/\"")
     }
   }
-  let serverSourceRoot = config.server.map { server in
-    result { () throws(Wrong) in
+  let serverSourceRoot = config.server.flatMap { server in
+    found { () throws(Wrong) in
       try checkedFolder(
         server.sourceRoot, in: "server.sourceRoot",
         write: "the folder of the server package's modules, \"Sources/\"")
     }
   }
-  let checked = Result { () throws(Wrong) in
-    let version = try version.get()
-    let module = try module.get()
-    return CheckedConfig(
-      pathPrefix: version + "/", schemaFolder: "Schema/\(version)/",
-      apiPath: "Sources/\(module)/" + apiFileName,
-      kotlin: try kotlin.map { kotlin throws(Wrong) in
-        let names = try kotlin.packageNames.get()
-        return (
-          try kotlin.sourceRoot.get() + names.map { $0 + "/" }.joined() + kotlinFileName,
-          names.joined(separator: "."), kotlin.visibility
-        )
-      },
-      typeScriptPath: try typeScriptFolder.map { folder throws(Wrong) in
-        try folder.get() + typeScriptFileName
-      },
-      server: try serverSourceRoot.map { sourceRoot throws(Wrong) in
-        (try sourceRoot.get() + "\(module)Server/" + serverFileName, module)
-      })
-  }
-  guard case .success(let checked) = checked, faults.isEmpty else {
-    throw Wrongs(texts: faults)
-  }
-  return checked
+  guard faults.isEmpty, let version, let module else { throw Refusal(faults) }
+  return CheckedConfig(
+    pathPrefix: version + "/", schemaFolder: "Schema/\(version)/",
+    apiPath: "Sources/\(module)/" + apiFileName, kotlin: kotlin,
+    typeScriptPath: typeScriptFolder.map { $0 + typeScriptFileName },
+    server: serverSourceRoot.map { ($0 + "\(module)Server/" + serverFileName, module) })
 }
 
 /// A folder's name, and the first folder of every path the server answers.

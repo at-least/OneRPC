@@ -18,6 +18,16 @@ private let versionRule =
 private let moduleWrite =
   "write the module that compiles API.generated.swift, \"API\", at Sources/API/"
 
+/// The lines of checked's refusal, without the "OneRPC: " before each; none where it refuses nothing.
+private func faults(of config: Config) -> [String] {
+  do throws(Refusal) {
+    _ = try checked(config)
+    return []
+  } catch {
+    return error.description.split(separator: "\n").map { String($0.trimmingPrefix("OneRPC: ")) }
+  }
+}
+
 struct ConfigTests {
   @Test func theFilesPathsFollowFromTheVersionTheModuleAndTheSourceRoots() throws {
     let checked = try checked(config())
