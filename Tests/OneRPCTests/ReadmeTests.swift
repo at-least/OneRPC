@@ -129,7 +129,8 @@ private let noProblems: [String: Set<String>] = [
     // thrown where a value is written, and taken for OneRPCUnwritableInput
     "a time is outside the years -9999 to 9999",
     // what the library's messages, a number and the compiler are read or told by
-    #"\nJSON input:"#, #".* at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#, "eE",
+    #"\nJSON input:"#, #"(?s).*? at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#,
+    "eE",
     "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?", "REDUNDANT_VISIBILITY_MODIFIER",
   ],
   typeScriptRuntimeFile: [

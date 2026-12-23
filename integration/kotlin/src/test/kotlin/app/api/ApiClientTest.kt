@@ -10,6 +10,10 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encoding.CompositeDecoder
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.encoding.decodeStructure
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -785,14 +789,87 @@ class ApiClientTest {
             OneRPCMisfit("tracks", problem),
             whyUnread("""{"tracks":{"x":{}},"tracks":5}""", serializer<Library>()),
         )
-        // a key can name a place, as oneRPCWhyUnread's comment tells, and no kind with it
-        assertEquals(
-            OneRPCMisfit("name", problem),
-            whyUnread(
-                """{"tracks":{"x at path: $.name[":5},"name":7}""",
-                serializer<Library>(),
-            ),
+    }
+
+    /**
+     * A key can name the place, as oneRPCWhyUnread's comment tells, and nothing of what is there.
+     */
+    @Test
+    fun aKeyOfAMapWrittenAsTheLibrarysPathNamesNoKindAndNoMissingKey() {
+        for (end in listOf("[", """\n""", """\nJSON input:""")) {
+            for (value in listOf("5", "{}")) {
+                val text = """{"tracks":{"x at path: $.name$end":$value},"name":7}"""
+                val why = OneRPCMisfit("name", "a value the field cannot hold")
+                assertEquals(text, why, whyUnread(text, serializer<Library>()))
+            }
+        }
+        // nor is told what the generated file itself refuses a value with
+        for (end in listOf("[", """\n""", """\nJSON input:""")) {
+            val text = """{"times":{"x at path: $.name$end":{"at":"many"}},"name":7}"""
+            val why = OneRPCMisfit("name", "a value the field cannot hold")
+            assertEquals(text, why, whyUnread(text, serializer<Diary>()))
+        }
+        // a value that holds the start of a path takes nothing from what is told of it, but where
+        // a [' after it makes it look like a key
+        for ((value, problem) in
+            listOf(
+                "at path: $" to "expected a number, found a string",
+                "at path: $['" to "a value the field cannot hold",
+            )) {
+            val text = """{"rate":"$value"}"""
+            assertEquals(text, OneRPCMisfit("rate", problem), whyUnread(text, serializer<Prices>()))
+        }
+    }
+
+    /**
+     * Lists an app reads by hand, whose descriptors have one element: the library's own have any.
+     */
+    private class ByHand<T>(private val item: KSerializer<T>) : KSerializer<List<T>> {
+        @OptIn(
+            kotlinx.serialization.InternalSerializationApi::class,
+            kotlinx.serialization.ExperimentalSerializationApi::class,
         )
+        override val descriptor =
+            kotlinx.serialization.descriptors.buildSerialDescriptor(
+                "ByHand",
+                kotlinx.serialization.descriptors.StructureKind.LIST,
+            ) {
+                element("item", item.descriptor)
+            }
+
+        override fun serialize(encoder: Encoder, value: List<T>) = error("not written")
+
+        override fun deserialize(decoder: Decoder): List<T> =
+            decoder.decodeStructure(descriptor) {
+                val read = mutableListOf<T>()
+                while (true) {
+                    val index = decodeElementIndex(descriptor)
+                    if (index == CompositeDecoder.DECODE_DONE) break
+                    read += decodeSerializableElement(descriptor, index, item)
+                }
+                read
+            }
+    }
+
+    @Test
+    fun anItemOfAListTheAppReadsByHandIsToldAsAnyListsIs() {
+        val texts = ByHand(serializer<String>())
+        assertEquals(
+            OneRPCMisfit("[1]", "expected a string, found a number"),
+            whyUnread("""["a",5]""", texts),
+        )
+        val sizes = ByHand(serializer<StoredFolder>())
+        val whys =
+            mapOf(
+                """[{"name":"a"},{"name":"b","color":5}]""" to "expected a string, found a number",
+                """[{"name":"a"},{"color":"red"}]""" to "missing",
+                """[{"name":"a"},{"name":"b","color":5,"color":true}]""" to
+                    "a value the field cannot hold",
+            )
+        for ((text, problem) in whys) {
+            val place = if (problem == "missing") "[1].name" else "[1].color"
+            assertEquals(text, OneRPCMisfit(place, problem), whyUnread(text, sizes))
+        }
     }
 
     @Serializable
@@ -840,6 +917,8 @@ class ApiClientTest {
                 """{"notes":[{"id":1.5,"title":"a"}]}""" to notAValueItHolds,
                 // which a type of the schema reads as 5
                 """{"notes":[{"id":5.0,"title":"a"}]}""" to notAValueItHolds,
+                // the refused one is the first, which the last hides
+                """{"notes":[{"id":"one","id":"two","title":"a"}]}""" to notAValueItHolds,
             )
         for ((text, why) in whys) {
             assertEquals(text, why, whyUnread(text, serializer<StoredNotes>()))
@@ -901,9 +980,21 @@ class ApiClientTest {
         val sold: Map<String, Long> = emptyMap(),
     )
 
+    @Serializable
+    private data class Entry(
+        @Serializable(with = OneRPCTimeSerializer::class) val at: kotlin.time.Instant,
+    )
+
+    @Serializable
+    private data class Diary(
+        val times: Map<String, Entry> = emptyMap(),
+        val name: String = "",
+    )
+
     /**
      * A bound of oneRPCWhyUnread, which its comment tells, and nothing wanted: the library quotes
      * the value before the path, or the key in it, and what follows "JSON input:" is not looked at.
+     * Of such a value a kind is told too, of what stands at the place it names.
      */
     @Test
     fun ofAClassTheAppWroteAValueOrAKeyWrittenAsTheLibrarysPathNamesThePlace() {
@@ -915,6 +1006,13 @@ class ApiClientTest {
             )) {
             assertEquals(text, why, whyUnread(text, serializer<Prices>()))
         }
+        assertEquals(
+            OneRPCMisfit("items", "expected an array, found a number"),
+            whyUnread(
+                """{"rate":"at path: $.items\nJSON input:","items":5}""",
+                serializer<Prices>(),
+            ),
+        )
     }
 
     @Test

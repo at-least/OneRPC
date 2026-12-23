@@ -967,13 +967,14 @@ Kotlin and TypeScript say the same words, but for these. Both give a fraction fo
 cannot hold, their place and `found another number`. A body that is not JSON is `not JSON of what goes there` in Kotlin,
 at the field reached where there is one, and `expected JSON` in TypeScript; Kotlin's decoder reads a word with no quotes
 as a value, and tells one as `found something that is no JSON`, or as `a value the field cannot hold` where no kind can
-be told. Where a string, an array or an object goes, Kotlin tells a value of another kind as `a value the field cannot
-hold` if its key, or one above it, is written twice; what stands where a number, a boolean or a time of the schema goes
-is told as of a key written once. In TypeScript a whole number is `a whole number from -(2^53 - 1) to 2^53 - 1, which is
-all a number here holds`. A string with half of a character is told with its place, `name: a string with half of a
-character`, where Swift says `the body: not JSON, or a number its field cannot hold`. Of a value to write that the types
-do not allow, it says `an item never set` for a hole in an array and, where a number goes, `found no value` for
-`undefined` and `found a bigint` or the like, by the value's `typeof`. Its `why` is one text of both parts.
+be told. Where a string, an array or an object goes, or a number or a boolean of a class the app wrote itself, Kotlin
+tells a value of another kind as `a value the field cannot hold` if its key, or one above it, is written twice; what
+stands where a number, a boolean or a time of the schema goes is told as of a key written once. In TypeScript a whole
+number is `a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`. A string with half of a
+character is told with its place, `name: a string with half of a character`, where Swift says `the body: not JSON, or a
+number its field cannot hold`. Of a value to write that the types do not allow, it says `an item never set` for a hole
+in an array and, where a number goes, `found no value` for `undefined` and `found a bigint` or the like, by the value's
+`typeof`. Its `why` is one text of both parts.
 
 ## The generated files
 

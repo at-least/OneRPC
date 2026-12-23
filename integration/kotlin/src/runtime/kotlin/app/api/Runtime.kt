@@ -159,7 +159,8 @@ private fun Decoder.pathOfTheValueRead(): String =
     } catch (expected: IllegalArgumentException) {
         val message = expected.message.orEmpty().substringBefore("\nJSON input:")
         // kotlinx.serialization says element for a JsonElement before its 1.11
-        val path = ".* at (?:path|element): ([$].*)".toRegex().find(message)?.groupValues?.get(1)
+        val path =
+            "(?s).*? at (?:path|element): ([$].*)".toRegex().find(message)?.groupValues?.get(1)
         path?.let { " at path: $it" }.orEmpty()
     }
 
@@ -320,9 +321,11 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
  * Why [body] was not read, of the [error] that OneRPCJson.decodeFromString threw for it with
  * [serializer]: what a call's [OneRPCUnreadableAnswer] says of the same body. The error's own
  * message may hold the body, so a log takes this and never that message. It quotes nothing of the
- * body where [serializer] is of the schema's types; of a class the app wrote itself a value, or a
- * key of a Map, written as the library's own path can name the place. It is for a text alone: the
- * path in an error of decodeFromJsonElement begins at the innermost object.
+ * body where [serializer] is of the schema's types; of a class the app wrote itself a value written
+ * as the library's own path can name the place, and a kind there, and a key of a Map so written the
+ * place alone. A value that holds "at path: $" and a [' after it looks like such a key, and is told
+ * with its place and no kind. It is for a text alone: the path in an error of decodeFromJsonElement
+ * begins at the innermost object.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 public fun oneRPCWhyUnread(
@@ -333,13 +336,11 @@ public fun oneRPCWhyUnread(
     if (body.isEmpty()) return OneRPCMisfit(null, "empty, where a JSON object goes")
     // only the schema's own names and the indices are taken of the path in the message: a value can
     // hold a text that looks like a path
-    val path =
-        error.message
-            .orEmpty()
-            .substringBefore("\nJSON input:")
-            .substringAfterLast("at path: $", "")
-            // a hint of the library's may follow on a line of its own
-            .substringBefore("\n")
+    val told = error.message.orEmpty().substringBefore("\nJSON input:")
+    // a hint of the library's may follow on a line of its own
+    val path = told.substringAfterLast("at path: $", "").substringBefore("\n")
+    // a path may stand in a key of a Map, which the library's own has between [' and ']
+    val isInKey = "['" in told.substringBeforeLast("at path: $").substringAfter("at path: $", "")
     val json =
         try {
             OneRPCJson.parseToJsonElement(body)
@@ -351,7 +352,7 @@ public fun oneRPCWhyUnread(
     // two where two fields have the one path
     val reached = starts.filter { it.path.length == length }
     // it is not where the path goes on into a Map or a sealed class: what was refused is further in
-    val isWhole = length == path.length
+    val isWhole = length == path.length && !isInKey
     // the path of a missing key is its holder's
     val missing =
         (error as? kotlinx.serialization.MissingFieldException)
@@ -366,7 +367,7 @@ public fun oneRPCWhyUnread(
     val problem =
         when {
             missing != null -> "missing"
-            error is OneRPCValueNotRead -> error.problem
+            error is OneRPCValueNotRead && !isInKey -> error.problem
             otherKind != null -> otherKind
             json == null -> "not JSON of what goes there"
             else -> "a value the field cannot hold"
@@ -468,11 +469,11 @@ private val ONERPC_OWN_TYPES =
  * followed, as a JSON name may hold a dot: shelf.notes[0].id is in the field shelf though a field
  * shelf.notes stands beside it. The name ends where the path does or its next step begins: values
  * is no field value. Of two fields that the whole path names, the refused one is that whose value
- * is of another kind than goes there; where a key of either is written twice, no kind is told.
- * Where the values of both are, the error does not say which it is, and the first declared is told.
- * A number in quotes counts as a value of another kind too, though the library reads it as the
- * number where the app wrote the class itself: it is told then in place of a refused value of the
- * kind that goes there, as a number too large, wherever the two are declared.
+ * is of another kind than goes there. Where both values are of another kind, the error does not say
+ * which was refused, and the first declared is told; where a key of either is written twice, no
+ * kind is told. A number in quotes counts as a value of another kind too, though the library reads
+ * it as the number where the app wrote the class itself: it is told then in place of a refused
+ * value of the kind that goes there, as a number too large, wherever the two are declared.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 private fun SerialDescriptor.reached(path: String, json: JsonElement?): List<OneRPCReached> {
@@ -486,7 +487,8 @@ private fun SerialDescriptor.reached(path: String, json: JsonElement?): List<One
         val rest = path.removePrefix(step)
         val isEnded = isList || rest.isEmpty() || rest[0] in ".["
         if (!path.startsWith(step) || !isEnded) return emptyList()
-        return getElementDescriptor(element).reached(rest, value).map {
+        // a list's items are of one type, which a descriptor the app made may have at 0 alone
+        return getElementDescriptor(if (isList) 0 else element).reached(rest, value).map {
             val way = value?.let { _ -> OneRPCWay(this, element, it.way) }
             OneRPCReached(step + it.path, it.type, it.value, way)
         }
