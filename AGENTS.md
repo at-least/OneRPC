@@ -5,7 +5,7 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
 ## Documents
 
 - README.md says nothing of how OneRPC is built or tested, and this file nothing of how it is used. What a test or a
-  step of the gate checks is said by its name and by its `why` in `onegate.json`, in no document.
+  step of the gate checks is said by its name and by its `why` in `one-gate.json`, in no document.
 - README.md's code blocks are a package the gate builds and runs (the step `readme`): a block is a file of it when its
   first line is `// <path>.swift`, and `consumerFiles` in `checks/Sources/readme-package/ConsumerFiles.swift` finds the
   manifest and the commands. Its other code blocks are compiled by nobody: check them by hand against the runtime when a
@@ -34,9 +34,9 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
   `TwoVersions`, written by hand, answers both side by side, as a server of two versions does.
 - `integration/refused`: what a compiler has to refuse of the files in `integration/swift`, a target for each kind of
   mistake. No target of it builds, and the gate holds each to the errors it fails with.
-- `onegate.json`: the gate, which [OneGate](https://github.com/at-least/OneGate)'s program `onegate` runs, with the
-  system that runs each step and the files it reads. `onegate.Dockerfile` is what a whole run on Linux runs in.
-- `checks/`: what the gate runs of this repository's own that `onegate.json` cannot say, a package of its own, so that a
+- `one-gate.json`: the gate, which [OneGate](https://github.com/at-least/one-gate)'s program `one-gate` runs, with the
+  system that runs each step and the files it reads. `one-gate.Dockerfile` is what a whole run on Linux runs in.
+- `checks/`: what the gate runs of this repository's own that `one-gate.json` cannot say, a package of its own, so that a
   project which takes OneRPC does not resolve what it depends on.
 
 ## After a change of the runtime or of a writer
@@ -48,20 +48,20 @@ built with the text the first run wrote. The gate checks these files and never r
 ## Gate
 
 ```
-onegate test          # before each commit, on this machine's system
-onegate test --all    # before a tag, once on a machine of one's own
-onegate passed        # before a tag: HEAD passed the whole gate, on Linux and on macOS
+one-gate test          # before each commit, on this machine's system
+one-gate test --all    # before a tag, once on a machine of one's own
+one-gate passed        # before a tag: HEAD passed the whole gate, on Linux and on macOS
 ```
 
 Each push to main has the whole gate run: Linux's on GitHub's machine (`.github/workflows/gate.yml`), macOS's on the
-mini, by its `onegate test-main`.
+mini, by its `one-gate test-main`.
 
 ## On macOS
 
-- `onegate.json` says which steps the Mac runs, those not `only-on` Linux, and why it runs them. `onegate test` on Linux
+- `one-gate.json` says which steps the Mac runs, those not `only-on` Linux, and why it runs them. `one-gate test` on Linux
   gives no word of the Mac's.
 - A change to a file such a step `reads` is run on the mini before main has it, once the generated files are written
-  again: `on-mini onegate test` in the checkout on boss, which takes along what is not committed yet.
+  again: `on-mini one-gate test` in the checkout on boss, which takes along what is not committed yet.
 
 ## A version's tag
 

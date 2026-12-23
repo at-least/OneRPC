@@ -1,5 +1,5 @@
 // swift-tools-version: 6.2
-// What the gate runs of this repository's own that onegate.json cannot say. Its own package: an app that takes OneRPC
+// What the gate runs of this repository's own that one-gate.json cannot say. Its own package: an app that takes OneRPC
 // does not resolve what this depends on.
 import PackageDescription
 
