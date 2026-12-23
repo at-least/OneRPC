@@ -212,8 +212,7 @@ func generate(_ config: CheckedConfig, root: URL) throws -> [String: String] {
 /// The schema, which changes nothing of what is released.
 func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
   let folder = config.schemaFolder
-  let (sources, notUTF8) = try schemaSources(root: root, schemaFolder: folder)
-  let files = sources.sorted { $0.key < $1.key }.map { (file: $0.key, text: $0.value) }
+  let (files, notUTF8) = try schemaSources(root: root, schemaFolder: folder)
   try refuseAVersionInside(folder, root: root)
   let released = try Released(in: folder, pathPrefix: config.pathPrefix, root: root)
   let read = declarations(sources: files, notUTF8: notUTF8)
@@ -253,8 +252,9 @@ private func refuseLinks(in paths: [String], root: URL) throws {
   guard faults.isEmpty else { throw Refusal(faults) }
 }
 
+/// The files by their paths' order, and two whose paths are equal, é in its two spellings, by their bytes.
 private func schemaSources(root: URL, schemaFolder name: String) throws
-  -> (sources: [String: String], notUTF8: [String])
+  -> (sources: [(file: String, text: String)], notUTF8: [String])
 {
   let folder = root.appending(path: name)
   var isFolder: ObjCBool = false
@@ -267,17 +267,21 @@ private func schemaSources(root: URL, schemaFolder name: String) throws
   }
   let paths = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
   try refuseLinks(in: [String(name.dropLast())] + paths.sorted().map { name + $0 }, root: root)
-  var sources: [String: String] = [:]
+  var sources: [(file: String, text: String)] = []
   var notUTF8: [String] = []
   for path in paths where path.hasSuffix(".swift") {
     let file = folder.appending(path: path)
     guard try file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory != true else { continue }
     let data = try Data(contentsOf: file)
     if let text = String(data: data, encoding: .utf8) {
-      sources[name + path] = text
+      sources.append((name + path, text))
     } else {
       notUTF8.append(name + path)
     }
   }
-  return (sources, notUTF8)
+  let inOrder = sources.sorted {
+    $0.file == $1.file
+      ? $0.file.utf8.lexicographicallyPrecedes($1.file.utf8) : $0.file < $1.file
+  }
+  return (inOrder, notUTF8)
 }

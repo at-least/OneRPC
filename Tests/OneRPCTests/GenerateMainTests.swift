@@ -143,6 +143,20 @@ struct GenerateMainTests {
     #expect(kotlin.contains("\npackage com.example.api\n"))
   }
 
+  /// é in its two spellings is one String and, on Linux, two files. They are read in one order wherever the schema is.
+  @Test func twoSchemaFilesWhoseNamesAreOneTextToSwiftAreBothRead() throws {
+    let project = try Project()
+    for (name, method) in [("\u{E9}", "Second"), ("e\u{301}", "First")] {
+      try project.put(
+        "enum \(method): SignedOut { struct Input {}; struct Output {} }",
+        at: "Schema/v1/\(name).swift")
+    }
+    _ = try project.says([], of: [both[0]])
+    let swift = try project.text(of: paths[0])
+    let methods = swift.matches(of: /public enum (Ping|First|Second):/).map { String($0.1) }
+    #expect(methods == ["Ping", "First", "Second"])
+  }
+
   @Test func aHandWrittenFileOfTheModulesFolderIsLeftAsItIs() throws {
     let project = try Project()
     try project.put("// written by hand\n", at: "Sources/One/Placeholder.swift")
