@@ -6,12 +6,10 @@ func comment(on declaration: some SyntaxProtocol) -> [String] {
 }
 
 /// A comment a reader of the schema takes for one the generated files hold, and they do not.
-func commentFaults(in tree: SourceFileSyntax, file: String, lines: SourceLocationConverter)
-  -> [Fault]
-{
+func commentFaults(in tree: SourceFileSyntax, lines: SourceLocationConverter) -> [Fault] {
   var faults: [Fault] = []
   func refuse(_ text: String, at position: AbsolutePosition) {
-    faults.append(Fault(text, file: file, line: lines.location(for: position).line))
+    faults.append(Fault(text, at: SchemaPlace(lines.location(for: position))))
   }
   for token in tree.tokens(viewMode: .sourceAccurate) {
     let before = runs(in: token.leadingTrivia, at: token.position)

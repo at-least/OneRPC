@@ -4,6 +4,12 @@ import SwiftParser
 import SwiftParserDiagnostics
 import SwiftSyntax
 
+extension SchemaPlace {
+  init(_ location: SourceLocation) {
+    self.init(file: location.file, line: location.line)
+  }
+}
+
 enum StructName: Hashable, CustomStringConvertible {
   case shared(String)
   case part(Part, of: String)
@@ -61,8 +67,7 @@ enum Inheritance: Equatable {
 
 struct StructDeclaration {
   let name: StructName
-  let file: String
-  let line: Int
+  let place: SchemaPlace
   let comment: [String]
   var inheritance = Inheritance.nothing
   var properties: [Property] = []
@@ -98,8 +103,7 @@ func choiceWritten(for name: String) -> String {
 
 struct MethodDeclaration {
   let name: String
-  let file: String
-  let line: Int
+  let place: SchemaPlace
   let comment: [String]
   var marker: Marker?
   var input: StructDeclaration?
@@ -108,7 +112,7 @@ struct MethodDeclaration {
 
 struct Property {
   let name: String
-  let line: Int
+  let place: SchemaPlace
   let comment: [String]
   let isEscaped: Bool
   let type: WrittenType?
@@ -124,7 +128,7 @@ struct EnumCase {
   let value: String?
   let rawText: String
   let held: [Held]
-  let line: Int
+  let place: SchemaPlace
 
   /// What stands between a case's parentheses; isPlain for a type alone, with no label and no default.
   struct Held {
@@ -297,14 +301,15 @@ func declarations(in source: String, file: String) -> Declarations {
   let tree = Parser.parse(source: source)
   let lines = SourceLocationConverter(fileName: file, tree: tree)
   if let first = ParseDiagnosticsGenerator.diagnostics(for: tree).first {
-    let place = first.location(converter: lines)
-    return unreadable(Fault(first.message, file: file, line: place.line, column: place.column))
+    let location = first.location(converter: lines)
+    return unreadable(
+      Fault(first.message, at: SchemaPlace(location), column: location.column))
   }
-  var reader = Reader(file: file, lines: lines)
+  var reader = Reader(lines: lines)
   for statement in tree.statements {
     reader.read(topLevel: statement.item)
   }
-  reader.found.faults += commentFaults(in: tree, file: file, lines: lines)
+  reader.found.faults += commentFaults(in: tree, lines: lines)
   return reader.found
 }
 
@@ -315,26 +320,25 @@ private func withoutBackticks(_ name: String) -> String {
 }
 
 private struct Reader {
-  let file: String
   let lines: SourceLocationConverter
   var found = Declarations()
 
-  private func line(of node: some SyntaxProtocol) -> Int {
-    node.startLocation(converter: lines).line
+  private func place(of node: some SyntaxProtocol) -> SchemaPlace {
+    SchemaPlace(node.startLocation(converter: lines))
   }
 
-  private mutating func fault(_ text: String, line: Int) {
-    found.faults.append(Fault(text, file: file, line: line))
+  private mutating func fault(_ text: String, at place: SchemaPlace) {
+    found.faults.append(Fault(text, at: place))
   }
 
   private mutating func fault(_ text: String, at node: some SyntaxProtocol) {
-    fault(text, line: line(of: node))
+    fault(text, at: place(of: node))
   }
 
   private mutating func refuse(
-    whole name: String, could: Set<Unread.Could>, _ text: String, line: Int
+    whole name: String, could: Set<Unread.Could>, _ text: String, at place: SchemaPlace
   ) {
-    found.refuse(.one(name), could: could, by: Fault(text, file: file, line: line))
+    found.refuse(.one(name), could: could, by: Fault(text, at: place))
   }
 
   private func inherited(_ clause: InheritanceClauseSyntax?) -> [String] {
@@ -375,7 +379,7 @@ private struct Reader {
     } else if let node = declaration.as(TypeAliasDeclSyntax.self) {
       refuse(
         whole: node.name.text, could: [], unread("the typealias \(node.name.text)"),
-        line: line(of: node))
+        at: place(of: node))
     } else if let node = declaration.as(FunctionDeclSyntax.self) {
       fault(unread("the function \(node.name.text)"), at: node)
     } else if let node = declaration.as(VariableDeclSyntax.self) {
@@ -403,27 +407,27 @@ private struct Reader {
     _ kind: String, named name: String, _ inherited: [String], at node: some SyntaxProtocol
   ) {
     let after = inherited.joined(separator: ", ")
-    let line = line(of: node)
+    let place = place(of: node)
     if hasMarker(inherited) {
       refuse(
         whole: name, could: [.holdFields, .beMethod],
         "\(name) is \(kind) written : \(after); a method is an enum, \(Marker.written(for: name))",
-        line: line)
+        at: place)
     } else if inherited.contains("Error") {
       refuse(
         whole: name, could: [.holdFields, .beErrorBody],
         "\(name) is \(kind) written : \(after); the schema's error body is a struct, struct \(name): Error { var code: String }",
-        line: line)
+        at: place)
     } else if inherited.contains("Document") {
       refuse(
         whole: name, could: [.holdFields],
         "\(name) is \(kind) written : \(after); a document is a struct, struct \(name): Document { var field: Type }",
-        line: line)
+        at: place)
     } else {
       refuse(
         whole: name, could: [.holdFields],
         "\(name) is \(kind); \(topRule); write it as a schema struct, struct \(name) { var field: Type }, or take it out",
-        line: line)
+        at: place)
     }
   }
 
@@ -441,7 +445,7 @@ private struct Reader {
   private mutating func refuseBeside(
     _ name: String, attributes: AttributeListSyntax, modifiers: DeclModifierListSyntax,
     generics: GenericParameterClauseSyntax? = nil, requirements: GenericWhereClauseSyntax?,
-    what: String, written: String, line: Int
+    what: String, written: String, at place: SchemaPlace
   ) {
     let beside =
       attributes.map(\.trimmedDescription) + modifiers.map(\.trimmedDescription)
@@ -449,7 +453,7 @@ private struct Reader {
     for extra in beside {
       fault(
         "\(name) is written with \(extra); \(what) is written \(written) alone, and the generated type is public",
-        line: line)
+        at: place)
     }
   }
 
@@ -457,23 +461,23 @@ private struct Reader {
     -> StructDeclaration
   {
     var declared = StructDeclaration(
-      name: name, file: file, line: line(of: node.structKeyword), comment: comment(on: node))
+      name: name, place: place(of: node.structKeyword), comment: comment(on: node))
     let inherited = inherited(node.inheritanceClause)
     declared.inheritance = Inheritance(inherited)
     let after = inherited.isEmpty ? "" : ": " + inherited.joined(separator: ", ")
     refuseBeside(
       "\(name)", attributes: node.attributes, modifiers: node.modifiers,
       requirements: node.genericWhereClause, what: "a schema struct",
-      written: "struct \(name.own)\(after) { var field: Type }", line: declared.line)
+      written: "struct \(name.own)\(after) { var field: Type }", at: declared.place)
     if let generic = node.genericParameterClause?.trimmedDescription {
       fault(
         "\(name) is written with generic parameters, \(name)\(generic); take \(generic) out and write each field's own type",
-        line: declared.line)
+        at: declared.place)
     }
     found.readNothingUnderIf(of: node.memberBlock.members.map(\.decl), in: "\(name)")
-    var keysLine: Int?
+    var keysPlace: SchemaPlace?
     for member in node.memberBlock.members {
-      read(member.decl, into: &declared, keysLine: &keysLine)
+      read(member.decl, into: &declared, keysPlace: &keysPlace)
     }
     return declared
   }
@@ -508,7 +512,7 @@ private struct Reader {
       "\(name) is declared inside \(owner); declare it at the top level"
         + (isEnum
           ? ", \(isChoice ? choiceWritten(for: name) : knownValuesWritten(for: name))" : ""),
-      line: line(of: keyword))
+      at: place(of: keyword))
     return true
   }
 
@@ -521,7 +525,7 @@ private struct Reader {
   private mutating func read(topLevel node: EnumDeclSyntax) {
     let name = node.name.text
     let inherited = inherited(node.inheritanceClause)
-    let line = line(of: node.enumKeyword)
+    let place = place(of: node.enumKeyword)
     let written =
       "enum \(name)" + (inherited.isEmpty ? "" : ": " + inherited.joined(separator: ", "))
     let whoCalls =
@@ -534,19 +538,19 @@ private struct Reader {
         refuse(
           whole: name, could: [.beErrorBody, .holdFields],
           "\(name) is an enum written : Error; the schema's error body is a struct, struct \(name): Error { var code: String }",
-          line: line)
+          at: place)
       } else if Inheritance(inherited) == .document {
         refuse(
           whole: name, could: [.holdFields],
           "\(name) is an enum written : Document; a document is a struct, struct \(name): Document { var field: Type }",
-          line: line)
+          at: place)
       } else if structs.contains(where: { Part(rawValue: $0.name.text) != nil }) {
-        refuse(whole: name, could: [.beMethod, .holdFields], whoCalls, line: line)
+        refuse(whole: name, could: [.beMethod, .holdFields], whoCalls, at: place)
       } else if inherited == ["String"], let holding = firstHolding(node) {
         refuse(
           whole: name, could: [.holdFields],
           "\(name) is written \(written) and its case \(holding) holds a value; known values hold none, \(knownValuesWritten(for: name)), and an enum of structs is written with no : String, \(choiceWritten(for: name))",
-          line: line)
+          at: place)
       } else if inherited == ["String"] {
         found.structs.append(
           enumDeclared(
@@ -564,7 +568,7 @@ private struct Reader {
         refuse(
           whole: name, could: firstHolding(node) == nil ? [] : [.holdFields],
           "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), a field's known values, \(knownValuesWritten(for: name)), : String alone, or an enum of structs, \(choiceWritten(for: name)), which inherits nothing",
-          line: line)
+          at: place)
         for member in members {
           refuseNested(member, inside: .shared(name))
         }
@@ -575,26 +579,26 @@ private struct Reader {
       refuse(
         whole: name, could: [.beMethod, .holdFields],
         "\(name) is written \(written) and its case \(holding) holds a value; a method holds struct Input and struct Output, \(Marker.written(for: name)), and an enum of structs inherits nothing, \(choiceWritten(for: name))",
-        line: line)
+        at: place)
       return
     }
     var declared = MethodDeclaration(
-      name: name, file: file, line: line, comment: comment(on: node))
+      name: name, place: place, comment: comment(on: node))
     refuseBeside(
       name, attributes: node.attributes, modifiers: node.modifiers,
       requirements: node.genericWhereClause, what: "a method",
-      written: written, line: line)
+      written: written, at: place)
     if inherited.count == 1 {
       declared.marker = Marker(rawValue: inherited[0])
     } else {
-      fault(whoCalls, line: line)
+      fault(whoCalls, at: place)
     }
     if let generic = node.genericParameterClause?.trimmedDescription {
       fault(
         "\(name) is written with generic parameters, \(name)\(generic); take \(generic) out",
-        line: line)
+        at: place)
     }
-    var firstLines: [Part: Int] = [:]
+    var firstPlaces: [Part: SchemaPlace] = [:]
     for member in members {
       guard let held = member.as(StructDeclSyntax.self) else {
         if refuseNested(member, inside: .shared(name)) {
@@ -609,14 +613,14 @@ private struct Reader {
         refuseNested(member, inside: .shared(name))
         continue
       }
-      let partLine = self.line(of: held.structKeyword)
-      if let first = firstLines[part] {
+      let partPlace = self.place(of: held.structKeyword)
+      if let first = firstPlaces[part] {
         fault(
-          "\(name) declares struct \(part.rawValue) here and at \(file):\(partLine); take one out",
-          line: first)
+          "\(name) declares struct \(part.rawValue) here and at \(partPlace); take one out",
+          at: first)
         continue
       }
-      firstLines[part] = partLine
+      firstPlaces[part] = partPlace
       let type = structDeclared(held, named: .part(part, of: name))
       switch part {
       case .input: declared.input = type
@@ -632,11 +636,11 @@ private struct Reader {
   ) -> StructDeclaration {
     let name = node.name.text
     var declared = StructDeclaration(
-      name: .shared(name), file: file, line: line(of: node.enumKeyword), comment: comment(on: node))
+      name: .shared(name), place: place(of: node.enumKeyword), comment: comment(on: node))
     refuseBeside(
       name, attributes: node.attributes, modifiers: node.modifiers,
       generics: node.genericParameterClause, requirements: node.genericWhereClause, what: what,
-      written: written, line: declared.line)
+      written: written, at: declared.place)
     let members = node.memberBlock.members.map(\.decl).filter {
       !refuseNested($0, inside: .shared(name))
     }
@@ -652,19 +656,19 @@ private struct Reader {
   }
 
   private mutating func read(
-    _ member: DeclSyntax, into declared: inout StructDeclaration, keysLine: inout Int?
+    _ member: DeclSyntax, into declared: inout StructDeclaration, keysPlace: inout SchemaPlace?
   ) {
     let name = declared.name
     if let variable = member.as(VariableDeclSyntax.self) {
       read(variable, into: &declared)
     } else if let keys = member.as(EnumDeclSyntax.self), keys.name.text == "CodingKeys" {
-      if let first = keysLine {
+      if let first = keysPlace {
         fault(
-          "\(name) declares CodingKeys here and at \(file):\(line(of: member)); take one out",
-          line: first)
+          "\(name) declares CodingKeys here and at \(place(of: member)); take one out",
+          at: first)
         return
       }
-      keysLine = line(of: member)
+      keysPlace = place(of: member)
       found.readNothingUnderIf(of: keys.memberBlock.members.map(\.decl), in: "\(name)")
       let isOfStrings = keys.inheritanceClause?.inheritedTypes.contains {
         $0.type.trimmedDescription == "String"
@@ -682,7 +686,7 @@ private struct Reader {
       for holding in cases where !holding.held.isEmpty {
         fault(
           "\(name)'s CodingKeys has the case \(holding.name) with an associated value; \(rule)",
-          line: holding.line)
+          at: holding.place)
       }
       declared.codingKeys = cases
     } else if let alias = member.as(TypeAliasDeclSyntax.self), alias.name.text == "CodingKeys" {
@@ -721,13 +725,13 @@ private struct Reader {
     let attributes = variable.attributes.map(\.trimmedDescription)
     let modifiers = variable.modifiers.map(\.trimmedDescription)
     for binding in variable.bindings {
-      let line = line(of: binding)
+      let place = place(of: binding)
       let written = binding.pattern.trimmedDescription
       let name = withoutBackticks(written)
       let field = "\(declared.name).\(name)"
       if modifiers.contains("static") {
         fault(
-          "\(declared.name) has the static property \(name); \(memberRule); take it out", line: line
+          "\(declared.name) has the static property \(name); \(memberRule); take it out", at: place
         )
         continue
       }
@@ -735,29 +739,29 @@ private struct Reader {
         guard isObservers(accessors) else {
           fault(
             "\(declared.name) has the computed property \(name); \(memberRule); take it out",
-            line: line)
+            at: place)
           continue
         }
         fault(
           "\(field) has an observer, which the generated type would not have; write var \(name): Type alone",
-          line: line)
+          at: place)
       } else if let modifier = modifiers.first {
         fault(
           "\(field) is written with \(modifier); a field is written var \(name): Type, and the generated type makes it public",
-          line: line)
+          at: place)
       } else if variable.bindingSpecifier.tokenKind != .keyword(.var) {
         fault(
           "\(field) is written with \(variable.bindingSpecifier.text); a field is written var \(name): Type",
-          line: line)
+          at: place)
       } else if binding.initializer != nil {
         fault(
           "\(field) has an initial value; take it out: a missing key is never read as a value, and a field that may be left out is T?",
-          line: line)
+          at: place)
       }
       let type = binding.typeAnnotation?.type
       declared.properties.append(
         Property(
-          name: name, line: line, comment: comment(on: variable),
+          name: name, place: place, comment: comment(on: variable),
           isEscaped: written.hasPrefix("`"),
           type: type.map(WrittenType.init),
           typeText: type?.trimmedDescription ?? "", attributes: attributes))
@@ -786,11 +790,11 @@ private struct Reader {
       }
       for element in declaration.elements {
         let name = withoutBackticks(element.name.text)
-        let line = line(of: element)
+        let place = place(of: element)
         if let first = cases.first(where: { $0.name == name }) {
           fault(
-            "\(enumName) declares case \(name) here and at \(file):\(line); take one out",
-            line: first.line)
+            "\(enumName) declares case \(name) here and at \(place); take one out",
+            at: first.place)
         } else {
           let raw = element.rawValue?.value
           cases.append(
@@ -802,7 +806,7 @@ private struct Reader {
                 EnumCase.Held(
                   type: WrittenType($0.type), text: $0.type.trimmedDescription,
                   isPlain: $0.firstName == nil && $0.defaultValue == nil && $0.modifiers.isEmpty)
-              } ?? [], line: line))
+              } ?? [], place: place))
         }
       }
     }

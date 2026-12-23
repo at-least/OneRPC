@@ -133,7 +133,7 @@ struct Released {
         throw Refusal([
           Fault(
             "\"\(text)\" is no line of a release's record; restore the file as it was committed",
-            file: file, line: index + 1)
+            at: SchemaPlace(file: file, line: index + 1))
         ])
       }
       lines.append(line)
@@ -228,36 +228,34 @@ struct Released {
       let place = places.members[line.name] ?? places.holders[line.part]
         ?? places.holders[line.owner]
     else { return Fault(text) }
-    return Fault(text, file: place.file, line: place.line)
+    return Fault(text, at: place)
   }
 }
 
 /// Where each line's thing is written. The two are apart, as a struct's field may have the JSON name Input.
 private struct Places {
-  typealias Place = (file: String, line: Int)
-
   /// Each method, struct and enum, and a method's Input and Output, PutNote.Input.
-  var holders: [String: Place] = [:]
+  var holders: [String: SchemaPlace] = [:]
   /// Each field and case, by its line's name.
-  var members: [String: Place] = [:]
+  var members: [String: SchemaPlace] = [:]
 }
 
 /// A Schema holds no places, and only a refusal asks for them.
 private func places(in read: Declarations) -> Places {
   var found = Places()
   for method in read.methods {
-    found.holders[method.name] = (method.file, method.line)
+    found.holders[method.name] = method.place
   }
   for held in read.structs + read.methods.flatMap({ [$0.input, $0.output].compactMap(\.self) }) {
-    found.holders["\(held.name)"] = (held.file, held.line)
+    found.holders["\(held.name)"] = held.place
     if case .choice(let cases) = held.kind {
       for written in cases {
-        found.members["\(held.name).\(written.name)"] = (held.file, written.line)
+        found.members["\(held.name).\(written.name)"] = written.place
       }
     }
     for property in held.properties {
       let key = held.codingKeys?.first { $0.name == property.name }?.value ?? property.name
-      found.members["\(held.name).\(key)"] = (held.file, property.line)
+      found.members["\(held.name).\(key)"] = property.place
     }
   }
   return found

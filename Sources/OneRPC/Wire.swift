@@ -175,7 +175,9 @@ func declarations(sources: [(file: String, text: String)], notUTF8: [String]) ->
   var read = Declarations()
   for file in notUTF8 {
     read.append(
-      unreadable(Fault("the file is not UTF-8 text; save it as UTF-8", file: file, line: 1)))
+      unreadable(
+        Fault("the file is not UTF-8 text; save it as UTF-8", at: SchemaPlace(file: file, line: 1)))
+    )
   }
   for source in sources {
     read.append(declarations(in: source.text, file: source.file))
@@ -190,8 +192,8 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
     let all = read.structs.filter { $0.name == first.name }
     if all.count > 1 {
       walk.refuse(
-        "the \(first.named.noun) \(first.name) is declared here and at \(places(all.dropFirst())); take one out",
-        file: first.file, line: first.line)
+        "the \(first.named.noun) \(first.name) is declared here and at \(places(all.dropFirst().map(\.place))); take one out",
+        at: first.place)
     }
   }
   if read.lacks(.method) {
@@ -211,8 +213,8 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
     }
     if twins.count > 1 {
       walk.refuse(
-        "the method \(declared.name) is declared here and at \(places(twins.dropFirst().map { read.methods[$0] })); take one out",
-        file: declared.file, line: declared.line)
+        "the method \(declared.name) is declared here and at \(places(twins.dropFirst().map { read.methods[$0].place })); take one out",
+        at: declared.place)
     }
     if let made = method(declared, walk: &walk) {
       methods.append(made)
@@ -221,8 +223,8 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
   let errors = firsts.filter { $0.inheritance == .errorBody }
   if errors.count > 1 {
     walk.refuse(
-      "\(errors[0].name) is written : Error here and another schema struct at \(places(errors.dropFirst())); the schema has one error body, so take : Error off one",
-      file: errors[0].file, line: errors[0].line)
+      "\(errors[0].name) is written : Error here and another schema struct at \(places(errors.dropFirst().map(\.place))); the schema has one error body, so take : Error off one",
+      at: errors[0].place)
   }
   for error in errors {
     walk.visit(error)
@@ -232,7 +234,7 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
   {
     walk.refuse(
       "\(errors[0].name) is the schema's error body and has no field that is always there; give it one, var code: String, so the {} of a proxy is not read as it",
-      file: errors[0].file, line: errors[0].line)
+      at: errors[0].place)
   }
   if read.lacks(.errorBody) {
     walk.faults.append(
@@ -247,7 +249,7 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
   {
     walk.refuse(
       "\(document.name) is a document and has no field that is always there; give it one, var id: String, so {} is not read as it",
-      file: document.file, line: document.line)
+      at: document.place)
   }
   for inheriting in firsts where inheriting.inheritance != .nothing {
     walk.visit(inheriting)
@@ -260,14 +262,14 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
     } else {
       walk.refuse(
         "\(declaration.name) is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, \(declaration.named == .structure ? "write it struct \(declaration.name): Document if it is a JSON document of its own, " : "")or take it out",
-        file: declaration.file, line: declaration.line)
+        at: declaration.place)
     }
   }
   for cycle in cycles(in: walk.found, choices: walk.choices) {
     if let first = walk.declared[cycle[0]] {
       walk.refuse(
         "\(cycle.map(\.description).joined(separator: " holds ")) with no list between, and a Swift struct cannot hold itself; hold it in a list",
-        file: first.file, line: first.line)
+        at: first.place)
     }
   }
   guard walk.faults.isEmpty, read.faults.isEmpty, let error = errors.first else {
@@ -278,21 +280,17 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
     errorBody: error.name.own, documents: documents.map(\.name))
 }
 
-private func places(_ declared: some Sequence<StructDeclaration>) -> String {
-  declared.map { "\($0.file):\($0.line)" }.joined(separator: " and at ")
-}
-
-private func places(_ declared: some Sequence<MethodDeclaration>) -> String {
-  declared.map { "\($0.file):\($0.line)" }.joined(separator: " and at ")
+private func places(_ places: [SchemaPlace]) -> String {
+  places.map(\.description).joined(separator: " and at ")
 }
 
 private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? {
   let name = declared.name
-  walk.refuseName(name, of: .method, file: declared.file, line: declared.line)
+  walk.refuseName(name, of: .method, at: declared.place)
   if let twin = walk.declared[.shared(name)] {
     walk.refuse(
-      "\(name) is a method here and \(twin.named.words) at \(twin.file):\(twin.line); the generated files hold both under one name, so give one another name",
-      file: declared.file, line: declared.line)
+      "\(name) is a method here and \(twin.named.words) at \(twin.place); the generated files hold both under one name, so give one another name",
+      at: declared.place)
   }
   let input = declared.input.map { walk.visit(methodPart: $0) }
   let output = declared.output.map { walk.visit(methodPart: $0) }
@@ -300,7 +298,7 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   if output == nil, walk.read.lacks(.member(of: name)) {
     walk.refuse(
       "\(name) declares no struct Output; a method's answer is written struct Output { … } inside it, with no fields when it answers nothing",
-      file: declared.file, line: declared.line)
+      at: declared.place)
   }
   for part in [declared.input, declared.output].compactMap(\.self)
   where part.properties.isEmpty && !part.comment.isEmpty
@@ -308,14 +306,14 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   {
     walk.refuse(
       "\(part.name) has a comment and no field, so no type is generated to hold it; write it on \(name)",
-      file: declared.file, line: part.line)
+      at: part.place)
   }
   switch declared.marker {
   case .get:
     if let written = declared.input {
       walk.refuse(
         "\(name) is a Get, which is sent with no body, and declares struct Input; take the Input out, or write enum \(name): SignedOut",
-        file: declared.file, line: written.line)
+        at: written.place)
     }
     return output.map {
       Method(name: name, comment: declared.comment, call: .get, output: held($0))
@@ -325,7 +323,7 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
       if walk.read.lacks(.member(of: name)) {
         walk.refuse(
           "\(name) declares no struct Input; what a method takes is written struct Input { … } inside it, with no fields when it takes nothing",
-          file: declared.file, line: declared.line)
+          at: declared.place)
       }
       return nil
     }
@@ -440,13 +438,13 @@ private struct Walk {
     methodNames = Set(read.methods.map(\.name))
   }
 
-  mutating func refuse(_ text: String, file: String, line: Int) {
-    faults.append(Fault(text, file: file, line: line))
+  mutating func refuse(_ text: String, at place: SchemaPlace) {
+    faults.append(Fault(text, at: place))
   }
 
-  mutating func refuseName(_ name: String, of kind: Named, file: String, line: Int) {
+  mutating func refuseName(_ name: String, of kind: Named, at place: SchemaPlace) {
     if let fault = nameFault(of: name, kind) {
-      refuse(fault, file: file, line: line)
+      refuse(fault, at: place)
     }
   }
 
@@ -490,7 +488,7 @@ private struct Walk {
       return
     }
     refuseName(
-      declaration.name.own, of: declaration.named, file: declaration.file, line: declaration.line)
+      declaration.name.own, of: declaration.named, at: declaration.place)
     switch declaration.kind {
     case .structure: break
     case .knownValues(let cases):
@@ -543,13 +541,12 @@ private struct Walk {
       }
     refuse(
       "\(declaration.name) is written : \(declaration.inheritance.written.joined(separator: ", ")); \(fix), as the generated type is Codable, Hashable and Sendable already",
-      file: declaration.file, line: declaration.line)
+      at: declaration.place)
   }
 
   /// The fields with no fault. It reaches nothing: the caller reaches first.
   private mutating func structure(of declaration: StructDeclaration) -> Structure {
     let name = declaration.name
-    let file = declaration.file
     var fields: [Field] = []
     var jsonNames: [(field: String, jsonName: String)] = []
     for (index, property) in declaration.properties.enumerated() {
@@ -558,34 +555,34 @@ private struct Walk {
         continue
       }
       if twins.count > 1 {
-        let others = twins.dropFirst().map { "\(file):\($0.element.line)" }
+        let others = places(twins.dropFirst().map(\.element.place))
         refuse(
-          "\(name).\(property.name) is declared here and at \(others.joined(separator: " and at ")); take one out",
-          file: file, line: property.line)
+          "\(name).\(property.name) is declared here and at \(others); take one out",
+          at: property.place)
       }
       let writeJSONName = jsonNameToWrite(of: property, in: declaration)
       if property.name.first?.isUppercase == true {
         refuse(
           "\(name).\(property.name) begins with a capital letter, as the types the generated files name do; begin it with a small letter\(writeJSONName)",
-          file: file, line: property.line)
+          at: property.place)
       } else if property.name.hasPrefix("_") {
         refuse(
           "\(name).\(property.name) begins with _, as the names JavaScript and OneRPC keep for members of their own do; begin it with a small letter\(writeJSONName)",
-          file: file, line: property.line)
+          at: property.place)
       } else if !isNameInBothLanguages(property.name) {
         refuse(
           "\(name).\(property.name) is no name in Kotlin; begin it with a small letter, then letters, digits and _\(writeJSONName)",
-          file: file, line: property.line)
+          at: property.place)
       }
       let languagesOwn = languagesOwn(property.name, in: declaration)
       if let languagesOwn {
         refuse(
           "\(name).\(property.name) is a property; \(languagesOwn), so give it another name",
-          file: file, line: property.line)
+          at: property.place)
       } else if everyObjectsNames.contains(property.name) {
         refuse(
           "\(name).\(property.name) is a property; every JavaScript object has a \(property.name) of its own, so give it another name\(writeJSONName)",
-          file: file, line: property.line)
+          at: property.place)
       }
       let type = fieldType(of: property, in: declaration)
       guard let jsonName = jsonName(of: property, in: declaration) else {
@@ -594,7 +591,7 @@ private struct Walk {
       if let other = jsonNames.first(where: { $0.jsonName == jsonName }) {
         refuse(
           "\(name).\(other.field) and \(name).\(property.name) have one JSON name, \"\(jsonName)\"; give one another raw value in CodingKeys",
-          file: file, line: keyLine(of: property, in: declaration))
+          at: keyPlace(of: property, in: declaration))
       }
       jsonNames.append((property.name, jsonName))
       if let type {
@@ -610,7 +607,7 @@ private struct Walk {
     {
       refuse(
         "\(name)'s CodingKeys has a case \(key.name), and \(name) has no field \(key.name); take the case out or declare var \(key.name)",
-        file: file, line: key.line)
+        at: key.place)
     }
     return Structure(name: name, comment: declaration.comment, fields: fields)
   }
@@ -645,19 +642,19 @@ private struct Walk {
     if cases.isEmpty, read.lacks(.member(of: name)) {
       refuse(
         "\(name) has no case; give it one for each value known today, case name or case name = \"wire_value\", or write its fields as String and take it out",
-        file: declaration.file, line: declaration.line)
+        at: declaration.place)
     }
     var values: [KnownValue] = []
     for written in cases {
-      let place = "\(name).\(written.name)"
+      let qualifiedName = "\(name).\(written.name)"
       if let fault = constantFault(of: written, beside: cases) ?? valueFault(of: written, in: name)
       {
-        refuse("\(place) \(fault)", file: declaration.file, line: written.line)
+        refuse("\(qualifiedName) \(fault)", at: written.place)
       } else if let value = written.value {
         if let other = values.first(where: { $0.wireValue == value }) {
           refuse(
-            "\(name).\(other.name) and \(place) have one wire value, \"\(value)\"; take one out",
-            file: declaration.file, line: written.line)
+            "\(name).\(other.name) and \(qualifiedName) have one wire value, \"\(value)\"; take one out",
+            at: written.place)
         }
         values.append(
           KnownValue(
@@ -673,9 +670,9 @@ private struct Walk {
     -> [ChoiceCase]
   {
     cases.compactMap { written in
-      let place = "\(declaration.name).\(written.name)"
+      let qualifiedName = "\(declaration.name).\(written.name)"
       if let fault = choiceNameFault(of: written) ?? heldFault(of: written) {
-        refuse("\(place) \(fault)", file: declaration.file, line: written.line)
+        refuse("\(qualifiedName) \(fault)", at: written.place)
         return nil
       }
       guard case .named(let name)? = written.held.first?.type, let held = declared[.shared(name)]
@@ -807,34 +804,34 @@ private struct Walk {
     text.unicodeScalars.contains { "\"$\t".unicodeScalars.contains($0) }
   }
 
-  private func keyLine(of property: Property, in declaration: StructDeclaration) -> Int {
-    declaration.codingKeys?.first { $0.name == property.name }?.line ?? property.line
+  private func keyPlace(of property: Property, in declaration: StructDeclaration) -> SchemaPlace {
+    declaration.codingKeys?.first { $0.name == property.name }?.place ?? property.place
   }
 
   private mutating func jsonName(of property: Property, in declaration: StructDeclaration)
     -> String?
   {
     let field = "\(declaration.name).\(property.name)"
-    let line = keyLine(of: property, in: declaration)
+    let place = keyPlace(of: property, in: declaration)
     guard let keys = declaration.codingKeys else { return property.name }
     guard let key = keys.first(where: { $0.name == property.name }) else {
       if read.lacks(.member(of: "\(declaration.name)")) {
         refuse(
           "\(field) has no case in \(declaration.name)'s CodingKeys, so it is not on the wire; give it a case, or take it out of the schema struct",
-          file: declaration.file, line: line)
+          at: place)
       }
       return nil
     }
     guard let jsonName = key.value else {
       refuse(
         "\(field)'s case in CodingKeys has the raw value \(key.rawText); write one string literal with no backslash and no interpolation",
-        file: declaration.file, line: line)
+        at: place)
       return nil
     }
     if jsonName.isEmpty || cannotStandBetweenQuotes(jsonName) {
       refuse(
         "\(field)'s JSON name \"\(jsonName)\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them",
-        file: declaration.file, line: line)
+        at: place)
       return nil
     }
     return jsonName
@@ -845,7 +842,7 @@ private struct Walk {
   {
     let field = "\(declaration.name).\(property.name)"
     func fault(_ text: String) -> Fault {
-      Fault(text, file: declaration.file, line: property.line)
+      Fault(text, at: property.place)
     }
     if let attribute = property.attributes.first {
       faults.append(
@@ -878,22 +875,21 @@ private struct Walk {
     default:
       return wire(
         written,
-        at: Place(
-          file: declaration.file, line: property.line, field: field, typeText: property.typeText)
+        of: FieldWritten(place: property.place, name: field, typeText: property.typeText)
       ).map { .value($0) }
     }
   }
 
-  private struct Place {
-    let file: String
-    let line: Int
-    let field: String
+  /// A field as a refusal of its type names it.
+  private struct FieldWritten {
+    let place: SchemaPlace
+    let name: String
     let typeText: String
   }
 
-  private mutating func wire(_ written: WrittenType, at place: Place) -> Wire? {
+  private mutating func wire(_ written: WrittenType, of field: FieldWritten) -> Wire? {
     func fault(_ text: String) -> Fault {
-      Fault("\(place.field) has type \(place.typeText)\(text)", file: place.file, line: place.line)
+      Fault("\(field.name) has type \(field.typeText)\(text)", at: field.place)
     }
     switch written {
     case .string: return .string
@@ -901,8 +897,8 @@ private struct Walk {
     case .int: return .int
     case .int64: return .int64
     case .double: return .double
-    case .list(let inner): return wire(inner, at: place).map { .list($0) }
-    case .optional(let inner): return wire(inner, at: place).map { .optional($0) }
+    case .list(let inner): return wire(inner, of: field).map { .list($0) }
+    case .optional(let inner): return wire(inner, of: field).map { .optional($0) }
     case .named(let name):
       if let held = declared[.shared(name)] {
         // the declaration's spelling: two of one name are equal here, and are two names to a compiler

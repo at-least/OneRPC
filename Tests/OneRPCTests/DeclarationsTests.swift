@@ -15,7 +15,8 @@ struct DeclarationsTests {
     #expect(
       found.faults == [
         Fault(
-          "Inner is declared inside Outer; declare it at the top level", file: "A.swift", line: 3)
+          "Inner is declared inside Outer; declare it at the top level",
+          at: SchemaPlace(file: "A.swift", line: 3))
       ])
   }
 
@@ -25,7 +26,7 @@ struct DeclarationsTests {
       found.faults == [
         Fault(
           "the extension of Scope.Note is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct",
-          file: "A.swift", line: 2)
+          at: SchemaPlace(file: "A.swift", line: 2))
       ])
     #expect(found.structs.map(\.name) == [])
   }
@@ -35,7 +36,9 @@ struct DeclarationsTests {
       in: "struct A { var a: [String: Int }\nstruct B { var b: [Int }", file: "A.swift")
     #expect(
       found.faults == [
-        Fault("expected ']' to end dictionary type", file: "A.swift", line: 1, column: 31)
+        Fault(
+          "expected ']' to end dictionary type", at: SchemaPlace(file: "A.swift", line: 1),
+          column: 31)
       ])
     #expect(found.unread.map(\.name) == [.any])
     #expect(found.unread.map(\.could) == [[.beMethod, .beErrorBody, .holdFields]])
@@ -47,7 +50,7 @@ struct DeclarationsTests {
       declarations(in: source, file: "A.swift").faults == [
         Fault(
           "A has the computed property a; a schema struct holds fields (var name: Type) and a CodingKeys enum, nothing else; take it out",
-          file: "A.swift", line: 1)
+          at: SchemaPlace(file: "A.swift", line: 1))
       ])
   }
 
@@ -66,7 +69,7 @@ struct DeclarationsTests {
       found.faults == [
         Fault(
           "Failure is a class written : Error; the schema's error body is a struct, struct Failure: Error { var code: String }",
-          file: "A.swift", line: 1)
+          at: SchemaPlace(file: "A.swift", line: 1))
       ])
     #expect(found.unread.map(\.could) == [[.holdFields, .beErrorBody]])
     #expect(found.lacks(.errorBody) == false)
@@ -87,7 +90,7 @@ struct DeclarationsTests {
       found.faults == [
         Fault(
           "Put is written enum Put: SignedIn, SignedOut; a method says who calls it, enum Put: SignedIn (or : SignedOut, or : Get)",
-          file: "A.swift", line: 1)
+          at: SchemaPlace(file: "A.swift", line: 1))
       ])
   }
 
@@ -96,7 +99,8 @@ struct DeclarationsTests {
     #expect(
       declarations(in: source, file: "A.swift").faults == [
         Fault(
-          "Put declares struct Input here and at A.swift:3; take one out", file: "A.swift", line: 2)
+          "Put declares struct Input here and at A.swift:3; take one out",
+          at: SchemaPlace(file: "A.swift", line: 2))
       ])
   }
 
@@ -116,7 +120,7 @@ struct DeclarationsTests {
     #expect(cases.map(\.isEscaped) == [false, true, false])
     #expect(cases.map(\.value) == ["a", "x y", nil])
     #expect(cases.map(\.comment) == [[" Of both."], [" Of both."], []])
-    #expect(cases.map(\.line) == [4, 4, 5])
+    #expect(cases.map(\.place.line) == [4, 4, 5])
   }
 
   @Test func anEnumOfKnownValuesThatIsRefusedIsDeclaredAllTheSame() {
@@ -149,7 +153,7 @@ struct DeclarationsTests {
       found.faults == [
         Fault(
           "A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey",
-          file: "A.swift", line: 3)
+          at: SchemaPlace(file: "A.swift", line: 3))
       ])
     let declared = try #require(found.structs.first)
     #expect(declared.codingKeys == nil)
@@ -184,7 +188,8 @@ struct DeclarationsTests {
   }
 
   @Test func aFileThatIsNotReadMayDeclareAnyStruct() {
-    let found = unreadable(Fault("the file is not UTF-8 text", file: "A.swift", line: 1))
+    let found = unreadable(
+      Fault("the file is not UTF-8 text", at: SchemaPlace(file: "A.swift", line: 1)))
     #expect(found.lacks(.structure("Note")) == false)
     #expect(Declarations().lacks(.structure("Note")) == true)
   }

@@ -37,7 +37,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "A holds A with no list between, and a Swift struct cannot hold itself; hold it in a list",
-          file: file, line: 1)
+          at: SchemaPlace(file: file, line: 1))
       ])
     ) {
       _ = try structures(in: source)
@@ -50,7 +50,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "A holds A with no list between, and a Swift struct cannot hold itself; hold it in a list",
-          file: file, line: 2)
+          at: SchemaPlace(file: file, line: 2))
       ])
     ) {
       _ = try structures(in: source)
@@ -63,8 +63,8 @@ struct StructuresTests {
     let rule = "with no list between, and a Swift struct cannot hold itself; hold it in a list"
     #expect(
       throws: Refusal([
-        Fault("B holds A holds B \(rule)", file: file, line: 2),
-        Fault("C holds A holds C \(rule)", file: file, line: 3),
+        Fault("B holds A holds B \(rule)", at: SchemaPlace(file: file, line: 2)),
+        Fault("C holds A holds C \(rule)", at: SchemaPlace(file: file, line: 3)),
       ])
     ) {
       _ = try structures(in: source)
@@ -77,10 +77,10 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "A has the function f; a schema struct holds fields (var name: Type) and a CodingKeys enum, nothing else; take it out",
-          file: file, line: 3),
+          at: SchemaPlace(file: file, line: 3)),
         Fault(
           "A.a has an initial value; take it out: a missing key is never read as a value, and a field that may be left out is T?",
-          file: file, line: 2),
+          at: SchemaPlace(file: file, line: 2)),
       ])
     ) {
       _ = try structures(in: source)
@@ -89,9 +89,10 @@ struct StructuresTests {
 
   @Test func faultsAreToldByTheirFilesPathThenTheirLineAsANumberThenAsTheyWereFound() {
     let faults = [
-      Fault("of the schema"), Fault("b", file: "B.swift", line: 2),
-      Fault("ten", file: "A.swift", line: 10), Fault("nine", file: "A.swift", line: 9),
-      Fault("ten again", file: "A.swift", line: 10),
+      Fault("of the schema"), Fault("b", at: SchemaPlace(file: "B.swift", line: 2)),
+      Fault("ten", at: SchemaPlace(file: "A.swift", line: 10)),
+      Fault("nine", at: SchemaPlace(file: "A.swift", line: 9)),
+      Fault("ten again", at: SchemaPlace(file: "A.swift", line: 10)),
     ]
     #expect(
       Refusal(faults).description
@@ -106,7 +107,8 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "the schema struct A is declared here and at \(others); take one out", file: file, line: 1
+          "the schema struct A is declared here and at \(others); take one out",
+          at: SchemaPlace(file: file, line: 1)
         )
       ])
     ) {
@@ -127,7 +129,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "A.a's JSON name \"\(jsonName)\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them",
-          file: file, line: 3)
+          at: SchemaPlace(file: file, line: 3))
       ])
     ) {
       _ = try structures(in: source)
@@ -146,7 +148,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "Kind.a has the wire value \"\(value)\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same",
-          file: file, line: 3)
+          at: SchemaPlace(file: file, line: 3))
       ])
     ) {
       _ = try schema(source)
@@ -161,7 +163,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "Kind.a has the raw value \(raw); write one string literal with no backslash and no interpolation",
-          file: file, line: 3)
+          at: SchemaPlace(file: file, line: 3))
       ])
     ) {
       _ = try schema(source)
@@ -190,7 +192,7 @@ struct StructuresTests {
 
   @Test func aFaultOfAParseIsPlacedByItsColumnToo() {
     #expect(
-      Fault("expected ']'", file: "A.swift", line: 1, column: 31).text
+      Fault("expected ']'", at: SchemaPlace(file: "A.swift", line: 1), column: 31).text
         == "A.swift:1:31: expected ']'")
   }
 
@@ -199,7 +201,9 @@ struct StructuresTests {
       "\(errorBody)\nenum P: Get { struct Output {} }\nenum P: Get { struct Output { var a: A } }\nstruct A {}"
     #expect(
       throws: Refusal([
-        Fault("the method P is declared here and at \(file):3; take one out", file: file, line: 2)
+        Fault(
+          "the method P is declared here and at \(file):3; take one out",
+          at: SchemaPlace(file: file, line: 2))
       ])
     ) {
       _ = try schema(source)
@@ -213,7 +217,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "E is written : Error here and another schema struct at \(file):2; the schema has one error body, so take : Error off one",
-          file: file, line: 1)
+          at: SchemaPlace(file: file, line: 1))
       ])
     ) {
       _ = try schema(source)
@@ -228,7 +232,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "E is the schema's error body and has no field that is always there; give it one, var code: String, so the {} of a proxy is not read as it",
-          file: file, line: 1)
+          at: SchemaPlace(file: file, line: 1))
       ])
     ) {
       _ = try schema(body + "\nenum P: Get { struct Output {} }")
@@ -253,7 +257,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "C is a class; \(topRule); write it as a schema struct, struct C { var field: Type }, or take it out",
-          file: file, line: 4)
+          at: SchemaPlace(file: file, line: 4))
       ])
     ) {
       _ = try schema(source)
@@ -265,8 +269,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "a method is named API, a name the generated files use; give it another name",
-          file: file,
-          line: 2)
+          at: SchemaPlace(file: file, line: 2))
       ])
     ) {
       _ = try schema("\(errorBody)\nenum API: Get { struct Output {} }")
@@ -278,7 +281,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "a method is named Pé; its name is its path, so it is ASCII letters, digits and _",
-          file: file, line: 2)
+          at: SchemaPlace(file: file, line: 2))
       ])
     ) {
       _ = try schema("\(errorBody)\nenum Pé: Get { struct Output {} }")
@@ -290,7 +293,9 @@ struct StructuresTests {
       "\(errorBody)\nenum P: Get {\n  struct Output {\n    var a: Int\n    var a: Int\n  }\n}"
     #expect(
       throws: Refusal([
-        Fault("P.Output.a is declared here and at \(file):5; take one out", file: file, line: 4)
+        Fault(
+          "P.Output.a is declared here and at \(file):5; take one out",
+          at: SchemaPlace(file: file, line: 4))
       ])
     ) {
       _ = try schema(source)
@@ -315,7 +320,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "P.Output.a and P.Output.b have one JSON name, \"x\"; give one another raw value in CodingKeys",
-          file: file, line: 8)
+          at: SchemaPlace(file: file, line: 8))
       ])
     ) {
       _ = try schema(source)
@@ -329,7 +334,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "Q.Output.p has type P, a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level",
-          file: file, line: 3)
+          at: SchemaPlace(file: file, line: 3))
       ])
     ) {
       _ = try schema(source)
@@ -343,7 +348,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "P.Output's CodingKeys has a case b, and P.Output has no field b; take the case out or declare var b",
-          file: file, line: 5)
+          at: SchemaPlace(file: file, line: 5))
       ])
     ) {
       _ = try schema(source)
@@ -356,7 +361,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "P is a Get, which is sent with no body, and declares struct Input; take the Input out, or write enum P: SignedOut",
-          file: file, line: 3)
+          at: SchemaPlace(file: file, line: 3))
       ])
     ) {
       _ = try schema(source)
@@ -369,7 +374,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "P is a method here and a schema struct at \(file):2; the generated files hold both under one name, so give one another name",
-          file: file, line: 3)
+          at: SchemaPlace(file: file, line: 3))
       ])
     ) {
       _ = try schema(source)
@@ -384,10 +389,10 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "A is written : Codable; write : Error alone on the error body, : Document alone on a document and nothing on another struct, \(already)",
-          file: file, line: 2),
+          at: SchemaPlace(file: file, line: 2)),
         Fault(
           "P.Output is written : Hashable; take it out, a method's own Input and Output inherit nothing, \(already)",
-          file: file, line: 3),
+          at: SchemaPlace(file: file, line: 3)),
       ])
     ) {
       _ = try schema(source)
@@ -403,7 +408,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "P.Output.\(name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, and write its JSON name in CodingKeys (case name = \"\(name)\")",
-          file: file, line: 2)
+          at: SchemaPlace(file: file, line: 2))
       ])
     ) {
       _ = try schema("\(errorBody)\nenum P: Get { struct Output { var \(written): String } }")
@@ -417,7 +422,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "\(what) is named N², which is no name in Kotlin; write it in letters, digits and _",
-          file: file, line: 3)
+          at: SchemaPlace(file: file, line: 3))
       ])
     ) {
       _ = try schema(
@@ -436,7 +441,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "P.Output.Name begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (case name = \"Name\")",
-          file: file, line: 2)
+          at: SchemaPlace(file: file, line: 2))
       ])
     ) {
       _ = try schema("\(errorBody)\nenum P: Get { struct Output { var Name: String } }")
@@ -450,7 +455,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "P.Output.a has type \(type)??, an optional of an optional, which JSON cannot tell from an optional; write \(type)?",
-          file: file, line: 3)
+          at: SchemaPlace(file: file, line: 3))
       ])
     ) {
       _ = try schema(
@@ -464,7 +469,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "P.Output.ts has type [Date], a list of times, which the apps cannot read; write a list of a schema struct that holds the Date",
-          file: file, line: 2)
+          at: SchemaPlace(file: file, line: 2))
       ])
     ) {
       _ = try schema(source)
@@ -485,7 +490,7 @@ struct StructuresTests {
       throws: Refusal([
         Fault(
           "an enum is named CodingKeys, a name the generated files use; give it another name",
-          file: file, line: 4)
+          at: SchemaPlace(file: file, line: 4))
       ])
     ) {
       _ = try schema(source)

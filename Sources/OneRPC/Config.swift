@@ -78,9 +78,9 @@ public struct Refusal: Error, Equatable, CustomStringConvertible {
   init(_ faults: [Fault]) {
     let inOrder = faults.enumerated().sorted { first, second in
       let (a, b) = (first.element, second.element)
-      guard let fileA = a.file else { return b.file == nil && first.offset < second.offset }
-      guard let fileB = b.file else { return true }
-      return (fileA, a.line, first.offset) < (fileB, b.line, second.offset)
+      guard let placeA = a.place else { return b.place == nil && first.offset < second.offset }
+      guard let placeB = b.place else { return true }
+      return (placeA, first.offset) < (placeB, second.offset)
     }
     description = inOrder.map { Refusal($0.element.text).description }.joined(separator: "\n")
   }
@@ -91,20 +91,30 @@ public struct Refusal: Error, Equatable, CustomStringConvertible {
   }
 }
 
-struct Fault: Equatable {
-  let file: String?
+/// A line of a file in the schema's folder: one of the schema, or the record of what is released.
+struct SchemaPlace: Hashable, Comparable, CustomStringConvertible {
+  let file: String
   let line: Int
+
+  var description: String { "\(file):\(line)" }
+
+  static func < (one: SchemaPlace, other: SchemaPlace) -> Bool {
+    (one.file, one.line) < (other.file, other.line)
+  }
+}
+
+struct Fault: Equatable {
+  /// nil for a fault of no line: of a Config, of the schema as a whole or of a path that is a link.
+  let place: SchemaPlace?
   let text: String
 
   init(_ what: String) {
-    file = nil
-    line = 0
+    place = nil
     text = what
   }
 
-  init(_ what: String, file: String, line: Int, column: Int? = nil) {
-    self.file = file
-    self.line = line
-    text = "\(file):\(line):\(column.map { "\($0):" } ?? "") \(what)"
+  init(_ what: String, at place: SchemaPlace, column: Int? = nil) {
+    self.place = place
+    text = "\(place):\(column.map { "\($0):" } ?? "") \(what)"
   }
 }
