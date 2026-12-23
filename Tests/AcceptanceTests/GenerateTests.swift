@@ -1800,6 +1800,10 @@ struct GenerateTests {
             self.rawValue = rawValue
           }
 
+          public init(from decoder: any Decoder) throws {
+            rawValue = try OneRPCWire.knownValue(from: decoder)
+          }
+
           /// The default.
           public static let google = Provider(rawValue: "google")
           /// The default.

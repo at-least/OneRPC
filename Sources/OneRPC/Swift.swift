@@ -155,6 +155,10 @@ private func declaration(of known: KnownValues) -> String {
           self.rawValue = rawValue
         }
 
+        public init(from decoder: any Decoder) throws {
+          rawValue = try OneRPCWire.knownValue(from: decoder)
+        }
+
 
     """
   for value in known.values {

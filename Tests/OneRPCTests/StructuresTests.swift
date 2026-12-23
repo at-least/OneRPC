@@ -155,6 +155,38 @@ struct StructuresTests {
     }
   }
 
+  /// The generated files refuse a body with such a key or such a known value, and count as this does: U+00E9 is a letter,
+  /// whose own mark is not counted, and U+0344 and U+0F73 are two marks each.
+  @Test(arguments: [
+    ("", "\u{301}", 30), ("\u{E9}", "\u{301}", 30), ("", "\u{344}", 15), ("", "\u{F73}", 15),
+  ])
+  func aJSONNameAndAKnownValueOf30MarksInARowAreTakenAndThoseOfMoreAreRefused(
+    before: String, mark: String, most: Int
+  ) throws {
+    func source(_ count: Int) -> String {
+      let run = before + String(repeating: mark, count: count)
+      return """
+        \(errorBody)
+        enum P: Get { struct Output { var a: A } }
+        struct A { var b: Kind; enum CodingKeys: String, CodingKey { case b = "\(run)" } }
+        enum Kind: String { case a = "a\(run)" }
+        """
+    }
+    _ = try schema(source(most))
+    #expect(
+      throws: Refusal([
+        Fault(
+          "A.b's JSON name has more than 30 combining marks in a row, and no body is read with such a key; write a name with fewer",
+          at: SchemaPlace(file: file, line: 3)),
+        Fault(
+          "Kind.a has a wire value with more than 30 combining marks in a row, which no body is read with; take the case out",
+          at: SchemaPlace(file: file, line: 4)),
+      ])
+    ) {
+      _ = try schema(source(most + 1))
+    }
+  }
+
   @Test func aKnownValueThatHoldsABackslashUnderAMarkIsRefused() {
     let raw = "#\"5\\\u{302}\"#"
     let source =

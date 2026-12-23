@@ -1,0 +1,153 @@
+import App
+import Foundation
+import Testing
+
+private let tooManyMarks = OneRPCMisfit(
+  place: nil, problem: "more than 30 combining marks in a row")
+private let keyOfTooManyMarks = OneRPCMisfit(
+  place: nil, problem: "a key with more than 30 combining marks in a row")
+private let noJSON = OneRPCMisfit(
+  place: nil, problem: "not JSON, or a number its field cannot hold")
+
+private func acute(_ count: Int) -> String { String(repeating: "\u{301}", count: count) }
+
+private struct Answering: OneRPCSignedOutTransport, OneRPCSignedInTransport {
+  let answer: OneRPCResponse
+
+  func send(_ request: OneRPCRequest) async throws(Never) -> OneRPCResponse { answer }
+}
+
+struct CostlyTextTests {
+  /// What whyCostly(text:) counts of a scalar is what Foundation decomposes it to. A later Unicode's scalar that becomes
+  /// marks and is not counted so fails here: it is added to marks(of:) in Sources/Runtime/API/Runtime.swift.
+  @Test func eachScalarOfUnicodeCountsAsTheMarksItBecomesWhereItBecomesNothingElse() {
+    /// Each scalar that is not marks alone ends a run: between two runs of 15 it would make one of more than 30.
+    func between(_ scalars: [Unicode.Scalar]) -> String {
+      acute(15) + scalars.map { String($0) + acute(15) }.joined()
+    }
+    var asMarks = 0
+    var others: [Unicode.Scalar] = []
+    for scalar in (0...0x10FFFF as ClosedRange<UInt32>).lazy.compactMap(Unicode.Scalar.init) {
+      let decomposed = String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars
+      guard decomposed.allSatisfy({ $0.properties.canonicalCombiningClass != .notReordered })
+      else {
+        others.append(scalar)
+        continue
+      }
+      asMarks += 1
+      let code = String(scalar.value, radix: 16)
+      let count = decomposed.count
+      let rest = acute(30 - count)
+      #expect(OneRPCWire.whyCostly(text: rest + String(scalar)) == nil, "U+\(code) is \(count)")
+      #expect(
+        OneRPCWire.whyCostly(text: rest + "\u{301}" + String(scalar)) == tooManyMarks,
+        "U+\(code) is \(count)")
+      // a text of 30 bytes is not looked at
+      #expect(count <= String(scalar).utf8.count, "U+\(code)")
+    }
+    #expect(asMarks > 900)
+    #expect(others.count > 1_100_000)
+    for start in stride(from: 0, to: others.count, by: 10_000) {
+      let some = Array(others[start..<min(start + 10_000, others.count)])
+      guard OneRPCWire.whyCostly(text: between(some)) != nil else { continue }
+      for scalar in some where OneRPCWire.whyCostly(text: between([scalar])) != nil {
+        Issue.record("U+\(String(scalar.value, radix: 16)) is no mark and ends no run")
+      }
+    }
+  }
+
+  @Test func aRunOf30MarksPassesAndOneOf31DoesNot() {
+    #expect(OneRPCWire.whyCostly(text: "") == nil)
+    #expect(OneRPCWire.whyCostly(text: acute(30)) == nil)
+    #expect(OneRPCWire.whyCostly(text: acute(30) + "a" + acute(30)) == nil)
+    #expect(OneRPCWire.whyCostly(text: acute(31)) == tooManyMarks)
+    #expect(OneRPCWire.whyCostly(text: "a" + acute(31) + "a") == tooManyMarks)
+  }
+
+  /// U+1F82 is a letter and three marks, and U+0344, U+0F73, U+0F75 and U+0F81 are two marks each, though the class of the
+  /// last three is 0.
+  @Test func aLetterWithItsMarksEndsARunAndAScalarThatIsTwoMarksCountsAsTwo() {
+    #expect(OneRPCWire.whyCostly(text: acute(30) + "\u{1F82}" + acute(30)) == nil)
+    #expect(OneRPCWire.whyCostly(text: "\u{1F82}" + acute(31)) == tooManyMarks)
+    for two in ["\u{344}", "\u{F73}", "\u{F75}", "\u{F81}"] {
+      #expect(OneRPCWire.whyCostly(text: String(repeating: two, count: 15)) == nil)
+      #expect(OneRPCWire.whyCostly(text: String(repeating: two, count: 16)) == tooManyMarks)
+      let key = #"{"\#(String(repeating: two, count: 16))":1}"#
+      #expect(OneRPCWire.whyCostly(json: key) == keyOfTooManyMarks)
+    }
+  }
+
+  @Test(arguments: [
+    #"{"KEY":1}"#, #" [ {"a":"\\","b":{"a":[],"KEY" : 1}} ] "#, #"{"a":"\\\"","KEY":1}"#,
+    "{\"a\":1,\"KEY\"\t\r\n:1}", #"{"KEY":1,"KEY":2}"#, #"{"a":{"é":1},"aKEYb":1}"#,
+  ])
+  func aKeyIsFoundWhereverItStands(json: String) {
+    for run in [
+      acute(31), String(repeating: #"\u0301"#, count: 31), acute(1) + #"\u0316"# + acute(29),
+      // U+1E8D0, a mark that JSON's escapes write as two
+      String(repeating: "\u{1E8D0}", count: 31), String(repeating: #"\uD83A\uDCD0"#, count: 31),
+    ] {
+      let written = json.replacing("KEY", with: run)
+      #expect(OneRPCWire.whyCostly(json: written) == keyOfTooManyMarks, "\(json)")
+      // of a Data that does not begin at 0
+      let slice = Data("  \(written)".utf8).dropFirst(2)
+      #expect(OneRPCWire.whyCostly(json: slice) == keyOfTooManyMarks, "\(json)")
+    }
+    #expect(OneRPCWire.whyCostly(json: json.replacing("KEY", with: acute(30))) == nil)
+  }
+
+  @Test func aValueIsNoKey() {
+    let run = acute(1000)
+    for json in [
+      #""\#(run)""#, #"["\#(run)",{"a":"\#(run)"}]"#, #"{"a":"\":\#(run)","b":"\#(run)\":"}"#,
+    ] {
+      #expect(OneRPCWire.whyCostly(json: json) == nil)
+    }
+  }
+
+  /// Foundation reads each, but UTF-32 with the mark FF FE 00 00, and a look at the bytes of UTF-8 sees no key in it.
+  @Test(arguments: [
+    String.Encoding.utf16LittleEndian, .utf16BigEndian, .utf32LittleEndian, .utf32BigEndian,
+  ])
+  func aJSONInAnotherEncodingIsNone(encoding: String.Encoding) throws {
+    for json in ["{}", #"{"id":"n1"}"#, #"{"\#(acute(31))":1}"#, #""筆記""#] {
+      for mark in ["", "\u{FEFF}"] {
+        let bytes = try #require((mark + json).data(using: encoding))
+        #expect(OneRPCWire.whyCostly(json: bytes) == noJSON)
+      }
+      #expect(OneRPCWire.whyCostly(json: Data(("\u{FEFF}" + json).utf8))?.problem != noJSON.problem)
+    }
+  }
+
+  /// It is no JSON, wherever the byte stands, though Foundation reads one in a value that no type names.
+  @Test func aJSONWithAZeroByteIsNone() {
+    #expect(OneRPCWire.whyCostly(json: "{\"id\":\"n1\",\"x\":\"a\u{0}b\"}") == noJSON)
+    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"a\u0000b"}"#) == nil)
+  }
+
+  /// The string before the colons is read once.
+  @Test func whatIsNoJSONIsLookedAtInATimeThatGrowsWithItsSizeAlone() {
+    let halves = "\"" + String(repeating: "é", count: 250_000) + "\""
+    let time = ContinuousClock().measure {
+      #expect(OneRPCWire.whyCostly(json: halves + String(repeating: ":", count: 500_000)) == nil)
+    }
+    #expect(time < .seconds(10))
+  }
+
+  @Test(arguments: [200, 409])
+  func anAnswerWithSuchAKeyOrInAnotherEncodingIsNotRead(status: Int) async throws {
+    let body = #"{"name":"n","since":0,"code":"","message":"","retryAfter":0,"\#(acute(31))":1}"#
+    for (bytes, why) in [
+      (Data(body.utf8), keyOfTooManyMarks),
+      (try #require(body.data(using: .utf16LittleEndian)), noJSON),
+    ] {
+      let answer = OneRPCResponse(status: status, body: bytes)
+      await #expect(
+        throws: OneRPCCallError<Never>.unreadableAnswer(
+          method: "WhoAmI", response: answer, why: why)
+      ) {
+        try await Answering(answer: answer).whoAmI()
+      }
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import Foundation
 import SwiftParser
 import SwiftSyntax
 
@@ -828,7 +829,27 @@ private struct Walk {
           "has the wire value \"\(value)\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same"
       )
     }
+    if hasTooManyMarks(value) {
+      throw Wrong(
+        text:
+          "has a wire value with more than 30 combining marks in a row, which no body is read with; take the case out"
+      )
+    }
     return value
+  }
+
+  /// Whether no body is read with a key or a known value of this text, by the rule of the runtime's
+  /// OneRPCWire.whyCostly: a scalar counts as the marks it decomposes to, and one that becomes anything else ends a run.
+  private func hasTooManyMarks(_ text: String) -> Bool {
+    var run = 0
+    return text.unicodeScalars.contains { scalar in
+      let decomposed = String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars
+      let isMarks = decomposed.allSatisfy {
+        $0.properties.canonicalCombiningClass != .notReordered
+      }
+      run = isMarks ? run + decomposed.count : 0
+      return run > 30
+    }
   }
 
   /// Whether a text between plain quotes is another text, in Swift or in Kotlin, or does not compile: Swift takes a tab
@@ -866,6 +887,12 @@ private struct Walk {
     if jsonName.isEmpty || cannotStandBetweenQuotes(jsonName) {
       refuse(
         "\(field)'s JSON name \"\(jsonName)\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them",
+        at: place)
+      return nil
+    }
+    if hasTooManyMarks(jsonName) {
+      refuse(
+        "\(field)'s JSON name has more than 30 combining marks in a row, and no body is read with such a key; write a name with fewer",
         at: place)
       return nil
     }

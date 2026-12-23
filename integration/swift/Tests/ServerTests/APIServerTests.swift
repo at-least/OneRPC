@@ -58,7 +58,8 @@ private enum Failure: OneRPCFailure {
 
   static func body(of unanswered: OneRPCUnanswered) -> API.ErrorBody {
     switch unanswered {
-    case .noSuchMethod(path: "/v1/HoldsNoNumber"):
+    // by bytes: == takes the square of the length of a path that is one run of marks
+    case .noSuchMethod(let path) where path.utf8.elementsEqual("/v1/HoldsNoNumber".utf8):
       API.ErrorBody(code: "", message: "", retryAfter: .infinity)
     case .noSuchMethod(let path): errorBody("noSuchMethod", message: path)
     case .wrongVerb(let method, let allowed):
@@ -750,6 +751,176 @@ struct APIServerTests {
     let answer = await answered(to: .post(name: "Ping", body: Data("\u{FEFF}{}".utf8)))
     #expect(answer.outcome == .output(method: "Ping"))
   }
+
+  /// The worst found: its decoding takes the square of its size where it is not refused before.
+  @Test(arguments: [
+    ("itself", keyOfTooManyMarks), ("escapes", keyOfTooManyMarks), ("UTF-16", noJSON),
+  ])
+  func aBodyWhoseKeyIsALongRunOfMarksIsAnswered400InATimeThatGrowsWithItsSizeAlone(
+    written: String, problem: String
+  ) async throws {
+    let size = 1_000_000
+    func body(_ key: String) -> String {
+      #"{"default":"d","val":"v","class":"c","secret\#(key)":1}"#
+    }
+    let sent =
+      switch written {
+      case "escapes": Data(body(escaped(worstRun(of: size / 6))).utf8)
+      case "UTF-16": try #require(body(worstRun(of: size / 2)).data(using: .utf16LittleEndian))
+      default: Data(body(worstRun(of: size / 2)).utf8)
+      }
+    #expect(sent.count > size * 9 / 10)
+    let (answer, time) = await timed { await answered(to: .post(name: "Is", body: sent)) }
+    #expect(time < bound)
+    #expect(answer.response.status == 400)
+    let why = OneRPCMisfit(place: nil, problem: problem)
+    #expect(answer.outcome == .unanswered(.unreadableInput(method: "Is", why: why)))
+    // neither says anything of the body
+    #expect(text(answer.response) == refused("unreadableInput", message: "Is"))
+    #expect(why.description == "the body: \(problem)")
+  }
+
+  @Test func aKeyOf30MarksIsTakenAndOneOf31IsRefused() async {
+    func outcome(key: String) async -> OneRPCAnswer<Failure>.Outcome {
+      let body = Data(#"{"id":"n1","\#(key)":{}}"#.utf8)
+      return await answered(to: .post(name: "DropNote", body: body)).outcome
+    }
+    for taken in [marks(30), "a" + marks(30), marks(30) + "a" + marks(30), escaped(marks(30))] {
+      #expect(await outcome(key: taken) == .output(method: "DropNote"))
+    }
+    let why = OneRPCMisfit(place: nil, problem: keyOfTooManyMarks)
+    let halves = escaped(marks(16)) + marks(15)
+    for refused in [marks(31), "a" + marks(31), marks(31) + "a", escaped(marks(31)), halves] {
+      #expect(
+        await outcome(key: refused)
+          == .unanswered(.unreadableInput(method: "DropNote", why: why)))
+    }
+  }
+
+  /// A person's own text may hold a long run, and one that looks like a key is none.
+  @Test(arguments: [marks(1000), "\":" + marks(1000), "a\":" + marks(40) + "\":", "\\"])
+  func aValueOfManyMarksReachesTheHandlerAsItWasSent(id: String) async throws {
+    let written = id.replacing("\\", with: #"\\"#).unicodeScalars.map {
+      $0 == "\"" ? #"\""# : String($0)
+    }.joined()
+    let body = Data(input(note: noteJSON(["id": "\"\(written)\""])).utf8)
+    let answer = await answered(to: .post(name: "PutDraft", body: body))
+    #expect(answer.outcome == .output(method: "PutDraft"))
+    let output = try JSONDecoder().decode(API.PutDraft.Output.self, from: answer.response.body)
+    #expect(output.shelf.name.utf8.elementsEqual(("draft of " + id).utf8))
+  }
+
+  /// A handler compares it with the constants, which costs the square of a long run's length.
+  @Test(arguments: ["", "notes", "\u{E9}"])
+  func aKnownValueWithALongRunOfMarksIsAnswered400WithItsPlace(before: String) async {
+    func answer(_ value: String) async -> OneRPCAnswer<Failure> {
+      let origin = #"{"app":"slate","others":["\#(value)"],"reason":{"word":"in"}}"#
+      let body = Data(input(note: noteJSON(["origin": origin])).utf8)
+      return await answered(to: .post(name: "PutDraft", body: body))
+    }
+    #expect(await answer(before + marks(30)).outcome == .output(method: "PutDraft"))
+    let why = OneRPCMisfit(
+      place: "note.origin.others[0]", problem: "more than 30 combining marks in a row")
+    for long in [marks(31), worstRun(of: 500_000)] {
+      let (answer, time) = await timed { await answer(before + long) }
+      #expect(time < bound)
+      #expect(answer.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
+    }
+  }
+
+  @Test func aVerbAndAPathOfALongRunOfMarksAreRefusedInATimeThatGrowsWithTheirSizeAlone() async {
+    let run = worstRun(of: 500_000)
+    let (answers, time) = await timed {
+      [
+        await answered(verb: run, path: "/v1/PutNote"),
+        await answered(verb: "POST" + run, path: "/v1/PutNote"),
+        await answered(verb: "POST", path: run), await answered(verb: "POST", path: "/v1/" + run),
+        await answered(verb: "POST", path: "/v1/PutNote" + run),
+      ]
+    }
+    #expect(time < bound)
+    #expect(answers.map(\.response.status) == [405, 405, 404, 404, 404])
+  }
+
+  @Test func aListOf1MBIsReadAndAFaultInItsLastItemIsToldInATimeThatGrowsWithItsSizeAlone() async {
+    let count = 500_000
+    func body(last: String) -> Data {
+      let marks = String(repeating: "1,", count: count - 1) + last
+      return Data(input(note: noteJSON(["marks": "[\(marks)]"])).utf8)
+    }
+    let (good, readTime) = await timed {
+      await answered(to: .post(name: "PutDraft", body: body(last: "1")))
+    }
+    #expect(good.outcome == .output(method: "PutDraft"))
+    #expect(readTime < bound)
+    let (bad, refusedTime) = await timed {
+      await answered(to: .post(name: "PutDraft", body: body(last: #""two""#)))
+    }
+    let why = OneRPCMisfit(
+      place: "note.marks[\(count - 1)]",
+      problem: "expected a whole number from -2^63 to 2^63 - 1, found a string")
+    #expect(bad.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
+    #expect(refusedTime < bound)
+  }
+
+  /// A time's refusal names the path to it, which is walked for a time that is refused alone.
+  @Test func manyTimesDeepInABodyAreReadInATimeThatGrowsWithItsSizeAlone() async {
+    func shelf(_ field: String) -> String {
+      #"{"name":"","notes":[],"weight":0,"heights":[],"rows":[],"slots":[],\#(field)}"#
+    }
+    var attachment = #"{"shelves":{"shelves":[\#(shelf(#""opened":0"#))"#
+    attachment += String(repeating: "," + shelf(#""opened":0"#), count: 40_000) + "]}}"
+    for _ in 1..<120 {
+      attachment = #"{"shelves":{"shelves":[\#(shelf(#""attachment":\#(attachment)"#))]}}"#
+    }
+    let body = object(["note": noteJSON(), "weight": "0", "attachment": attachment])
+    let (answer, time) = await timed {
+      await answered(to: .post(name: "PutDraft", body: Data(body.utf8)))
+    }
+    #expect(answer.outcome == .output(method: "PutDraft"))
+    #expect(time < bound)
+  }
+}
+
+private let keyOfTooManyMarks = "a key with more than 30 combining marks in a row"
+private let noJSON = "not JSON, or a number its field cannot hold"
+
+/// Far above what is needed, some milliseconds, and far below what the square of 1 MB takes, minutes.
+private let bound = Duration.seconds(10)
+
+private func timed<Result>(_ work: () async -> Result) async -> (Result, Duration) {
+  let clock = ContinuousClock()
+  let start = clock.now
+  let result = await work()
+  return (result, clock.now - start)
+}
+
+/// Marks of two classes by turns, each of which takes two bytes.
+private func marks(_ count: Int) -> String {
+  String((0..<count).map { $0.isMultiple(of: 2) ? "\u{301}" : "\u{316}" }.joined())
+}
+
+/// The run of marks of two bytes each that took the longest of those measured: every class there is, from the last in
+/// order to the first.
+private func worstRun(of count: Int) -> String {
+  var ofClass: [UInt8: Unicode.Scalar] = [:]
+  for scalar in ("\u{300}"..."\u{7FF}" as ClosedRange<Unicode.Scalar>).scalars {
+    ofClass[scalar.properties.canonicalCombiningClass.rawValue] = scalar
+  }
+  ofClass[0] = nil
+  let descending = ofClass.sorted { $0.key > $1.key }
+  return descending.map { String(repeating: String($0.value), count: count / descending.count) }
+    .joined()
+}
+
+extension ClosedRange<Unicode.Scalar> {
+  fileprivate var scalars: [Unicode.Scalar] {
+    (lowerBound.value...upperBound.value).compactMap(Unicode.Scalar.init)
+  }
+}
+
+private func escaped(_ text: String) -> String {
+  text.utf16.map { #"\u0"# + String($0, radix: 16) }.joined()
 }
 
 private struct NoNumber: OneRPCSignedOutHandler {

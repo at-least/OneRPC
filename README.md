@@ -183,7 +183,8 @@ property's own name, or its raw value in a `CodingKeys` enum the struct declares
 A field is written `var name: Type`.
 
 - The name begins with no capital letter, no digit and no `_`, is letters, digits and `_`, and is free
-  ([Names](#names)). A JSON name of another spelling is a case's raw value in `CodingKeys`.
+  ([Names](#names)). A JSON name of another spelling is a case's raw value in `CodingKeys`, with no more than 30
+  combining marks in a row.
 - The type is one of those below, each found by its own name, which begins with a capital letter:
 
   | Type | Note |
@@ -227,6 +228,13 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling, and Foundation
   (Swift 6.4) only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
   `Int64` and drops some fractions. Neither app writes such a spelling.
+- A body is UTF-8. Swift refuses one in UTF-16 or UTF-32 as no JSON, though Foundation's decoder would read it, and so
+  one that holds a zero byte anywhere, which no JSON does.
+- Swift reads no body with a key of more than 30 combining marks in a row, those written as escapes too, whether or not
+  the schema names it: `the body: a key with more than 30 combining marks in a row`. No writing has more, and Foundation
+  takes the square of their number to look such a key up. A value may hold any number of them, but a known value
+  ([Known values](#known-values)). Kotlin and TypeScript compare strings by their code units, at no such cost, and read
+  both.
 - Each language reads with its platform's decoder, and these differ on what none of OneRPC's files writes. Kotlin reads
   some bodies that neither Swift nor TypeScript reads: what stands under a key the schema does not name is skipped with
   no look at whether it is JSON (`{"extra":{bad}}`); in what stands under the case of an enum of structs a second time, a
@@ -316,7 +324,9 @@ when (provider) {
 - `Provider.known` is the list of the constants, in the schema's order. Code that turns the generated type into an enum
   of its own compiles when the schema gains a value, which falls to its `default`: a test that gives it each of
   `known` fails then.
-- A case of `""` is refused: a field that may have no value is written `Provider?`.
+- A case of `""` is refused: a field that may have no value is written `Provider?`. So is one with more than 30
+  combining marks in a row, and Swift reads no body with such a value, as a comparison with a constant could take the
+  square of their number: `provider: more than 30 combining marks in a row`.
 - The enum holds cases alone, at least one, no two of one value. A case's name begins with a small letter and is ASCII
   letters, digits and `_`; a raw value of any other spelling is written beside it, one string literal with no backslash,
   quote, dollar sign or tab. No case is named `rawValue` or `known`, which the generated type has, or `self`, `none` or
@@ -738,12 +748,13 @@ value the field cannot hold`, as:
   wrong, as above, and the kind is that of what stands at the wrong place
 
 The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
-of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), and `Nothing`, what a
-body with no field is read as. `whyUnread` reads the kind of what was found from `body` itself, at the place the error
-names, as a `JSONDecoder` with no setting reads it: given an error of another body, or of a decoder set to read other
-keys than the body's (`convertFromSnakeCase`) or more than JSON (`allowsJSON5`), it says what goes there alone,
-`firstName: expected a string`. `OneRPCWire.encoder` writes the JSON a call sends, so a project may store its own JSON
-with it, and a change of how it writes is a change of the wire.
+of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), what tells a text or a
+JSON that is not to be compared or decoded (`whyCostly`, under [Texts a stranger sent](#texts-a-stranger-sent)), and
+`Nothing`, what a body with no field is read as. `whyUnread` reads the kind of what was found from `body` itself, at
+the place the error names, as a `JSONDecoder` with no setting reads it: given an error of another body, or of a decoder
+set to read other keys than the body's (`convertFromSnakeCase`) or more than JSON (`allowsJSON5`), it says what goes
+there alone, `firstName: expected a string`. `OneRPCWire.encoder` writes the JSON a call sends, so a project may store
+its own JSON with it, and a change of how it writes is a change of the wire.
 
 ## TypeScript
 
@@ -927,6 +938,31 @@ log(answer.outcome, caller: caller)
 - A server that logs neither writes the closure
   `{ call throws(Refused) in await call(try await userID(of: received)) }`.
 
+### Texts a stranger sent
+
+Swift compares and hashes a `String` by its normalized form, which sorts each run of combining marks and takes the
+square of the run's length: seconds for 100 kB of them. `oneRPCAnswer` refuses a body that would cost that, and
+compares the path and the verb by their bytes. Any other text a stranger sent is the server's to hold, by the same
+rule:
+
+- `OneRPCWire.whyCostly(text:)`, before a text is compared, sorted, hashed or looked up in a `Dictionary` or a `Set`: a
+  header, a path (the request's own and the one in `.noSuchMethod`), a `String` of an input, which reaches the handler
+  as it was sent.
+- `OneRPCWire.whyCostly(json:)`, before a JSON besides a method's body is decoded, one in a `String` of an input or in a
+  header. It looks at the keys alone: a value that is compared once it is decoded is asked of `whyCostly(text:)`.
+
+Each gives nil where the work may go on, and else a `OneRPCMisfit` whose `problem` says why, `more than 30 combining
+marks in a row`. Its `place` is nil, as the server knows where the text stood:
+
+```swift
+// client: a header's value; settings: a String of the input that holds a JSON
+guard OneRPCWire.whyCostly(text: client) == nil, OneRPCWire.whyCostly(json: settings) == nil else {
+  throw Refused.unreadable  // one case more of the server's own
+}
+let limit = limits[client] ?? 10
+let read = try JSONDecoder().decode(Settings.self, from: Data(settings.utf8))
+```
+
 ### The answer
 
 `oneRPCAnswer` throws nothing: every request gets a `OneRPCAnswer<Refused>`. The server sends its `response`, the status
@@ -942,7 +978,9 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 | `.unanswered(.unwritableOutput)` | the output is one JSON cannot hold: a `Double` that is no number, or a time outside the years -9999 to 9999 | 500 | `Failure.body(of:)` |
 
 - A method's path is `API.PutNote.path`, `v1/PutNote`, for a server that treats one method apart before it reads the
-  body (a larger bound, a compressed body): it compares the request's path with `"/" + API.PutNote.path`.
+  body (a larger bound, a compressed body): it compares the bytes of the request's
+  path, `path.utf8.elementsEqual(("/" + API.PutNote.path).utf8)`, or asks `whyCostly(text:)` of it first
+  ([Texts a stranger sent](#texts-a-stranger-sent)).
 - An output's keys are sorted and `/` is written as it is, the same bytes each time.
 - `allowedVerb` is what the server sends as the `Allow` header of a 405, and nil for every other answer.
 - The `why` of `.unreadableInput` and `.unwritableOutput` is a `OneRPCMisfit`.
