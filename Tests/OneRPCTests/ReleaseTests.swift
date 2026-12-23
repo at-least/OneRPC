@@ -154,6 +154,54 @@ struct ReleaseTests {
       ), "the refusal is\n\(refusal)")
   }
 
+  /// A JSON name may hold a dot, and what stands before the dot may be the name of another field.
+  @Test(arguments: [
+    (
+      "    var noteCount: Int?\n", "case noteCount = \"shelf.notes\", shelf", "case shelf", 8,
+      "PutNote.Output.shelf.notes is gone and is released as Int?; put it back"
+    ),
+    (
+      "  var app: String\n", "case id, app = \"id.app\"", "case id", 1,
+      "Note.id.app is gone and is released as String; put it back"
+    ),
+    (
+      "  var part: String\n", "case input = \"Input\", part = \"Input.part\"",
+      "case input = \"Input\"", 14,
+      "Shelf.Input.part is gone and is released as String; put it back"
+    ),
+  ])
+  func aFieldThatIsGoneIsToldAtItsStructWhateverItsJSONNameHolds(
+    field: String, keys: String, left: String, line: Int, what: String
+  ) throws {
+    let dotted = """
+      struct Note {
+        var id: String
+        var app: String
+        enum CodingKeys: String, CodingKey { case id, app = "id.app" }
+      }
+      enum PutNote: SignedIn {
+        struct Input { var note: Note }
+        struct Output {
+          var noteCount: Int?
+          var shelf: Shelf
+          enum CodingKeys: String, CodingKey { case noteCount = "shelf.notes", shelf }
+        }
+      }
+      struct Shelf {
+        var input: String
+        var part: String
+        enum CodingKeys: String, CodingKey { case input = "Input", part = "Input.part" }
+      }
+      struct Refused: Error { var code: String }
+      """
+    let project = try Project(dotted)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
+    try project.write(dotted.replacing(field, with: "").replacing(keys, with: left))
+    #expect(
+      project.refusal().hasPrefix("OneRPC: Schema/v1/Notes.swift:\(line): \(what), as installed"),
+      "\(project.refusal())")
+  }
+
   @Test func aReleasedMethodTakenOutIsRefusedOnce() throws {
     let project = try Project(notes)
     try carryOut(["release"], of: [config()], root: project.root) { _ in }

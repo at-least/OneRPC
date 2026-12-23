@@ -30,6 +30,12 @@ private struct WireLine {
 
   var isOwn: Bool { name == owner }
 
+  /// The method's Input or Output the line is of, `PutNote.Input`. Of a struct's field it is no declaration's name.
+  var part: String {
+    name.unicodeScalars.split(separator: ".", omittingEmptySubsequences: false).prefix(2)
+      .map { String($0) }.joined(separator: ".")
+  }
+
   /// The type with no list or optional around it: `Note` of `[[Note?]]?`.
   var typeName: String {
     String(
@@ -211,40 +217,47 @@ struct Released {
   func gone(from read: Declarations) -> [Fault] {
     let places = places(in: read)
     return lines.filter {
-      $0.isOwn && places[$0.name] == nil && read.lacks(.structure($0.name))
+      $0.isOwn && places.holders[$0.name] == nil && read.lacks(.structure($0.name))
     }.map {
       Fault("\($0.name) is gone and is released as \($0.type) (\(file)); put it back")
     }
   }
 
   private func fault(_ text: String, at line: WireLine, places: Places) -> Fault {
-    let holder = line.name.range(of: ".", options: .backwards).map {
-      String(line.name[..<$0.lowerBound])
-    }
-    guard let place = places[line.name] ?? holder.flatMap({ places[$0] }) ?? places[line.owner]
+    guard
+      let place = places.members[line.name] ?? places.holders[line.part]
+        ?? places.holders[line.owner]
     else { return Fault(text) }
     return Fault(text, file: place.file, line: place.line)
   }
 }
 
-private typealias Places = [String: (file: String, line: Int)]
+/// Where each line's thing is written. The two are apart, as a struct's field may have the JSON name Input.
+private struct Places {
+  typealias Place = (file: String, line: Int)
 
-/// Where each line's thing is written. A Schema holds no places, and only a refusal asks for them.
+  /// Each method, struct and enum, and a method's Input and Output, PutNote.Input.
+  var holders: [String: Place] = [:]
+  /// Each field and case, by its line's name.
+  var members: [String: Place] = [:]
+}
+
+/// A Schema holds no places, and only a refusal asks for them.
 private func places(in read: Declarations) -> Places {
-  var found: Places = [:]
+  var found = Places()
   for method in read.methods {
-    found[method.name] = (method.file, method.line)
+    found.holders[method.name] = (method.file, method.line)
   }
   for held in read.structs + read.methods.flatMap({ [$0.input, $0.output].compactMap(\.self) }) {
-    found["\(held.name)"] = (held.file, held.line)
+    found.holders["\(held.name)"] = (held.file, held.line)
     if case .choice(let cases) = held.kind {
       for written in cases {
-        found["\(held.name).\(written.name)"] = (held.file, written.line)
+        found.members["\(held.name).\(written.name)"] = (held.file, written.line)
       }
     }
     for property in held.properties {
       let key = held.codingKeys?.first { $0.name == property.name }?.value ?? property.name
-      found["\(held.name).\(key)"] = (held.file, property.line)
+      found.members["\(held.name).\(key)"] = (held.file, property.line)
     }
   }
   return found
