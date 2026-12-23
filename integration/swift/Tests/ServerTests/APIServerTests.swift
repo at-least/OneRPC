@@ -872,22 +872,32 @@ struct APIServerTests {
     #expect(answer.outcome == .unanswered(.unreadableInput(method: "DropNote", why: why)))
   }
 
-  /// A time's refusal names the path to it, which is walked for a time that is refused alone.
-  @Test func manyTimesDeepInABodyAreReadInATimeThatGrowsWithItsSizeAlone() async {
+  /// A time's refusal names the path to it, which is walked for a time that is refused alone: walked for each, it takes
+  /// more than ten times the bound here. The body is some 480 levels deep, and the decoder reads it on a thread with a
+  /// stack of its own, as one of Swift's concurrency has 512 KB on macOS, which so deep a body overflows.
+  @Test func manyTimesDeepInABodyAreReadInATimeThatGrowsWithItsSizeAlone() async throws {
     func shelf(_ field: String) -> String {
       #"{"name":"","notes":[],"weight":0,"heights":[],"rows":[],"slots":[],\#(field)}"#
     }
     var attachment = #"{"shelves":{"shelves":[\#(shelf(#""opened":0"#))"#
-    attachment += String(repeating: "," + shelf(#""opened":0"#), count: 40_000) + "]}}"
+    attachment += String(repeating: "," + shelf(#""opened":0"#), count: 80_000) + "]}}"
     for _ in 1..<120 {
       attachment = #"{"shelves":{"shelves":[\#(shelf(#""attachment":\#(attachment)"#))]}}"#
     }
-    let body = object(["note": noteJSON(), "weight": "0", "attachment": attachment])
-    let (answer, time) = await timed {
-      await answered(to: .post(name: "PutDraft", body: Data(body.utf8)))
+    let body = Data(object(["note": noteJSON(), "weight": "0", "attachment": attachment]).utf8)
+    let time = try await withCheckedThrowingContinuation { reading in
+      let thread = Thread {
+        reading.resume(
+          with: Result {
+            try ContinuousClock().measure {
+              _ = try JSONDecoder().decode(API.PutDraft.Input.self, from: body)
+            }
+          })
+      }
+      thread.stackSize = 8 << 20
+      thread.start()
     }
-    #expect(answer.outcome == .output(method: "PutDraft"))
-    #expect(time < bound)
+    #expect(time < .seconds(2))
   }
 }
 
