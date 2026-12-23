@@ -155,7 +155,7 @@ struct DeclarationsTests {
     #expect(declared.codingKeys == nil)
   }
 
-  @Test(arguments: [#""a\u{62}""#, #""a\(1)""#, "1"])
+  @Test(arguments: [#""a\u{62}""#, #""a\(1)""#, "1", "#\"5\\\u{302}\"#"])
   func aCodingKeysRawValueThatIsNoPlainStringHasNoJSONName(raw: String) throws {
     let source =
       "struct A {\n  var a: Int\n  enum CodingKeys: String, CodingKey { case a = \(raw) }\n}"

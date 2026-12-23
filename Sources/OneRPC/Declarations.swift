@@ -308,6 +308,12 @@ func declarations(in source: String, file: String) -> Declarations {
   return reader.found
 }
 
+/// By scalars: a name between backticks may begin with a combining mark, and may hold U+1FEF, which is equal to a
+/// backtick.
+private func withoutBackticks(_ name: String) -> String {
+  String(String.UnicodeScalarView(name.unicodeScalars.filter { $0 != "`" }))
+}
+
 private struct Reader {
   let file: String
   let lines: SourceLocationConverter
@@ -717,7 +723,7 @@ private struct Reader {
     for binding in variable.bindings {
       let line = line(of: binding)
       let written = binding.pattern.trimmedDescription
-      let name = written.filter { $0 != "`" }
+      let name = withoutBackticks(written)
       let field = "\(declared.name).\(name)"
       if modifiers.contains("static") {
         fault(
@@ -779,7 +785,7 @@ private struct Reader {
         continue
       }
       for element in declaration.elements {
-        let name = element.name.text.filter { $0 != "`" }
+        let name = withoutBackticks(element.name.text)
         let line = line(of: element)
         if let first = cases.first(where: { $0.name == name }) {
           fault(
@@ -806,7 +812,8 @@ private struct Reader {
   private func plainString(_ expression: ExprSyntax) -> String? {
     guard let literal = expression.as(StringLiteralExprSyntax.self), literal.segments.count == 1,
       let segment = literal.segments.first?.as(StringSegmentSyntax.self),
-      !segment.content.text.contains("\\")
+      // by scalars: a backslash with a combining mark after it is no Character of its own
+      !segment.content.text.unicodeScalars.contains("\\")
     else { return nil }
     return segment.content.text
   }

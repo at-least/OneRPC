@@ -678,11 +678,13 @@ private struct Walk {
         refuse("\(place) \(fault)", file: declaration.file, line: written.line)
         return nil
       }
-      guard case .named(let name)? = written.held.first?.type, declared[.shared(name)] != nil else {
+      guard case .named(let name)? = written.held.first?.type, let held = declared[.shared(name)]
+      else {
         return nil
       }
       return ChoiceCase(
-        name: written.name, comment: written.comment, isEscaped: written.isEscaped, structure: name)
+        name: written.name, comment: written.comment, isEscaped: written.isEscaped,
+        structure: held.name.own)
     }
   }
 
@@ -799,9 +801,10 @@ private struct Walk {
   }
 
   /// Whether a text between plain quotes is another text, in Swift or in Kotlin, or does not compile: Swift takes a tab
-  /// between triple quotes alone. Every other control character its parser refuses in the schema.
+  /// between triple quotes alone. Every other control character its parser refuses in the schema. By scalars, as a
+  /// compiler reads them: a quote with a combining mark after it is no Character of its own.
   private func cannotStandBetweenQuotes(_ text: String) -> Bool {
-    text.contains { "\"$\t".contains($0) }
+    text.unicodeScalars.contains { "\"$\t".unicodeScalars.contains($0) }
   }
 
   private func keyLine(of property: Property, in declaration: StructDeclaration) -> Int {
@@ -901,10 +904,11 @@ private struct Walk {
     case .optional(let inner): return wire(inner, at: place).map { .optional($0) }
     case .named(let name):
       if let held = declared[.shared(name)] {
+        // the declaration's spelling: two of one name are equal here, and are two names to a compiler
         switch held.kind {
-        case .structure: return .structure(name)
-        case .knownValues: return .known(name)
-        case .choice: return .choice(name)
+        case .structure: return .structure(held.name.own)
+        case .knownValues: return .known(held.name.own)
+        case .choice: return .choice(held.name.own)
         }
       }
       if Part(rawValue: name) != nil || methodNames.contains(name) {

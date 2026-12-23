@@ -36,7 +36,10 @@ struct ConfigTests {
     #expect(try checked(config).server == nil)
   }
 
-  @Test(arguments: ["app..api", ".app", "app.", "app.fun", "2app.api", "app.my-api"])
+  @Test(arguments: [
+    "app..api", ".app", "app.", "app.fun", "2app.api", "app.my-api", "app.\u{212A}api",
+    "app.my\u{212A}",
+  ])
   func aPackageThatIsNotNamesJoinedByDotsOrNamesAWordKotlinReservesIsRefused(package: String) {
     var config = config()
     config.kotlin?.package = package
@@ -58,7 +61,7 @@ struct ConfigTests {
     _ = try checked(config)
   }
 
-  @Test(arguments: ["", ".", "..", "v1/", "v1/v2", "a b"])
+  @Test(arguments: ["", ".", "..", "v1/", "v1/v2", "a b", "\u{212A}1", "v-\u{302}"])
   func aVersionThatIsNoFolderNameIsRefused(version: String) {
     var config = config()
     config.version = version
@@ -69,6 +72,8 @@ struct ConfigTests {
     ("", "is not a module's name, a letter then letters, digits and _"),
     ("Sources/API", "is not a module's name, a letter then letters, digits and _"),
     ("2API", "is not a module's name, a letter then letters, digits and _"),
+    ("\u{212A}it", "is not a module's name, a letter then letters, digits and _"),
+    ("Api\u{212A}it", "is not a module's name, a letter then letters, digits and _"),
     ("class", "is a word Swift reserves"),
   ])
   func aModuleThatIsNoModulesNameIsRefused(module: String, wrong: String) {
@@ -143,10 +148,21 @@ struct ConfigTests {
       ])
   }
 
+  /// To a file system the / is a step's end, whatever mark stands after it.
+  @Test func anAbsoluteFolderWhoseFirstNameBeginsWithAMarkIsRefused() {
+    var config = config()
+    config.typeScript = TypeScript(folder: "/\u{302}web/")
+    #expect(
+      faults(of: config) == [
+        "typeScript.folder \"/\u{302}web/\" begins with /, and a folder is read from the root, which it may leave with ../; write the folder of the web app's source the file goes in, \"web/src/api/\""
+      ])
+  }
+
   /// Two spellings of one folder would be two files to what compares their paths, and one on the disk.
   @Test(arguments: [
     ("./web/", "web/"), ("web//", "web/"), ("src/../web/", "web/"), ("web/./api/", "web/api/"),
     (".././web/", "../web/"), ("../a/../../web/", "../../web/"), ("web/../", "./"), (".//", "./"),
+    ("./\u{302}web/", "\u{302}web/"), ("web/\u{302}a/../", "web/"),
   ])
   func aFolderOfAnotherSpellingIsRefusedWithTheOneToWrite(written: String, plain: String) {
     var config = config()

@@ -24,13 +24,18 @@ private struct WireLine {
   /// Two spellings of é are one String and two JSON keys.
   var key: [UInt8] { Array(name.utf8) }
 
-  /// The method, the struct or the enum the line is of.
-  var owner: String { String(name.prefix { $0 != "." }) }
+  /// The method, the struct or the enum the line is of. By scalars, as is each part of a line: a . and the combining
+  /// mark a JSON name begins with are one Character.
+  var owner: String { String(name.unicodeScalars.prefix { $0 != "." }) }
 
   var isOwn: Bool { name == owner }
 
   /// The type with no list or optional around it: `Note` of `[[Note?]]?`.
-  var typeName: String { type.filter { !"[]?".contains($0) } }
+  var typeName: String {
+    String(
+      String.UnicodeScalarView(
+        type.unicodeScalars.filter { !"[]?".unicodeScalars.contains($0) }))
+  }
 }
 
 private let prefixName = "pathPrefix"
@@ -188,7 +193,8 @@ struct Released {
     var found: Set<String> = []
     var next = kinds.filter { $0.value == "Document" || $0.value == "Error" }.map(\.key)
     for method in kinds where Marker(rawValue: method.value) != nil {
-      next += (held[method.key] ?? []).filter { $0.name.hasPrefix("\(method.key).Output.") }
+      next += (held[method.key] ?? [])
+        .filter { $0.name.utf8.starts(with: "\(method.key).Output.".utf8) }
         .map(\.typeName)
     }
     while let name = next.popLast() {

@@ -441,6 +441,44 @@ struct ReleaseTests {
     #expect(refusal.hasPrefix("OneRPC: Schema/v1/Notes.swift:9: Alone is declared"), "\(refusal)")
   }
 
+  /// To Swift the . before the mark is no . but one Character with it, and the field would be of no struct.
+  @Test func aFieldMoreWhoseJSONNameBeginsWithAMarkIsRefused() throws {
+    let project = try Project(notes)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
+    try project.write(
+      notes.replacing(
+        "struct Extra {}",
+        with:
+          "struct Extra { var a: Int?; enum CodingKeys: String, CodingKey { case a = \"\u{302}a\" } }"
+      ))
+    #expect(
+      project.refusal().contains("Extra.\u{302}a is added and Extra is released; take it out"),
+      "\(project.refusal())")
+  }
+
+  /// To Swift the mark after the . of Output. and the letter before the ? of an optional are one Character with it, and
+  /// the enum would be one that no app reads.
+  @Test(arguments: [
+    (
+      "Login",
+      "{ var login: Login; enum CodingKeys: String, CodingKey { case login = \"\u{302}l\" } }"
+    ),
+    ("Login\u{D4E}", "{ var login: Login\u{D4E}? }"),
+  ])
+  func aCaseMoreOfAnEnumAnInstalledAppReadsIsRefusedHoweverItIsSpelt(name: String, output: String)
+    throws
+  {
+    let held = logins.replacing("{ var login: Login }", with: output)
+      .replacing("enum Login {", with: "enum \(name) {")
+      .replacing("Input { var login: Login;", with: "Input { var login: \(name);")
+    let project = try Project(held)
+    try carryOut(["release"], of: [config()], root: project.root) { _ in }
+    try project.write(held.replacing("apple(Apple)\n", with: "apple(Apple), phone(Apple)\n"))
+    #expect(
+      project.refusal().contains("\(name).phone is added and \(name) is released"),
+      "\(project.refusal())")
+  }
+
   /// Character.isNewline is true of each, and a JSON name and a known value may hold it.
   @Test(arguments: ["\u{2028}", "\u{2029}", "\u{85}"])
   func aRecordReleaseWroteIsReadBack(separator: String) throws {

@@ -117,7 +117,9 @@ func faults(of config: Config) -> [String] {
 /// A folder's name, and the first folder of every path the server answers.
 private func versionFault(_ version: String) -> String? {
   if version.isEmpty || version == "." || version == ".."
-    || !version.allSatisfy({ (identifierCharacters + "-.").contains($0) })
+    || !version.unicodeScalars.allSatisfy({
+      identifierCharacters.contains($0) || $0 == "-" || $0 == "."
+    })
   {
     return
       "version \"\(version)\" is no folder's name of letters, digits, - _ and .; write the API's version, \"v1\", whose schema is Schema/v1/"
@@ -144,7 +146,7 @@ private func folderFault(_ written: String, in value: String, write: String) -> 
   if written.isEmpty {
     return "\(value) is \"\"; write \(write)"
   }
-  if written.hasPrefix("/") {
+  if written.utf8.first == UInt8(ascii: "/") {
     return
       "\(value) \"\(written)\" begins with /, and a folder is read from the root, which it may leave with ../; write \(write)"
   }
@@ -158,9 +160,11 @@ private func folderFault(_ written: String, in value: String, write: String) -> 
 }
 
 /// The folder with no step that leads nowhere: no empty one, no . and no .. after a name. The root itself is ./.
+/// A step ends at each / of its bytes, as in a file system: one with a combining mark after it is no Character / here.
 private func plainFolder(_ written: String) -> String {
   var steps: [Substring] = []
-  for step in written.split(separator: "/") where step != "." {
+  for step in written.utf8.split(separator: UInt8(ascii: "/")).map(Substring.init)
+  where step != "." {
     if step == "..", let last = steps.last, last != ".." {
       steps.removeLast()
     } else {
@@ -188,12 +192,13 @@ private let serverFileName = "API.server.generated.swift"
 private let kotlinFileName = "Api.generated.kt"
 private let typeScriptFileName = "API.generated.ts"
 
-private let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-private let identifierCharacters = letters + "0123456789_"
+/// Scalars, as the Character U+212A, the Kelvin sign, is equal to K.
+private let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".unicodeScalars
+private let identifierCharacters = letters + "0123456789_".unicodeScalars
 
 private func isIdentifier(_ name: String) -> Bool {
-  guard let first = name.first, letters.contains(first) else { return false }
-  return name.allSatisfy { identifierCharacters.contains($0) }
+  guard let first = name.unicodeScalars.first, letters.contains(first) else { return false }
+  return name.unicodeScalars.allSatisfy { identifierCharacters.contains($0) }
 }
 
 public func generate(_ config: Config, root: URL) throws -> [String: String] {

@@ -66,9 +66,9 @@ func blockComment(
 ) -> String {
   guard !lines.isEmpty else { return "" }
   let written = lines.map { line in
-    // a line of the block begins with a *, which a / after it would make the end
-    let spaced = line.isEmpty || line.hasPrefix(" ") ? line : " " + line
-    // by scalars, as Kotlin reads them: the * of a keycap emoji is no Character of its own
+    // a line of the block begins with a *, which a / after it would make the end. Here and in parting the text is read
+    // by scalars, as Kotlin reads it: the * of a keycap emoji is no Character of its own
+    let spaced = line.isEmpty || line.unicodeScalars.first == " " ? line : " " + line
     return String(parting(spaced.unicodeScalars))
   }
   return written.count == 1

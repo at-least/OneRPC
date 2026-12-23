@@ -116,7 +116,9 @@ struct StructuresTests {
 
   @Test(arguments: [
     (##"#"a"b"#"##, #"a"b"#), (#""""#, ""), (#""a$b""#, "a$b"),
-    ("\"\"\"\n  a\tb\n  \"\"\"", "a\tb"),
+    ("\"\"\"\n  a\tb\n  \"\"\"", "a\tb"), ("#\"5\"\u{302}\"#", "5\"\u{302}"),
+    ("\"5$\u{302}\"", "5$\u{302}"), ("#\"\u{600}\"\"#", "\u{600}\""),
+    ("\"\"\"\n  a\t\u{302}\n  \"\"\"", "a\t\u{302}"),
   ])
   func aJSONNameThatIsEmptyOrHoldsAQuoteADollarSignOrATabIsRefused(raw: String, jsonName: String) {
     let source =
@@ -130,6 +132,60 @@ struct StructuresTests {
     ) {
       _ = try structures(in: source)
     }
+  }
+
+  /// To Swift each is one Character with the mark after it, and to a compiler that reads the generated file it is not.
+  @Test(arguments: [
+    ("#\"5\"\u{302}\"#", "5\"\u{302}"), ("\"5$\u{302}\"", "5$\u{302}"),
+    ("\"\"\"\n  5\t\u{302}\n  \"\"\"", "5\t\u{302}"),
+  ])
+  func aKnownValueThatHoldsAQuoteADollarSignOrATabUnderAMarkIsRefused(raw: String, value: String) {
+    let source =
+      "\(errorBody)\nenum P: Get { struct Output { var k: Kind } }\nenum Kind: String { case a = \(raw) }"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "Kind.a has the wire value \"\(value)\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same",
+          file: file, line: 3)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  @Test func aKnownValueThatHoldsABackslashUnderAMarkIsRefused() {
+    let raw = "#\"5\\\u{302}\"#"
+    let source =
+      "\(errorBody)\nenum P: Get { struct Output { var k: Kind } }\nenum Kind: String { case a = \(raw) }"
+    #expect(
+      throws: Refusal([
+        Fault(
+          "Kind.a has the raw value \(raw); write one string literal with no backslash and no interpolation",
+          file: file, line: 3)
+      ])
+    ) {
+      _ = try schema(source)
+    }
+  }
+
+  /// A type is written in the generated files as its declaration is, however the field spells it: to a compiler the
+  /// two spellings are two names.
+  @Test func aFieldsTypeIsWrittenAsItsDeclarationIs() throws {
+    let source = """
+      \(errorBody)
+      enum P: Get { struct Output { var a: A\u{212A}; var b: B\u{212A}; var c: C\u{212A} } }
+      struct AK {}
+      enum BK: String { case a }
+      enum CK { case a(A\u{212A}) }
+      """
+    let found = try schema(source)
+    let fields = try #require(found.methods.first?.output).fields
+    #expect(
+      fields.map { Array("\($0.type)".utf8) }
+        == [Wire.structure("AK"), .known("BK"), .choice("CK")].map {
+          Array("\(FieldType.value($0))".utf8)
+        })
+    #expect(found.choices.first?.cases.first.map { Array($0.structure.utf8) } == Array("AK".utf8))
   }
 
   @Test func aFaultOfAParseIsPlacedByItsColumnToo() {
@@ -340,7 +396,7 @@ struct StructuresTests {
 
   @Test(arguments: [
     ("`2fa`", "2fa"), ("`a b`", "a b"), ("😀", "😀"), ("a😀", "a😀"), ("x²", "x²"),
-    ("cafe\u{301}", "cafe\u{301}"),
+    ("cafe\u{301}", "cafe\u{301}"), ("`a\u{1FEF}`", "a\u{1FEF}"), ("`\u{302}a`", "\u{302}a"),
   ])
   func aFieldWhoseNameKotlinDoesNotTakeIsRefused(written: String, name: String) {
     #expect(

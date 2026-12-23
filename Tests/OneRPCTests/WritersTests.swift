@@ -34,6 +34,7 @@ struct WritersTests {
     (" /*/", " /\\*\\/"), (" */*", " *\\/\\*"), (" /**/", " /\\**\\/"),
     ("/ after the line's own *", " / after the line's own *"), ("text", " text"), ("", ""),
     (" /*\u{FE0F}\u{20E3}", " /\\*\u{FE0F}\u{20E3}"), (" */\u{301}", " *\\/\u{301}"),
+    (" \u{301}a", " \u{301}a"),
     (#" @param [id] $a ${b} \ 筆記"#, #" @param [id] $a ${b} \ 筆記"#),
   ])
   func aCommentsTextNeitherEndsTheKotlinCommentNorOpensOneInsideIt(line: String, want: String) {
