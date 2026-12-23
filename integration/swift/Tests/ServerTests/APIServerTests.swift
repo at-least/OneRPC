@@ -98,6 +98,7 @@ private actor Reached {
 
 private struct SignedIn: OneRPCSignedInHandler {
   let reached = Reached()
+  var since = Date(timeIntervalSince1970: 1.5)
 
   func putNote(_ input: API.PutNote.Input, as identity: String) async throws(Failure)
     -> API.PutNote.Output
@@ -118,7 +119,7 @@ private struct SignedIn: OneRPCSignedInHandler {
   }
 
   func whoAmI(as identity: String) async throws(Failure) -> API.WhoAmI.Output {
-    API.WhoAmI.Output(name: identity, since: Date(timeIntervalSince1970: 1.5))
+    API.WhoAmI.Output(name: identity, since: since)
   }
 
   func keep(as identity: String) async throws(Failure) {}
@@ -695,6 +696,17 @@ struct APIServerTests {
     }
     #expect(why.description == "shelves[0].weight: \(noNumber)")
     #expect(answer.unwritableErrorBody == nil)
+  }
+
+  @Test(arguments: [-377_705_116_801, 253_402_300_800, .infinity, -.infinity, .nan, 1e300])
+  func anOutputWithATimeOutsideTheYearsIsAnswered500WithItsField(seconds: Double) async {
+    let answer = await answered(
+      to: .post(name: "WhoAmI", body: Data("{}".utf8)),
+      signedIn: SignedIn(since: Date(timeIntervalSince1970: seconds)))
+    #expect(answer.response.status == 500)
+    #expect(text(answer.response) == refused("unwritableOutput", message: "WhoAmI"))
+    let why = OneRPCMisfit(place: "since", problem: "a time outside the years -9999 to 9999")
+    #expect(answer.outcome == .unanswered(.unwritableOutput(method: "WhoAmI", why: why)))
   }
 
   @Test func anUnansweredRequestsErrorBodyJSONCannotHoldIsAnswered500AndSaysWhichRequest() async {

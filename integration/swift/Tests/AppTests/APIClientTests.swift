@@ -62,6 +62,13 @@ enum Step: CodingKey {
   }
 }
 
+private let timeOutsideTheYears = "a time outside the years -9999 to 9999"
+
+/// By their seconds since 1970: one just outside at each end, those that are no number, and one no Int64 holds.
+private let timesOutsideTheYears = [
+  -377_705_116_801, 253_402_300_800, .infinity, -.infinity, .nan, 1e300,
+]
+
 private func note(id: String, due: Date? = nil) -> API.Note {
   API.Note(
     id: id, body: "", pinned: false, tags: [], length: 0, revision: 0, limit: nil, edits: [],
@@ -479,6 +486,69 @@ struct APIClientTests {
     #expect(why(-5) == "a value the field cannot hold")
   }
 
+  /// A project may refuse a field's time of its own accord, in its own words, and give the error here.
+  @Test func aRefusedTimeIsToldByWhetherItIsOutsideTheYearsWhateverTheErrorSays() {
+    func problem(_ seconds: Double) -> String {
+      let context = EncodingError.Context(
+        codingPath: [Step.key("due")], debugDescription: "not this one")
+      let time = Date(timeIntervalSince1970: seconds)
+      return OneRPCWire.whyUnwritten(EncodingError.invalidValue(time, context)).problem
+    }
+    for seconds in timesOutsideTheYears {
+      #expect(problem(seconds) == timeOutsideTheYears, "\(seconds)")
+    }
+    for seconds in [-377_705_116_800, 0, 253_402_300_799.999] {
+      #expect(problem(seconds) == "a value the field cannot hold", "\(seconds)")
+    }
+  }
+
+  /// A property list is refused for being a Date alone, whatever the time, and that error names no field.
+  @Test func foundationsRefusalOfADateThatIsTheWholeValueIsNotToldAsATimeOutsideTheYears() {
+    let error = #expect(throws: EncodingError.self) {
+      try PropertyListEncoder().encode(Date(timeIntervalSince1970: 253_402_300_800))
+    }
+    #expect(
+      error.map(OneRPCWire.whyUnwritten)
+        == OneRPCMisfit(place: nil, problem: "a value the field cannot hold"))
+  }
+
+  /// Foundation's encoder writes a Date as a Double and refuses that, so its error holds no Date.
+  @Test(arguments: [Double.infinity, -.infinity, .nan])
+  func aTimeFoundationsOwnEncoderRefusesIsToldAsTheNumberItIs(seconds: Double) {
+    let strategies: [JSONEncoder.DateEncodingStrategy] = [
+      .deferredToDate, .secondsSince1970, .millisecondsSince1970,
+    ]
+    for strategy in strategies {
+      let encoder = JSONEncoder()
+      encoder.dateEncodingStrategy = strategy
+      let error = #expect(throws: EncodingError.self) {
+        try encoder.encode(["due": Date(timeIntervalSince1970: seconds)])
+      }
+      #expect(
+        error.map(OneRPCWire.whyUnwritten)
+          == OneRPCMisfit(
+            place: "due", problem: "expected a number JSON can hold, found NaN or an infinity"),
+        "\(strategy)")
+    }
+  }
+
+  /// A project logs the error a document's json() throws.
+  @Test(arguments: [Double.infinity, 253_402_300_800])
+  func theErrorOfATimeOutsideTheYearsIsPrintedWithItsFieldAndItsWordsAlone(seconds: Double) {
+    let time = Date(timeIntervalSince1970: seconds)
+    let thrown = #expect(throws: EncodingError.self) {
+      try JSONEncoder().encode(note(id: "", due: time))
+    }
+    guard case .invalidValue(_, let context) = thrown else {
+      Issue.record("a note due at \(seconds) threw \(String(describing: thrown))")
+      return
+    }
+    #expect(context.codingPath.map(\.stringValue) == ["due"])
+    let plain = EncodingError.invalidValue(
+      time, .init(codingPath: context.codingPath, debugDescription: timeOutsideTheYears))
+    #expect(thrown.map { String(describing: $0) } == String(describing: plain))
+  }
+
   /// A project gives these what its own reading or writing of a document threw, which may quote the document.
   @Test func anErrorOfNoCoderIsNotPrinted() {
     struct Quoting: Error { let body = "912345678" }
@@ -552,6 +622,19 @@ struct APIClientTests {
       #expect(why.description == "note.due: a time outside the years -9999 to 9999")
     } catch {
       Issue.record("putNote threw \(error), not unwritableInput")
+    }
+    #expect(await transport.sent.requests == [])
+  }
+
+  @Test(arguments: timesOutsideTheYears)
+  func anInputWithATimeOutsideTheYearsIsThrownWithItsFieldAndNothingIsSent(seconds: Double) async {
+    let transport = Transport(status: 200, body: "{}")
+    let due = note(id: "", due: Date(timeIntervalSince1970: seconds))
+    await #expect(
+      throws: OneRPCCallError<Offline>.unwritableInput(
+        method: "PutNote", why: OneRPCMisfit(place: "note.due", problem: timeOutsideTheYears))
+    ) {
+      try await transport.putNote(API.PutNote.Input(note: due, shelf: ""))
     }
     #expect(await transport.sent.requests == [])
   }
