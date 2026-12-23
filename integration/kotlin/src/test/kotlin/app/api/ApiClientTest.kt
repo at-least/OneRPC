@@ -730,6 +730,24 @@ class ApiClientTest {
         }
     }
 
+    /**
+     * README.md says each of these. The library's own reader of a number in quotes looks past the
+     * end of the text; one that no longer does fails the first two, and README.md's sentence goes.
+     */
+    @Test
+    fun aTextThatEndsInsideANumberInQuotesIsNoIllegalArgumentAtAClassOfTheAppsOwnAndIsOneAtASchemasType() {
+        assertThrows(StringIndexOutOfBoundsException::class.java) {
+            OneRPCJson.decodeFromString(serializer<StoredNotes>(), """{"notes":[{"id":"1""")
+        }
+        assertThrows(StringIndexOutOfBoundsException::class.java) {
+            OneRPCJson.decodeFromString(serializer<Size>(), """{"seats":"1""")
+        }
+        assertEquals(
+            OneRPCMisfit("notes[0].length", "not JSON of what goes there"),
+            whyUnread("""{"notes":[{"length":"1""", serializer<Shelf>()),
+        )
+    }
+
     /** The first field is nullable and has no default; the second has one and is not nullable. */
     @Serializable private data class StoredFolder(val name: String?, val color: String = "red")
 
