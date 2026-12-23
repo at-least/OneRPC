@@ -413,6 +413,12 @@ export namespace ListNotes {
   }
 }
 
+export namespace CountNotes {
+  export interface Output {
+    readonly count: number;
+  }
+}
+
 export namespace SignIn {
   export interface Input {
     readonly name: string;
@@ -445,6 +451,17 @@ function ListNotes$Output$write(value: ListNotes.Output): string {
   return write.fields([write.field("notes", value.notes, write.list(write.text))]);
 }
 
+function CountNotes$Output$read(json: unknown): CountNotes.Output {
+  const fields = read.fields(json);
+  return {
+    count: read.field(fields, "count", read.whole),
+  };
+}
+
+function CountNotes$Output$write(value: CountNotes.Output): string {
+  return write.fields([write.field("count", value.count, write.whole)]);
+}
+
 function SignIn$Input$read(json: unknown): SignIn.Input {
   const fields = read.fields(json);
   return {
@@ -473,6 +490,9 @@ export const OneRPCJson = {
   ListNotes: {
     Output: oneRPCType<ListNotes.Output>(ListNotes$Output$read, ListNotes$Output$write),
   },
+  CountNotes: {
+    Output: oneRPCType<CountNotes.Output>(CountNotes$Output$read, CountNotes$Output$write),
+  },
   SignIn: {
     Input: oneRPCType<SignIn.Input>(SignIn$Input$read, SignIn$Input$write),
     Output: oneRPCType<SignIn.Output>(SignIn$Output$read, SignIn$Output$write),
@@ -492,6 +512,14 @@ export class OneRPCSignedOutClient {
 
   async listNotes(): Promise<ListNotes.Output> {
     return client.get(this.#send, "ListNotes", ListNotes$Output$read);
+  }
+
+  async wake(): Promise<void> {
+    return client.get(this.#send, "Wake", read.nothing);
+  }
+
+  async countNotes(): Promise<CountNotes.Output> {
+    return client.post(this.#send, "CountNotes", undefined, write.nothing, CountNotes$Output$read);
   }
 
   async signIn(input: SignIn.Input): Promise<SignIn.Output> {

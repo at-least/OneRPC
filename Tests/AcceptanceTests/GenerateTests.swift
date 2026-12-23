@@ -425,24 +425,24 @@ struct GenerateTests {
       """
           case "Drop":
             return try await Failed.answer("Drop", .post, sent: verb, body, signedInCall) {
-              input, caller throws(SignedIn.Failure) in
+              (input: API.Drop.Input, caller: SignedIn.Identity) throws(SignedIn.Failure) -> OneRPCNoOutput in
               try await signedIn.drop(input, as: caller)
               return OneRPCNoOutput()
             }
           case "Next":
             return try await Failed.answer("Next", .post, sent: verb, body, signedInCall) {
-              (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) in
+              (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) -> API.Next.Output in
               try await signedIn.next(as: caller)
             }
           case "Ping":
             return try await Failed.answer("Ping", .post, sent: verb, body) {
-              (_: OneRPCWire.Nothing) throws(SignedOut.Failure) in
+              (_: OneRPCWire.Nothing) throws(SignedOut.Failure) -> OneRPCNoOutput in
               try await signedOut.ping()
               return OneRPCNoOutput()
             }
           case "Wake":
             return try await Failed.answer("Wake", .get, sent: verb) {
-              () throws(SignedOut.Failure) in
+              () throws(SignedOut.Failure) -> OneRPCNoOutput in
               try await signedOut.wake()
               return OneRPCNoOutput()
             }
@@ -476,7 +476,7 @@ struct GenerateTests {
       """
           case "Put":
             return try await Failed.answer("Put", .post, sent: verb, body, signedInCall) {
-              input, caller throws(SignedIn.Failure) in
+              (input: API.Put.Input, caller: SignedIn.Identity) throws(SignedIn.Failure) -> API.Put.Output in
               try await signedIn.put(input, as: caller)
             }
 

@@ -4,6 +4,18 @@ enum ListNotes: Get {
   }
 }
 
+enum Wake: Get {
+  struct Output {}
+}
+
+enum CountNotes: SignedOut {
+  struct Input {}
+
+  struct Output {
+    var count: Int
+  }
+}
+
 enum SignIn: SignedOut {
   struct Input {
     var name: String

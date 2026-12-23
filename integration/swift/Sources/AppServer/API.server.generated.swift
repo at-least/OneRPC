@@ -57,45 +57,45 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
     switch Failed.method(at: path, under: API.pathPrefix) {
     case "PutNote":
       return try await Failed.answer("PutNote", .post, sent: verb, body, signedInCall) {
-        input, caller throws(SignedIn.Failure) in
+        (input: API.PutNote.Input, caller: SignedIn.Identity) throws(SignedIn.Failure) -> API.PutNote.Output in
         try await signedIn.putNote(input, as: caller)
       }
     case "PutDraft":
       return try await Failed.answer("PutDraft", .post, sent: verb, body) {
-        input throws(SignedOut.Failure) in
+        (input: API.PutDraft.Input) throws(SignedOut.Failure) -> API.PutDraft.Output in
         try await signedOut.putDraft(input)
       }
     case "ListShelves":
       return try await Failed.answer("ListShelves", .get, sent: verb) {
-        () throws(SignedOut.Failure) in
+        () throws(SignedOut.Failure) -> API.ListShelves.Output in
         try await signedOut.listShelves()
       }
     case "Ping":
       return try await Failed.answer("Ping", .post, sent: verb, body) {
-        (_: OneRPCWire.Nothing) throws(SignedOut.Failure) in
+        (_: OneRPCWire.Nothing) throws(SignedOut.Failure) -> OneRPCNoOutput in
         try await signedOut.ping()
         return OneRPCNoOutput()
       }
     case "Is":
       return try await Failed.answer("Is", .post, sent: verb, body) {
-        input throws(SignedOut.Failure) in
+        (input: API.Is.Input) throws(SignedOut.Failure) -> OneRPCNoOutput in
         try await signedOut.`is`(input)
         return OneRPCNoOutput()
       }
     case "DropNote":
       return try await Failed.answer("DropNote", .post, sent: verb, body, signedInCall) {
-        input, caller throws(SignedIn.Failure) in
+        (input: API.DropNote.Input, caller: SignedIn.Identity) throws(SignedIn.Failure) -> OneRPCNoOutput in
         try await signedIn.dropNote(input, as: caller)
         return OneRPCNoOutput()
       }
     case "WhoAmI":
       return try await Failed.answer("WhoAmI", .post, sent: verb, body, signedInCall) {
-        (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) in
+        (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) -> API.WhoAmI.Output in
         try await signedIn.whoAmI(as: caller)
       }
     case "Keep":
       return try await Failed.answer("Keep", .post, sent: verb, body, signedInCall) {
-        (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) in
+        (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) -> OneRPCNoOutput in
         try await signedIn.keep(as: caller)
         return OneRPCNoOutput()
       }
@@ -241,7 +241,8 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     return try await handled(method) { () throws(Failure) in try await handler(input) }
   }
 
-  /// A signed-in POST's: signedInCall stands around the reading of the body and the handler.
+  /// A signed-in POST's: signedInCall stands around the reading of the body, the handler and the writing of
+  /// its output.
   nonisolated(nonsending) static func answer<
     Input: Decodable & Sendable, Output: Encodable & Sendable, Identity: Sendable
   >(
@@ -310,5 +311,5 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
   }
 }
 
-/// What the handler of a method with no output gives, written as {}.
+/// The output of a method that has none, written as {}.
 private struct OneRPCNoOutput: Encodable {}

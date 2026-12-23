@@ -13,6 +13,8 @@ public protocol OneRPCSignedOutHandler: Sendable {
   associatedtype Failure: OneRPCFailure
 
   func listNotes() async throws(Failure) -> API.ListNotes.Output
+  func wake() async throws(Failure)
+  func countNotes() async throws(Failure) -> API.CountNotes.Output
   func signIn(_ input: API.SignIn.Input) async throws(Failure) -> API.SignIn.Output
 }
 
@@ -45,12 +47,23 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
     switch Failed.method(at: path, under: API.pathPrefix) {
     case "ListNotes":
       return try await Failed.answer("ListNotes", .get, sent: verb) {
-        () throws(SignedOut.Failure) in
+        () throws(SignedOut.Failure) -> API.ListNotes.Output in
         try await signedOut.listNotes()
+      }
+    case "Wake":
+      return try await Failed.answer("Wake", .get, sent: verb) {
+        () throws(SignedOut.Failure) -> OneRPCNoOutput in
+        try await signedOut.wake()
+        return OneRPCNoOutput()
+      }
+    case "CountNotes":
+      return try await Failed.answer("CountNotes", .post, sent: verb, body) {
+        (_: OneRPCWire.Nothing) throws(SignedOut.Failure) -> API.CountNotes.Output in
+        try await signedOut.countNotes()
       }
     case "SignIn":
       return try await Failed.answer("SignIn", .post, sent: verb, body) {
-        input throws(SignedOut.Failure) in
+        (input: API.SignIn.Input) throws(SignedOut.Failure) -> API.SignIn.Output in
         try await signedOut.signIn(input)
       }
     default:
@@ -195,7 +208,8 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     return try await handled(method) { () throws(Failure) in try await handler(input) }
   }
 
-  /// A signed-in POST's: signedInCall stands around the reading of the body and the handler.
+  /// A signed-in POST's: signedInCall stands around the reading of the body, the handler and the writing of
+  /// its output.
   nonisolated(nonsending) static func answer<
     Input: Decodable & Sendable, Output: Encodable & Sendable, Identity: Sendable
   >(
@@ -264,5 +278,5 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
   }
 }
 
-/// What the handler of a method with no output gives, written as {}.
+/// The output of a method that has none, written as {}.
 private struct OneRPCNoOutput: Encodable {}

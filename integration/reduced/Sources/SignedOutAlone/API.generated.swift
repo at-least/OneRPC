@@ -42,6 +42,30 @@ public enum API: Sendable {
     }
   }
 
+  public enum Wake: Sendable {
+    /// Relative to the server's base URL, as pathPrefix is.
+    public static let path = API.pathPrefix + "Wake"
+  }
+
+  public enum CountNotes: Sendable {
+    /// Relative to the server's base URL, as pathPrefix is.
+    public static let path = API.pathPrefix + "CountNotes"
+
+    public struct Output: Codable, Hashable, Sendable {
+      public var count: Int
+
+      public init(
+        count: Int
+      ) {
+        self.count = count
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case count = "count"
+      }
+    }
+  }
+
   public enum SignIn: Sendable {
     /// Relative to the server's base URL, as pathPrefix is.
     public static let path = API.pathPrefix + "SignIn"
@@ -85,6 +109,14 @@ public typealias OneRPCErrorBody = API.ErrorBody
 extension OneRPCSignedOutTransport {
   public func listNotes() async throws(OneRPCCallError<Failure>) -> API.ListNotes.Output {
     try await OneRPCCallError.answer(to: .get(name: "ListNotes"), send: send)
+  }
+
+  public func wake() async throws(OneRPCCallError<Failure>) {
+    let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .get(name: "Wake"), send: send)
+  }
+
+  public func countNotes() async throws(OneRPCCallError<Failure>) -> API.CountNotes.Output {
+    try await OneRPCCallError.answer(to: .post(name: "CountNotes", body: Data("{}".utf8)), send: send)
   }
 
   public func signIn(_ input: API.SignIn.Input) async throws(OneRPCCallError<Failure>) -> API.SignIn.Output {

@@ -209,7 +209,7 @@ private actor Router {
 private actor Waited {
   private var hadAnotherTurn = false
 
-  func hasAnotherTurnBeforeTheAnswer(to request: OneRPCRequest) async -> (
+  func answerWithATurnWaiting(to request: OneRPCRequest) async -> (
     answer: OneRPCAnswer<Failure>, hadAnotherTurn: Bool
   ) {
     hadAnotherTurn = false
@@ -345,7 +345,8 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
-  /// So the actor's state is as it was before the call wherever no handler and no closure ran.
+  /// oneRPCAnswer suspends for a handler and for the closure alone. A request that reaches neither is answered before the
+  /// caller's actor runs anything else, so what the actor holds is after the call as it was before it.
   @Test(arguments: [
     (OneRPCRequest.post(name: "PutDraft", body: Data("no JSON".utf8)), 400),
     (.get(name: "PutDraft"), 405), (.get(name: "PutNote"), 405),
@@ -354,7 +355,7 @@ struct APIServerTests {
   func aRequestThatReachesNoHandlerAndNoClosureIsAnsweredInOneTurnOfTheCallersActor(
     request: OneRPCRequest, status: Int
   ) async {
-    let (answer, hadAnotherTurn) = await Waited().hasAnotherTurnBeforeTheAnswer(to: request)
+    let (answer, hadAnotherTurn) = await Waited().answerWithATurnWaiting(to: request)
     #expect(answer.response.status == status)
     #expect(!hadAnotherTurn)
   }
@@ -614,6 +615,7 @@ struct APIServerTests {
   @Test(arguments: [
     OneRPCRequest.get(name: "ListShelves"), .post(name: "PutDraft", body: note),
     .post(name: "Ping", body: Data("{}".utf8)),
+    .post(name: "Is", body: Data(#"{"default":"d","val":"v","class":"c"}"#.utf8)),
   ])
   func aSignedOutHandlersFailureIsAnsweredWithItsStatusAndItsBody(request: OneRPCRequest) async {
     let answer = await oneRPCAnswer(

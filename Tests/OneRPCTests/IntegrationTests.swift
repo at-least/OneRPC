@@ -345,6 +345,38 @@ struct IntegrationTests {
     )
   }
 
+  /// A kind held by none of these schemas is compared as Swift text alone, and compiled first in a project. The reduced
+  /// ones have no Kotlin file.
+  @Test func everyKindOfMethodIsCompiledInSwiftByAnIntegrationPackage() throws {
+    let reducedMethods = try ["v1/", "v2/"].flatMap { version in
+      let path = "Schema/" + version + "API.swift"
+      let source = try String(
+        contentsOf: root.appending(path: "integration/reduced/" + path), encoding: .utf8)
+      return try schema(
+        declarations(sources: [(path, source)], notUTF8: []), schemaFolder: "Schema/" + version
+      ).methods
+    }
+    let kinds = Set(
+      (try integrationSchema().methods + reducedMethods).map { method in
+        let call =
+          switch method.call {
+          case .get: "get"
+          case .signedOut(let input): "signed-out, \(input == nil ? "no " : "")input"
+          case .signedIn(let input): "signed-in, \(input == nil ? "no " : "")input"
+          }
+        return "\(call), \(method.output == nil ? "no " : "")output"
+      })
+    #expect(
+      kinds == [
+        "get, output", "get, no output",
+        "signed-out, input, output", "signed-out, input, no output",
+        "signed-out, no input, output", "signed-out, no input, no output",
+        "signed-in, input, output", "signed-in, input, no output",
+        "signed-in, no input, output", "signed-in, no input, no output",
+      ],
+      "integration/swift's schema and integration/reduced's two do not hold each kind of method")
+  }
+
   @Test func everyTypesSampleSetsEachFieldToAValueOfItsOwn() throws {
     let wire = try fixture()
     #expect(wire.structures.count == 22)

@@ -1,3 +1,8 @@
+/// The parameter of a case's closure that the body is read as.
+private func bodyParameter(_ input: Structure?) -> String {
+  input.map { "input: API.\($0.name)" } ?? "_: OneRPCWire.Nothing"
+}
+
 func serverText(_ schema: Schema, module: String, schemaFolder: String) -> String {
   let methods = schema.methods
   var signedOut = ""
@@ -8,14 +13,19 @@ func serverText(_ schema: Schema, module: String, schemaFolder: String) -> Strin
     let name = method.name
     let comment = swiftComment(method.comment, indent: "  ")
     let returned = method.output.map { " -> API.\($0.name)" } ?? ""
-    // a closure that names no error type throws any Error
-    let answer = { (call: String, parameters: String, handler: String, handled: String) in
-      let last = method.output == nil ? "\n        return OneRPCNoOutput()" : ""
+    /// The method's case: what the runtime's answer is given after the name, and the closure that calls the handler. The
+    /// closure names each of its types, so that none is left to the compiler to infer.
+    func answer(
+      arguments: String, closureParameters: String, handler: String, handlerCall: String
+    ) -> String {
+      let (output, end) =
+        method.output.map { ("API.\($0.name)", "") }
+        ?? ("OneRPCNoOutput", "\n        return OneRPCNoOutput()")
       return """
             case "\(name)":
-              return try await Failed.answer("\(name)", \(call)) {
-                \(parameters) throws(\(handler).Failure) in
-                try await \(lowercasingFirst(handler)).\(handled)\(last)
+              return try await Failed.answer("\(name)", \(arguments)) {
+                (\(closureParameters)) throws(\(handler).Failure) -> \(output) in
+                try await \(lowercasingFirst(handler)).\(handlerCall)\(end)
               }
 
         """
@@ -23,24 +33,26 @@ func serverText(_ schema: Schema, module: String, schemaFolder: String) -> Strin
     switch method.call {
     case .get:
       signedOut += comment + "  func \(function)() async throws(Failure)\(returned)\n"
-      answers += answer(".get, sent: verb", "()", "SignedOut", "\(function)()")
+      answers += answer(
+        arguments: ".get, sent: verb", closureParameters: "", handler: "SignedOut",
+        handlerCall: "\(function)()")
     case .signedOut(let input):
-      let (parameter, given, argument) =
-        input.map { ("_ input: API.\($0.name)", "input", "input") }
-        ?? ("", "(_: OneRPCWire.Nothing)", "")
+      let parameter = input.map { "_ input: API.\($0.name)" } ?? ""
       signedOut += comment + "  func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
       answers += answer(
-        ".post, sent: verb, body", given, "SignedOut", "\(function)(\(argument))")
+        arguments: ".post, sent: verb, body", closureParameters: bodyParameter(input),
+        handler: "SignedOut",
+        handlerCall: "\(function)(\(input == nil ? "" : "input"))")
     case .signedIn(let input):
-      let (parameter, given, argument) =
-        input.map { ("_ input: API.\($0.name), ", "input, caller", "input, ") }
-        ?? ("", "(_: OneRPCWire.Nothing, caller: SignedIn.Identity)", "")
+      let parameter = input.map { "_ input: API.\($0.name), " } ?? ""
       signedIn +=
         comment
         + "  func \(function)(\(parameter)as identity: Identity) async throws(Failure)\(returned)\n"
       answers += answer(
-        ".post, sent: verb, body, signedInCall", given, "SignedIn",
-        "\(function)(\(argument)as: caller)")
+        arguments: ".post, sent: verb, body, signedInCall",
+        closureParameters: bodyParameter(input) + ", caller: SignedIn.Identity",
+        handler: "SignedIn",
+        handlerCall: "\(function)(\(input == nil ? "" : "input, ")as: caller)")
     }
   }
   var out = header(schemaFolder: schemaFolder)

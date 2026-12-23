@@ -44,7 +44,7 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
     switch Failed.method(at: path, under: API.pathPrefix) {
     case "PutNote":
       return try await Failed.answer("PutNote", .post, sent: verb, body, signedInCall) {
-        input, caller throws(SignedIn.Failure) in
+        (input: API.PutNote.Input, caller: SignedIn.Identity) throws(SignedIn.Failure) -> API.PutNote.Output in
         try await signedIn.putNote(input, as: caller)
       }
     default:
@@ -189,7 +189,8 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     return try await handled(method) { () throws(Failure) in try await handler(input) }
   }
 
-  /// A signed-in POST's: signedInCall stands around the reading of the body and the handler.
+  /// A signed-in POST's: signedInCall stands around the reading of the body, the handler and the writing of
+  /// its output.
   nonisolated(nonsending) static func answer<
     Input: Decodable & Sendable, Output: Encodable & Sendable, Identity: Sendable
   >(
@@ -258,5 +259,5 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
   }
 }
 
-/// What the handler of a method with no output gives, written as {}.
+/// The output of a method that has none, written as {}.
 private struct OneRPCNoOutput: Encodable {}
