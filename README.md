@@ -77,11 +77,11 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.23.0"))],
+  dependencies: [.package(url: "https://github.com/at-least/one-rpc.git", .upToNextMinor(from: "0.23.0"))],
   targets: [
     .target(name: "API"),
     .target(name: "APIServer", dependencies: ["API"]),
-    .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "OneRPC")]),
+    .executableTarget(name: "generate", dependencies: [.product(name: "OneRPC", package: "one-rpc")]),
     .testTarget(name: "GenerateTests", dependencies: ["generate"]),
   ]
 )

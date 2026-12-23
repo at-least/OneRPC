@@ -48,10 +48,10 @@ func consumerFiles(_ files: [String: String], dependingOn checkout: String) thro
     throw Refused("README.md has no code block of: \(missing.joined(separator: ", "))")
   }
   let dependency =
-    #/\.package\(url: "https://github\.com/at-least/OneRPC\.git", \.upToNextMinor\(from: "[0-9.]*"\)\)/#
+    #/\.package\(url: "https://github\.com/at-least/one-rpc\.git", \.upToNextMinor\(from: "[0-9.]*"\)\)/#
   guard let manifest = files["Package.swift"], manifest.contains(dependency) else {
     throw Refused(
-      "README.md's Package.swift has no line .package(url: \"https://github.com/at-least/OneRPC.git\", "
+      "README.md's Package.swift has no line .package(url: \"https://github.com/at-least/one-rpc.git\", "
         + ".upToNextMinor(from: \"<version>\")) to point at this checkout")
   }
   var pointed = files

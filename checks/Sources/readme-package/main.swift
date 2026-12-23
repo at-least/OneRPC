@@ -20,14 +20,14 @@ func readmePackagePasses(root: String) throws {
   let files = FileManager.default
   let blocks = try consumerFiles(
     consumerFiles(readme: try String(contentsOfFile: "\(root)/README.md", encoding: .utf8)),
-    dependingOn: "../OneRPC")
+    dependingOn: "../one-rpc")
   let consumer = "\(root)/.build/readme/server"
   try files.createDirectory(atPath: consumer, withIntermediateDirectories: true)
   for name in try files.contentsOfDirectory(atPath: consumer) where name != ".build" {
     try files.removeItem(atPath: "\(consumer)/\(name)")
   }
   // a package is known by its folder's name
-  let link = "\(root)/.build/readme/OneRPC"
+  let link = "\(root)/.build/readme/one-rpc"
   try? files.removeItem(atPath: link)
   try files.createSymbolicLink(atPath: link, withDestinationPath: root)
   for (name, text) in blocks {
