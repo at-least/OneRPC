@@ -69,65 +69,108 @@ func lowercasingFirst(_ name: String) -> String {
 }
 
 func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
-  let faults = faults(of: config)
-  guard faults.isEmpty else {
-    throw Refusal(faults.map { Fault($0) })
+  do throws(Wrongs) {
+    return try check(config)
+  } catch {
+    throw Refusal(error.texts.map { Fault($0) })
   }
-  return CheckedConfig(
-    pathPrefix: config.version + "/", schemaFolder: "Schema/\(config.version)/",
-    apiPath: "Sources/\(config.module)/" + apiFileName,
-    kotlin: config.kotlin.map {
-      (
-        $0.sourceRoot + packageNames($0.package).map { $0 + "/" }.joined() + kotlinFileName,
-        $0.package, $0.visibility
-      )
-    },
-    typeScriptPath: config.typeScript.map { $0.folder + typeScriptFileName },
-    server: config.server.map {
-      ($0.sourceRoot + "\(config.module)Server/" + serverFileName, config.module)
-    })
 }
 
 /// Each value's first fault, in the order the Config declares them.
 func faults(of config: Config) -> [String] {
-  let slots: [String?] = [
-    versionFault(config.version),
-    moduleFault(config.module),
-    config.kotlin.flatMap {
-      folderFault(
-        $0.sourceRoot, in: "kotlin.sourceRoot",
-        write: "the Kotlin source root, \"android/app/src/main/java/\""
-      )
-    },
-    config.kotlin.flatMap { packageFault($0.package) },
-    config.typeScript.flatMap {
-      folderFault(
-        $0.folder, in: "typeScript.folder",
+  do throws(Wrongs) {
+    _ = try check(config)
+    return []
+  } catch {
+    return error.texts
+  }
+}
+
+private struct Wrongs: Error {
+  let texts: [String]
+}
+
+/// What generate uses of a Config, made of what each value's check gives.
+private func check(_ config: Config) throws(Wrongs) -> CheckedConfig {
+  var faults: [String] = []
+  func result<Value>(of check: () throws(Wrong) -> Value) -> Result<Value, Wrong> {
+    do throws(Wrong) {
+      return .success(try check())
+    } catch {
+      faults.append(error.text)
+      return .failure(error)
+    }
+  }
+  // every value is checked before the first is used, so that each one's fault is told
+  let version = result { () throws(Wrong) in try checkedVersion(config.version) }
+  let module = result { () throws(Wrong) in try checkedModule(config.module) }
+  let kotlin = config.kotlin.map { kotlin in
+    (
+      sourceRoot: result { () throws(Wrong) in
+        try checkedFolder(
+          kotlin.sourceRoot, in: "kotlin.sourceRoot",
+          write: "the Kotlin source root, \"android/app/src/main/java/\"")
+      },
+      packageNames: result { () throws(Wrong) in try packageNames(kotlin.package) },
+      visibility: kotlin.visibility
+    )
+  }
+  let typeScriptFolder = config.typeScript.map { typeScript in
+    result { () throws(Wrong) in
+      try checkedFolder(
+        typeScript.folder, in: "typeScript.folder",
         write: "the folder of the web app's source the file goes in, \"web/src/api/\"")
-    },
-    config.server.flatMap {
-      folderFault(
-        $0.sourceRoot, in: "server.sourceRoot",
+    }
+  }
+  let serverSourceRoot = config.server.map { server in
+    result { () throws(Wrong) in
+      try checkedFolder(
+        server.sourceRoot, in: "server.sourceRoot",
         write: "the folder of the server package's modules, \"Sources/\"")
-    },
-  ]
-  return slots.compactMap { $0 }
+    }
+  }
+  let checked = Result { () throws(Wrong) in
+    let version = try version.get()
+    let module = try module.get()
+    return CheckedConfig(
+      pathPrefix: version + "/", schemaFolder: "Schema/\(version)/",
+      apiPath: "Sources/\(module)/" + apiFileName,
+      kotlin: try kotlin.map { kotlin throws(Wrong) in
+        let names = try kotlin.packageNames.get()
+        return (
+          try kotlin.sourceRoot.get() + names.map { $0 + "/" }.joined() + kotlinFileName,
+          names.joined(separator: "."), kotlin.visibility
+        )
+      },
+      typeScriptPath: try typeScriptFolder.map { folder throws(Wrong) in
+        try folder.get() + typeScriptFileName
+      },
+      server: try serverSourceRoot.map { sourceRoot throws(Wrong) in
+        (try sourceRoot.get() + "\(module)Server/" + serverFileName, module)
+      })
+  }
+  guard case .success(let checked) = checked, faults.isEmpty else {
+    throw Wrongs(texts: faults)
+  }
+  return checked
 }
 
 /// A folder's name, and the first folder of every path the server answers.
-private func versionFault(_ version: String) -> String? {
+private func checkedVersion(_ version: String) throws(Wrong) -> String {
   if version.isEmpty || version == "." || version == ".."
     || !version.unicodeScalars.allSatisfy({
       identifierCharacters.contains($0) || $0 == "-" || $0 == "."
     })
   {
-    return
-      "version \"\(version)\" is no folder's name of letters, digits, - _ and .; write the API's version, \"v1\", whose schema is Schema/v1/"
+    throw Wrong(
+      text:
+        "version \"\(version)\" is no folder's name of letters, digits, - _ and .; write the API's version, \"v1\", whose schema is Schema/v1/"
+    )
   }
-  return nil
+  return version
 }
 
-private func moduleFault(_ module: String) -> String? {
+private func checkedModule(_ module: String) throws(Wrong) -> String {
   let wrong =
     if !isIdentifier(module) {
       "is not a module's name, a letter then letters, digits and _"
@@ -136,27 +179,39 @@ private func moduleFault(_ module: String) -> String? {
     } else {
       String?.none
     }
-  return wrong.map {
-    "module \"\(module)\" \($0); write the module that compiles \(apiFileName), \"API\", at Sources/API/"
+  if let wrong {
+    throw Wrong(
+      text:
+        "module \"\(module)\" \(wrong); write the module that compiles \(apiFileName), \"API\", at Sources/API/"
+    )
   }
+  return module
 }
 
 /// A folder relative to the root, which it may leave: ../android/app/src/main/java/.
-private func folderFault(_ written: String, in value: String, write: String) -> String? {
+private func checkedFolder(_ written: String, in value: String, write: String) throws(Wrong)
+  -> String
+{
   if written.isEmpty {
-    return "\(value) is \"\"; write \(write)"
+    throw Wrong(text: "\(value) is \"\"; write \(write)")
   }
   if written.utf8.first == UInt8(ascii: "/") {
-    return
-      "\(value) \"\(written)\" begins with /, and a folder is read from the root, which it may leave with ../; write \(write)"
+    throw Wrong(
+      text:
+        "\(value) \"\(written)\" begins with /, and a folder is read from the root, which it may leave with ../; write \(write)"
+    )
   }
   guard endsByBytes(written, in: "/") else {
-    return "\(value) \"\(written)\" does not end in /; write \(write)"
+    throw Wrong(text: "\(value) \"\(written)\" does not end in /; write \(write)")
   }
   let plain = plainFolder(written)
-  return written == plain
-    ? nil
-    : "\(value) \"\(written)\" is another spelling of \"\(plain)\", and a folder is written one way; write \"\(plain)\""
+  guard written == plain else {
+    throw Wrong(
+      text:
+        "\(value) \"\(written)\" is another spelling of \"\(plain)\", and a folder is written one way; write \"\(plain)\""
+    )
+  }
+  return written
 }
 
 /// Whether text ends in end as a file system and a compiler read it. hasSuffix compares Characters, and a letter such as
@@ -180,17 +235,20 @@ private func plainFolder(_ written: String) -> String {
   return steps.isEmpty ? "./" : steps.map { $0 + "/" }.joined()
 }
 
-private func packageFault(_ package: String) -> String? {
+private func packageNames(_ package: String) throws(Wrong) -> [String] {
   if package.isEmpty {
-    return "kotlin.package is \"\"; write the package \(kotlinFileName) declares, \"app.api\""
+    throw Wrong(
+      text:
+        "kotlin.package is \"\"; write the package \(kotlinFileName) declares, \"app.api\"")
   }
-  return packageNames(package).allSatisfy { isIdentifier($0) && !kotlinKeywords.contains($0) }
-    ? nil
-    : "kotlin.package \"\(package)\" is not names joined by dots, \"app.api\", each a letter then letters, digits and _, and no word Kotlin reserves"
-}
-
-private func packageNames(_ package: String) -> [String] {
-  package.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+  let names = package.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+  guard names.allSatisfy({ isIdentifier($0) && !kotlinKeywords.contains($0) }) else {
+    throw Wrong(
+      text:
+        "kotlin.package \"\(package)\" is not names joined by dots, \"app.api\", each a letter then letters, digits and _, and no word Kotlin reserves"
+    )
+  }
+  return names
 }
 
 private let apiFileName = "API.generated.swift"

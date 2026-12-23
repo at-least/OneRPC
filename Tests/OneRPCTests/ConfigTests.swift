@@ -158,6 +158,20 @@ struct ConfigTests {
       ])
   }
 
+  /// A folder with several faults is refused by the first of them, in this order.
+  @Test(arguments: [
+    ("/./web", "begins with /, and a folder is read from the root, which it may leave with ../"),
+    ("./web", "does not end in /"),
+  ])
+  func aFolderIsRefusedByItsFirstFaultAlone(written: String, fault: String) {
+    var config = config()
+    config.typeScript = TypeScript(folder: written)
+    #expect(
+      faults(of: config) == [
+        "typeScript.folder \"\(written)\" \(fault); write the folder of the web app's source the file goes in, \"web/src/api/\""
+      ])
+  }
+
   /// Two spellings of one folder would be two files to what compares their paths, and one on the disk.
   @Test(arguments: [
     ("./web/", "web/"), ("web//", "web/"), ("src/../web/", "web/"), ("web/./api/", "web/api/"),

@@ -139,14 +139,21 @@ struct EnumCase {
   let held: [Held]
   let place: SchemaPlace
 
-  /// The string on the wire; nil for a raw value that is no plain string.
-  var value: String? {
+  /// The string on the wire.
+  func wireString() throws(Wrong) -> String {
     switch rawValue {
-    case .none: name
-    case .string(let value, written: _): value
-    case .other: nil
+    case .none: return name
+    case .string(let value, written: _): return value
+    case .other(written: let raw):
+      throw Wrong(
+        text:
+          "has the raw value \(raw); write one string literal with no backslash and no interpolation"
+      )
     }
   }
+
+  /// The string on the wire; nil for a raw value that is no plain string.
+  var value: String? { try? wireString() }
 
   /// What stands between a case's parentheses; isPlain for a type alone, with no label and no default.
   struct Held {

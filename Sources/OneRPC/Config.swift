@@ -118,3 +118,8 @@ struct Fault: Equatable {
     text = "\(place):\(column.map { "\($0):" } ?? "") \(what)"
   }
 }
+
+/// Why a check gives nothing of a value, thrown in its place.
+struct Wrong: Error {
+  let text: String
+}

@@ -1935,6 +1935,24 @@ struct GenerateTests {
       kotlin(held: ["Kind"], ["A.swift": source]) == "OneRPC: \(fixtureFolder)A.swift:1: \(want)")
   }
 
+  /// Each case's first fault alone, in the cases' order: all on one line, where the order they are found in is the order
+  /// they are told in. A case with a fault has no wire value for another to have too.
+  @Test func eachCaseOfKnownValuesHasItsFirstFaultToldInTheCasesOrder() {
+    let source =
+      "enum Kind: String { case A = \"\", known = \"\\(1)\", b = \"x\", c = \"\\(1)\", d = \"x\", e = \"\", f = \"$\", g = \"$\", h = \"x\" }"
+    #expect(
+      kotlin(held: ["Kind"], ["A.swift": source]) == """
+        OneRPC: \(fixtureFolder)A.swift:1: Kind.A is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _
+        OneRPC: \(fixtureFolder)A.swift:1: Kind.known is a case; the generated type has a list known of its own, so give it another name and write its wire value beside it (case name = "known")
+        OneRPC: \(fixtureFolder)A.swift:1: Kind.c has the raw value "\\(1)"; \(Self.onePlainString)
+        OneRPC: \(fixtureFolder)A.swift:1: Kind.b and Kind.d have one wire value, "x"; take one out
+        OneRPC: \(fixtureFolder)A.swift:1: Kind.e has the wire value "", which is no value; take the case out, and write a field that may have none as Kind?
+        OneRPC: \(fixtureFolder)A.swift:1: Kind.f has the wire value "$", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same
+        OneRPC: \(fixtureFolder)A.swift:1: Kind.g has the wire value "$", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same
+        OneRPC: \(fixtureFolder)A.swift:1: Kind.b and Kind.h have one wire value, "x"; take one out
+        """)
+  }
+
   @Test(arguments: [
     (
       "enum Put: SignedIn {\n  struct Input { var kind: Kind }\n  enum Kind: String { case a }\n  struct Output {}\n}",
@@ -2614,6 +2632,26 @@ struct GenerateTests {
       refusal(of: withKotlin(), schema: ["A.swift": source("Either?")], errorBody: true)
         .contains("with no list between, and a Swift struct cannot hold itself; hold it in a list"))
     _ = try generate(withKotlin(), schema: ["A.swift": source("[Either]")])
+  }
+
+  /// Each case's first fault alone, in the cases' order, after the faults of the structs they hold: all on one line, where
+  /// the order they are found in is the order they are told in.
+  @Test func eachCaseOfAnEnumOfStructsHasItsFirstFaultToldInTheCasesOrder() {
+    let source =
+      "enum Either { case B(of: A) = 1, none(A, A), c = 1, d(of: A, A) = \"x\", e(of: A, A), f(of: [A]), g([A]), h(Kind), i(A), j(B) }; struct A { var Id: Int }; enum Kind: String { case k }; enum Put: SignedIn { struct Input { var either: Either; var kind: Kind }; struct Output {} }"
+    #expect(
+      refusal(of: withKotlin(), schema: ["A.swift": source], errorBody: true) == """
+        OneRPC: \(fixtureFolder)A.swift:1: A.Id begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (case id = "Id")
+        OneRPC: \(fixtureFolder)A.swift:1: Either.B is no name of a case in both languages; begin it with a small letter a to z, then ASCII letters, digits and _
+        OneRPC: \(fixtureFolder)A.swift:1: Either.none is a case; Swift reads .none of an optional field as the optional's own, so give it another name
+        OneRPC: \(fixtureFolder)A.swift:1: Either.c has the raw value 1; its JSON key is its name, so take the raw value out
+        OneRPC: \(fixtureFolder)A.swift:1: Either.d has the raw value "x"; its JSON key is its name, so take the raw value out
+        OneRPC: \(fixtureFolder)A.swift:1: Either.e holds 2 values; hold them in the fields of one schema struct, case e(Struct)
+        OneRPC: \(fixtureFolder)A.swift:1: Either.f is written with more than its struct's type; write case f([A]) alone
+        OneRPC: \(fixtureFolder)A.swift:1: Either.g holds [A], which is no schema struct; hold it in a field of one, case g(Struct)
+        OneRPC: \(fixtureFolder)A.swift:1: Either.h holds Kind, which is an enum; hold it in a field of a schema struct, case h(Struct)
+        OneRPC: \(fixtureFolder)A.swift:1: Either.j holds B, and no schema struct B is declared; declare struct B { var field: Type }
+        """)
   }
 
   /// The enum beside it may hold B, whatever the fault of the file that would declare it.

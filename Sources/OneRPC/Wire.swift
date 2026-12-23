@@ -646,20 +646,20 @@ private struct Walk {
     }
     var values: [KnownValue] = []
     for written in cases {
-      let qualifiedName = "\(name).\(written.name)"
-      if let fault = constantFault(of: written, beside: cases) ?? valueFault(of: written, in: name)
-      {
-        refuse("\(qualifiedName) \(fault)", at: written.place)
-      } else if let value = written.value {
+      do throws(Wrong) {
+        let constant = try constantName(of: written, beside: cases)
+        let value = try checkedValue(of: written, in: name)
         if let other = values.first(where: { $0.wireValue == value }) {
           refuse(
-            "\(name).\(other.name) and \(qualifiedName) have one wire value, \"\(value)\"; take one out",
+            "\(name).\(other.name) and \(name).\(constant) have one wire value, \"\(value)\"; take one out",
             at: written.place)
         }
         values.append(
           KnownValue(
-            name: written.name, comment: written.comment, isEscaped: written.isEscaped,
+            name: constant, comment: written.comment, isEscaped: written.isEscaped,
             wireValue: value))
+      } catch {
+        refuse("\(name).\(written.name) \(error.text)", at: written.place)
       }
     }
     return values
@@ -669,70 +669,87 @@ private struct Walk {
   private mutating func choiceCases(of cases: [EnumCase], in declaration: StructDeclaration)
     -> [ChoiceCase]
   {
-    cases.compactMap { written in
-      let qualifiedName = "\(declaration.name).\(written.name)"
-      if let fault = choiceNameFault(of: written) ?? heldFault(of: written) {
-        refuse("\(qualifiedName) \(fault)", at: written.place)
-        return nil
+    var found: [ChoiceCase] = []
+    for written in cases {
+      do throws(Wrong) {
+        let name = try choiceName(of: written)
+        guard let structure = try heldStructure(of: written) else { continue }
+        found.append(
+          ChoiceCase(
+            name: name, comment: written.comment, isEscaped: written.isEscaped,
+            structure: structure))
+      } catch {
+        refuse("\(declaration.name).\(written.name) \(error.text)", at: written.place)
       }
-      guard case .named(let name)? = written.held.first?.quoted.type,
-        let held = declared[.shared(name)]
-      else {
-        return nil
-      }
-      return ChoiceCase(
-        name: written.name, comment: written.comment, isEscaped: written.isEscaped,
-        structure: held.name.own)
     }
+    return found
   }
 
-  private func choiceNameFault(of written: EnumCase) -> String? {
-    if !isConstantName(written.name) {
-      return
-        "is no name of a case in both languages; begin it with a small letter a to z, then ASCII letters, digits and _"
+  private func choiceName(of written: EnumCase) throws(Wrong) -> String {
+    guard isConstantName(written.name) else {
+      throw Wrong(
+        text:
+          "is no name of a case in both languages; begin it with a small letter a to z, then ASCII letters, digits and _"
+      )
     }
-    return swiftsOwnName(written.name).map { "is a case; \($0), so give it another name" }
+    if let own = swiftsOwnName(written.name) {
+      throw Wrong(text: "is a case; \(own), so give it another name")
+    }
+    return written.name
   }
 
-  /// nil too for a type that a declaration with a fault of its own may declare.
-  private func heldFault(of written: EnumCase) -> String? {
-    let name = written.name
-    let own = written.isEscaped ? "`\(name)`" : name
+  /// The struct's name as its declaration spells it; nil for one that a declaration with a fault of its own may declare.
+  private func heldStructure(of written: EnumCase) throws(Wrong) -> String? {
+    let own = written.isEscaped ? "`\(written.name)`" : written.name
     let example = "case \(own)(Struct)"
     switch written.rawValue {
     case .none: break
     case .string(_, written: let raw), .other(written: let raw):
-      return "has the raw value \(raw); its JSON key is its name, so take the raw value out"
+      throw Wrong(
+        text: "has the raw value \(raw); its JSON key is its name, so take the raw value out")
     }
     guard let held = written.held.first else {
-      return
-        "holds nothing; each case holds one schema struct, \(example), one with no fields where there is nothing to say"
+      throw Wrong(
+        text:
+          "holds nothing; each case holds one schema struct, \(example), one with no fields where there is nothing to say"
+      )
     }
     if written.held.count > 1 {
-      return
-        "holds \(written.held.count) values; hold them in the fields of one schema struct, \(example)"
+      throw Wrong(
+        text:
+          "holds \(written.held.count) values; hold them in the fields of one schema struct, \(example)"
+      )
     }
+    let text = held.quoted.text
     guard held.isPlain else {
-      return
-        "is written with more than its struct's type; write case \(own)(\(held.quoted.text)) alone"
+      throw Wrong(
+        text: "is written with more than its struct's type; write case \(own)(\(text)) alone")
     }
     if held.quoted.type == .methodPart {
-      return "holds \(held.quoted.text)\(methodsOwn)"
+      throw Wrong(text: "holds \(text)\(methodsOwn)")
     }
     guard case .named(let type) = held.quoted.type else {
-      return
-        "holds \(held.quoted.text), which is no schema struct; hold it in a field of one, \(example)"
+      throw Wrong(
+        text: "holds \(text), which is no schema struct; hold it in a field of one, \(example)")
     }
     if let found = declared[.shared(type)] {
-      return found.named == .structure
-        ? nil : "holds \(type), which is an enum; hold it in a field of a schema struct, \(example)"
+      guard found.named == .structure else {
+        throw Wrong(
+          text: "holds \(type), which is an enum; hold it in a field of a schema struct, \(example)"
+        )
+      }
+      return found.name.own
     }
     if Part(rawValue: type) != nil || methodNames.contains(type) {
-      return "holds \(type)\(methodsOwn)"
+      throw Wrong(text: "holds \(type)\(methodsOwn)")
     }
-    return read.lacks(.structure(type))
-      ? "holds \(type), and no schema struct \(type) is declared; declare struct \(type) { var field: Type }"
-      : nil
+    if read.lacks(.structure(type)) {
+      throw Wrong(
+        text:
+          "holds \(type), and no schema struct \(type) is declared; declare struct \(type) { var field: Type }"
+      )
+    }
+    return nil
   }
 
   /// Why a function of this name is not the method's alone: the language calls it with no one asking, or calls another
@@ -755,7 +772,8 @@ private struct Walk {
     }
   }
 
-  private func constantFault(of written: EnumCase, beside cases: [EnumCase]) -> String? {
+  private func constantName(of written: EnumCase, beside cases: [EnumCase]) throws(Wrong) -> String
+  {
     let value = written.value ?? written.name
     let other = freeName(beside: cases.map(\.name))
     let wireValue = { (name: String, comma: String) in
@@ -766,12 +784,15 @@ private struct Walk {
       let small = lowercasingFirst(written.name)
       let isFree =
         isConstantName(small) && constantsOwn(small) == nil && !cases.contains { $0.name == small }
-      return
-        "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _\(wireValue(isFree ? caseName(small) : other, ","))"
+      throw Wrong(
+        text:
+          "is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _\(wireValue(isFree ? caseName(small) : other, ","))"
+      )
     }
-    return constantsOwn(written.name).map {
-      "is a case; \($0), so give it another name\(wireValue(other, ""))"
+    if let own = constantsOwn(written.name) {
+      throw Wrong(text: "is a case; \(own), so give it another name\(wireValue(other, ""))")
     }
+    return written.name
   }
 
   private func constantsOwn(_ name: String) -> String? {
@@ -787,22 +808,22 @@ private struct Walk {
       && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
   }
 
-  private func valueFault(of written: EnumCase, in name: String) -> String? {
-    let value: String
-    switch written.rawValue {
-    case .none: value = written.name
-    case .string(let string, written: _): value = string
-    case .other(written: let raw):
-      return
-        "has the raw value \(raw); write one string literal with no backslash and no interpolation"
-    }
+  /// The string on the wire.
+  private func checkedValue(of written: EnumCase, in name: String) throws(Wrong) -> String {
+    let value = try written.wireString()
     if value.isEmpty {
-      return
-        "has the wire value \"\", which is no value; take the case out, and write a field that may have none as \(name)?"
+      throw Wrong(
+        text:
+          "has the wire value \"\", which is no value; take the case out, and write a field that may have none as \(name)?"
+      )
     }
-    return cannotStandBetweenQuotes(value)
-      ? "has the wire value \"\(value)\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same"
-      : nil
+    if cannotStandBetweenQuotes(value) {
+      throw Wrong(
+        text:
+          "has the wire value \"\(value)\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same"
+      )
+    }
+    return value
   }
 
   /// Whether a text between plain quotes is another text, in Swift or in Kotlin, or does not compile: Swift takes a tab
@@ -831,13 +852,10 @@ private struct Walk {
       return nil
     }
     let jsonName: String
-    switch key.rawValue {
-    case .none: jsonName = key.name
-    case .string(let string, written: _): jsonName = string
-    case .other(written: let raw):
-      refuse(
-        "\(field)'s case in CodingKeys has the raw value \(raw); write one string literal with no backslash and no interpolation",
-        at: place)
+    do throws(Wrong) {
+      jsonName = try key.wireString()
+    } catch {
+      refuse("\(field)'s case in CodingKeys \(error.text)", at: place)
       return nil
     }
     if jsonName.isEmpty || cannotStandBetweenQuotes(jsonName) {
