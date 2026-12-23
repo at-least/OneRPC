@@ -14,7 +14,7 @@ let package = Package(
   name: "onerpc-checks",
   platforms: [.macOS(.v15)],
   dependencies: [
-    .package(url: "https://github.com/at-least/process-runner.git", exact: "0.8.1")
+    .package(url: "https://github.com/at-least/process-runner.git", exact: "0.9.0")
   ],
   targets: [
     .executableTarget(
