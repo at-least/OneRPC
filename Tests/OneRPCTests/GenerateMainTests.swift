@@ -143,7 +143,8 @@ struct GenerateMainTests {
     #expect(kotlin.contains("\npackage com.example.api\n"))
   }
 
-  /// é in its two spellings is one String and, on Linux, two files. They are read in one order wherever the schema is.
+  /// é in its two spellings is one String and, on Linux, two files, which are both read, in one order whatever order the
+  /// folder gives them in. A Mac's file system holds the two names as one file, so this test is Linux's.
   @Test func twoSchemaFilesWhoseNamesAreOneTextToSwiftAreBothRead() throws {
     let project = try Project()
     for (name, method) in [("\u{E9}", "Second"), ("e\u{301}", "First")] {
