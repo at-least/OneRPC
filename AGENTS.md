@@ -42,6 +42,25 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
 - `checks/`: what the gate runs of this repository's own that `one-gate.json` cannot say, a package of its own, so that a
   project which takes OneRPC does not resolve what it depends on.
 
+## What is decided of the design
+
+Each of these stands until the owner of the repository changes it. A project that asks for one is answered with it, and
+what is new about its case is put to the owner.
+
+- What one project alone needs waits until a second one needs it: one project's need is no design. Waiting so: a public
+  function from a `Date` to the milliseconds the wire has; one type for Swift's signed-in and signed-out transports; a
+  client call that blocks; words for a type of a project's own that takes two shapes, a string or a list, which
+  `whyUnread` tells as `expected an array`.
+- A schema declares shapes and no rules of values, which are the server's and change more often than a released API may.
+  Refused for that: formats (a UUID, a calendar date, a phone number, base64, an integer of 32 bits), a limit of a body's
+  size, and a place for a fraction in an integer field.
+- The limit of a request's body and its timeout are the HTTP server's, and `oneRPCAnswer` has neither. OneRPC gives no
+  client for tests that is both transports.
+- `Int` and `Int64` have 64 bits and are not narrowed for JavaScript, as that would take from Swift and Kotlin what only
+  TypeScript lacks. `Int64` as a `bigint` could come later with no change of the wire.
+- Where a name of OneRPC's may meet a schema's, OneRPC's is changed. A schema's name is refused only for what a language
+  itself takes: a rule that forbids a name makes every project pay for a common name of ours.
+
 ## After a change of the runtime or of a writer
 
 `swift test` fails while `Runtime.generated.swift` or a generated file under `integration/` is stale. `ONERPC_UPDATE=1
@@ -68,6 +87,10 @@ mini, by its `one-gate test-main`.
 
 ## A version's tag
 
+- A version is tagged as soon as `one-gate passed` names both systems for main's commit. Nobody is asked first; the owner
+  is told afterwards, with what each project changes.
+- Each text a message gives as old or new is printed at both versions before the tag, and never taken from the code
+  alone: a pushed tag is not reworded.
 - The message of a version's tag says whether the wire changed, what is sent or read: "The wire is as in 0.21.1", or
   each request and answer that differs. It also says what a project changes to move up, and gives each refusal and each
   `why` whose text changed, old and new, as projects' tests compare those texts.
