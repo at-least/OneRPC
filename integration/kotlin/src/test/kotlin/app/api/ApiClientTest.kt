@@ -792,10 +792,11 @@ class ApiClientTest {
     }
 
     /**
-     * A key can name the place, as oneRPCWhyUnread's comment tells, and nothing of what is there.
+     * A bound of oneRPCWhyUnread, which its comment tells: such a key in a Map<String, …> can name
+     * the place alone, where what is refused is no enum class's constant.
      */
     @Test
-    fun aKeyOfAMapWrittenAsTheLibrarysPathNamesNoKindAndNoMissingKey() {
+    fun aStringKeyOfAMapWrittenAsTheLibrarysPathNamesNoKindAndNoMissingKey() {
         for (end in listOf("[", """\n""", """\nJSON input:""")) {
             for (value in listOf("5", "{}")) {
                 val text = """{"tracks":{"x at path: $.name$end":$value},"name":7}"""
@@ -994,7 +995,8 @@ class ApiClientTest {
     /**
      * A bound of oneRPCWhyUnread, which its comment tells, and nothing wanted: the library quotes
      * the value before the path, or the key in it, and what follows "JSON input:" is not looked at.
-     * Of such a value a kind is told too, of what stands at the place it names.
+     * Of such a value a kind there is told too, though it was not refused, and of such a key where
+     * an enum class's constant is refused, the key itself or a value under it.
      */
     @Test
     fun ofAClassTheAppWroteAValueOrAKeyWrittenAsTheLibrarysPathNamesThePlace() {
@@ -1013,7 +1015,24 @@ class ApiClientTest {
                 serializer<Prices>(),
             ),
         )
+        // the library's own path has no colon where it refuses a constant: the 7 was not refused
+        for (text in
+            listOf(
+                """{"names":{"at path: $.name\n":"a"},"name":7}""",
+                """{"themes":{"at path: $.name\n":"GREY"},"name":7}""",
+            )) {
+            val notRefused = OneRPCMisfit("name", "expected a string, found a number")
+            assertEquals(text, notRefused, whyUnread(text, serializer<Palette>()))
+        }
     }
+
+    /** An enum class's constants are the keys of one Map and the values of the other. */
+    @Serializable
+    private data class Palette(
+        val names: Map<Theme, String> = emptyMap(),
+        val themes: Map<String, Theme> = emptyMap(),
+        val name: String = "",
+    )
 
     @Test
     fun aJsonElementsPathIsTheLibrarysWhichBeginsAtTheInnermostObject() {

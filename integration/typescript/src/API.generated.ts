@@ -367,10 +367,14 @@ const write = {
     if (typeof value === "string") {
       return write.text(value);
     }
-    if (isFields(value) && typeof value.unknown === "string") {
+    if (isFields(value) && "unknown" in value) {
       return write.text(value.unknown);
     }
     throw expected("a string", value);
+  },
+  /** What a value is refused with whose kind is none of the cases, which the types keep out of typed code alone. */
+  noneOf: (cases: readonly string[]): OneRPCWireError => {
+    return unfit(`an object with one of the kinds (${cases.join(", ")})`, "none of them");
   },
 };
 
@@ -1607,6 +1611,8 @@ function Attachment$write(value: Attachment): string {
       return write.fields([write.field(value.kind, value.value, Extra$write)]);
     case "encode":
       return write.fields([write.field(value.kind, value.value, Extra$write)]);
+    default:
+      throw write.noneOf(["link", "photo", "shelves", "in", "init", "val", "hashValue", "serializer", "descriptor", "value", "encode"]);
   }
 }
 
@@ -1631,6 +1637,8 @@ function Inheritance$write(value: Inheritance): string {
       return write.fields([write.field(value.kind, value.value, Extra$write)]);
     case "valueOf":
       return write.fields([write.field(value.kind, value.value, Extra$write)]);
+    default:
+      throw write.noneOf(["toString", "constructor", "valueOf"]);
   }
 }
 

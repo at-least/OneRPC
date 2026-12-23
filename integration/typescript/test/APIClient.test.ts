@@ -31,6 +31,9 @@ const note: Note = {
 };
 const noteJSON =
   '{"id":"n","body":"b","pinned":true,"tags":[],"length":1,"revision":2,"edits":[],"flags":[],"words":3,"marks":[]}';
+/** The cases of Attachment. */
+const attachments = "link, photo, shelves, in, init, val, hashValue, serializer, descriptor, value, encode";
+
 const shelf = { name: "inbox", notes: [], weight: 0.5, heights: [], rows: [], slots: [] };
 const refusal = '{"code":"912345678","message":"call 912345678","retryAfter":1.5}';
 
@@ -170,8 +173,7 @@ test("anotherStatusThan200IsThrownAsTheErrorBody", async () => {
 
 test("anAnswerThatIsNotItsStatussIsThrownAsUnreadableWithItsPlaceAndPrintsNothingOfIt", async () => {
   const opened = "expected a time as the milliseconds since 1970, in the years -9999 to 9999";
-  const oneAttachment =
-    "expected an object with one of the keys (link, photo, shelves, in, init, val, hashValue, serializer, descriptor, value, encode)";
+  const oneAttachment = `expected an object with one of the keys (${attachments})`;
   const answers: readonly (readonly [status: number, body: string, why: string])[] = [
     [502, "912345678, a proxy's page", "the body: expected JSON"],
     [401, '{"message":"912345678"}', "code: missing"],
@@ -286,7 +288,7 @@ test("aValueThatIsNotWrittenIsToldWithTheKindFound", () => {
 
 // The same of a string and a boolean, which would be written as no JSON or as another kind. Typed code too can give
 // undefined: an index past an array's end has the type of its items.
-test("aStringOrABooleanThatIsNoneIsNotWrittenAndNotSent", async () => {
+test("aStringABooleanOrAnEnumOfStructsThatIsNoneIsNotWrittenAndNotSent", async () => {
   const values: readonly (readonly [value: unknown, found: string])[] = [
     [null, "null"],
     [undefined, "no value"],
@@ -329,6 +331,24 @@ test("aStringOrABooleanThatIsNoneIsNotWrittenAndNotSent", async () => {
       assert.equal(error.why, `note.${why}`);
       assert.ok(!printed(error).includes("912345678"), printed(error));
     }
+  }
+  // what stands where a value of a later server holds its string
+  for (const [value, found] of values.filter((kind) => kind[1] !== "a string")) {
+    const untyped = { ...origin, app: { unknown: value } };
+    const why = `app: expected a string, found ${found}`;
+    assert.throws(() => Reflect.apply(OneRPCJson.Origin.write, undefined, [untyped]), { message: why });
+  }
+  const signedOut = new OneRPCSignedOutClient(answering(200, "{}", sent));
+  const putDraft = async (untyped: object): Promise<void> => {
+    await Reflect.apply(async (input: never) => signedOut.putDraft(input), undefined, [untyped]);
+  };
+  for (const attachment of [{ kind: "912345678", value: {} }, { kind: undefined, value: {} }, { link: { url: "" } }]) {
+    const untyped = { note, weight: 1, attachment };
+    const why = `attachment: expected an object with one of the kinds (${attachments}), found none of them`;
+    assert.throws(() => Reflect.apply(OneRPCJson.PutDraft.Input.write, undefined, [untyped]), { message: why });
+    const error = await thrown(OneRPCUnwritableInput, putDraft(untyped));
+    assert.equal(error.why, why);
+    assert.ok(!printed(error).includes("912345678"), printed(error));
   }
   assert.deepEqual(sent, []);
 });

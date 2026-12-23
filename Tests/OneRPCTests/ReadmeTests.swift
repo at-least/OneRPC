@@ -169,7 +169,7 @@ private let noDifferences: [String: Set<String>] = [
     // thrown where a value is written, and taken for OneRPCUnwritableInput
     "a time is outside the years -9999 to 9999",
     // what the library's messages, a number and the compiler are read or told by
-    #"\nJSON input:"#, #"(?s).*? at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#,
+    #"\nJSON input:"#, #"(?s) at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#,
     "eE",
     "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?", "REDUNDANT_VISIBILITY_MODIFIER",
     // Swift's words too, which stand in a longer text of its own
@@ -179,12 +179,14 @@ private let noDifferences: [String: Set<String>] = [
     // the errors' names, and what one prints before its why
     "OneRPCWireError", "OneRPCUnwritableInput", "OneRPCRefused", "OneRPCUnreadableAnswer",
     "'s input is not written:",
+    // the field of an OneRPCUnknown, which write.known looks for
+    "unknown",
     // what typeof gives, and what `a ${typeof value}` is cut to: APIClient.test.ts alone holds found a bigint, and that
     // README.md tells of it is held by nobody
     "boolean", "number", "object", "string", "a",
     // Swift's words too, which stand in a longer text of its own, or which it makes of two
     "another number", "a number JSON can hold", "NaN or an infinity",
-    "an object with one of the keys (", "none of them", "more than one of them",
+    "an object with one of the keys (", "more than one of them",
   ],
 ]
 

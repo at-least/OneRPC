@@ -975,7 +975,8 @@ number is `a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number he
 character is told with its place, `name: a string with half of a character`, where Swift says `the body: not JSON, or a
 number its field cannot hold`. Of a value to write TypeScript says `an item never set` for a hole in an array and, where
 a string, a number or a boolean goes, `found no value` for `undefined` and `found a bigint` or the like, by the value's
-`typeof`. TypeScript's `why` is one text of both parts.
+`typeof`. An enum of structs whose `kind` is none of its cases is `expected an object with one of the kinds (google,
+apple), found none of them`. TypeScript's `why` is one text of both parts.
 
 ## The generated files
 

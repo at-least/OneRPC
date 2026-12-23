@@ -796,8 +796,7 @@ private fun Decoder.pathOfTheValueRead(): String =
     } catch (expected: IllegalArgumentException) {
         val message = expected.message.orEmpty().substringBefore("\nJSON input:")
         // kotlinx.serialization says element for a JsonElement before its 1.11
-        val path =
-            "(?s).*? at (?:path|element): ([$].*)".toRegex().find(message)?.groupValues?.get(1)
+        val path = "(?s) at (?:path|element): ([$].*)".toRegex().find(message)?.groupValues?.get(1)
         path?.let { " at path: $it" }.orEmpty()
     }
 
@@ -958,11 +957,12 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
  * Why [body] was not read, of the [error] that OneRPCJson.decodeFromString threw for it with
  * [serializer]: what a call's [OneRPCUnreadableAnswer] says of the same body. The error's own
  * message may hold the body, so a log takes this and never that message. It quotes nothing of the
- * body where [serializer] is of the schema's types; of a class the app wrote itself a value written
- * as the library's own path can name the place, and a kind there, and a key of a Map so written the
- * place alone. A value that holds "at path: $" and a [' after it looks like such a key, and is told
- * with its place and no kind. It is for a text alone: the path in an error of decodeFromJsonElement
- * begins at the innermost object.
+ * body where [serializer] is of the schema's types; of a class the app wrote itself, a value or a
+ * key of a Map that is written as the library's own path can name the place, and a kind there that
+ * was not refused; of a key in a Map<String, …> the place alone, where what is refused is no enum
+ * class's constant. A value that holds "at path: $" and a [' after it looks like such a key, and is
+ * told with its place and no kind. It is for a text alone: the path in an error of
+ * decodeFromJsonElement begins at the innermost object.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 public fun oneRPCWhyUnread(
@@ -1522,10 +1522,14 @@ const write = {
     if (typeof value === "string") {
       return write.text(value);
     }
-    if (isFields(value) && typeof value.unknown === "string") {
+    if (isFields(value) && "unknown" in value) {
       return write.text(value.unknown);
     }
     throw expected("a string", value);
+  },
+  /** What a value is refused with whose kind is none of the cases, which the types keep out of typed code alone. */
+  noneOf: (cases: readonly string[]): OneRPCWireError => {
+    return unfit(`an object with one of the kinds (${cases.join(", ")})`, "none of them");
   },
 };
 

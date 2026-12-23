@@ -235,7 +235,9 @@ private func functions(of choice: Choice) -> [String] {
     """
     function \(name)$write(value: \(name)): string {
       switch (value.kind) {
-    \(writes)  }
+    \(writes)    default:
+          throw write.noneOf([\(keys)]);
+      }
     }
 
     """,
