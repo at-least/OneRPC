@@ -1202,8 +1202,9 @@ export interface OneRPCUnknown {
 }
 
 /**
- * A text that is not read as a type of the schema, or a value JSON cannot hold. The message says where and what goes
- * there, shelves[0].name: expected a string, found a number, and quotes nothing of the value, which may hold a token.
+ * A text that is not read as a type of the schema, or a value to write that JSON cannot hold or that is of another kind
+ * than goes there. The message says where and what goes there, shelves[0].name: expected a string, found a number, and
+ * quotes nothing of the value, which may hold a token.
  */
 export class OneRPCWireError extends Error {
   readonly #path: string;
@@ -1233,7 +1234,7 @@ export abstract class OneRPCCallError extends Error {
   }
 }
 
-/** The input holds a value JSON cannot, and nothing was sent. */
+/** The input holds a value JSON cannot hold, or one of another kind than goes there, and nothing was sent. */
 export class OneRPCUnwritableInput extends OneRPCCallError {
   /** Where, and what: note.due: a time outside the years -9999 to 9999. */
   readonly why: string;
@@ -1458,10 +1459,17 @@ const read = {
 
 const write = {
   text: (value: string): string => {
-    return JSON.stringify(whole(value));
+    // the types do not keep out what untyped code gives, nor the undefined of an index past an array's end
+    if (typeof value === "string") {
+      return JSON.stringify(whole(value));
+    }
+    throw expected("a string", value);
   },
   flag: (value: boolean): string => {
-    return String(value);
+    if (typeof value === "boolean") {
+      return String(value);
+    }
+    throw expected("true or false", value);
   },
   whole: (value: number): string => {
     if (Number.isSafeInteger(value)) {
@@ -1511,7 +1519,13 @@ const write = {
     return (value) => (value === undefined ? "null" : to(value));
   },
   known: (value: string | OneRPCUnknown): string => {
-    return write.text(typeof value === "string" ? value : value.unknown);
+    if (typeof value === "string") {
+      return write.text(value);
+    }
+    if (isFields(value) && typeof value.unknown === "string") {
+      return write.text(value.unknown);
+    }
+    throw expected("a string", value);
   },
 };
 

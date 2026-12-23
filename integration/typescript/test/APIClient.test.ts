@@ -269,6 +269,55 @@ test("aValueThatIsNotWrittenIsToldWithTheKindFound", () => {
   });
 });
 
+// The same of a string and a boolean, which would be written as no JSON or as another kind. Typed code too can give
+// undefined: an index past an array's end has the type of its items.
+test("aStringOrABooleanThatIsNoneIsNotWrittenAndNotSent", async () => {
+  const values: readonly (readonly [value: unknown, found: string])[] = [
+    [null, "null"],
+    [undefined, "no value"],
+    ["912345678", "a string"],
+    [912345678, "a number"],
+    [1.5, "a number"],
+    [NaN, "a number"],
+    [912345678n, "a bigint"],
+    [Symbol("912345678"), "a symbol"],
+    [(): string => "912345678", "a function"],
+    [true, "true or false"],
+    [["912345678"], "an array"],
+    [{ 912345678: 1 }, "an object"],
+  ];
+  const origin = { app: "ios", others: [], reason: { word: "val" } };
+  const fields: readonly (readonly [wanted: string, place: string, given: (value: unknown) => object])[] = [
+    ["a string", "body", (value) => ({ body: value })],
+    ["a string", "title", (value) => ({ title: value })],
+    ["a string", "tags[1]", (value) => ({ tags: ["a", value] })],
+    ["a string", "origin.app", (value) => ({ origin: { ...origin, app: value } })],
+    ["a string", "origin.others[0]", (value) => ({ origin: { ...origin, others: [value] } })],
+    ["true or false", "pinned", (value) => ({ pinned: value })],
+    ["true or false", "flags[0]", (value) => ({ flags: [value] })],
+  ];
+  const sent: OneRPCRequest[] = [];
+  const client = new OneRPCSignedInClient(answering(200, "{}", sent));
+  const put = async (untyped: object): Promise<void> => {
+    await Reflect.apply(async (input: never) => client.putNote(input), undefined, [{ note: untyped, shelf: "" }]);
+  };
+  for (const [wanted, place, given] of fields) {
+    for (const [value, found] of values.filter((kind) => kind[1] !== wanted)) {
+      // a field that may have no value has none
+      if (place === "title" && value === undefined) {
+        continue;
+      }
+      const untyped = { ...note, ...given(value) };
+      const why = `${place}: expected ${wanted}, found ${found}`;
+      assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [untyped]), { message: why });
+      const error = await thrown(OneRPCUnwritableInput, put(untyped));
+      assert.equal(error.why, `note.${why}`);
+      assert.ok(!printed(error).includes("912345678"), printed(error));
+    }
+  }
+  assert.deepEqual(sent, []);
+});
+
 test("anInputJSONCannotHoldIsThrownAndNothingIsSent", async () => {
   const sent: OneRPCRequest[] = [];
   const error = await thrown(
