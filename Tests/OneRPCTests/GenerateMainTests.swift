@@ -33,6 +33,22 @@ private final class Project {
     try String(contentsOf: root.appending(path: path), encoding: .utf8)
   }
 
+  /// Gives each file a date of long ago, which a write takes from it.
+  func age(_ paths: [String]) throws {
+    for path in paths {
+      try FileManager.default.setAttributes(
+        [.modificationDate: longAgo], ofItemAtPath: root.appending(path: path).path)
+    }
+  }
+
+  /// Those of the files that have been written since age gave them their date.
+  func written(of paths: [String]) throws -> [String] {
+    try paths.filter {
+      try FileManager.default.attributesOfItem(atPath: root.appending(path: $0).path)[
+        .modificationDate] as? Date != longAgo
+    }
+  }
+
   /// What the program says it did.
   func says(_ words: [String], of configs: [Config]) throws -> [String] {
     var said: [String] = []
@@ -57,20 +73,64 @@ private let schema = """
   struct E: Error { var code: String }
   """
 
+private let longAgo = Date(timeIntervalSince1970: 1_000_000_000)
+
+private let paths = [
+  "Sources/One/API.generated.swift", "Sources/OneServer/API.server.generated.swift",
+  "Sources/Two/API.generated.swift", "Sources/TwoServer/API.server.generated.swift",
+]
+
+private let records = ["Schema/v1/API.released.txt", "Schema/v2/API.released.txt"]
+
 private let both = [config(version: "v1", module: "One"), config(version: "v2", module: "Two")]
 
 struct GenerateMainTests {
   @Test func noWordWritesTheFilesOfEveryConfigAndSaysEach() throws {
     let project = try Project()
-    let paths = [
-      "Sources/One/API.generated.swift", "Sources/OneServer/API.server.generated.swift",
-      "Sources/Two/API.generated.swift", "Sources/TwoServer/API.server.generated.swift",
-    ]
     #expect(try project.says([], of: both) == paths.map { "OneRPC: wrote \($0)" })
     for config in both {
       #expect(try staleFiles(config, root: project.root) == [])
     }
     #expect(try project.text(of: paths[2]).contains("pathPrefix = \"v2/\""))
+  }
+
+  /// Its date stays, so a build does not take it for a change.
+  @Test(arguments: [([], paths), (["release"], records)])
+  func aFileThatHoldsWhatIsGeneratedIsNotWrittenAndIsSaidToBeUnchanged(
+    words: [String], files: [String]
+  ) throws {
+    let project = try Project()
+    #expect(try project.says(words, of: both) == files.map { "OneRPC: wrote \($0)" })
+    try project.age(files)
+    #expect(try project.says(words, of: both) == files.map { "OneRPC: unchanged \($0)" })
+    #expect(try project.written(of: files) == [])
+  }
+
+  @Test(arguments: [([], paths), (["release"], records)])
+  func aChangeOfOneVersionsSchemaWritesThatVersionsFilesAlone(words: [String], files: [String])
+    throws
+  {
+    let project = try Project()
+    _ = try project.says(words, of: both)
+    try project.age(files)
+    try project.put(
+      schema + "\nenum Pong: SignedOut { struct Input {}; struct Output {} }",
+      at: "Schema/v2/Ping.swift")
+    let (first, second) = (files.prefix(files.count / 2), files.suffix(files.count / 2))
+    #expect(
+      try project.says(words, of: both)
+        == first.map { "OneRPC: unchanged \($0)" } + second.map { "OneRPC: wrote \($0)" })
+    #expect(try project.written(of: files) == Array(second))
+  }
+
+  /// Told by the read's error, as a file that is replaced unread gives the write's or none. A folder is in its place, as
+  /// a file that no one may read is read by root all the same.
+  @Test func aFileThatIsThereAndCannotBeReadEndsTheProgramWithFoundationsErrorOfTheRead() throws {
+    let project = try Project()
+    try project.put("by hand", at: paths[0] + "/Kept.swift")
+    let error = #expect(throws: CocoaError.self) { try project.says([], of: both) }
+    #expect(error?.code == .fileReadUnknown)
+    #expect(try project.text(of: paths[0] + "/Kept.swift") == "by hand")
   }
 
   @Test func theKotlinFileIsWrittenUnderItsPackagesFolders() throws {
@@ -97,8 +157,11 @@ struct GenerateMainTests {
     let link = project.root.appending(path: "Sources/One/API.generated.swift")
     try FileManager.default.createSymbolicLink(
       at: link, withDestinationURL: project.root.appending(path: "shared/API.swift"))
-    _ = try project.says([], of: both)
+    #expect(try project.says([], of: both).first == "OneRPC: wrote \(paths[0])")
     #expect(try project.text(of: "shared/API.swift").contains("public enum API"))
+    try project.age(["shared/API.swift"])
+    #expect(try project.says([], of: both).first == "OneRPC: unchanged \(paths[0])")
+    #expect(try project.written(of: ["shared/API.swift"]) == [])
     _ = try FileManager.default.destinationOfSymbolicLink(atPath: link.path)
   }
 

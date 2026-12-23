@@ -111,9 +111,10 @@ generateMain([config()], root: root())
 ```
 
    `generateMain` is the whole program. With no word it writes the files; with the one word `release` it writes the
-   schema's wire down as released ([Versions](#versions)). It prints each file it wrote. Any other word, and any fault
-   of a `Config` or a schema, is refused on standard error with exit status 1 before a file is written, so a misspelt
-   `release` does not pass for one.
+   schema's wire down as released ([Versions](#versions)). It prints a line for each file: `OneRPC: wrote <path>`, or
+   `OneRPC: unchanged <path>` for one that holds the same already, which is not written, so its date stays and a build
+   does not take it for a change. Any other word, and any fault of a `Config` or a schema, is refused on standard error
+   with exit status 1 before a file is written, so a misspelt `release` does not pass for one.
 
 4. A test reads the same `config()` and `root()` and fails while a generated file differs from what the schema
    generates. It binds the paths first, so its failure prints them:

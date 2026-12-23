@@ -1,9 +1,10 @@
 public import Foundation
 
 /// The whole of a project's generate program. With no word, as `swift run generate`, it writes each Config's files;
-/// with the one word release it writes each schema's wire down as released, before a build that ships. It says each file
-/// it wrote. Any other word is refused, and so is a fault of any Config, before a file is written: a misspelt release
-/// that wrote the files alone would leave what ships free to change.
+/// with the one word release it writes each schema's wire down as released, before a build that ships. It says of each
+/// file whether it wrote it or left it unchanged: one that holds the same already is not written, so its date stays and a
+/// build does not take it for a change. Any other word is refused, and so is a fault of any Config, before a file is
+/// written: a misspelt release that wrote the files alone would leave what ships free to change.
 public func generateMain(_ configs: [Config], root: URL) -> Never {
   do {
     try carryOut(Array(CommandLine.arguments.dropFirst()), of: configs, root: root) { print($0) }
@@ -20,6 +21,10 @@ func carryOut(
   _ words: [String], of configs: [Config], root: URL, say: (String) -> Void
 ) throws {
   for (path, text) in try files(for: words, of: configs, root: root) {
+    if try holds(text, at: path, root: root) {
+      say("OneRPC: unchanged \(path)")
+      continue
+    }
     let file = root.appending(path: path)
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -228,11 +228,16 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
 }
 
 public func staleFiles(_ config: Config, root: URL) throws -> [String] {
-  try generate(config, root: root).sorted { $0.key < $1.key }.filter { path, content in
-    let file = root.appending(path: path)
-    return try !FileManager.default.fileExists(atPath: file.path)
-      || Data(contentsOf: file) != Data(content.utf8)
-  }.map(\.key)
+  try generate(config, root: root).sorted { $0.key < $1.key }
+    .filter { path, text in try !holds(text, at: path, root: root) }.map(\.key)
+}
+
+/// Whether the file at path, or what a link there names, holds text byte for byte: what staleFiles calls stale is what
+/// the generate program writes. One that is there and cannot be read throws Foundation's error.
+func holds(_ text: String, at path: String, root: URL) throws -> Bool {
+  let file = root.appending(path: path)
+  return try FileManager.default.fileExists(atPath: file.path)
+    && Data(contentsOf: file) == Data(text.utf8)
 }
 
 /// The walk of a folder does not go into a linked one, whose declarations would be left out with no word.
