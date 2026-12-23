@@ -313,6 +313,8 @@ class ApiClientTest {
         val number = "expected a whole number from -2^63 to 2^63 - 1, found a string"
         val whys =
             mapOf(
+                // what a server sends that writes no key for an absent value
+                """{"shelf":{"name":"s","notes":"912345678"}}""" to list,
                 """{"shelf.notes":null,"shelf":{"name":"s","notes":"912345678"}}""" to list,
                 """{"shelf.notes":1,"shelf":{"name":"s","notes":"912345678"}}""" to list,
                 // the list is refused before the number is read, which the runtime would refuse
@@ -636,6 +638,7 @@ class ApiClientTest {
         val places =
             mapOf(
                 """{"volume":912345678}""" to "volume",
+                """{"mark":"912345678"}""" to "mark",
                 """{"plays":{"912345678":"many"}}""" to "plays",
                 """{"sound":912345678}""" to "sound",
                 """{"sound":{"type":"tone","pitch":"high"}}""" to "sound",

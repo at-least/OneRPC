@@ -700,9 +700,12 @@ range, `expected a number, found a string`. Where no more can be told, the probl
 though the text is JSON, as:
 
 - of a number its field cannot hold
-- of a value inside a `Map`, at the field that holds the `Map`
-- of a sealed class or a value inside one, at the field that holds the class. That place is not to be relied on: a sealed
-  class whose `type` is not its first key is read as a `JsonElement`, so the place is wrong, as above
+- of a string of several characters at a `Char`
+- of a value inside a `Map`, at the field that holds the `Map`. A number, a boolean or a time of a type of the schema,
+  as one in a `Map<String, Album>`, is told with the kind found, at that field too
+- of a sealed class or a value inside one, at the field that holds the class. Neither that place nor a kind told there
+  is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, so the place is
+  wrong, as above, and the kind is that of what stands at the wrong place
 - of a value an enum class does not know, which has no place either: `the body: not JSON of what goes there`
 
 The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
