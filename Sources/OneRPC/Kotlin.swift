@@ -1,10 +1,11 @@
 private func kotlinType(_ type: FieldType) -> String {
-  switch type {
-  // in full: a schema struct may be named Instant
-  case .time: "kotlin.time.Instant"
-  case .optionalTime: "kotlin.time.Instant?"
-  case .value(let value): kotlinType(value)
-  }
+  let value =
+    switch type.value {
+    // in full: a schema struct may be named Instant
+    case .time: "kotlin.time.Instant"
+    case .wire(let wire): kotlinType(wire)
+    }
+  return type.isOptional ? value + "?" : value
 }
 
 private func kotlinType(_ type: Wire) -> String {
@@ -13,8 +14,8 @@ private func kotlinType(_ type: Wire) -> String {
   case .bool: "Boolean"
   case .int, .int64: "Long"
   case .double: "Double"
-  case .list(let inner): "List<" + kotlinReader(inner) + kotlinType(inner) + ">"
-  case .optional(let inner): kotlinType(inner) + "?"
+  case .list(let item):
+    "List<" + kotlinReader(item.type) + kotlinType(item.type) + (item.isOptional ? "?>" : ">")
   case .structure(let name), .known(let name), .choice(let name): name
   }
 }
@@ -26,15 +27,14 @@ private func kotlinReader(_ type: Wire) -> String {
   case .int, .int64: "@Serializable(with = OneRPCLongSerializer::class) "
   case .double: "@Serializable(with = OneRPCDoubleSerializer::class) "
   case .bool: "@Serializable(with = OneRPCBooleanSerializer::class) "
-  case .optional(let inner): kotlinReader(inner)
   case .string, .list, .structure, .known, .choice: ""
   }
 }
 
 private func kotlinReader(_ type: FieldType) -> String {
-  switch type {
-  case .time, .optionalTime: "@Serializable(with = OneRPCTimeSerializer::class) "
-  case .value(let value): kotlinReader(value)
+  switch type.value {
+  case .time: "@Serializable(with = OneRPCTimeSerializer::class) "
+  case .wire(let wire): kotlinReader(wire)
   }
 }
 

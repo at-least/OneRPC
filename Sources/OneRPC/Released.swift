@@ -92,11 +92,12 @@ private func wireLines(of schema: Schema) -> [WireLine] {
 }
 
 private func wireText(_ type: FieldType) -> String {
-  switch type {
-  case .time: "Date"
-  case .optionalTime: "Date?"
-  case .value(let value): wireText(value)
-  }
+  let value =
+    switch type.value {
+    case .time: "Date"
+    case .wire(let wire): wireText(wire)
+    }
+  return type.isOptional ? value + "?" : value
 }
 
 private func wireText(_ type: Wire) -> String {
@@ -107,8 +108,7 @@ private func wireText(_ type: Wire) -> String {
   case .int64: "Int64"
   case .double: "Double"
   case .structure(let name), .known(let name), .choice(let name): name
-  case .list(let inner): "[\(wireText(inner))]"
-  case .optional(let inner): "\(wireText(inner))?"
+  case .list(let item): "[\(wireText(item.type))\(item.isOptional ? "?" : "")]"
   }
 }
 

@@ -1242,6 +1242,26 @@ struct GenerateTests {
     #expect(kotlin(held: ["A"], ["Wire/A.swift": source]) == want)
   }
 
+  /// A field's type is refused once, by its first fault, and before its JSON name: all on one line, where the order they
+  /// are found in is the order they are told in.
+  @Test func eachFieldHasItsTypesFirstFaultToldBeforeItsJSONNames() {
+    let source =
+      "struct A { @X var a: Missing??; var b; var c: [Date]??; var d: [Date??]; var e: [[Missing]??]?; var f: Missing?; var g: [Date?]?; enum CodingKeys: String, CodingKey { case a, b, c = \"$\", d, e, f = \"\", g = \"d\" } }"
+    #expect(
+      kotlin(held: ["A"], ["A.swift": source]) == """
+        OneRPC: \(fixtureFolder)A.swift:1: A.a has the attribute @X; a field is written var a: Type alone
+        OneRPC: \(fixtureFolder)A.swift:1: A.b has no type written after its own name; write it (var b: Int)
+        OneRPC: \(fixtureFolder)A.swift:1: A.c has type [Date]??, an optional of an optional, which JSON cannot tell from an optional; write [Date]?
+        OneRPC: \(fixtureFolder)A.swift:1: A.c's JSON name "$" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them
+        OneRPC: \(fixtureFolder)A.swift:1: A.d has type [Date??], an optional of an optional, which JSON cannot tell from an optional; write [Date?]
+        OneRPC: \(fixtureFolder)A.swift:1: A.e has type [[Missing]??]?, an optional of an optional, which JSON cannot tell from an optional; write [[Missing]?]?
+        OneRPC: \(fixtureFolder)A.swift:1: A.f has type Missing?, and no schema struct or enum Missing is declared; \(Self.typeRule)
+        OneRPC: \(fixtureFolder)A.swift:1: A.f's JSON name "" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them
+        OneRPC: \(fixtureFolder)A.swift:1: A.g has type [Date?]?, a list of times, which the apps cannot read; write a list of a schema struct that holds the Date
+        OneRPC: \(fixtureFolder)A.swift:1: A.d and A.g have one JSON name, "d"; give one another raw value in CodingKeys
+        """)
+  }
+
   @Test func aFieldNamedAsASwiftKeywordHasBackticksWhereSwiftNeedsThem() throws {
     let config = withKotlin()
     let schema = [

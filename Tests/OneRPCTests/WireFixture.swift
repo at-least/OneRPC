@@ -123,11 +123,14 @@ struct WireFixture {
   }
 
   func sample(_ type: FieldType, path: String, count: inout Int) throws -> JSON {
-    switch type {
-    case .time, .optionalTime:
+    switch type.value {
+    case .time:
       count += 1
       return .integer(Self.sampleTime(count))
-    case .value(let value): return try sample(value, path: path, count: &count)
+    case .wire(let wire):
+      // an optional takes a count of its own, here and in a list: each sample after it in wire.json is made of the count
+      if type.isOptional { count += 1 }
+      return try sample(wire, path: path, count: &count)
     }
   }
 
@@ -140,11 +143,13 @@ struct WireFixture {
     case .int, .int64: return .integer(1 << 53 + 1 + 2 * Int64(count))
     case .double: return .double(Double(count) + 1.0 / 3)
     // a list of an enum of structs holds each of its cases
-    case .list(.choice(let name)):
-      return .list(
-        try choice(named: name).cases.map { try sample($0, path: path, count: &count) })
-    case .list(let inner): return .list([try sample(inner, path: path + "[0]", count: &count)])
-    case .optional(let inner): return try sample(inner, path: path, count: &count)
+    case .list(let item):
+      if case .choice(let name) = item.type, !item.isOptional {
+        return .list(
+          try choice(named: name).cases.map { try sample($0, path: path, count: &count) })
+      }
+      if item.isOptional { count += 1 }
+      return .list([try sample(item.type, path: path + "[0]", count: &count)])
     case .choice(let name):
       return try sample(try #require(choice(named: name).cases.first), path: path, count: &count)
     case .structure(let name):
@@ -209,17 +214,17 @@ struct WireFixture {
   }
 
   private func zero(_ type: FieldType) throws -> String? {
-    switch type {
-    case .value(.string), .value(.known): "\"\""
-    case .value(.bool): "false"
-    case .value(.int), .value(.int64), .value(.double), .time: "0"
-    case .value(.list): "[]"
-    case .value(.structure(let name)): try json(structure(named: .shared(name)))
-    case .value(.choice(let name)):
+    switch type.value {
+    case _ where type.isOptional: nil
+    case .wire(.string), .wire(.known): "\"\""
+    case .wire(.bool): "false"
+    case .wire(.int), .wire(.int64), .wire(.double), .time: "0"
+    case .wire(.list): "[]"
+    case .wire(.structure(let name)): try json(structure(named: .shared(name)))
+    case .wire(.choice(let name)):
       try choice(named: name).cases.first.map {
         "{\"\($0.name)\":\(try json(structure(named: .shared($0.structure))))}"
       }
-    case .value(.optional), .optionalTime: nil
     }
   }
 
@@ -251,9 +256,9 @@ struct WireFixture {
   }
 
   private func quotedLiteral(_ type: FieldType) -> String? {
-    switch type {
-    case .time, .optionalTime: "\"1\""
-    case .value(let value): quotedLiteral(value)
+    switch type.value {
+    case .time: "\"1\""
+    case .wire(let wire): quotedLiteral(wire)
     }
   }
 
@@ -261,8 +266,7 @@ struct WireFixture {
     switch type {
     case .int, .int64, .double: "\"1\""
     case .bool: "\"true\""
-    case .optional(let inner): quotedLiteral(inner)
-    case .list(let inner): quotedLiteral(inner).map { "[\($0)]" }
+    case .list(let item): quotedLiteral(item.type).map { "[\($0)]" }
     case .string, .structure, .known, .choice: nil
     }
   }
@@ -301,16 +305,16 @@ struct WireFixture {
     var arguments: [String] = []
     for field in structure.fields {
       let zero: String? =
-        switch field.type {
-        case .value(.string): "\"\""
-        case .value(.bool): "false"
-        case .value(.int), .value(.int64), .value(.double): "0"
-        case .value(.list): "[]"
+        switch field.type.value {
+        case _ where field.type.isOptional: nil
+        case .wire(.string): "\"\""
+        case .wire(.bool): "false"
+        case .wire(.int), .wire(.int64), .wire(.double): "0"
+        case .wire(.list): "[]"
         case .time: "Date(timeIntervalSince1970: 0)"
-        case .value(.optional), .optionalTime: nil
-        case .value(.structure(let name)): try swiftBuilt(try self.structure(named: .shared(name)))
-        case .value(.known(let name)): "API.\(name)(rawValue: \"\")"
-        case .value(.choice(let name)):
+        case .wire(.structure(let name)): try swiftBuilt(try self.structure(named: .shared(name)))
+        case .wire(.known(let name)): "API.\(name)(rawValue: \"\")"
+        case .wire(.choice(let name)):
           try choice(named: name).cases.first.map {
             "API.\(name).\($0.name)(\(try swiftBuilt(self.structure(named: .shared($0.structure)))))"
           }
@@ -329,17 +333,17 @@ struct WireFixture {
     var arguments: [String] = []
     for field in structure.fields {
       let zero: String? =
-        switch field.type {
-        case .value(.string): "\"\""
-        case .value(.bool): "false"
-        case .value(.int), .value(.int64): "0L"
-        case .value(.double): "0.0"
-        case .value(.list): "emptyList()"
+        switch field.type.value {
+        case _ where field.type.isOptional: nil
+        case .wire(.string): "\"\""
+        case .wire(.bool): "false"
+        case .wire(.int), .wire(.int64): "0L"
+        case .wire(.double): "0.0"
+        case .wire(.list): "emptyList()"
         case .time: "Instant.fromEpochMilliseconds(0L)"
-        case .value(.optional), .optionalTime: nil
-        case .value(.structure(let name)): try kotlinBuilt(try self.structure(named: .shared(name)))
-        case .value(.known(let name)): "\(name)(\"\")"
-        case .value(.choice(let name)):
+        case .wire(.structure(let name)): try kotlinBuilt(try self.structure(named: .shared(name)))
+        case .wire(.known(let name)): "\(name)(\"\")"
+        case .wire(.choice(let name)):
           try choice(named: name).cases.first.map {
             "\(name).\($0.name)(\(try kotlinBuilt(self.structure(named: .shared($0.structure)))))"
           }
@@ -442,11 +446,11 @@ struct WireFixture {
       out +=
         "            #expect(throws: DecodingError.self, \"\(structure.name) from \\(json)\") { try decoded(API.\(structure.name).self, json) }\n        }\n"
     }
-    let (keyed, int) = try field(.value(.int))
-    let (timed, time) = try field(.optionalTime)
-    let (dated, date) = try field(.time)
-    let (weighed, double) = try field(.value(.double))
-    let (marked, bool) = try field(.value(.bool))
+    let (keyed, int) = try field(FieldType(value: .wire(.int), isOptional: false))
+    let (timed, time) = try field(FieldType(value: .time, isOptional: true))
+    let (dated, date) = try field(FieldType(value: .time, isOptional: false))
+    let (weighed, double) = try field(FieldType(value: .wire(.double), isOptional: false))
+    let (marked, bool) = try field(FieldType(value: .wire(.bool), isOptional: false))
     out += """
           }
 
@@ -715,12 +719,12 @@ struct WireFixture {
       out +=
         "            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<\(structure.name)>(), json) }\n        }\n"
     }
-    let (keyed, int) = try field(.value(.int))
+    let (keyed, int) = try field(FieldType(value: .wire(.int), isOptional: false))
     let (zero, one) = (try kotlinBuilt(keyed), try kotlinBuilt(keyed, setting: [int.name: "1L"]))
-    let (timed, time) = try field(.optionalTime)
-    let (dated, date) = try field(.time)
-    let (weighed, double) = try field(.value(.double))
-    let (marked, bool) = try field(.value(.bool))
+    let (timed, time) = try field(FieldType(value: .time, isOptional: true))
+    let (dated, date) = try field(FieldType(value: .time, isOptional: false))
+    let (weighed, double) = try field(FieldType(value: .wire(.double), isOptional: false))
+    let (marked, bool) = try field(FieldType(value: .wire(.bool), isOptional: false))
     let refused = { (structure: Structure, texts: [String]) in
       "        each(\(texts.map(Self.quoted).joined(separator: ", "))) { json ->\n"
         + "            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<\(structure.name)>(), json) }\n        }\n"

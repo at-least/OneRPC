@@ -230,12 +230,9 @@ indirect enum WrittenType: Equatable {
     }
   }
 
-  var hasOptionalOfOptional: Bool {
-    switch self {
-    case .optional(.optional): true
-    case .optional(let inner), .list(let inner): inner.hasOptionalOfOptional
-    case .string, .bool, .int, .int64, .double, .date, .named, .methodPart, .other: false
-    }
+  /// The type with one ? taken off, and whether it had one.
+  var withoutOptional: (type: WrittenType, isOptional: Bool) {
+    if case .optional(let inner) = self { (inner, true) } else { (self, false) }
   }
 
   private init(name: String) {

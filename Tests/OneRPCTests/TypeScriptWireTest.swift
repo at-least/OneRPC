@@ -29,17 +29,17 @@ extension WireFixture {
   {
     let pairs: [String] = try structure.fields.compactMap { field in
       let zero: String? =
-        switch field.type {
-        case .value(.string): "\"\""
-        case .value(.bool): "false"
-        case .value(.int), .value(.int64), .value(.double): "0"
-        case .value(.list): "[]"
+        switch field.type.value {
+        case _ where field.type.isOptional: nil
+        case .wire(.string): "\"\""
+        case .wire(.bool): "false"
+        case .wire(.int), .wire(.int64), .wire(.double): "0"
+        case .wire(.list): "[]"
         case .time: "new Date(0)"
-        case .value(.optional), .optionalTime: nil
-        case .value(.structure(let name)):
+        case .wire(.structure(let name)):
           try typeScriptBuilt(self.structure(named: .shared(name)))
-        case .value(.known): "{ unknown: \"\" }"
-        case .value(.choice(let name)):
+        case .wire(.known): "{ unknown: \"\" }"
+        case .wire(.choice(let name)):
           try choice(named: name).cases.first.map {
             "{ kind: \"\($0.name)\", value: \(try typeScriptBuilt(self.structure(named: .shared($0.structure)))) }"
           }
@@ -127,11 +127,11 @@ extension WireFixture {
       test("aNumberIsReadInEachOfItsSpellingsAndNothingElseIs", () => {
 
       """
-    let (keyed, int) = try field(.value(.int))
-    let (timed, time) = try field(.optionalTime)
-    let (dated, date) = try field(.time)
-    let (weighed, double) = try field(.value(.double))
-    let (marked, bool) = try field(.value(.bool))
+    let (keyed, int) = try field(FieldType(value: .wire(.int), isOptional: false))
+    let (timed, time) = try field(FieldType(value: .time, isOptional: true))
+    let (dated, date) = try field(FieldType(value: .time, isOptional: false))
+    let (weighed, double) = try field(FieldType(value: .wire(.double), isOptional: false))
+    let (marked, bool) = try field(FieldType(value: .wire(.bool), isOptional: false))
     for (structure, field, value) in [
       (keyed, int, "5"), (weighed, double, "5"), (timed, time, "new Date(5)"),
       (dated, date, "new Date(5)"),

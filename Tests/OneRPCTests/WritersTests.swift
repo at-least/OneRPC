@@ -10,14 +10,16 @@ private func method(_ name: String, call: Method.Call, answers: Bool) -> Method 
         name: .part(.output, of: name), comment: [],
         fields: [
           Field(
-            name: "id", comment: [], isEscaped: false, jsonName: "id", type: .value(.string))
+            name: "id", comment: [], isEscaped: false, jsonName: "id",
+            type: FieldType(value: .wire(.string), isOptional: false))
         ])
       : nil)
 }
 
 private func swiftFile(fieldNamed name: String) -> String {
   let field = Field(
-    name: name, comment: [], isEscaped: true, jsonName: name, type: .value(.int))
+    name: name, comment: [], isEscaped: true, jsonName: name,
+    type: FieldType(value: .wire(.int), isOptional: false))
   return swiftText(
     Schema(
       shared: [Structure(name: .shared("A"), comment: [], fields: [field])], knownValues: [],

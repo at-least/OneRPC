@@ -1,25 +1,21 @@
 import SwiftParser
 import SwiftSyntax
 
-/// Every switch over it names each case, with no default, so the compiler asks about a case added later.
-enum FieldType: Equatable {
-  case time
-  case optionalTime
-  case value(Wire)
+/// The type of a field, and whether it may have no value.
+struct FieldType: Equatable {
+  let value: Value
+  let isOptional: Bool
 
-  fileprivate var heldOutsideLists: String? {
-    switch self {
-    case .time, .optionalTime: nil
-    case .value(let value): value.heldOutsideLists
-    }
+  /// Every switch over it names each case, with no default, so the compiler asks about a case added later.
+  enum Value: Equatable {
+    case time
+    case wire(Wire)
   }
 
-  var isOptional: Bool {
-    switch self {
-    case .optionalTime, .value(.optional): true
-    case .time, .value(.string), .value(.bool), .value(.int), .value(.int64), .value(.double),
-      .value(.structure), .value(.known), .value(.choice), .value(.list):
-      false
+  fileprivate var heldOutsideLists: String? {
+    switch value {
+    case .time: nil
+    case .wire(let wire): wire.heldOutsideLists
     }
   }
 }
@@ -35,13 +31,17 @@ indirect enum Wire: Equatable {
   case known(String)
   /// One struct of the schema's enum of structs, under its case's name.
   case choice(String)
-  case list(Wire)
-  case optional(Wire)
+  case list(Item)
+
+  /// What a list holds: no time, and no optional of an optional.
+  struct Item: Equatable {
+    let type: Wire
+    let isOptional: Bool
+  }
 
   fileprivate var heldOutsideLists: String? {
     switch self {
     case .structure(let name), .choice(let name): name
-    case .optional(let inner): inner.heldOutsideLists
     case .string, .bool, .int, .int64, .double, .known, .list: nil
     }
   }
@@ -60,7 +60,7 @@ struct Structure: Equatable {
   let comment: [String]
   let fields: [Field]
 
-  var hasTime: Bool { fields.contains { $0.type == .time || $0.type == .optionalTime } }
+  var hasTime: Bool { fields.contains { $0.type.value == .time } }
 }
 
 /// The type of a field that is one of these strings today and may be another tomorrow.
@@ -887,27 +887,14 @@ private struct Walk {
           "\(field) has no type written after its own name; write it (var \(property.name): Int)"))
       return nil
     }
-    if written.type.hasOptionalOfOptional {
-      // by scalars: a letter such as U+0D4E is one Character with the ? after it
-      var once = written.text.unicodeScalars
-      while once.contains("??".unicodeScalars) {
-        once = once.replacing("??".unicodeScalars, with: "?".unicodeScalars)
-      }
-      faults.append(
-        fault(
-          "\(field) has type \(written.text), an optional of an optional, which JSON cannot tell from an optional; write \(String(once))"
-        ))
-      return nil
+    let (type, isOptional) = written.type.withoutOptional
+    if type == .date {
+      return FieldType(value: .time, isOptional: isOptional)
     }
-    switch written.type {
-    case .date: return .time
-    case .optional(.date): return .optionalTime
-    default:
-      return wire(
-        written.type,
-        of: FieldWritten(place: property.place, name: field, typeText: written.text)
-      ).map { .value($0) }
-    }
+    return wireItem(
+      written.type,
+      of: FieldWritten(place: property.place, name: field, typeText: written.text)
+    ).map { FieldType(value: .wire($0.type), isOptional: $0.isOptional) }
   }
 
   /// A field as a refusal of its type names it.
@@ -917,25 +904,29 @@ private struct Walk {
     let typeText: String
   }
 
-  private mutating func wire(_ written: WrittenType, of field: FieldWritten) -> Wire? {
+  /// What a list holds, or a field that holds no time.
+  private mutating func wireItem(_ written: WrittenType, of field: FieldWritten) -> Wire.Item? {
     func fault(_ text: String) -> Fault {
       Fault("\(field.name) has type \(field.typeText)\(text)", at: field.place)
     }
-    switch written {
-    case .string: return .string
-    case .bool: return .bool
-    case .int: return .int
-    case .int64: return .int64
-    case .double: return .double
-    case .list(let inner): return wire(inner, of: field).map { .list($0) }
-    case .optional(let inner): return wire(inner, of: field).map { .optional($0) }
+    let (type, isOptional) = written.withoutOptional
+    func item(_ wire: Wire) -> Wire.Item {
+      Wire.Item(type: wire, isOptional: isOptional)
+    }
+    switch type {
+    case .string: return item(.string)
+    case .bool: return item(.bool)
+    case .int: return item(.int)
+    case .int64: return item(.int64)
+    case .double: return item(.double)
+    case .list(let inner): return wireItem(inner, of: field).map { item(.list($0)) }
     case .named(let name):
       if let held = declared[.shared(name)] {
         // the declaration's spelling: two of one name are equal here, and are two names to a compiler
         switch held.kind {
-        case .structure: return .structure(held.name.own)
-        case .knownValues: return .known(held.name.own)
-        case .choice: return .choice(held.name.own)
+        case .structure: return item(.structure(held.name.own))
+        case .knownValues: return item(.known(held.name.own))
+        case .choice: return item(.choice(held.name.own))
         }
       }
       if Part(rawValue: name) != nil || methodNames.contains(name) {
@@ -949,6 +940,17 @@ private struct Walk {
       return nil
     case .other:
       faults.append(fault(", which the apps cannot read; \(typeRule)"))
+      return nil
+    case .optional:
+      // by scalars: a letter such as U+0D4E is one Character with the ? after it
+      var once = field.typeText.unicodeScalars
+      while once.contains("??".unicodeScalars) {
+        once = once.replacing("??".unicodeScalars, with: "?".unicodeScalars)
+      }
+      faults.append(
+        fault(
+          ", an optional of an optional, which JSON cannot tell from an optional; write \(String(once))"
+        ))
       return nil
     case .date:
       faults.append(

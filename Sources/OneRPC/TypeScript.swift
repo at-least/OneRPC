@@ -1,10 +1,11 @@
 /// A field's type, undefined where it may have no value.
 private func typeScriptType(_ type: FieldType) -> String {
-  switch type {
-  case .time: "Date"
-  case .optionalTime: "Date | undefined"
-  case .value(let value): typeScriptType(value)
-  }
+  let value =
+    switch type.value {
+    case .time: "Date"
+    case .wire(let wire): typeScriptType(wire)
+    }
+  return type.isOptional ? value + " | undefined" : value
 }
 
 private func typeScriptType(_ type: Wire) -> String {
@@ -12,10 +13,12 @@ private func typeScriptType(_ type: Wire) -> String {
   case .string: "string"
   case .bool: "boolean"
   case .int, .int64, .double: "number"
-  case .list(.optional(let inner)): "readonly (" + typeScriptType(.optional(inner)) + ")[]"
-  case .list(.list(let inner)): "readonly (" + typeScriptType(.list(inner)) + ")[]"
-  case .list(let inner): "readonly " + typeScriptType(inner) + "[]"
-  case .optional(let inner): typeScriptType(inner) + " | undefined"
+  case .list(let item):
+    switch (item.type, item.isOptional) {
+    case (_, true): "readonly (" + typeScriptType(item.type) + " | undefined)[]"
+    case (.list, false): "readonly (" + typeScriptType(item.type) + ")[]"
+    case (_, false): "readonly " + typeScriptType(item.type) + "[]"
+    }
   case .structure(let name), .known(let name), .choice(let name): name
   }
 }
@@ -27,10 +30,9 @@ private enum Direction: String {
 
 /// The function that reads or writes a value of type, which is not missing: an optional's is its own type's.
 private func present(_ type: FieldType, _ direction: Direction) -> String {
-  switch type {
-  case .time, .optionalTime: "\(direction).time"
-  case .value(.optional(let inner)): function(inner, direction)
-  case .value(let value): function(value, direction)
+  switch type.value {
+  case .time: "\(direction).time"
+  case .wire(let wire): function(wire, direction)
   }
 }
 
@@ -40,8 +42,10 @@ private func function(_ type: Wire, _ direction: Direction) -> String {
   case .bool: "\(direction).flag"
   case .int, .int64: "\(direction).whole"
   case .double: "\(direction).double"
-  case .list(let inner): "\(direction).list(\(function(inner, direction)))"
-  case .optional(let inner): "\(direction).optional(\(function(inner, direction)))"
+  case .list(let item):
+    item.isOptional
+      ? "\(direction).list(\(direction).optional(\(function(item.type, direction))))"
+      : "\(direction).list(\(function(item.type, direction)))"
   case .known(let name):
     switch direction {
     case .read: "read.known(\(name).known)"

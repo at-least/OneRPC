@@ -10,11 +10,12 @@ private func escaped(_ name: String, isEscaped: Bool) -> String {
 }
 
 private func swiftType(_ type: FieldType) -> String {
-  switch type {
-  case .time: "Foundation.Date"
-  case .optionalTime: "Foundation.Date?"
-  case .value(let value): swiftType(value)
-  }
+  let value =
+    switch type.value {
+    case .time: "Foundation.Date"
+    case .wire(let wire): swiftType(wire)
+    }
+  return type.isOptional ? value + "?" : value
 }
 
 private func swiftType(_ type: Wire, structPrefix: String = "") -> String {
@@ -24,8 +25,8 @@ private func swiftType(_ type: Wire, structPrefix: String = "") -> String {
   case .int: "Int"
   case .int64: "Int64"
   case .double: "Double"
-  case .list(let inner): "[" + swiftType(inner, structPrefix: structPrefix) + "]"
-  case .optional(let inner): swiftType(inner, structPrefix: structPrefix) + "?"
+  case .list(let item):
+    "[" + swiftType(item.type, structPrefix: structPrefix) + (item.isOptional ? "?]" : "]")
   case .structure(let name), .known(let name), .choice(let name): structPrefix + name
   }
 }
@@ -227,22 +228,18 @@ private func timeCoding(of structure: Structure) -> String {
   var written = ""
   for field in structure.fields {
     let name = escapedName(field)
+    let (time, decode, encode) =
+      field.type.isOptional
+      ? ("timeIfPresent", "decodeIfPresent", "encodeIfPresent") : ("time", "decode", "encode")
     // self.: a field may be named c, encoder or decoder
-    switch field.type {
+    switch field.type.value {
     case .time:
-      read += "    self.\(name) = try c.time(forKey: .\(name))\n"
-      written += "    try c.encode(time: self.\(name), forKey: .\(name))\n"
-    case .optionalTime:
-      read += "    self.\(name) = try c.timeIfPresent(forKey: .\(name))\n"
-      written += "    try c.encodeIfPresent(time: self.\(name), forKey: .\(name))\n"
-    case .value(.optional(let inner)):
+      read += "    self.\(name) = try c.\(time)(forKey: .\(name))\n"
+      written += "    try c.\(encode)(time: self.\(name), forKey: .\(name))\n"
+    case .wire(let wire):
       read +=
-        "    self.\(name) = try c.decodeIfPresent(\(swiftType(inner, structPrefix: "API.")).self, forKey: .\(name))\n"
-      written += "    try c.encodeIfPresent(self.\(name), forKey: .\(name))\n"
-    case .value(let value):
-      read +=
-        "    self.\(name) = try c.decode(\(swiftType(value, structPrefix: "API.")).self, forKey: .\(name))\n"
-      written += "    try c.encode(self.\(name), forKey: .\(name))\n"
+        "    self.\(name) = try c.\(decode)(\(swiftType(wire, structPrefix: "API.")).self, forKey: .\(name))\n"
+      written += "    try c.\(encode)(self.\(name), forKey: .\(name))\n"
     }
   }
   return """

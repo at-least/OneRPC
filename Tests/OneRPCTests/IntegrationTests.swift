@@ -242,23 +242,11 @@ private func faults(of value: JSON, path: String, seen: inout [String: String]) 
 }
 
 private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws -> String {
-  var wrappers: [String] = []
-  var leaf: Wire
-  switch type {
-  case .time: return "time"
-  case .optionalTime: return "?time"
-  case .value(let value): leaf = value
-  }
-  while true {
-    if case .optional(let inner) = leaf {
-      wrappers.append("?")
-      leaf = inner
-    } else if case .list(let inner) = leaf {
-      wrappers.append("[]")
-      leaf = inner
-    } else {
-      break
-    }
+  var wrappers = type.isOptional ? ["?"] : []
+  guard case .wire(var leaf) = type.value else { return wrappers.joined() + "time" }
+  while case .list(let item) = leaf {
+    wrappers += item.isOptional ? ["[]", "?"] : ["[]"]
+    leaf = item.type
   }
   let outside = wrappers.joined()
   if wrappers.count > 1 {
@@ -274,16 +262,16 @@ private func shape(of type: FieldType, emptyStructures: Set<StructName>) throws 
     case .structure(let name): emptyStructures.contains(.shared(name)) ? "empty struct" : "struct"
     case .known: "known value"
     case .choice: "enum of structs"
-    case .list, .optional: nil
+    case .list: nil
     }
   return outside + (try #require(leafShape, "a wrapper is no leaf"))
 }
 
 extension FieldType {
   fileprivate var structure: String? {
-    switch self {
-    case .time, .optionalTime: nil
-    case .value(let value): value.structure
+    switch value {
+    case .time: nil
+    case .wire(let wire): wire.structure
     }
   }
 }
@@ -292,7 +280,7 @@ extension Wire {
   fileprivate var structure: String? {
     switch self {
     case .structure(let name): name
-    case .list(let inner), .optional(let inner): inner.structure
+    case .list(let item): item.type.structure
     case .string, .bool, .int, .int64, .double, .known, .choice: nil
     }
   }
@@ -388,21 +376,24 @@ struct IntegrationTests {
     let wire = WireFixture(structures: [], choices: [])
     for after in 0..<50 {
       var count = after
-      let int64 = try wire.sample(.value(.int64), path: "x", count: &count)
+      let int64 = try wire.sample(
+        FieldType(value: .wire(.int64), isOptional: false), path: "x", count: &count)
       guard case .integer(let whole) = int64 else {
         Issue.record("an Int64's sample after \(after) is \(int64.compact), and it is an integer")
         return
       }
       #expect(Int64(Double(whole)) != whole, "the Int64 sample \(whole) survives a Double")
       count = after
-      let sampled = try wire.sample(.time, path: "x", count: &count)
+      let sampled = try wire.sample(
+        FieldType(value: .time, isOptional: false), path: "x", count: &count)
       guard case .integer(let time) = sampled else {
         Issue.record("a time's sample after \(after) is \(sampled.compact), and it is an integer")
         return
       }
       #expect(time % 1000 != 0, "the time sample \(time) is on a whole second")
       count = after
-      let double = try wire.sample(.value(.double), path: "x", count: &count)
+      let double = try wire.sample(
+        FieldType(value: .wire(.double), isOptional: false), path: "x", count: &count)
       guard case .double(let fraction) = double else {
         Issue.record("a Double's sample after \(after) is \(double.compact), and it is a double")
         return

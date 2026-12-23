@@ -185,7 +185,7 @@ struct StructuresTests {
     #expect(
       fields.map { Array("\($0.type)".utf8) }
         == [Wire.structure("AK"), .known("BK"), .choice("CK")].map {
-          Array("\(FieldType.value($0))".utf8)
+          Array("\(FieldType(value: .wire($0), isOptional: false))".utf8)
         })
     #expect(found.choices.first?.cases.first.map { Array($0.structure.utf8) } == Array("AK".utf8))
   }
