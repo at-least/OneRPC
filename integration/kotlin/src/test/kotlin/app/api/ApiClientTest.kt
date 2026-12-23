@@ -703,6 +703,127 @@ class ApiClientTest {
         }
     }
 
+    /**
+     * The kind told is never one that was not refused: of the last value of a key, of one below a
+     * key written twice, or of the other of two fields of one path.
+     */
+    @Test
+    fun ofAKeyWrittenTwiceNoKindIsToldThatWasNotRefused() {
+        val shelves =
+            mapOf(
+                """{"name":912345678,"name":true}""" to "name",
+                """{"name":912345678,"name":[1]}""" to "name",
+                """{"name":912345678,"n\u0061me":true}""" to "name",
+                """{"notes":[{"id":912345678}],"notes":[{"id":true}]}""" to "notes[0].id",
+                """{"notes":[{"id":912345678,"id":true}]}""" to "notes[0].id",
+                """{"attachment":null,"attachment":{"link":{"url":912345678}}}""" to
+                    "attachment.link.url",
+            )
+        for ((shelf, place) in shelves) {
+            assertWhy(shelf, "$place: a value the field cannot hold")
+        }
+        val signs =
+            listOf(
+                """{"shelf.title":5,"shelf.title":"a","shelf":{"title":true}}""",
+                """{"shelf":{"title":5},"shelf":{},"shelf.title":true}""",
+            )
+        for (text in signs) {
+            val why = OneRPCMisfit("shelf.title", "a value the field cannot hold")
+            assertEquals(text, why, whyUnread(text, serializer<Sign>()))
+        }
+        assertEquals(
+            OneRPCMisfit("title", "a value the field cannot hold"),
+            whyUnread("""{"name":5,"title":true}""", serializer<Renamed>()),
+        )
+    }
+
+    /** Nor does a field of the same path hide it, whose way the text does not have. */
+    @Test
+    fun ofAKeyWrittenOnceTheKindIsToldWhateverIsWrittenTwiceBesideIt() {
+        assertWhy(
+            """{"weight":1.5,"weight":2.5,"notes":[{"title":"a","title":"b","id":912345678}]}""",
+            "notes[0].id: expected a string, found a number",
+        )
+        val text = """{"shelf.title":5,"shelf":null}"""
+        assertEquals(
+            OneRPCMisfit("shelf.title", "expected a string, found a number"),
+            whyUnread(text, serializer<Sign>()),
+        )
+    }
+
+    /** A field with an older name that the library reads as the same key. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @Serializable
+    private data class Renamed(
+        @kotlinx.serialization.json.JsonNames("name") val title: String = "",
+    )
+
+    @Serializable private data class Track(val title: String)
+
+    @Serializable
+    private data class Library(
+        val tracks: Map<String, Track> = emptyMap(),
+        val name: String = "",
+    )
+
+    /** The library's path goes on in the Map, and a Map has no field of the missing key's name. */
+    @Test
+    fun aKeyMissingInsideAMapIsToldAtTheFieldThatHoldsTheMap() {
+        val problem = "a value the field cannot hold"
+        assertEquals(
+            OneRPCMisfit("tracks", problem),
+            whyUnread("""{"tracks":{"x":{}}}""", serializer<Library>()),
+        )
+        assertEquals(
+            OneRPCMisfit(null, problem),
+            whyUnread("""{"x":{}}""", serializer<Map<String, Track>>()),
+        )
+        // the refused key is in the first Map, and what the last is was not refused
+        assertEquals(
+            OneRPCMisfit("tracks", problem),
+            whyUnread("""{"tracks":{"x":{}},"tracks":5}""", serializer<Library>()),
+        )
+        // a key can name a place, as oneRPCWhyUnread's comment tells, and no kind with it
+        assertEquals(
+            OneRPCMisfit("name", problem),
+            whyUnread(
+                """{"tracks":{"x at path: $.name[":5},"name":7}""",
+                serializer<Library>(),
+            ),
+        )
+    }
+
+    @Serializable
+    private sealed interface Shape {
+        @Serializable
+        @SerialName("bars")
+        data class Bars(val values: List<Int>, val typeface: String = "") : Shape
+
+        @Serializable @SerialName("track") data class Tracked(val track: Track) : Shape
+    }
+
+    @Serializable private data class Drawing(val shape: Shape)
+
+    /** The library names a sealed class's elements type and value. */
+    @Test
+    fun aFieldInsideASealedClassIsToldAtTheFieldThatHoldsItThoughItsNameBeginsWithTypeOrValue() {
+        val why = OneRPCMisfit("shape", "a value the field cannot hold")
+        for (shape in
+            listOf(
+                """{"type":"bars","values":"many"}""",
+                """{"type":"bars","values":["many"]}""",
+                """{"type":"bars","typeface":5,"values":[]}""",
+                """{"type":"track","track":{}}""",
+            )) {
+            val text = """{"shape":$shape}"""
+            assertEquals(text, why, whyUnread(text, serializer<Drawing>()))
+        }
+        assertEquals(
+            OneRPCMisfit("shape.values", "missing"),
+            whyUnread("""{"shape":{"type":"bars"}}""", serializer<Drawing>()),
+        )
+    }
+
     // README.md's two classes of JSON an older version of the app stored, as they stand there.
     @Serializable data class StoredNotes(val notes: List<StoredNote>)
 

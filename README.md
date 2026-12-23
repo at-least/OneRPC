@@ -728,8 +728,9 @@ value the field cannot hold`, as:
 
 - of a number its field cannot hold, and of a string of several characters at a `Char`
 - of a value an enum class does not know, which has no place either: `the body: a value the field cannot hold`
-- of a value inside a `Map`, at the field that holds the `Map`. A number, a boolean or a time of a type of the schema,
-  as one in a `Map<String, Album>`, is told with the kind found, at that field too
+- of a value inside a `Map`, a key missing there too, at the field that holds the `Map`: `tracks: a value the field
+  cannot hold`, or `the body` where the text itself was read as a `Map`. A number, a boolean or a time of a type of the
+  schema, as one in a `Map<String, Album>`, is told with the kind found, at that field too
 - of a sealed class or a value inside one, at the field that holds the class. Neither that place nor a kind told there
   is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, so the place is
   wrong, as above, and the kind is that of what stands at the wrong place
@@ -966,8 +967,8 @@ cannot hold, their place and `found another number`. A body that is not JSON is 
 at the field reached where there is one, and `expected JSON` in TypeScript; Kotlin's decoder reads a word with no quotes
 as a value, and tells one as `found something that is no JSON`, or as `a value the field cannot hold` where no kind can
 be told. Where a string, an array or an object goes, Kotlin tells a value of another kind as `a value the field cannot
-hold` if its key, or one above it, is written twice and the last value may stand there; what stands where a number, a
-boolean or a time of the schema goes is told as of a key written once. TypeScript's whole number is one
+hold` if its key, or one above it, is written twice; what stands where a number, a boolean or a time of the schema goes
+is told as of a key written once. TypeScript's whole number is one
 `from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`, and its `why` is one text of both parts.
 
 ## The generated files
