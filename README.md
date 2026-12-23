@@ -513,7 +513,7 @@ What cannot be written is refused: `generateMain` prints why and ends with exit 
 file that cannot be read or written is told in Foundation's own error): the `Config`'s by its values'
 order, and with one the schema is not read; else the schema's by file path then line, each with the way to write it:
 
-```
+```text
 OneRPC: Schema/v1/Notes.swift:6: Note.due has type Date??, an optional of an optional, which JSON cannot tell from an optional; write Date?
 OneRPC: Schema/v1/Notes.swift:11: Body is declared inside PutNote.Input; declare it at the top level
 ```
@@ -524,7 +524,7 @@ An app stays installed for years, so what a released one calls never changes: a 
 old, not one endpoint that takes what every version sends. `swift run generate release` writes the schema's wire to
 `Schema/v1/API.released.txt`, which is committed; from then on `generate` refuses a schema that changes a line of it:
 
-```
+```text
 OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put it back, as installed apps hold Note as Schema/v1/API.released.txt has it, and write the change as a method or a document of another name, or in a new version, a Config of a new version, whose schema is a folder of its own under Schema/
 ```
 
