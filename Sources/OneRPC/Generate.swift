@@ -3,12 +3,19 @@ import SwiftParser
 import SwiftSyntax
 
 /// The schema's reader and the writers take this and never a Config, so a refused Config reads no schema and
-/// writes nothing.
+/// writes nothing. Its init is this file's, where checked alone calls it.
 struct CheckedConfig {
   let pathPrefix: String
   let schemaFolder: String
   /// Every file generate writes, in the order of their paths.
   let plannedFiles: [PlannedFile]
+
+  /// Takes the files in any order.
+  fileprivate init(pathPrefix: String, schemaFolder: String, plannedFiles: [PlannedFile]) {
+    self.pathPrefix = pathPrefix
+    self.schemaFolder = schemaFolder
+    self.plannedFiles = plannedFiles.sorted { $0.path < $1.path }
+  }
 }
 
 /// A file generate writes for a Config. Its path is known before a schema is read.
@@ -114,7 +121,7 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
   ]
   return CheckedConfig(
     pathPrefix: version + "/", schemaFolder: "Schema/\(version)/",
-    plannedFiles: files.compactMap(\.self).sorted { $0.path < $1.path })
+    plannedFiles: files.compactMap(\.self))
 }
 
 /// A folder's name, and the first folder of every path the server answers.

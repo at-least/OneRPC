@@ -307,7 +307,7 @@ struct APIWireTests {
             #expect(read.due == Date(timeIntervalSince1970: Double(milliseconds) / 1000), "\(milliseconds)")
             #expect(try roundTripped(API.Note.self, json).contains("\"due\":\(milliseconds),"), "\(milliseconds)")
         }
-        for seconds in [.infinity, -377705116801, 253402300800] {
+        for seconds in [.infinity, -377705116800.001, 253402300800] {
             #expect(throws: EncodingError.self, "\(seconds)") { try encoder.encode(API.Note(id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: Date(timeIntervalSince1970: seconds))) }
         }
     }

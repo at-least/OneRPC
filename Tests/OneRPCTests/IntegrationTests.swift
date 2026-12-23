@@ -358,13 +358,14 @@ struct IntegrationTests {
           }
         return "\(call), \(method.output == nil ? "no " : "")output"
       })
-    let missing = [
-      "Get, output", "Get, no output",
-      "SignedOut, input, output", "SignedOut, input, no output",
-      "SignedOut, no input, output", "SignedOut, no input, no output",
-      "SignedIn, input, output", "SignedIn, input, no output",
-      "SignedIn, no input, output", "SignedIn, no input, no output",
-    ].filter { !kinds.contains($0) }
+    let missing = Marker.allCases.flatMap { marker in
+      switch marker {
+      case .get: ["Get, output", "Get, no output"]
+      case .signedOut, .signedIn:
+        ["input, output", "input, no output", "no input, output", "no input, no output"]
+          .map { "\(marker.rawValue), \($0)" }
+      }
+    }.filter { !kinds.contains($0) }
     #expect(
       missing == [],
       """
@@ -580,7 +581,7 @@ struct IntegrationTests {
       "decoder.dateDecodingStrategy = .iso8601",
       "encoder.dateEncodingStrategy = .iso8601",
       ##"#expect(try !String(decoding: encoder.encode(\##(note)), as: UTF8.self).contains(#""due""#))"##,
-      "for seconds in [.infinity, -377705116801, 253402300800] {",
+      "for seconds in [.infinity, -377705116800.001, 253402300800] {",
       "#expect(try String(decoding: catalog.json(), as: UTF8.self) == json)",
       "#expect(try decoded(API.Catalog.self, json) == catalog)",
       "#expect(throws: EncodingError.self) { try catalog.json() }",

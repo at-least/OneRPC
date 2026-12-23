@@ -278,14 +278,6 @@ struct GenerateMainTests {
     #expect(try project.refusal(words, of: both).hasPrefix("OneRPC: Schema/v2/Ping.swift:1: "))
   }
 
-  @Test func twoConfigsThatWriteOneFileAreRefused() throws {
-    let same = [config(version: "v1", module: "One"), config(version: "v2", module: "One")]
-    #expect(
-      try Project().refusal([], of: same)
-        == "OneRPC: two Configs write Sources/One/API.generated.swift, and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"
-    )
-  }
-
   @Test(arguments: ofOneFile)
   func twoConfigsThatWriteOneFileOfAKindAreRefusedByItsPath(configs: [Config], path: String) throws
   {

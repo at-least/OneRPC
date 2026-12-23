@@ -547,7 +547,7 @@ struct WireFixture {
                   #expect(read.\#(name) == Date(timeIntervalSince1970: Double(milliseconds) / 1000), "\(milliseconds)")
                   #expect(try roundTripped(API.\#(type).self, json).contains("\"\#(key)\":\(milliseconds),"), "\(milliseconds)")
               }
-              for seconds in [.infinity, -377705116801, 253402300800] {
+              for seconds in [.infinity, -377705116800.001, 253402300800] {
                   #expect(throws: EncodingError.self, "\(seconds)") { try encoder.encode(\#(try at("seconds"))) }
               }
           }

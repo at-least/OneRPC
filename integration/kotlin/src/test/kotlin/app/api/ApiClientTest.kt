@@ -121,6 +121,13 @@ class ApiClientTest {
         assertEquals("v1/PutNote", sent[0].path)
         val body = checkNotNull(sent[0].body) { "the post was sent with no body" }
         assertEquals(input, OneRPCJson.decodeFromString(serializer<PutNote.Input>(), body))
+        sent.clear()
+        val draft = PutDraft.Input(note = note("n1"), weight = 2.0)
+        val answer = PutDraft.Output(shelf = shelf)
+        val answerJson = OneRPCJson.encodeToString(serializer<PutDraft.Output>(), answer)
+        assertEquals(answer, result { transport(200, answerJson).putDraft(draft) })
+        val draftJson = OneRPCJson.encodeToString(serializer<PutDraft.Input>(), draft)
+        assertEquals(listOf(OneRPCRequest(OneRPCVerb.POST, "PutDraft", draftJson)), sent)
     }
 
     @Test

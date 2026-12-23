@@ -120,6 +120,13 @@ test("aMethodWithNoInputSendsAnEmptyObjectAndOneWithNoOutputReadsAnyObject", asy
       ["v1/DropNote", '{"id":"n1"}'],
     ],
   );
+  const asked: OneRPCRequest[] = [];
+  const caller = await new OneRPCSignedInClient(answering(200, '{"name":"ann","since":1500}', asked)).whoAmI();
+  assert.deepEqual(caller, { name: "ann", since: new Date(1500) });
+  assert.deepEqual(
+    asked.map((request) => [request.verb, request.path, request.body]),
+    [["POST", "v1/WhoAmI", "{}"]],
+  );
   const counts: OneRPCRequest[] = [];
   const output = await new OneRPCSignedOutClient(answering(200, '{"count":2}', counts)).countShelves();
   assert.equal(output.count, 2);
