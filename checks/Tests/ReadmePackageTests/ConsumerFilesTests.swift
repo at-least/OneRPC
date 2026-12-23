@@ -39,20 +39,20 @@ private let files = [
   "Schema/v1/Notes.swift": "", "Sources/generate/main.swift": "",
   "Tests/GenerateTests/GenerateTests.swift": "", "commands.sh": "",
   "Package.swift":
-    #"[.package(url: "https://github.com/at-least/OneRPC.git", .upToNextMinor(from: "0.23.0"))]"#,
+    #"[.package(url: "https://github.com/at-least/one-rpc.git", .upToNextMinor(from: "0.23.0"))]"#,
 ]
 
 @Test func theManifestDependsOnTheCheckoutInPlaceOfAVersion() throws {
   #expect(
-    try consumerFiles(files, dependingOn: "../OneRPC")["Package.swift"]
-      == #"[.package(path: "../OneRPC")]"#)
+    try consumerFiles(files, dependingOn: "../one-rpc")["Package.swift"]
+      == #"[.package(path: "../one-rpc")]"#)
 }
 
 @Test func aFileNoBlockMakesAndAManifestOfNoVersionAreRefused() {
   var lacking = files
   lacking["commands.sh"] = nil
-  #expect(throws: Refused.self) { try consumerFiles(lacking, dependingOn: "../OneRPC") }
+  #expect(throws: Refused.self) { try consumerFiles(lacking, dependingOn: "../one-rpc") }
   var another = files
-  another["Package.swift"] = #"[.package(path: "../OneRPC")]"#
-  #expect(throws: Refused.self) { try consumerFiles(another, dependingOn: "../OneRPC") }
+  another["Package.swift"] = #"[.package(path: "../one-rpc")]"#
+  #expect(throws: Refused.self) { try consumerFiles(another, dependingOn: "../one-rpc") }
 }
