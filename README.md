@@ -695,18 +695,36 @@ It logs `the catalog is not read: albums[0].title: expected a string, found a nu
 that `OneRPCJson.decodeFromString` read: the path in an error of `decodeFromJsonElement` begins at the innermost object,
 so the place would be wrong.
 
-In Kotlin, of a class the app wrote itself, a number or a boolean that is not read is told with the kind found and no
-range, `expected a number, found a string`. Where no more can be told, the problem is `not JSON of what goes there`
-though the text is JSON, as:
+In Kotlin, nothing can be told of JSON read by hand, key by key: the errors of what `OneRPCJson.parseToJsonElement`
+gives (`jsonObject`, `jsonPrimitive`, `long`) name no key and no place and may quote the value, and there is no
+serializer to give to `oneRPCWhyUnread`. JSON of another shape than the schema's, as an older version of the app stored
+it, gets a class of the app's own with the fields the app needs, and is read by `OneRPCJson.decodeFromString` with that
+class's serializer:
 
-- of a number its field cannot hold
-- of a string of several characters at a `Char`
+```kotlin
+@Serializable
+data class StoredNotes(val notes: List<StoredNote>)
+
+@Serializable
+data class StoredNote(val id: Long, val title: String, val due: Long? = null)
+```
+
+Of `{"notes":[{"id":"one","title":"a"}]}` it is then told `notes[0].id: expected a number, found a string`. A field
+whose key may be missing or null is nullable and has a default, as `due`: without the default a missing key is refused,
+and a null is refused where the type is not nullable. A key the class does not name is skipped, and what stands under it
+is not looked at. A number in quotes is read as the number.
+
+In Kotlin, of a class the app wrote itself, a number or a boolean that is not read is told with the kind found and no
+range, `expected a number, found a string`. Where the text is JSON and no more can be told, the problem is `a value the
+field cannot hold`:
+
+- of a number its field cannot hold, and of a string of several characters at a `Char`
+- of a value an enum class does not know, which has no place either: `the body: a value the field cannot hold`
 - of a value inside a `Map`, at the field that holds the `Map`. A number, a boolean or a time of a type of the schema,
   as one in a `Map<String, Album>`, is told with the kind found, at that field too
 - of a sealed class or a value inside one, at the field that holds the class. Neither that place nor a kind told there
   is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, so the place is
   wrong, as above, and the kind is that of what stands at the wrong place
-- of a value an enum class does not know, which has no place either: `the body: not JSON of what goes there`
 
 The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
 of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), and `Nothing`, what a
@@ -938,8 +956,9 @@ for an `Int` and a number past `Int64`. The texts are the same on Linux and the 
 Kotlin and TypeScript say the same words, but for these. Both give a fraction for an `Int`, and a number its field
 cannot hold, their place and `found another number`. A body that is not JSON is `not JSON of what goes there` in Kotlin,
 at the field reached where there is one, and `expected JSON` in TypeScript; Kotlin's decoder reads a word with no quotes
-as a value, and tells one as `found something that is no JSON`. TypeScript's whole number is one `from -(2^53 - 1) to
-2^53 - 1, which is all a number here holds`, and its `why` is one text of both parts.
+as a value, and tells one as `found something that is no JSON`. Of a key written twice, whose first value was refused
+and whose last may stand there, Kotlin says `a value the field cannot hold`. TypeScript's whole number is one `from
+-(2^53 - 1) to 2^53 - 1, which is all a number here holds`, and its `why` is one text of both parts.
 
 ## The generated files
 

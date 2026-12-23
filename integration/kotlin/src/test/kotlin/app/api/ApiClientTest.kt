@@ -634,10 +634,11 @@ class ApiClientTest {
      * class's type is not its first key.
      */
     @Test
-    fun ofAClassTheAppWroteWhatNoMoreIsKnownOfIsNotJsonOfWhatGoesThereThoughTheTextIsJson() {
+    fun aTextThatIsJsonIsNeverToldAsNoneWhereNoMoreIsKnownOfTheValueRefused() {
         val places =
             mapOf(
                 """{"volume":912345678}""" to "volume",
+                """{"volume":1.5}""" to "volume",
                 """{"mark":"912345678"}""" to "mark",
                 """{"plays":{"912345678":"many"}}""" to "plays",
                 """{"sound":912345678}""" to "sound",
@@ -645,10 +646,89 @@ class ApiClientTest {
                 """{"theme":"912345678"}""" to null,
                 """{"sound":{"length":"long","type":"tone","pitch":1}}""" to null,
                 """{"sound":{"pitch":"high","type":"tone"}}""" to "pitch",
+                // laid out over lines
+                """{${'\r'}${'\n'}${'\t'}"volume": 300${'\n'}}""" to "volume",
+                // each kind of value that has no quotes, and a string that holds a word and quotes
+                """{"volume":300, "a":[null,true,false,-1.5e+3,{}],"b":"\\\"[tru, {bad\\"}""" to
+                    "volume",
             )
         for ((text, place) in places) {
-            val why = OneRPCMisfit(place, "not JSON of what goes there")
+            val why = OneRPCMisfit(place, "a value the field cannot hold")
             assertEquals(text, why, whyUnread(text, serializer<Settings>()))
+        }
+    }
+
+    /** The library reads a word with no quotes as a value, and a line break inside a string. */
+    @Test
+    fun aTextThatIsNoJsonIsNeverToldAsAValueTheFieldCannotHold() {
+        val noJson = "not JSON of what goes there"
+        val whys =
+            mapOf(
+                """{"mark":"ab",}""" to OneRPCMisfit("mark", noJson),
+                """{"title":tru}""" to
+                    OneRPCMisfit("title", "expected a string, found something that is no JSON"),
+                // where no kind is told
+                """{"sound":tru}""" to OneRPCMisfit("sound", noJson),
+                """{"plays":{"a":tru}}""" to OneRPCMisfit("plays", noJson),
+                // elsewhere than at the value refused
+                """{"mark":"ab","title":tru}""" to OneRPCMisfit("mark", noJson),
+                """{"theme":"blue","x":[01]}""" to OneRPCMisfit(null, noJson),
+                // the last value of the key is JSON
+                """{"title":tru,"title":"a"}""" to OneRPCMisfit("title", noJson),
+                """{"mark":"a${'\n'}b"}""" to OneRPCMisfit("mark", noJson),
+            )
+        for ((text, why) in whys) {
+            assertEquals(text, why, whyUnread(text, serializer<Settings>()))
+        }
+    }
+
+    /** The first value is the one refused, and the last is the one the function finds there. */
+    @Test
+    fun ofAKeyWrittenTwiceWhoseLastValueMayStandThereNoKindIsTold() {
+        val places =
+            mapOf(
+                """{"notes":[{"title":912345678,"title":null}]}""" to "notes[0].title",
+                """{"name":912345678,"name":"inbox"}""" to "name",
+                """{"attachment":912345678,"attachment":null}""" to "attachment",
+                """{"notes":[{"id":912345678}],"notes":[]}""" to "notes[0].id",
+            )
+        for ((shelf, place) in places) {
+            assertWhy(shelf, "$place: a value the field cannot hold")
+        }
+    }
+
+    /** JSON an older version of the app stored, in a shape the schema does not have. */
+    @Serializable private data class StoredNotes(val notes: List<StoredNote>)
+
+    @Serializable
+    private data class StoredNote(
+        val id: Long,
+        val title: String = "",
+        val folder: String?,
+        val due: Long? = null,
+    )
+
+    @Test
+    fun anOldShapeReadByAClassOfTheAppsOwnIsToldWithThePlaceAndTheKind() {
+        val whys =
+            mapOf(
+                """{"folder":"a"}""" to OneRPCMisfit("notes[1].id", "missing"),
+                // a nullable field with no default
+                """{"id":1}""" to OneRPCMisfit("notes[1].folder", "missing"),
+                // a default, of a field that is not nullable
+                """{"id":1,"folder":"a","title":null}""" to
+                    OneRPCMisfit("notes[1].title", "expected a string, found null"),
+                """{"id":"one"}""" to
+                    OneRPCMisfit("notes[1].id", "expected a number, found a string"),
+                """{"id":1.5}""" to OneRPCMisfit("notes[1].id", "a value the field cannot hold"),
+            )
+        // the library reads a number in quotes as the number, and skips a key the class has not
+        val whole = """{"id":"1","folder":null,"color":["red"]}"""
+        val read = OneRPCJson.decodeFromString(serializer<StoredNotes>(), """{"notes":[$whole]}""")
+        assertEquals(StoredNotes(listOf(StoredNote(id = 1, folder = null))), read)
+        for ((note, why) in whys) {
+            val text = """{"notes":[$whole,$note]}"""
+            assertEquals(text, why, whyUnread(text, serializer<StoredNotes>()))
         }
     }
 
@@ -665,7 +745,7 @@ class ApiClientTest {
      */
     @Test
     fun ofAClassTheAppWroteAValueOrAKeyWrittenAsTheLibrarysPathNamesThePlace() {
-        val why = OneRPCMisfit("items[912345678]", "not JSON of what goes there")
+        val why = OneRPCMisfit("items[912345678]", "a value the field cannot hold")
         for (text in
             listOf(
                 """{"rate":"at path: $.items[912345678]\nJSON input:","items":[]}""",

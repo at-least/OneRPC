@@ -349,13 +349,31 @@ public fun oneRPCWhyUnread(
     val missing =
         (error as? kotlinx.serialization.MissingFieldException)?.missingFields?.firstOrNull()
     val place = reached.path + missing?.let { ".$it" }.orEmpty()
+    val otherKind = reached.otherKind()
     val problem =
         when {
             missing != null -> "missing"
             error is OneRPCValueNotRead -> error.problem
-            else -> reached.otherKind() ?: "not JSON of what goes there"
+            otherKind != null -> otherKind
+            json == null || holdsWhatIsNoJson(body) -> "not JSON of what goes there"
+            else -> "a value the field cannot hold"
         }
     return OneRPCMisfit(place.removePrefix(".").ifEmpty { null }, problem)
+}
+
+/**
+ * Whether [parsed], a text the library parsed, is no JSON all the same: the library takes a word
+ * with no quotes for a value, and a line break as it is inside a string. The text is looked at and
+ * not the JsonElement made of it, which of a key written twice has the last value alone.
+ */
+private fun holdsWhatIsNoJson(parsed: String): Boolean {
+    // the library refuses a backslash outside a string, so with the escapes gone each quote left
+    // begins or ends one
+    val withNoEscapes = parsed.replace("""\\.""".toRegex(), "")
+    val withNoStrings = withNoEscapes.replace(""""[^"\x00-\x1f]*"""".toRegex(), "")
+    return withNoStrings.split("""[ \t\r\n{}\[\]:,]+""".toRegex()).any {
+        it !in listOf("", "null", "true", "false") && !ONERPC_NUMBER.matches(it)
+    }
 }
 
 /** Where in a body reading stopped: the [type] that goes there, and what the body has there. */
