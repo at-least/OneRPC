@@ -119,6 +119,8 @@ private struct SignedIn: OneRPCSignedInHandler {
   func whoAmI(as identity: String) async throws(Failure) -> API.WhoAmI.Output {
     API.WhoAmI.Output(name: identity, since: Date(timeIntervalSince1970: 1.5))
   }
+
+  func keep(as identity: String) async throws(Failure) {}
 }
 
 private func answered(
@@ -235,6 +237,7 @@ struct APIServerTests {
     try await client.ping()
     try await client.is(API.Is.Input(default: "d", val: "v", class: "c"))
     try await client.dropNote(API.DropNote.Input(id: "n1"))
+    try await client.keep()
     #expect(
       try await client.whoAmI()
         == API.WhoAmI.Output(name: "ann", since: Date(timeIntervalSince1970: 1.5)))
@@ -504,6 +507,8 @@ struct APIServerTests {
     "/v1/putNote", "/v1/PUTNOTE", "/v1/PutNotes", "/v1/", "/v1", "/", "", "/v1/v1/PutNote",
     "/v1//PutNote", "/v1/PutNote/", "/v1/Put%4Eote", "/v1/PutNote\u{0}", "/v1/PutNote?a=b",
     "/PutNote", "PutNote", "v1/PutNote", "/v1PutNote", "/v2/PutNote", "/V1/PutNote", "//v1/PutNote",
+    // the first is equal to Keep's path in Swift, by the Kelvin sign for K
+    "/v1/\u{212A}eep", "/v1/\u{302}Keep", "/v1/Keep\u{302}",
   ])
   func aPathThatIsNoMethodsIsAnswered404WhoeverCalls(path: String) async {
     for verb in ["POST", "GET", "HEAD"] {

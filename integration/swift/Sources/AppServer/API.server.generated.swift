@@ -34,6 +34,7 @@ public protocol OneRPCSignedInHandler: Sendable {
   /// Answers nothing, and the same for a note that is not there.
   func dropNote(_ input: API.DropNote.Input, as identity: Identity) async throws(Failure)
   func whoAmI(as identity: Identity) async throws(Failure) -> API.WhoAmI.Output
+  func keep(as identity: Identity) async throws(Failure)
 }
 
 /// The answer to one HTTP request, whatever comes of it. verb is the request's method as it was sent, and path its
@@ -53,8 +54,7 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
 ) async -> OneRPCAnswer<SignedIn.Failure> where SignedOut.Failure == SignedIn.Failure {
   typealias Failed = OneRPCAnswerError<SignedIn.Failure>
   do throws(Failed) {
-    let prefix = "/" + API.pathPrefix
-    switch path.hasPrefix(prefix) ? path.dropFirst(prefix.count) : "" {
+    switch Failed.method(at: path, under: API.pathPrefix) {
     case "PutNote":
       try Failed.allow(.post, sent: verb, to: "PutNote")
       do throws(SignedIn.Failure) {
@@ -129,6 +129,22 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
         }
       } catch {
         throw .failed(method: "WhoAmI", error)
+      }
+    case "Keep":
+      try Failed.allow(.post, sent: verb, to: "Keep")
+      do throws(SignedIn.Failure) {
+        return try await signedInCall { caller in
+          do throws(Failed) {
+            let _: OneRPCWire.Nothing = try Failed.input(body, of: "Keep")
+            do throws(SignedIn.Failure) { try await signedIn.keep(as: caller) } catch { throw .failed(method: "Keep", error) }
+            let response = OneRPCResponse(status: 200, body: Data("{}".utf8))
+            return OneRPCAnswer(response: response, outcome: .output(method: "Keep"), unwritableErrorBody: nil)
+          } catch {
+            return error.answer
+          }
+        }
+      } catch {
+        throw .failed(method: "Keep", error)
       }
     default:
       throw .unanswered(.noSuchMethod(path: path))
@@ -241,6 +257,14 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     return OneRPCAnswer(
       response: written.response, outcome: outcome, unwritableErrorBody: written.unwritableErrorBody
     )
+  }
+
+  /// What stands after the prefix in path, for a switch over the methods' names, and "" where no method can be meant.
+  /// Each name is ASCII, and so is a path of one: a switch would take U+212A, the Kelvin sign, for K.
+  static func method(at path: String, under prefix: String) -> Substring {
+    let start = "/" + prefix
+    return path.utf8.allSatisfy { $0 < 0x80 } && path.hasPrefix(start)
+      ? path.dropFirst(start.count) : ""
   }
 
   static func allow(_ allowed: OneRPCVerb, sent verb: String, to method: String) throws(Self) {

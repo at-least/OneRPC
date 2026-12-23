@@ -107,6 +107,14 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     )
   }
 
+  /// What stands after the prefix in path, for a switch over the methods' names, and "" where no method can be meant.
+  /// Each name is ASCII, and so is a path of one: a switch would take U+212A, the Kelvin sign, for K.
+  static func method(at path: String, under prefix: String) -> Substring {
+    let start = "/" + prefix
+    return path.utf8.allSatisfy { $0 < 0x80 } && path.hasPrefix(start)
+      ? path.dropFirst(start.count) : ""
+  }
+
   static func allow(_ allowed: OneRPCVerb, sent verb: String, to method: String) throws(Self) {
     if verb != allowed.rawValue {
       throw .unanswered(.wrongVerb(method: method, allowed: allowed))

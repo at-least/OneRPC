@@ -107,8 +107,7 @@ func serverText(_ schema: Schema, module: String, schemaFolder: String) -> Strin
     ) async -> OneRPCAnswer<SignedIn.Failure> where SignedOut.Failure == SignedIn.Failure {
       typealias Failed = OneRPCAnswerError<SignedIn.Failure>
       do throws(Failed) {
-        let prefix = "/" + API.pathPrefix
-        switch path.hasPrefix(prefix) ? path.dropFirst(prefix.count) : "" {
+        switch Failed.method(at: path, under: API.pathPrefix) {
     \(answers)    default:
           throw .unanswered(.noSuchMethod(path: path))
         }

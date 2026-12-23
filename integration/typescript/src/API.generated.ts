@@ -1648,4 +1648,8 @@ export class OneRPCSignedInClient {
   async whoAmI(): Promise<WhoAmI.Output> {
     return client.post(this.#send, "WhoAmI", undefined, write.nothing, WhoAmI$Output$read);
   }
+
+  async keep(): Promise<void> {
+    return client.post(this.#send, "Keep", undefined, write.nothing, read.nothing);
+  }
 }

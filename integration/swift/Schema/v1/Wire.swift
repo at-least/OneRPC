@@ -196,6 +196,13 @@ enum WhoAmI: SignedIn {
   }
 }
 
+// Its name begins with K, which Swift takes U+212A, the Kelvin sign, for: a path that holds that is no method's.
+enum Keep: SignedIn {
+  struct Input {}
+
+  struct Output {}
+}
+
 /// What every refused call is answered with.
 struct ErrorBody: Error {
   var code: String

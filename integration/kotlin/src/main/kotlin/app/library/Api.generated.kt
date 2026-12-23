@@ -1153,3 +1153,11 @@ internal suspend fun OneRPCSignedInTransport.whoAmI(): WhoAmI.Output =
         "WhoAmI",
         serializer<WhoAmI.Output>(),
     )
+
+internal suspend fun OneRPCSignedInTransport.keep() {
+    answer(
+        send(OneRPCRequest(OneRPCVerb.POST, "Keep", "{}")),
+        "Keep",
+        serializer<OneRPCNothing>(),
+    )
+}

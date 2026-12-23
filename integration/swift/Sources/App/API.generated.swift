@@ -1233,6 +1233,11 @@ public enum API: Sendable {
     }
   }
 
+  public enum Keep: Sendable {
+    /// Relative to the server's base URL, as pathPrefix is.
+    public static let path = API.pathPrefix + "Keep"
+  }
+
   /// What every method's path starts with, relative to the server's base URL.
   public static let pathPrefix = "v1/"
 }
@@ -1536,6 +1541,10 @@ extension OneRPCSignedInTransport {
 
   public func whoAmI() async throws(OneRPCCallError<Failure>) -> API.WhoAmI.Output {
     try await OneRPCCallError.answer(to: .post(name: "WhoAmI", body: Data("{}".utf8)), send: send)
+  }
+
+  public func keep() async throws(OneRPCCallError<Failure>) {
+    let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .post(name: "Keep", body: Data("{}".utf8)), send: send)
   }
 }
 
