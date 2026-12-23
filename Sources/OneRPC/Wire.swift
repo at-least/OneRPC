@@ -371,7 +371,7 @@ private enum Named {
 
 extension Property {
   fileprivate var mayBeLeftOut: Bool {
-    if case .optional = type { true } else { false }
+    if case .optional = quoted?.type { true } else { false }
   }
 }
 
@@ -498,7 +498,7 @@ private struct Walk {
           values: values(of: cases, in: declaration)))
       return
     case .choice(let cases):
-      reach(cases.flatMap(\.held).map(\.type))
+      reach(cases.flatMap(\.held).map(\.quoted.type))
       choices.append(
         Choice(
           name: declaration.name.own, comment: declaration.comment,
@@ -513,7 +513,7 @@ private struct Walk {
   }
 
   mutating func reach(from declaration: StructDeclaration) {
-    reach(declaration.properties.compactMap(\.type))
+    reach(declaration.properties.compactMap(\.quoted?.type))
   }
 
   private mutating func reach(_ types: [WrittenType]) {
@@ -675,7 +675,8 @@ private struct Walk {
         refuse("\(qualifiedName) \(fault)", at: written.place)
         return nil
       }
-      guard case .named(let name)? = written.held.first?.type, let held = declared[.shared(name)]
+      guard case .named(let name)? = written.held.first?.quoted.type,
+        let held = declared[.shared(name)]
       else {
         return nil
       }
@@ -698,9 +699,10 @@ private struct Walk {
     let name = written.name
     let own = written.isEscaped ? "`\(name)`" : name
     let example = "case \(own)(Struct)"
-    if !written.rawText.isEmpty {
-      return
-        "has the raw value \(written.rawText); its JSON key is its name, so take the raw value out"
+    switch written.rawValue {
+    case .none: break
+    case .string(_, written: let raw), .other(written: let raw):
+      return "has the raw value \(raw); its JSON key is its name, so take the raw value out"
     }
     guard let held = written.held.first else {
       return
@@ -711,13 +713,15 @@ private struct Walk {
         "holds \(written.held.count) values; hold them in the fields of one schema struct, \(example)"
     }
     guard held.isPlain else {
-      return "is written with more than its struct's type; write case \(own)(\(held.text)) alone"
+      return
+        "is written with more than its struct's type; write case \(own)(\(held.quoted.text)) alone"
     }
-    if held.type == .methodPart {
-      return "holds \(held.text)\(methodsOwn)"
+    if held.quoted.type == .methodPart {
+      return "holds \(held.quoted.text)\(methodsOwn)"
     }
-    guard case .named(let type) = held.type else {
-      return "holds \(held.text), which is no schema struct; hold it in a field of one, \(example)"
+    guard case .named(let type) = held.quoted.type else {
+      return
+        "holds \(held.quoted.text), which is no schema struct; hold it in a field of one, \(example)"
     }
     if let found = declared[.shared(type)] {
       return found.named == .structure
@@ -784,9 +788,13 @@ private struct Walk {
   }
 
   private func valueFault(of written: EnumCase, in name: String) -> String? {
-    guard let value = written.value else {
+    let value: String
+    switch written.rawValue {
+    case .none: value = written.name
+    case .string(let string, written: _): value = string
+    case .other(written: let raw):
       return
-        "has the raw value \(written.rawText); write one string literal with no backslash and no interpolation"
+        "has the raw value \(raw); write one string literal with no backslash and no interpolation"
     }
     if value.isEmpty {
       return
@@ -822,9 +830,13 @@ private struct Walk {
       }
       return nil
     }
-    guard let jsonName = key.value else {
+    let jsonName: String
+    switch key.rawValue {
+    case .none: jsonName = key.name
+    case .string(let string, written: _): jsonName = string
+    case .other(written: let raw):
       refuse(
-        "\(field)'s case in CodingKeys has the raw value \(key.rawText); write one string literal with no backslash and no interpolation",
+        "\(field)'s case in CodingKeys has the raw value \(raw); write one string literal with no backslash and no interpolation",
         at: place)
       return nil
     }
@@ -851,31 +863,31 @@ private struct Walk {
         ))
       return nil
     }
-    guard let written = property.type else {
+    guard let written = property.quoted else {
       faults.append(
         fault(
           "\(field) has no type written after its own name; write it (var \(property.name): Int)"))
       return nil
     }
-    if written.hasOptionalOfOptional {
+    if written.type.hasOptionalOfOptional {
       // by scalars: a letter such as U+0D4E is one Character with the ? after it
-      var once = property.typeText.unicodeScalars
+      var once = written.text.unicodeScalars
       while once.contains("??".unicodeScalars) {
         once = once.replacing("??".unicodeScalars, with: "?".unicodeScalars)
       }
       faults.append(
         fault(
-          "\(field) has type \(property.typeText), an optional of an optional, which JSON cannot tell from an optional; write \(String(once))"
+          "\(field) has type \(written.text), an optional of an optional, which JSON cannot tell from an optional; write \(String(once))"
         ))
       return nil
     }
-    switch written {
+    switch written.type {
     case .date: return .time
     case .optional(.date): return .optionalTime
     default:
       return wire(
-        written,
-        of: FieldWritten(place: property.place, name: field, typeText: property.typeText)
+        written.type,
+        of: FieldWritten(place: property.place, name: field, typeText: written.text)
       ).map { .value($0) }
     }
   }

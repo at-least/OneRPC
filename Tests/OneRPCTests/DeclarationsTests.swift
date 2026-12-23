@@ -165,7 +165,7 @@ struct DeclarationsTests {
       "struct A {\n  var a: Int\n  enum CodingKeys: String, CodingKey { case a = \(raw) }\n}"
     let declared = try #require(declarations(in: source, file: "A.swift").structs.first)
     #expect(declared.codingKeys?.map(\.value) == [nil])
-    #expect(declared.codingKeys?.map(\.rawText) == [raw])
+    #expect(declared.codingKeys?.map(\.rawValue) == [.other(written: raw)])
   }
 
   @Test(arguments: [

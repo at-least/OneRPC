@@ -115,26 +115,69 @@ struct Property {
   let place: SchemaPlace
   let comment: [String]
   let isEscaped: Bool
-  let type: WrittenType?
-  let typeText: String
+  /// nil where none is written after the field's own name.
+  let quoted: QuotedType?
   let attributes: [String]
 }
 
-/// value is nil for a raw value that is no plain string.
+/// A type and its text in the schema, which a refusal quotes.
+struct QuotedType {
+  let type: WrittenType
+  let text: String
+
+  fileprivate init(_ type: TypeSyntax) {
+    self.type = WrittenType(type)
+    text = type.trimmedDescription
+  }
+}
+
 struct EnumCase {
   let name: String
   let isEscaped: Bool
   let comment: [String]
-  let value: String?
-  let rawText: String
+  let rawValue: RawValue
   let held: [Held]
   let place: SchemaPlace
 
+  /// The string on the wire; nil for a raw value that is no plain string.
+  var value: String? {
+    switch rawValue {
+    case .none: name
+    case .string(let value, written: _): value
+    case .other: nil
+    }
+  }
+
   /// What stands between a case's parentheses; isPlain for a type alone, with no label and no default.
   struct Held {
-    let type: WrittenType
-    let text: String
+    let quoted: QuotedType
     let isPlain: Bool
+  }
+}
+
+/// What stands for a case's raw value. Its text as it is written, quotes and all, is what a refusal quotes.
+enum RawValue: Equatable {
+  /// None is written.
+  case none
+  case string(String, written: String)
+  /// Anything else than one plain string literal: a number, an interpolation, a backslash.
+  case other(written: String)
+
+  fileprivate init(_ expression: ExprSyntax?) {
+    guard let expression else {
+      self = .none
+      return
+    }
+    let written = expression.trimmedDescription
+    guard let literal = expression.as(StringLiteralExprSyntax.self), literal.segments.count == 1,
+      let segment = literal.segments.first?.as(StringSegmentSyntax.self),
+      // by scalars: a backslash with a combining mark after it is no Character of its own
+      !segment.content.text.unicodeScalars.contains("\\")
+    else {
+      self = .other(written: written)
+      return
+    }
+    self = .string(segment.content.text, written: written)
   }
 }
 
@@ -758,13 +801,11 @@ private struct Reader {
           "\(field) has an initial value; take it out: a missing key is never read as a value, and a field that may be left out is T?",
           at: place)
       }
-      let type = binding.typeAnnotation?.type
       declared.properties.append(
         Property(
           name: name, place: place, comment: comment(on: variable),
           isEscaped: written.hasPrefix("`"),
-          type: type.map(WrittenType.init),
-          typeText: type?.trimmedDescription ?? "", attributes: attributes))
+          quoted: (binding.typeAnnotation?.type).map(QuotedType.init), attributes: attributes))
     }
   }
 
@@ -796,29 +837,18 @@ private struct Reader {
             "\(enumName) declares case \(name) here and at \(place); take one out",
             at: first.place)
         } else {
-          let raw = element.rawValue?.value
           cases.append(
             EnumCase(
               name: name, isEscaped: element.name.text.hasPrefix("`"),
-              comment: comment(on: declaration), value: raw.map(plainString) ?? name,
-              rawText: raw?.trimmedDescription ?? "",
+              comment: comment(on: declaration), rawValue: RawValue(element.rawValue?.value),
               held: element.parameterClause?.parameters.map {
                 EnumCase.Held(
-                  type: WrittenType($0.type), text: $0.type.trimmedDescription,
+                  quoted: QuotedType($0.type),
                   isPlain: $0.firstName == nil && $0.defaultValue == nil && $0.modifiers.isEmpty)
               } ?? [], place: place))
         }
       }
     }
     return cases
-  }
-
-  private func plainString(_ expression: ExprSyntax) -> String? {
-    guard let literal = expression.as(StringLiteralExprSyntax.self), literal.segments.count == 1,
-      let segment = literal.segments.first?.as(StringSegmentSyntax.self),
-      // by scalars: a backslash with a combining mark after it is no Character of its own
-      !segment.content.text.unicodeScalars.contains("\\")
-    else { return nil }
-    return segment.content.text
   }
 }
