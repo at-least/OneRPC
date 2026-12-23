@@ -265,6 +265,14 @@ test("aStringWithHalfOfACharacterIsNeitherSentNorRead", async () => {
   assert.equal(error.why, "name: a string with half of a character");
 });
 
+// README.md says it, and that Swift reads the key as the field's
+test("aKeyThatIsCanonicallyEqualToAFieldsIsSkipped", () => {
+  for (const key of ["api\u212Aey", "api\\u212Aey"]) {
+    assert.equal(OneRPCJson.Words.read(`{"id":"a","${key}":"b"}`).apiKey, undefined);
+  }
+  assert.equal(OneRPCJson.Words.read('{"id":"a","apiKey":"b"}').apiKey, "b");
+});
+
 test("eachErrorIsPrintedByItsName", () => {
   const response = { status: 200, body: "" };
   const errors = [

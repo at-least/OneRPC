@@ -471,6 +471,7 @@ public enum API: Sendable {
     public var with: String?
     public var write: String?
     public var yield: String?
+    public var apiKey: String?
 
     public init(
       id: String,
@@ -586,7 +587,8 @@ public enum API: Sendable {
       `while`: String? = nil,
       with: String? = nil,
       write: String? = nil,
-      yield: String? = nil
+      yield: String? = nil,
+      apiKey: String? = nil
     ) {
       self.id = id
       self.abstract = abstract
@@ -702,6 +704,7 @@ public enum API: Sendable {
       self.with = with
       self.write = write
       self.yield = yield
+      self.apiKey = apiKey
     }
 
     enum CodingKeys: String, CodingKey {
@@ -819,6 +822,7 @@ public enum API: Sendable {
       case with = "with"
       case write = "write"
       case yield = "yield"
+      case apiKey = "apiKey"
     }
   }
 

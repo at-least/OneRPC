@@ -704,6 +704,7 @@ internal data class Words(
     @SerialName("with") public val with: String? = null,
     @SerialName("write") public val write: String? = null,
     @SerialName("yield") public val yield: String? = null,
+    @SerialName("apiKey") public val apiKey: String? = null,
 )
 
 @Serializable

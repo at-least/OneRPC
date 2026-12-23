@@ -625,6 +625,7 @@ export interface Words {
   readonly with?: string | undefined;
   readonly write?: string | undefined;
   readonly yield?: string | undefined;
+  readonly apiKey?: string | undefined;
 }
 
 export interface Inherited {
@@ -1216,6 +1217,7 @@ function Words$read(json: unknown): Words {
     with: read.optionalField(fields, "with", read.text),
     write: read.optionalField(fields, "write", read.text),
     yield: read.optionalField(fields, "yield", read.text),
+    apiKey: read.optionalField(fields, "apiKey", read.text),
   };
 }
 
@@ -1335,6 +1337,7 @@ function Words$write(value: Words): string {
     write.optionalField("with", value.with, write.text),
     write.optionalField("write", value.write, write.text),
     write.optionalField("yield", value.yield, write.text),
+    write.optionalField("apiKey", value.apiKey, write.text),
   ]);
 }
 

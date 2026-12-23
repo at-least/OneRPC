@@ -906,6 +906,15 @@ class ApiClientTest {
         }
     }
 
+    /** README.md says it, and that Swift reads the key as the field's. */
+    @Test
+    fun aKeyThatIsCanonicallyEqualToAFieldsIsSkipped() {
+        for (key in listOf("api\u212Aey", "api\\u212Aey")) {
+            val read = OneRPCJson.decodeFromString(serializer<Words>(), """{"id":"a","$key":"b"}""")
+            assertEquals(key, Words(id = "a"), read)
+        }
+    }
+
     @Test
     fun aStringWithHalfOfACharacterIsReadAsItIs() {
         val body = """{"name":"hi \uD83D","since":0}"""

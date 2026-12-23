@@ -232,7 +232,9 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   skipped with no look at whether it is JSON (`{"extra":{bad}}`); in what stands under the case of an enum of structs a
   second time, a word with no quotes passes for a value (`{"link":{"url":"u"},"link":bad}`); and a string with half of a
   character (`"\uD83D"`) is read as it is. Swift skips a byte order mark before the body, which Kotlin and TypeScript
-  refuse. What TypeScript's does is under [TypeScript](#typescript).
+  refuse. Swift reads a key that is canonically equal to a field's as the field's, as `apiKey` with U+212A, the Kelvin
+  sign, for its K, and Kotlin and TypeScript skip it as one the schema does not name. What TypeScript's does is under
+  [TypeScript](#typescript).
 
 ### Time
 

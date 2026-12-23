@@ -556,6 +556,13 @@ struct APIClientTests {
     #expect(await transport.sent.requests == [])
   }
 
+  /// Foundation looks a key up as a String, as README.md says, and the other languages' decoders skip this one.
+  @Test(arguments: ["api\u{212A}ey", #"api\u212Aey"#])
+  func aKeyThatIsCanonicallyEqualToAFieldsIsReadAsTheFields(key: String) throws {
+    let body = Data(#"{"id":"a","\#(key)":"b"}"#.utf8)
+    #expect(try JSONDecoder().decode(API.Words.self, from: body) == API.Words(id: "a", apiKey: "b"))
+  }
+
   /// Foundation skips it, as README.md says, and the other languages' decoders do not.
   @Test func aBodyWithALeadingByteOrderMarkIsRead() async throws {
     try await Transport(status: 200, body: "\u{FEFF}{}").ping()

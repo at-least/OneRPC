@@ -358,6 +358,8 @@ struct Words: Document {
   var with: String?
   var write: String?
   var yield: String?
+  // reserved by none: Swift takes U+212A, the Kelvin sign, for its K in a body's key
+  var apiKey: String?
 }
 
 enum Reserved: String {
