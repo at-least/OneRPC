@@ -30,48 +30,47 @@ private struct Block {
 
 /// The blocks between two fences, and a fault for each fence that is not ``` at the start of its line, that begins a
 /// block and names none of languages, or that begins one no fence ends: the tests would not look at what the block
-/// holds. A block made by its indent alone, with no fence, is not looked for.
+/// holds. In a block only a line that begins with ``` is a fence, so a comment may hold a sample with fences of its own.
+/// A block with no fence, made by its indent alone or by HTML's <pre>, is not looked for.
 private func blocks(of readme: String) -> (found: [Block], faults: [String]) {
   var found: [Block] = []
   var faults: [String] = []
-  var open: (marker: Substring, language: Substring, start: Int)?
+  var open: (language: Substring, start: Int)?
   let lines = readme.split(separator: "\n", omittingEmptySubsequences: false)
   for (index, line) in lines.enumerated() {
-    // before it an indent, the mark of a list's item or a quotation's; a block of ``` may hold ~~~
-    guard let fence = line.firstMatch(of: /^((?:[\s>*+\-]|[0-9]+[.)])*)(```|~~~)(.*)/)?.output,
-      open.map({ $0.marker == fence.2 }) ?? true
-    else { continue }
     let place = "README.md:\(index + 1): \(line)"
-    let isMisplaced = !fence.1.isEmpty || fence.2 != "```"
-    if isMisplaced {
-      faults.append(
-        "\(place) is a fence that no test looks for: write it as ``` at the start of the line, and the block's other fence so too"
-      )
-    }
-    if let (marker, language, start) = open, !fence.3.allSatisfy(\.isWhitespace) {
-      faults.append(
-        "README.md:\(start): \(marker)\(language) begins a block that no fence ends before \(place), which begins another: end it with \(marker) on a line of its own above that one"
-      )
-    } else if let (_, language, start) = open {
-      found.append(Block(language: language, line: start + 1, lines: Array(lines[start..<index])))
-      open = nil
+    guard line.hasPrefix("```") else {
+      // before it an indent, the mark of a list's item or a quotation's
+      if open == nil, line.contains(/^(?:[\s>*+\-]|[0-9]+[.)])*(?:```|~~~)/) {
+        faults.append(
+          "\(place) is a fence that no test looks for: write it as ``` at the start of the line, and the block's other fence so too"
+        )
+      }
       continue
     }
-    open = (fence.2, fence.3, index + 1)
-    if isMisplaced { continue }
-    if fence.3.isEmpty {
+    let language = line.dropFirst(3)
+    if let above = open {
+      if language.allSatisfy(\.isWhitespace) {
+        let held = Array(lines[above.start..<index])
+        found.append(Block(language: above.language, line: above.start + 1, lines: held))
+        open = nil
+        continue
+      }
       faults.append(
-        "\(place) names no language, so no test looks at the block: write ```text where it is no code, and else its language, of \(languages.joined(separator: ", "))"
+        "README.md:\(above.start): ```\(above.language) begins a block that no fence ends before \(place), which begins another: end it with ``` on a line of its own above that one"
       )
-    } else if !languages.contains(String(fence.3)) {
+    }
+    open = (language, index + 1)
+    if !languages.contains(String(language)) {
+      let named = language.isEmpty ? "no language" : "a language no test looks at"
       faults.append(
-        "\(place) names a language no test looks at: write one of \(languages.joined(separator: ", ")) and nothing after it, sh for a shell's commands and text for what is no code; for another language write in Tests/OneRPCTests/ReadmeTests.swift what holds its blocks, and its name in languages"
+        "\(place) names \(named): write one of \(languages.joined(separator: ", ")) and nothing after it, sh for a shell's commands and text for what is no code; for another language write in Tests/OneRPCTests/ReadmeTests.swift what holds its blocks, and its name in languages"
       )
     }
   }
-  if let (marker, language, start) = open {
+  if let (language, start) = open {
     faults.append(
-      "README.md:\(start): \(marker)\(language) begins a block that no fence ends: end it with \(marker) on a line of its own"
+      "README.md:\(start): ```\(language) begins a block that no fence ends: end it with ``` on a line of its own"
     )
   }
   return (found, faults)
@@ -172,8 +171,6 @@ private let noDifferences: [String: Set<String>] = [
     #"\nJSON input:"#, #"(?s) at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#,
     "eE",
     "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?", "REDUNDANT_VISIBILITY_MODIFIER",
-    // Swift's words too, which stand in a longer text of its own
-    "another number",
   ],
   typeScriptRuntimeFile: [
     // the errors' names, and what one prints before its why
@@ -185,7 +182,7 @@ private let noDifferences: [String: Set<String>] = [
     // README.md tells of it is held by nobody
     "boolean", "number", "object", "string", "a",
     // Swift's words too, which stand in a longer text of its own, or which it makes of two
-    "another number", "a number JSON can hold", "NaN or an infinity",
+    "a number JSON can hold", "NaN or an infinity",
     "an object with one of the keys (", "more than one of them",
   ],
 ]
@@ -253,8 +250,10 @@ struct ReadmeTests {
       open.faults == [
         "README.md:1: ```text begins a block that no fence ends before README.md:4: ```kotlin, which begins another: end it with ``` on a line of its own above that one"
       ])
-    let holding = blocks(of: "```text\n~~~\n```\n")
-    #expect(holding.found.map(\.lines) == [["~~~"]])
+    // a sample in a comment of the block's code
+    let sample: [Substring] = ["/**", " * ```ts", " * a", " * ```", " */", "~~~"]
+    let holding = blocks(of: "```ts\n\(sample.joined(separator: "\n"))\n```\n")
+    #expect(holding.found.map(\.lines) == [sample])
     #expect(holding.faults == [])
     #expect(
       faults("```kotlin", "") == [
