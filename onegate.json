@@ -50,7 +50,11 @@
                 "holds": "\"junit:junit:4.13.2\""
               }
             ],
-            "jvm-target": "21",
+            "jvm-target": {
+              "version": "21",
+              "file": "integration/kotlin/build.gradle.kts",
+              "holds": "jvmToolchain(21)"
+            },
             "plant": { "kotlin-package": "app.api", "folder": "integration/kotlin/src/main/kotlin/app/api" }
           }
         }
