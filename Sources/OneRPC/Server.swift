@@ -8,59 +8,39 @@ func serverText(_ schema: Schema, module: String, schemaFolder: String) -> Strin
     let name = method.name
     let comment = swiftComment(method.comment, indent: "  ")
     let returned = method.output.map { " -> API.\($0.name)" } ?? ""
-    // a catch inside a closure, or around a call given one, has its error as any Error unless the do names the type
-    let handled = { (handler: String, call: String) in
-      let (declared, bound, body) =
-        method.output.map {
-          (
-            "      let output: API.\($0.name)\n", "output = ",
-            "try Failed.output(output, of: \"\(name)\")"
-          )
-        } ?? ("", "", "Data(\"{}\".utf8)")
+    // a closure that names no error type throws any Error
+    let answer = { (call: String, parameters: String, handler: String, handled: String) in
+      let last = method.output == nil ? "\n        return OneRPCNoOutput()" : ""
       return """
-        \(declared)      do throws(\(handler).Failure) { \(bound)try await \(lowercasingFirst(handler)).\(call) } catch { throw .failed(method: "\(name)", error) }
-              let response = OneRPCResponse(status: 200, body: \(body))
-              return OneRPCAnswer(response: response, outcome: .output(method: "\(name)"), unwritableErrorBody: nil)
+            case "\(name)":
+              return try await Failed.answer("\(name)", \(call)) {
+                \(parameters) throws(\(handler).Failure) in
+                try await \(lowercasingFirst(handler)).\(handled)\(last)
+              }
 
         """
     }
     switch method.call {
     case .get:
       signedOut += comment + "  func \(function)() async throws(Failure)\(returned)\n"
-      answers += "    case \"\(name)\":\n"
-      answers += "      try Failed.allow(.get, sent: verb, to: \"\(name)\")\n"
-      answers += handled("SignedOut", "\(function)()")
-    case .signedOut(let input), .signedIn(let input):
-      answers += "    case \"\(name)\":\n"
-      answers += "      try Failed.allow(.post, sent: verb, to: \"\(name)\")\n"
-      let read =
-        "      let \(input.map { "input: API.\($0.name)" } ?? "_: OneRPCWire.Nothing") = try Failed.input(body, of: \"\(name)\")\n"
-      let (parameter, argument) = input.map { ("_ input: API.\($0.name)", "input") } ?? ("", "")
-      if case .signedIn = method.call {
-        let comma = input == nil ? "" : ", "
-        signedIn +=
-          comment
-          + "  func \(function)(\(parameter)\(comma)as identity: Identity) async throws(Failure)\(returned)\n"
-        let call = read + handled("SignedIn", "\(function)(\(argument)\(comma)as: caller)")
-        answers += """
-                do throws(SignedIn.Failure) {
-                  return try await signedInCall { caller in
-                    do throws(Failed) {
-          \(call.split(separator: "\n").map { "      \($0)" }.joined(separator: "\n"))
-                    } catch {
-                      return error.answer
-                    }
-                  }
-                } catch {
-                  throw .failed(method: "\(name)", error)
-                }
-
-          """
-      } else {
-        signedOut +=
-          comment + "  func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
-        answers += read + handled("SignedOut", "\(function)(\(argument))")
-      }
+      answers += answer(".get, sent: verb", "()", "SignedOut", "\(function)()")
+    case .signedOut(let input):
+      let (parameter, given, argument) =
+        input.map { ("_ input: API.\($0.name)", "input", "input") }
+        ?? ("", "(_: OneRPCWire.Nothing)", "")
+      signedOut += comment + "  func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
+      answers += answer(
+        ".post, sent: verb, body", given, "SignedOut", "\(function)(\(argument))")
+    case .signedIn(let input):
+      let (parameter, given, argument) =
+        input.map { ("_ input: API.\($0.name), ", "input, caller", "input, ") }
+        ?? ("", "(_: OneRPCWire.Nothing, caller: SignedIn.Identity)", "")
+      signedIn +=
+        comment
+        + "  func \(function)(\(parameter)as identity: Identity) async throws(Failure)\(returned)\n"
+      answers += answer(
+        ".post, sent: verb, body, signedInCall", given, "SignedIn",
+        "\(function)(\(argument)as: caller)")
     }
   }
   var out = header(schemaFolder: schemaFolder)

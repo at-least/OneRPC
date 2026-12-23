@@ -56,7 +56,12 @@ struct WritersTests {
         methods: [method("Next", call: .signedOut(input: nil), answers: true)],
         errorBody: "Refused", documents: []), module: "API", schemaFolder: "Schema/")
     #expect(
-      server.contains("let _: OneRPCWire.Nothing = try Failed.input(body, of: \"Next\")\n"),
+      server.contains(
+        """
+              return try await Failed.answer("Next", .post, sent: verb, body) {
+                (_: OneRPCWire.Nothing) throws(SignedOut.Failure) in
+
+        """),
       "the server's file is\n\(server)")
   }
 

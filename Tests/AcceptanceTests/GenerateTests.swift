@@ -422,6 +422,33 @@ struct GenerateTests {
       }
 
       """,
+      """
+          case "Drop":
+            return try await Failed.answer("Drop", .post, sent: verb, body, signedInCall) {
+              input, caller throws(SignedIn.Failure) in
+              try await signedIn.drop(input, as: caller)
+              return OneRPCNoOutput()
+            }
+          case "Next":
+            return try await Failed.answer("Next", .post, sent: verb, body, signedInCall) {
+              (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) in
+              try await signedIn.next(as: caller)
+            }
+          case "Ping":
+            return try await Failed.answer("Ping", .post, sent: verb, body) {
+              (_: OneRPCWire.Nothing) throws(SignedOut.Failure) in
+              try await signedOut.ping()
+              return OneRPCNoOutput()
+            }
+          case "Wake":
+            return try await Failed.answer("Wake", .get, sent: verb) {
+              () throws(SignedOut.Failure) in
+              try await signedOut.wake()
+              return OneRPCNoOutput()
+            }
+          default:
+
+      """,
     ]
     for (file, wants) in [(apiFile, swift), (kotlinFile, kotlin), (serverFile, server)] {
       let text = try #require(written[file])
@@ -448,21 +475,9 @@ struct GenerateTests {
       "  fileprivate init(response: OneRPCResponse, outcome: Outcome, unwritableErrorBody: OneRPCMisfit?) {\n",
       """
           case "Put":
-            try Failed.allow(.post, sent: verb, to: "Put")
-            do throws(SignedIn.Failure) {
-              return try await signedInCall { caller in
-                do throws(Failed) {
-                  let input: API.Put.Input = try Failed.input(body, of: "Put")
-                  let output: API.Put.Output
-                  do throws(SignedIn.Failure) { output = try await signedIn.put(input, as: caller) } catch { throw .failed(method: "Put", error) }
-                  let response = OneRPCResponse(status: 200, body: try Failed.output(output, of: "Put"))
-                  return OneRPCAnswer(response: response, outcome: .output(method: "Put"), unwritableErrorBody: nil)
-                } catch {
-                  return error.answer
-                }
-              }
-            } catch {
-              throw .failed(method: "Put", error)
+            return try await Failed.answer("Put", .post, sent: verb, body, signedInCall) {
+              input, caller throws(SignedIn.Failure) in
+              try await signedIn.put(input, as: caller)
             }
 
       """,

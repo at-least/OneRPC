@@ -107,6 +107,7 @@ private struct SignedIn: OneRPCSignedInHandler {
     case "full": throw .shelfIsFull
     case "says it is an output": throw .saysItIsAnOutput
     case "holds no number": throw .holdsNoNumber
+    case "weighs no number": return API.PutNote.Output(shelf: shelf(name: "", weight: .nan))
     case "logged": return API.PutNote.Output(shelf: shelf(name: Log.caller ?? "nobody"))
     default: return API.PutNote.Output(shelf: shelf(name: identity + "'s " + input.note.id))
     }
@@ -203,6 +204,25 @@ private actor Router {
   }
 }
 
+/// An actor that has another turn waiting while it answers a request.
+private actor Waited {
+  private var hadAnotherTurn = false
+
+  func hasAnotherTurnBeforeTheAnswer(to request: OneRPCRequest) async -> (
+    answer: OneRPCAnswer<Failure>, hadAnotherTurn: Bool
+  ) {
+    hadAnotherTurn = false
+    let turn = Task { hadAnotherTurn = true }
+    let answer = await oneRPCAnswer(
+      verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+      signedOut: SignedOut(), signedIn: SignedIn()
+    ) { call throws(Failure) in await call("ann") }
+    let hadIt = hadAnotherTurn
+    await turn.value
+    return (answer, hadIt)
+  }
+}
+
 /// A note's JSON: each key it is not read without, and those given.
 private func noteJSON(_ given: [String: String] = [:]) -> String {
   let least = [
@@ -294,6 +314,68 @@ struct APIServerTests {
     #expect(
       text(unread.answer.response)
         == refused("unreadableInput", message: "PutNote, logged for ann"))
+  }
+
+  /// What the closure sets around call holds until the answer is whole: the output is written there too.
+  @Test(arguments: [
+    (note(onShelf: "inbox"), 200), (Data("no JSON".utf8), 400), (note(onShelf: "full"), 409),
+    (note(onShelf: "weighs no number"), 500),
+  ])
+  func whatCallGivesTheClosureIsTheAnswer(body: Data, status: Int) async {
+    var given: OneRPCAnswer<Failure>?
+    let answer = await oneRPCAnswer(
+      verb: "POST", path: "/v1/PutNote", body: body, signedOut: SignedOut(), signedIn: SignedIn()
+    ) {
+      call throws(Failure) in
+      let whole = await call("ann")
+      given = whole
+      return whole
+    }
+    #expect(answer.response.status == status)
+    #expect(given == answer)
+  }
+
+  @Test func aSignedInMethodsOutputJSONCannotHoldIsAnswered500() async {
+    let answer = await answerToPutNote(onShelf: "weighs no number")
+    #expect(answer.response.status == 500)
+    #expect(text(answer.response) == refused("unwritableOutput", message: "PutNote"))
+    let why = OneRPCMisfit(place: "shelf.weight", problem: noNumber)
+    #expect(answer.outcome == .unanswered(.unwritableOutput(method: "PutNote", why: why)))
+    #expect(answer.unwritableErrorBody == nil)
+  }
+
+  /// So the actor's state is as it was before the call wherever no handler and no closure ran.
+  @Test(arguments: [
+    (OneRPCRequest.post(name: "PutDraft", body: Data("no JSON".utf8)), 400),
+    (.get(name: "PutDraft"), 405), (.get(name: "PutNote"), 405),
+    (.post(name: "ListShelves", body: Data()), 405), (.get(name: "NoMethod"), 404),
+  ])
+  func aRequestThatReachesNoHandlerAndNoClosureIsAnsweredInOneTurnOfTheCallersActor(
+    request: OneRPCRequest, status: Int
+  ) async {
+    let (answer, hadAnotherTurn) = await Waited().hasAnotherTurnBeforeTheAnswer(to: request)
+    #expect(answer.response.status == status)
+    #expect(!hadAnotherTurn)
+  }
+
+  /// A handler of the caller's own global actor is reached, and its output written, with no other turn between.
+  @Test(arguments: [
+    (OneRPCRequest.get(name: "ListShelves"), 200), (.post(name: "PutDraft", body: note), 500),
+    (.post(name: "Ping", body: Data("{}".utf8)), 200),
+    (.post(name: "Is", body: Data(#"{"default":"d","val":"v","class":"c"}"#.utf8)), 409),
+  ])
+  @Desk func aSignedOutHandlerOfTheCallersActorIsAnsweredInOneTurnOfIt(
+    request: OneRPCRequest, status: Int
+  ) async {
+    let turns = Turns()
+    let turn = Task { turns.others += 1 }
+    let answer = await oneRPCAnswer(
+      verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+      signedOut: AtTheDesk(), signedIn: SignedIn()
+    ) { call throws(Failure) in await call("ann") }
+    #expect(answer.response.status == status, "\(text(answer.response))")
+    #expect(turns.others == 0)
+    await turn.value
   }
 
   @Test func whoCallsIsKnownAfterTheAnswerForEachSignedInCallAndNoOther() async {
@@ -528,6 +610,21 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
+  @Test(arguments: [
+    OneRPCRequest.get(name: "ListShelves"), .post(name: "PutDraft", body: note),
+    .post(name: "Ping", body: Data("{}".utf8)),
+  ])
+  func aSignedOutHandlersFailureIsAnsweredWithItsStatusAndItsBody(request: OneRPCRequest) async {
+    let answer = await oneRPCAnswer(
+      verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+      signedOut: Full(), signedIn: SignedIn()
+    ) { call throws(Failure) in throw .notSignedIn }
+    #expect(answer.response.status == 409)
+    #expect(text(answer.response) == refused("shelfIsFull", message: "take a note out first"))
+    #expect(answer.outcome == .failed(method: request.name, .shelfIsFull))
+    #expect(answer.unwritableErrorBody == nil)
+  }
+
   @Test func aFailureThatGives200IsAnswered500AsA200IsAnOutputsAlone() async {
     let answer = await answerToPutNote(onShelf: "says it is an output")
     #expect(answer.response.status == 500)
@@ -627,4 +724,38 @@ private struct NoNumber: OneRPCSignedOutHandler {
   func ping() async throws(Failure) {}
 
   func `is`(_ input: API.Is.Input) async throws(Failure) {}
+}
+
+private struct Full: OneRPCSignedOutHandler {
+  func listShelves() async throws(Failure) -> API.ListShelves.Output { throw .shelfIsFull }
+
+  func putDraft(_ input: API.PutDraft.Input) async throws(Failure) -> API.PutDraft.Output {
+    throw .shelfIsFull
+  }
+
+  func ping() async throws(Failure) { throw .shelfIsFull }
+
+  func `is`(_ input: API.Is.Input) async throws(Failure) { throw .shelfIsFull }
+}
+
+@globalActor private actor Desk {
+  static let shared = Desk()
+}
+
+@Desk private final class Turns {
+  var others = 0
+}
+
+private struct AtTheDesk: OneRPCSignedOutHandler {
+  @Desk func listShelves() async throws(Failure) -> API.ListShelves.Output {
+    shelves([], urlPath: "")
+  }
+
+  @Desk func putDraft(_ input: API.PutDraft.Input) async throws(Failure) -> API.PutDraft.Output {
+    API.PutDraft.Output(shelf: shelf(name: "", weight: .nan))
+  }
+
+  @Desk func ping() async throws(Failure) {}
+
+  @Desk func `is`(_ input: API.Is.Input) async throws(Failure) { throw .shelfIsFull }
 }
