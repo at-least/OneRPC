@@ -91,11 +91,11 @@ struct ChoiceCase {
 }
 
 /// The names that no type and no method of a schema may have, beside those isOwnName tells. Most are a language's, or a
-/// library's that the generated files import, as Foundation's Date and kotlinx.serialization's Json. The files' own are:
+/// library's that the generated files import, as Foundation's Date and kotlinx.serialization's Json, which the files use
+/// by their short names. Type, Protocol and RawValue in Swift, and Companion in Kotlin, are what a language has for a
+/// type's own. The files' own are:
 /// - API, the Swift enum that holds every type, where a type API would stand in its place;
 /// - Input and Output, a method's, which would stand in place of a type so named in the method's own fields;
-/// - GET and POST, the constants of Kotlin's OneRPCVerb, which the test that holds this list reads as names of types: no
-///   type so named meets them;
 /// - Api_generatedKt, told below.
 let takenNames: Set<String> = [
   "String", "Bool", "Int", "Int64", "Double", "Date", "CodingKeys", "CodingKey", "Decoder",
@@ -103,8 +103,8 @@ let takenNames: Set<String> = [
   "List", "Json", "KSerializer", "SerialName", "Serializable", "SerialDescriptor",
   "PrimitiveSerialDescriptor", "PrimitiveKind", "ArithmeticException", "Any", "JsonDecoder",
   "JsonPrimitive", "IllegalArgumentException", "Exception", "Companion", "CompositeDecoder",
-  "JsonElement", "OptIn", "Suppress", "RawRepresentable", "JvmInline", "GET",
-  "POST", "Input", "Output", "Array", "Error", "JSON", "Number", "Object", "Promise", "Readonly",
+  "JsonElement", "OptIn", "Suppress", "RawRepresentable", "JvmInline",
+  "Input", "Output", "Array", "Error", "JSON", "Number", "Object", "Promise", "Readonly",
   "Record", "RawValue", "API",
   // the JVM class of Api.generated.kt's functions, which the file's own name gives
   "Api_generatedKt",

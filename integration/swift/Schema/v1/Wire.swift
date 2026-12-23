@@ -217,6 +217,21 @@ enum Keep: SignedIn {
   struct Output {}
 }
 
+// Named as the verbs are, which Kotlin's file has as constants of its own: neither name is the files' to take.
+struct GET {
+  var path: String
+}
+
+enum POST: SignedIn {
+  struct Input {
+    var get: GET
+  }
+
+  struct Output {
+    var got: [GET]
+  }
+}
+
 /// What every refused call is answered with.
 struct ErrorBody: Error {
   var code: String

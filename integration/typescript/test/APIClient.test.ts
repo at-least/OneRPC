@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
 import {
+  type GET,
   type Note,
   OneRPCCallError,
   OneRPCJson,
@@ -13,6 +14,7 @@ import {
   OneRPCUnreadableAnswer,
   OneRPCUnwritableInput,
   OneRPCWireError,
+  type POST,
 } from "../src/API.generated.ts";
 
 const note: Note = {
@@ -97,6 +99,19 @@ test("aGetCarriesNoBody", async () => {
   assert.deepEqual(
     woken.map((request) => [request.verb, request.path, request.body]),
     [["GET", "v1/Wake", undefined]],
+  );
+});
+
+test("aStructAndAMethodNamedAsTheVerbsAreWrittenAndRead", async () => {
+  const sent: OneRPCRequest[] = [];
+  const get: GET = { path: "notes" };
+  const output: POST.Output = await new OneRPCSignedInClient(answering(200, '{"got":[{"path":"notes"}]}', sent)).pOST({
+    get,
+  });
+  assert.deepEqual(output, { got: [get] });
+  assert.deepEqual(
+    sent.map((request) => [request.verb, request.path, request.body]),
+    [["POST", "v1/POST", '{"get":{"path":"notes"}}']],
   );
 });
 

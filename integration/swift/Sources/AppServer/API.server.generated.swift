@@ -39,6 +39,7 @@ public protocol OneRPCSignedInHandler: Sendable {
   func dropNote(_ input: API.DropNote.Input, as identity: Identity) async throws(Failure)
   func whoAmI(as identity: Identity) async throws(Failure) -> API.WhoAmI.Output
   func keep(as identity: Identity) async throws(Failure)
+  func pOST(_ input: API.POST.Input, as identity: Identity) async throws(Failure) -> API.POST.Output
 }
 
 /// The answer to one HTTP request, whatever comes of it. verb is the request's method as it was sent, and path its
@@ -113,6 +114,11 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
         (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) -> OneRPCNoOutput in
         try await signedIn.keep(as: caller)
         return OneRPCNoOutput()
+      }
+    case "POST":
+      return try await Failed.answer("POST", .post, sent: verb, body, signedInCall) {
+        (input: API.POST.Input, caller: SignedIn.Identity) throws(SignedIn.Failure) -> API.POST.Output in
+        try await signedIn.pOST(input, as: caller)
       }
     default:
       throw .unanswered(.noSuchMethod(path: path))

@@ -440,6 +440,9 @@
     "retryAfter": 4.333333333333333
   },
   "Extra": {},
+  "GET": {
+    "path": "GET.path"
+  },
   "Inherited": {
     "constructor": "Inherited.constructor",
     "held": {
@@ -678,6 +681,18 @@
     "reason": {
       "word": "Origin.reason.word"
     }
+  },
+  "POST.Input": {
+    "get": {
+      "path": "POST.Input.get.path"
+    }
+  },
+  "POST.Output": {
+    "got": [
+      {
+        "path": "POST.Output.got[0].path"
+      }
+    ]
   },
   "Photo": {
     "taken": 1797000806004,

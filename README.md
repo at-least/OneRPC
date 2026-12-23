@@ -439,11 +439,11 @@ never changed, so an API's names are the same in every language. This holds what
 released name is never changed, and the language may be asked for later.
 
 - Escaped: a word one language reserves, as a field, a case or a method's function (`default`, `when`, `delete`).
-- Refused as the name of a struct, an enum or a method: a name the files use that is a language's or an imported
-  library's (`String`, `Promise`, `Date`, `Json`); of the files' own names `API`, which holds the types in Swift,
-  `Input`, `Output`, `GET`, `POST` and `Api_generatedKt`; and each that begins with `OneRPC`, in capitals or not, as the
-  other types of the files' own do, used now or not, so that a later version of OneRPC adds one without meeting a
-  schema's.
+- Refused as the name of a struct, an enum or a method: a name of a language's or of an imported library's that the
+  files use by its short name (`String`, `Promise`, `Date`, `Json`); one that a language has for a type's own (`Type`,
+  `Protocol` and `RawValue` in Swift, `Companion` in Kotlin); of the files' own names `API`, which holds the types in
+  Swift, `Input`, `Output` and `Api_generatedKt`; and each that begins with `OneRPC`, in capitals or not, as the other
+  types of the files' own do, used now or not, so that a later version of OneRPC adds one without meeting a schema's.
 - Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the names every JavaScript
   object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read as
   JavaScript's function; and each that begins with `_`, as `__proto__` does, kept for members that JavaScript or a later

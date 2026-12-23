@@ -57,9 +57,11 @@ private func swiftNames(in text: String) -> (names: Set<String>, unread: [String
   return (names, unread)
 }
 
+/// An enum's constants are no names of types: they stand in it, and outside it behind its name and a dot.
 private func kotlinNames(in text: String) -> Set<String> {
   let code = text.replacing(/\/\*(.|\n)*?\*\//, with: "").replacing(/\/\/.*/, with: "")
     .replacing(/"[^"\n]*"/, with: "\"\"")
+    .replacing(/(enum class [A-Za-z0-9_]+) \{[^{}]*\}/) { String($0.output.1) }
   var names: Set<String> = []
   var typeParameters: Set<String> = []
   for line in code.split(separator: "\n") {
@@ -90,6 +92,12 @@ private func typeScriptNames(in text: String) -> Set<String> {
 }
 
 struct WireTests {
+  @Test func theConstantsOfAKotlinEnumAreNoNamesOfTypes() {
+    let code =
+      "enum class Verb {\n    GET,\n    POST,\n}\n\nval verb: Verb = Verb.GET\nval path: Path"
+    #expect(kotlinNames(in: code) == ["Verb", "Path"])
+  }
+
   @Test func theNamesAStructCannotTakeAreTheGeneratedFilesOwn() throws {
     let written = try generated(integration(), under: integrationFolder)
     let swift = try #require(written[integrationAPIFile])

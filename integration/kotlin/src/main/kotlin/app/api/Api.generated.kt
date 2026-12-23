@@ -610,6 +610,11 @@ public data class Shelf(
     @SerialName("attachment") public val attachment: Attachment? = null,
 )
 
+@Serializable
+public data class GET(
+    @SerialName("path") public val path: String,
+)
+
 /** What every refused call is answered with. */
 @Serializable
 public data class ErrorBody(
@@ -1165,6 +1170,18 @@ public object WhoAmI {
     )
 }
 
+public object POST {
+    @Serializable
+    public data class Input(
+        @SerialName("get") public val get: GET,
+    )
+
+    @Serializable
+    public data class Output(
+        @SerialName("got") public val got: List<GET>,
+    )
+}
+
 /** Puts the note on the caller's shelf, over the one of the same id. */
 public suspend fun OneRPCSignedInTransport.putNote(input: PutNote.Input): PutNote.Output =
     answer(
@@ -1240,3 +1257,10 @@ public suspend fun OneRPCSignedInTransport.keep() {
         serializer<OneRPCNothing>(),
     )
 }
+
+public suspend fun OneRPCSignedInTransport.pOST(input: POST.Input): POST.Output =
+    answer(
+        send(OneRPCRequest(OneRPCVerb.POST, "POST", body(input, "POST", serializer<POST.Input>()))),
+        "POST",
+        serializer<POST.Output>(),
+    )

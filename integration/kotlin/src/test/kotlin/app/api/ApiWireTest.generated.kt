@@ -45,6 +45,7 @@ class ApiWireTest {
         assertEquals("Clipping", sample("Clipping"), roundTripped(serializer<Clipping>(), sample("Clipping")))
         assertEquals("Extra", sample("Extra"), roundTripped(serializer<Extra>(), sample("Extra")))
         assertEquals("Shelf", sample("Shelf"), roundTripped(serializer<Shelf>(), sample("Shelf")))
+        assertEquals("GET", sample("GET"), roundTripped(serializer<GET>(), sample("GET")))
         assertEquals("ErrorBody", sample("ErrorBody"), roundTripped(serializer<ErrorBody>(), sample("ErrorBody")))
         assertEquals("Album", sample("Album"), roundTripped(serializer<Album>(), sample("Album")))
         assertEquals("Catalog", sample("Catalog"), roundTripped(serializer<Catalog>(), sample("Catalog")))
@@ -60,7 +61,9 @@ class ApiWireTest {
         assertEquals("Is.Input", sample("Is.Input"), roundTripped(serializer<Is.Input>(), sample("Is.Input")))
         assertEquals("DropNote.Input", sample("DropNote.Input"), roundTripped(serializer<DropNote.Input>(), sample("DropNote.Input")))
         assertEquals("WhoAmI.Output", sample("WhoAmI.Output"), roundTripped(serializer<WhoAmI.Output>(), sample("WhoAmI.Output")))
-        assertEquals(23, samples.size)
+        assertEquals("POST.Input", sample("POST.Input"), roundTripped(serializer<POST.Input>(), sample("POST.Input")))
+        assertEquals("POST.Output", sample("POST.Output"), roundTripped(serializer<POST.Output>(), sample("POST.Output")))
+        assertEquals(26, samples.size)
     }
 
     /** An optional key that is missing or null is null, and a key this build does not know is skipped. */
@@ -89,6 +92,9 @@ class ApiWireTest {
         }
         each("{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"top\":null,\"weight\":0,\"rating\":null,\"heights\":[],\"rows\":[],\"slots\":[],\"labels\":null,\"opened\":null,\"aliases\":null,\"attachment\":null}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}") { json ->
             assertEquals("Shelf from $json", Shelf(name = "", notes = emptyList(), weight = 0.0, heights = emptyList(), rows = emptyList(), slots = emptyList()), decoded(serializer<Shelf>(), json))
+        }
+        each("{\"path\":\"\"}", "{\"path\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"path\":\"\"}") { json ->
+            assertEquals("GET from $json", GET(path = ""), decoded(serializer<GET>(), json))
         }
         each("{\"code\":\"\",\"message\":\"\",\"retryAfter\":0}", "{\"code\":\"\",\"message\":\"\",\"retryAfter\":0}", "{\"zz_key_this_build_does_not_know\":1,\"code\":\"\",\"message\":\"\",\"retryAfter\":0}") { json ->
             assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(serializer<ErrorBody>(), json))
@@ -135,6 +141,12 @@ class ApiWireTest {
         each("{\"name\":\"\",\"since\":0}", "{\"name\":\"\",\"since\":0}", "{\"zz_key_this_build_does_not_know\":1,\"name\":\"\",\"since\":0}") { json ->
             assertEquals("WhoAmI.Output from $json", WhoAmI.Output(name = "", since = Instant.fromEpochMilliseconds(0L)), decoded(serializer<WhoAmI.Output>(), json))
         }
+        each("{\"get\":{\"path\":\"\"}}", "{\"get\":{\"path\":\"\"}}", "{\"zz_key_this_build_does_not_know\":1,\"get\":{\"path\":\"\"}}") { json ->
+            assertEquals("POST.Input from $json", POST.Input(get = GET(path = "")), decoded(serializer<POST.Input>(), json))
+        }
+        each("{\"got\":[]}", "{\"got\":[]}", "{\"zz_key_this_build_does_not_know\":1,\"got\":[]}") { json ->
+            assertEquals("POST.Output from $json", POST.Output(got = emptyList()), decoded(serializer<POST.Output>(), json))
+        }
     }
 
     /** A key of a field that is not optional is refused when it is missing and when it is null. */
@@ -160,6 +172,9 @@ class ApiWireTest {
         }
         each("{\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":null,\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":null,\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":null,\"heights\":[],\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":null,\"rows\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":null,\"slots\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[]}", "{\"name\":\"\",\"notes\":[],\"weight\":0,\"heights\":[],\"rows\":[],\"slots\":null}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<Shelf>(), json) }
+        }
+        each("{}", "{\"path\":null}") { json ->
+            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<GET>(), json) }
         }
         each("{\"message\":\"\",\"retryAfter\":0}", "{\"code\":null,\"message\":\"\",\"retryAfter\":0}", "{\"code\":\"\",\"retryAfter\":0}", "{\"code\":\"\",\"message\":null,\"retryAfter\":0}", "{\"code\":\"\",\"message\":\"\"}", "{\"code\":\"\",\"message\":\"\",\"retryAfter\":null}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<ErrorBody>(), json) }
@@ -205,6 +220,12 @@ class ApiWireTest {
         }
         each("{\"since\":0}", "{\"name\":null,\"since\":0}", "{\"name\":\"\"}", "{\"name\":\"\",\"since\":null}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<WhoAmI.Output>(), json) }
+        }
+        each("{}", "{\"get\":null}") { json ->
+            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<POST.Input>(), json) }
+        }
+        each("{}", "{\"got\":null}") { json ->
+            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<POST.Output>(), json) }
         }
     }
 

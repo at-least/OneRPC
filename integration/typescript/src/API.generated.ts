@@ -492,6 +492,10 @@ export interface Shelf {
   readonly attachment?: Attachment | undefined;
 }
 
+export interface GET {
+  readonly path: string;
+}
+
 /** What every refused call is answered with. */
 export interface ErrorBody {
   readonly code: string;
@@ -890,6 +894,16 @@ export namespace WhoAmI {
   }
 }
 
+export namespace POST {
+  export interface Input {
+    readonly get: GET;
+  }
+
+  export interface Output {
+    readonly got: readonly GET[];
+  }
+}
+
 function Reason$read(json: unknown): Reason {
   const fields = read.fields(json);
   return {
@@ -1042,6 +1056,17 @@ function Shelf$write(value: Shelf): string {
     write.optionalField("aliases", value.aliases, write.list(write.optional(write.text))),
     write.optionalField("attachment", value.attachment, Attachment$write),
   ]);
+}
+
+function GET$read(json: unknown): GET {
+  const fields = read.fields(json);
+  return {
+    path: read.field(fields, "path", read.text),
+  };
+}
+
+function GET$write(value: GET): string {
+  return write.fields([write.field("path", value.path, write.text)]);
 }
 
 function ErrorBody$read(json: unknown): ErrorBody {
@@ -1507,6 +1532,28 @@ function WhoAmI$Output$write(value: WhoAmI.Output): string {
   return write.fields([write.field("name", value.name, write.text), write.field("since", value.since, write.time)]);
 }
 
+function POST$Input$read(json: unknown): POST.Input {
+  const fields = read.fields(json);
+  return {
+    get: read.field(fields, "get", GET$read),
+  };
+}
+
+function POST$Input$write(value: POST.Input): string {
+  return write.fields([write.field("get", value.get, GET$write)]);
+}
+
+function POST$Output$read(json: unknown): POST.Output {
+  const fields = read.fields(json);
+  return {
+    got: read.field(fields, "got", read.list(GET$read)),
+  };
+}
+
+function POST$Output$write(value: POST.Output): string {
+  return write.fields([write.field("got", value.got, write.list(GET$write))]);
+}
+
 function Attachment$read(json: unknown): Attachment {
   const fields = read.fields(json);
   const kind = read.oneOf(fields, ["link", "photo", "shelves", "in", "init", "val", "hashValue", "serializer", "descriptor", "value", "encode"]);
@@ -1597,6 +1644,7 @@ export const OneRPCJson = {
   Clipping: oneRPCType<Clipping>(Clipping$read, Clipping$write),
   Extra: oneRPCType<Extra>(Extra$read, Extra$write),
   Shelf: oneRPCType<Shelf>(Shelf$read, Shelf$write),
+  GET: oneRPCType<GET>(GET$read, GET$write),
   ErrorBody: oneRPCType<ErrorBody>(ErrorBody$read, ErrorBody$write),
   Album: oneRPCType<Album>(Album$read, Album$write),
   Catalog: oneRPCType<Catalog>(Catalog$read, Catalog$write),
@@ -1625,6 +1673,10 @@ export const OneRPCJson = {
   },
   WhoAmI: {
     Output: oneRPCType<WhoAmI.Output>(WhoAmI$Output$read, WhoAmI$Output$write),
+  },
+  POST: {
+    Input: oneRPCType<POST.Input>(POST$Input$read, POST$Input$write),
+    Output: oneRPCType<POST.Output>(POST$Output$read, POST$Output$write),
   },
 };
 
@@ -1698,5 +1750,9 @@ export class OneRPCSignedInClient {
 
   async keep(): Promise<void> {
     return client.post(this.#send, "Keep", undefined, write.nothing, read.nothing);
+  }
+
+  async pOST(input: POST.Input): Promise<POST.Output> {
+    return client.post(this.#send, "POST", input, POST$Input$write, POST$Output$read);
   }
 }

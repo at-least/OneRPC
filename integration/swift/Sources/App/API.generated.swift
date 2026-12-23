@@ -248,6 +248,20 @@ public enum API: Sendable {
     }
   }
 
+  public struct GET: Codable, Hashable, Sendable {
+    public var path: String
+
+    public init(
+      path: String
+    ) {
+      self.path = path
+    }
+
+    enum CodingKeys: String, CodingKey {
+      case path = "path"
+    }
+  }
+
   /// What every refused call is answered with.
   public struct ErrorBody: Codable, Hashable, Sendable {
     public var code: String
@@ -1266,6 +1280,39 @@ public enum API: Sendable {
     public static let path = API.pathPrefix + "Keep"
   }
 
+  public enum POST: Sendable {
+    /// Relative to the server's base URL, as pathPrefix is.
+    public static let path = API.pathPrefix + "POST"
+
+    public struct Input: Codable, Hashable, Sendable {
+      public var get: GET
+
+      public init(
+        get: GET
+      ) {
+        self.get = get
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case get = "get"
+      }
+    }
+
+    public struct Output: Codable, Hashable, Sendable {
+      public var got: [GET]
+
+      public init(
+        got: [GET]
+      ) {
+        self.got = got
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case got = "got"
+      }
+    }
+  }
+
   /// What every method's path starts with, relative to the server's base URL.
   public static let pathPrefix = "v1/"
 }
@@ -1583,6 +1630,10 @@ extension OneRPCSignedInTransport {
 
   public func keep() async throws(OneRPCCallError<Failure>) {
     let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .post(name: "Keep", body: Data("{}".utf8)), send: send)
+  }
+
+  public func pOST(_ input: API.POST.Input) async throws(OneRPCCallError<Failure>) -> API.POST.Output {
+    try await OneRPCCallError.answer(posting: input, to: "POST", send: send)
   }
 }
 

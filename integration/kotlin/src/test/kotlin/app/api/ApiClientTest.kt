@@ -1085,6 +1085,17 @@ class ApiClientTest {
     }
 
     @Test
+    fun aStructAndAMethodNamedAsTheVerbsAreWrittenAndRead() {
+        val get = GET(path = "notes")
+        val output = result {
+            transport(200, """{"got":[{"path":"notes"}]}""").pOST(POST.Input(get = get))
+        }
+        assertEquals(POST.Output(got = listOf(get)), output)
+        val body = """{"get":{"path":"notes"}}"""
+        assertEquals(listOf(OneRPCRequest(OneRPCVerb.POST, "POST", body)), sent)
+    }
+
+    @Test
     fun aMethodWithNoOutputReadsAJsonObjectAndThrowsAnotherBodyAsUnreadable() {
         for (body in listOf("{}", """{"name":"ann"}""")) {
             result { transport(200, body).ping() }

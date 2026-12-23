@@ -129,6 +129,10 @@ private struct SignedIn: OneRPCSignedInHandler {
   }
 
   func keep(as identity: String) async throws(Failure) {}
+
+  func pOST(_ input: API.POST.Input, as identity: String) async throws(Failure) -> API.POST.Output {
+    API.POST.Output(got: [input.get])
+  }
 }
 
 private func answered(
@@ -267,6 +271,8 @@ struct APIServerTests {
     try await client.is(API.Is.Input(default: "d", val: "v", class: "c"))
     try await client.dropNote(API.DropNote.Input(id: "n1"))
     try await client.keep()
+    let get = API.GET(path: "notes")
+    #expect(try await client.pOST(API.POST.Input(get: get)).got == [get])
     #expect(
       try await client.whoAmI()
         == API.WhoAmI.Output(name: "ann", since: Date(timeIntervalSince1970: 1.5)))

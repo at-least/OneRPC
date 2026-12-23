@@ -34,4 +34,7 @@ private struct NoPutNote: OneRPCSignedInHandler {
   func dropNote(_ input: API.DropNote.Input, as identity: String) async throws(Whole) {}
   func whoAmI(as identity: String) async throws(Whole) -> API.WhoAmI.Output { throw .refused }
   func keep(as identity: String) async throws(Whole) {}
+  func pOST(_ input: API.POST.Input, as identity: String) async throws(Whole) -> API.POST.Output {
+    throw .refused
+  }
 }
