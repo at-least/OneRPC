@@ -90,7 +90,13 @@ struct ChoiceCase {
   let structure: String
 }
 
-/// The names of the languages' own that the generated files use. Their names of OneRPC's own are isOwnName's.
+/// The names that no type and no method of a schema may have, beside those isOwnName tells. Most are a language's, or a
+/// library's that the generated files import, as Foundation's Date and kotlinx.serialization's Json. The files' own are:
+/// - API, the Swift enum that holds every type, where a type API would stand in its place;
+/// - Input and Output, a method's, which would stand in place of a type so named in the method's own fields;
+/// - GET and POST, the constants of Kotlin's OneRPCVerb, which the test that holds this list reads as names of types: no
+///   type so named meets them;
+/// - Api_generatedKt, told below.
 let takenNames: Set<String> = [
   "String", "Bool", "Int", "Int64", "Double", "Date", "CodingKeys", "CodingKey", "Decoder",
   "Encoder", "Codable", "Hashable", "Sendable", "Foundation", "Type", "Protocol", "Boolean", "Long",

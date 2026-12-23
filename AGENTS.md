@@ -52,14 +52,18 @@ what is new about its case is put to the owner.
   client call that blocks; words for a type of a project's own that takes two shapes, a string or a list, which
   `whyUnread` tells as `expected an array`.
 - A schema declares shapes and no rules of values, which are the server's and change more often than a released API may.
-  Refused for that: formats (a UUID, a calendar date, a phone number, base64, an integer of 32 bits), a limit of a body's
-  size, and a place for a fraction in an integer field.
+  Refused for that: formats (a UUID, a calendar date, a phone number, base64, an integer of 32 bits).
+- Swift's `why` gives a fraction in an integer field no place, as Foundation's decoder gives none, and no second read of
+  the body looks for one.
 - The limit of a request's body and its timeout are the HTTP server's, and `oneRPCAnswer` has neither. OneRPC gives no
   client for tests that is both transports.
 - `Int` and `Int64` have 64 bits and are not narrowed for JavaScript, as that would take from Swift and Kotlin what only
   TypeScript lacks. `Int64` as a `bigint` could come later with no change of the wire.
-- Where a name of OneRPC's may meet a schema's, OneRPC's is changed. A schema's name is refused only for what a language
-  itself takes: a rule that forbids a name makes every project pay for a common name of ours.
+- Where a name of OneRPC's may meet a schema's, OneRPC's is changed, as a rule that forbids a name makes every project
+  pay for a common name of ours: so a new one begins with `OneRPC`. Beside those and the rules of how a name is
+  spelled, `generate` refuses what a language or a library the files import takes, and the few of ours that stand in
+  `Sources/OneRPC/Wire.swift` with their reasons (`takenNames`, `languagesOwn`, `constantsOwn`, a field's `_`). None is
+  added there for a name of OneRPC's that can be changed.
 
 ## After a change of the runtime or of a writer
 

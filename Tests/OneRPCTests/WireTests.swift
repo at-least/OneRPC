@@ -117,7 +117,7 @@ struct WireTests {
       .subtracting(schemaNames)
     #expect(
       used.subtracting(takenNames).filter { !isOwnName($0) }.sorted() == [],
-      "the generated files use these names, and a schema struct may take them: add each to takenNames in Wire.swift"
+      "the generated files use these names, and a schema struct may take them: begin one of OneRPC's own with OneRPC, write a library's in full, and add to takenNames in Wire.swift only what neither can mend, as that forbids the name to every schema"
     )
     #expect(
       takenNames.subtracting(used).sorted() == ["Companion", "Protocol", "RawValue", "Type"],
