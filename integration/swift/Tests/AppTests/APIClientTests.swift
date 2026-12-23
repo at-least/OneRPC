@@ -66,7 +66,7 @@ private let timeOutsideTheYears = "a time outside the years -9999 to 9999"
 
 /// By their seconds since 1970: one just outside at each end, those that are no number, and one no Int64 holds.
 private let timesOutsideTheYears = [
-  -377_705_116_801, 253_402_300_800, .infinity, -.infinity, .nan, 1e300,
+  -377_705_116_800.001, 253_402_300_800, .infinity, -.infinity, .nan, 1e300,
 ]
 
 private func note(id: String, due: Date? = nil) -> API.Note {
@@ -142,6 +142,9 @@ struct APIClientTests {
     #expect(sent.map(\.name) == ["ListShelves"])
     #expect(sent.map(\.path) == ["v1/ListShelves"])
     #expect(sent.map(\.body) == [nil])
+    let nothing = Transport(status: 200, body: "{}")
+    try await nothing.wake()
+    #expect(await nothing.sent.requests == [.get(name: "Wake")])
   }
 
   @Test(arguments: [404, 204])
@@ -586,6 +589,9 @@ struct APIClientTests {
       try await named.whoAmI()
         == API.WhoAmI.Output(name: "ann", since: Date(timeIntervalSince1970: 1.5)))
     #expect(await named.sent.requests == [.post(name: "WhoAmI", body: Data("{}".utf8))])
+    let counted = Transport(status: 200, body: #"{"count":2}"#)
+    #expect(try await counted.countShelves() == API.CountShelves.Output(count: 2))
+    #expect(await counted.sent.requests == [.post(name: "CountShelves", body: Data("{}".utf8))])
   }
 
   @Test(arguments: [

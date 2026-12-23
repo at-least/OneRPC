@@ -24,6 +24,8 @@ private enum NoBodyOfUnanswered: OneRPCFailure {
 private struct NoPutDraft: OneRPCSignedOutHandler {
   func listShelves() async throws(Whole) -> API.ListShelves.Output { throw .refused }
   func ping() async throws(Whole) {}
+  func wake() async throws(Whole) {}
+  func countShelves() async throws(Whole) -> API.CountShelves.Output { throw .refused }
   func `is`(_ input: API.Is.Input) async throws(Whole) {}
 }
 

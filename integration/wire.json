@@ -428,6 +428,9 @@
       }
     ]
   },
+  "CountShelves.Output": {
+    "count": 9007199254740997
+  },
   "DropNote.Input": {
     "id": "DropNote.Input.id"
   },

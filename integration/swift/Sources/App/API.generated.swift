@@ -1167,6 +1167,30 @@ public enum API: Sendable {
     public static let path = API.pathPrefix + "Ping"
   }
 
+  public enum Wake: Sendable {
+    /// Relative to the server's base URL, as pathPrefix is.
+    public static let path = API.pathPrefix + "Wake"
+  }
+
+  public enum CountShelves: Sendable {
+    /// Relative to the server's base URL, as pathPrefix is.
+    public static let path = API.pathPrefix + "CountShelves"
+
+    public struct Output: Codable, Hashable, Sendable {
+      public var count: Int
+
+      public init(
+        count: Int
+      ) {
+        self.count = count
+      }
+
+      enum CodingKeys: String, CodingKey {
+        case count = "count"
+      }
+    }
+  }
+
   public enum Is: Sendable {
     /// Relative to the server's base URL, as pathPrefix is.
     public static let path = API.pathPrefix + "Is"
@@ -1527,6 +1551,16 @@ extension OneRPCSignedOutTransport {
     let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .post(name: "Ping", body: Data("{}".utf8)), send: send)
   }
 
+  /// Starts a server that sleeps while nobody calls it.
+  public func wake() async throws(OneRPCCallError<Failure>) {
+    let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .get(name: "Wake"), send: send)
+  }
+
+  /// How many shelves there are, counted at each call.
+  public func countShelves() async throws(OneRPCCallError<Failure>) -> API.CountShelves.Output {
+    try await OneRPCCallError.answer(to: .post(name: "CountShelves", body: Data("{}".utf8)), send: send)
+  }
+
   public func `is`(_ input: API.Is.Input) async throws(OneRPCCallError<Failure>) {
     let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(posting: input, to: "Is", send: send)
   }
@@ -1842,7 +1876,8 @@ public enum OneRPCWire: Sendable {
       return OneRPCMisfit(place: nil, problem: "not written, by \(unprinted(error))")
     }
     let problem =
-      // PropertyListEncoder refuses any Date that is the whole value, with no path; a time here is always a field's
+      // a schema's time is always a field's, so an error with no path is of none: PropertyListEncoder gives one for any
+      // Date that is the whole value, whatever its year
       if !context.codingPath.isEmpty, let time = value as? Date, milliseconds(of: time) == nil {
         timeOutside
       } else if let number = value as? Double, !number.isFinite {

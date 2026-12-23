@@ -848,6 +848,12 @@ export namespace ListShelves {
   }
 }
 
+export namespace CountShelves {
+  export interface Output {
+    readonly count: number;
+  }
+}
+
 export namespace Is {
   export interface Input {
     readonly default: string;
@@ -1436,6 +1442,17 @@ function ListShelves$Output$write(value: ListShelves.Output): string {
   ]);
 }
 
+function CountShelves$Output$read(json: unknown): CountShelves.Output {
+  const fields = read.fields(json);
+  return {
+    count: read.field(fields, "count", read.whole),
+  };
+}
+
+function CountShelves$Output$write(value: CountShelves.Output): string {
+  return write.fields([write.field("count", value.count, write.whole)]);
+}
+
 function Is$Input$read(json: unknown): Is.Input {
   const fields = read.fields(json);
   return {
@@ -1583,6 +1600,9 @@ export const OneRPCJson = {
   ListShelves: {
     Output: oneRPCType<ListShelves.Output>(ListShelves$Output$read, ListShelves$Output$write),
   },
+  CountShelves: {
+    Output: oneRPCType<CountShelves.Output>(CountShelves$Output$read, CountShelves$Output$write),
+  },
   Is: {
     Input: oneRPCType<Is.Input>(Is$Input$read, Is$Input$write),
   },
@@ -1620,6 +1640,16 @@ export class OneRPCSignedOutClient {
 
   async ping(): Promise<void> {
     return client.post(this.#send, "Ping", undefined, write.nothing, read.nothing);
+  }
+
+  /** Starts a server that sleeps while nobody calls it. */
+  async wake(): Promise<void> {
+    return client.get(this.#send, "Wake", read.nothing);
+  }
+
+  /** How many shelves there are, counted at each call. */
+  async countShelves(): Promise<CountShelves.Output> {
+    return client.post(this.#send, "CountShelves", undefined, write.nothing, CountShelves$Output$read);
   }
 
   async is(input: Is.Input): Promise<void> {

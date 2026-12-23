@@ -3,7 +3,7 @@ import SignedOutAlone
 import SignedOutAloneServer
 
 /// The older version, which has no signed-in method: its handler of them is empty and its closure never called.
-/// Its signed-out methods are gets, one with no output, and posts, one with no input.
+/// Its signed-out methods are a get and a post.
 enum V1 {
   static func answer(verb: String, path: String, body: Data, caller: String) async -> OneRPCResponse
   {
@@ -28,12 +28,6 @@ enum V1 {
       API.ListNotes.Output(notes: ["older"])
     }
 
-    func wake() async throws(Refused) {}
-
-    func countNotes() async throws(Refused) -> API.CountNotes.Output {
-      API.CountNotes.Output(count: 1)
-    }
-
     func signIn(_ input: API.SignIn.Input) async throws(Refused) -> API.SignIn.Output {
       API.SignIn.Output(token: input.name + "'s token")
     }
@@ -55,14 +49,6 @@ enum V1 {
 
   static func called() async throws(OneRPCCallError<Never>) -> API.ListNotes.Output {
     try await Loopback().listNotes()
-  }
-
-  static func woken() async throws(OneRPCCallError<Never>) {
-    try await Loopback().wake()
-  }
-
-  static func counted() async throws(OneRPCCallError<Never>) -> API.CountNotes.Output {
-    try await Loopback().countNotes()
   }
 
   static func signedIn() async throws(OneRPCCallError<Never>) -> API.SignIn.Output {

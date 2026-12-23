@@ -56,10 +56,11 @@ class ApiWireTest {
         assertEquals("PutDraft.Input", sample("PutDraft.Input"), roundTripped(serializer<PutDraft.Input>(), sample("PutDraft.Input")))
         assertEquals("PutDraft.Output", sample("PutDraft.Output"), roundTripped(serializer<PutDraft.Output>(), sample("PutDraft.Output")))
         assertEquals("ListShelves.Output", sample("ListShelves.Output"), roundTripped(serializer<ListShelves.Output>(), sample("ListShelves.Output")))
+        assertEquals("CountShelves.Output", sample("CountShelves.Output"), roundTripped(serializer<CountShelves.Output>(), sample("CountShelves.Output")))
         assertEquals("Is.Input", sample("Is.Input"), roundTripped(serializer<Is.Input>(), sample("Is.Input")))
         assertEquals("DropNote.Input", sample("DropNote.Input"), roundTripped(serializer<DropNote.Input>(), sample("DropNote.Input")))
         assertEquals("WhoAmI.Output", sample("WhoAmI.Output"), roundTripped(serializer<WhoAmI.Output>(), sample("WhoAmI.Output")))
-        assertEquals(22, samples.size)
+        assertEquals(23, samples.size)
     }
 
     /** An optional key that is missing or null is null, and a key this build does not know is skipped. */
@@ -121,6 +122,9 @@ class ApiWireTest {
         }
         each("{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"last_marker\":null,\"markers\":[]}", "{\"zz_key_this_build_does_not_know\":1,\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":[]}") { json ->
             assertEquals("ListShelves.Output from $json", ListShelves.Output(shelves = emptyList(), urlPath = "", marker = Extra, markers = emptyList()), decoded(serializer<ListShelves.Output>(), json))
+        }
+        each("{\"count\":0}", "{\"count\":0}", "{\"zz_key_this_build_does_not_know\":1,\"count\":0}") { json ->
+            assertEquals("CountShelves.Output from $json", CountShelves.Output(count = 0L), decoded(serializer<CountShelves.Output>(), json))
         }
         each("{\"default\":\"\",\"val\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"val\":\"\",\"class\":\"\"}", "{\"zz_key_this_build_does_not_know\":1,\"default\":\"\",\"val\":\"\",\"class\":\"\"}") { json ->
             assertEquals("Is.Input from $json", Is.Input(default = "", `val` = "", `class` = ""), decoded(serializer<Is.Input>(), json))
@@ -190,6 +194,9 @@ class ApiWireTest {
         each("{\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":null,\"url_path\":\"\",\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":null,\"marker\":{},\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":null,\"markers\":[]}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{}}", "{\"shelves\":[],\"url_path\":\"\",\"marker\":{},\"markers\":null}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<ListShelves.Output>(), json) }
         }
+        each("{}", "{\"count\":null}") { json ->
+            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<CountShelves.Output>(), json) }
+        }
         each("{\"val\":\"\",\"class\":\"\"}", "{\"default\":null,\"val\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"class\":\"\"}", "{\"default\":\"\",\"val\":null,\"class\":\"\"}", "{\"default\":\"\",\"val\":\"\"}", "{\"default\":\"\",\"val\":\"\",\"class\":null}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<Is.Input>(), json) }
         }
@@ -227,6 +234,9 @@ class ApiWireTest {
         }
         each("{\"note\":{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":0,\"marks\":[]},\"weight\":\"1\"}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<PutDraft.Input>(), json) }
+        }
+        each("{\"count\":\"1\"}") { json ->
+            assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<CountShelves.Output>(), json) }
         }
         each("{\"name\":\"\",\"since\":\"1\"}") { json ->
             assertThrows(json, IllegalArgumentException::class.java) { decoded(serializer<WhoAmI.Output>(), json) }

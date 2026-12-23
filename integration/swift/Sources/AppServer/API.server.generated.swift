@@ -18,6 +18,10 @@ public protocol OneRPCSignedOutHandler: Sendable {
   /// Every shelf, as old as the cache in front of the server.
   func listShelves() async throws(Failure) -> API.ListShelves.Output
   func ping() async throws(Failure)
+  /// Starts a server that sleeps while nobody calls it.
+  func wake() async throws(Failure)
+  /// How many shelves there are, counted at each call.
+  func countShelves() async throws(Failure) -> API.CountShelves.Output
   func `is`(_ input: API.Is.Input) async throws(Failure)
 }
 
@@ -75,6 +79,17 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
         (_: OneRPCWire.Nothing) throws(SignedOut.Failure) -> OneRPCNoOutput in
         try await signedOut.ping()
         return OneRPCNoOutput()
+      }
+    case "Wake":
+      return try await Failed.answer("Wake", .get, sent: verb) {
+        () throws(SignedOut.Failure) -> OneRPCNoOutput in
+        try await signedOut.wake()
+        return OneRPCNoOutput()
+      }
+    case "CountShelves":
+      return try await Failed.answer("CountShelves", .post, sent: verb, body) {
+        (_: OneRPCWire.Nothing) throws(SignedOut.Failure) -> API.CountShelves.Output in
+        try await signedOut.countShelves()
       }
     case "Is":
       return try await Failed.answer("Is", .post, sent: verb, body) {

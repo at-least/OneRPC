@@ -1075,6 +1075,13 @@ internal object ListShelves {
     )
 }
 
+internal object CountShelves {
+    @Serializable
+    public data class Output(
+        @SerialName("count") @Serializable(with = OneRPCLongSerializer::class) public val count: Long,
+    )
+}
+
 internal object Is {
     @Serializable
     public data class Input(
@@ -1130,6 +1137,19 @@ internal suspend fun OneRPCSignedOutTransport.ping() {
         serializer<OneRPCNothing>(),
     )
 }
+
+/** Starts a server that sleeps while nobody calls it. */
+internal suspend fun OneRPCSignedOutTransport.wake() {
+    answer(send(OneRPCRequest(OneRPCVerb.GET, "Wake", null)), "Wake", serializer<OneRPCNothing>())
+}
+
+/** How many shelves there are, counted at each call. */
+internal suspend fun OneRPCSignedOutTransport.countShelves(): CountShelves.Output =
+    answer(
+        send(OneRPCRequest(OneRPCVerb.POST, "CountShelves", "{}")),
+        "CountShelves",
+        serializer<CountShelves.Output>(),
+    )
 
 internal suspend fun OneRPCSignedOutTransport.`is`(input: Is.Input) {
     answer(

@@ -165,6 +165,20 @@ enum Ping: SignedOut {
   struct Output {}
 }
 
+/// Starts a server that sleeps while nobody calls it.
+enum Wake: Get {
+  struct Output {}
+}
+
+/// How many shelves there are, counted at each call.
+enum CountShelves: SignedOut {
+  struct Input {}
+
+  struct Output {
+    var count: Int
+  }
+}
+
 // Its function is named by a word Swift and Kotlin reserve; of its fields, Swift alone reserves the first's name,
 // Kotlin alone the second's, and both the third's.
 enum Is: SignedOut {

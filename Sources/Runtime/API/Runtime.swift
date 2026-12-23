@@ -290,7 +290,8 @@ public enum OneRPCWire: Sendable {
       return OneRPCMisfit(place: nil, problem: "not written, by \(unprinted(error))")
     }
     let problem =
-      // PropertyListEncoder refuses any Date that is the whole value, with no path; a time here is always a field's
+      // a schema's time is always a field's, so an error with no path is of none: PropertyListEncoder gives one for any
+      // Date that is the whole value, whatever its year
       if !context.codingPath.isEmpty, let time = value as? Date, milliseconds(of: time) == nil {
         timeOutside
       } else if let number = value as? Double, !number.isFinite {

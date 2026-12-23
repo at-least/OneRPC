@@ -345,41 +345,38 @@ struct IntegrationTests {
     )
   }
 
-  /// A kind held by none of these schemas is compared as Swift text alone, and compiled first in a project. The reduced
-  /// ones have no Kotlin file.
-  @Test func everyKindOfMethodIsCompiledInSwiftByAnIntegrationPackage() throws {
-    let reducedMethods = try ["v1/", "v2/"].flatMap { version in
-      let path = "Schema/" + version + "API.swift"
-      let source = try String(
-        contentsOf: root.appending(path: "integration/reduced/" + path), encoding: .utf8)
-      return try schema(
-        declarations(sources: [(path, source)], notUTF8: []), schemaFolder: "Schema/" + version
-      ).methods
-    }
+  /// Swift, Kotlin and TypeScript each compile what is written from this schema. A kind it lacks is compared as text
+  /// alone, and is compiled first in a project.
+  @Test func integrationSwiftsSchemaHoldsAMethodOfEveryKind() throws {
     let kinds = Set(
-      (try integrationSchema().methods + reducedMethods).map { method in
+      try integrationSchema().methods.map { method in
         let call =
           switch method.call {
-          case .get: "get"
-          case .signedOut(let input): "signed-out, \(input == nil ? "no " : "")input"
-          case .signedIn(let input): "signed-in, \(input == nil ? "no " : "")input"
+          case .get: "Get"
+          case .signedOut(let input): "SignedOut, \(input == nil ? "no " : "")input"
+          case .signedIn(let input): "SignedIn, \(input == nil ? "no " : "")input"
           }
         return "\(call), \(method.output == nil ? "no " : "")output"
       })
+    let missing = [
+      "Get, output", "Get, no output",
+      "SignedOut, input, output", "SignedOut, input, no output",
+      "SignedOut, no input, output", "SignedOut, no input, no output",
+      "SignedIn, input, output", "SignedIn, input, no output",
+      "SignedIn, no input, output", "SignedIn, no input, no output",
+    ].filter { !kinds.contains($0) }
     #expect(
-      kinds == [
-        "get, output", "get, no output",
-        "signed-out, input, output", "signed-out, input, no output",
-        "signed-out, no input, output", "signed-out, no input, no output",
-        "signed-in, input, output", "signed-in, input, no output",
-        "signed-in, no input, output", "signed-in, no input, no output",
-      ],
-      "integration/swift's schema and integration/reduced's two do not hold each kind of method")
+      missing == [],
+      """
+      \(integrationFolder)\(schemaFolder)Wire.swift has no method of the kinds \(missing.joined(separator: "; ")): \
+      write one of each there, run ONERPC_UPDATE=1 swift test, which writes the generated files again, and call it \
+      from the tests of integration/swift, integration/kotlin and integration/typescript
+      """)
   }
 
   @Test func everyTypesSampleSetsEachFieldToAValueOfItsOwn() throws {
     let wire = try fixture()
-    #expect(wire.structures.count == 22)
+    #expect(wire.structures.count == 23)
     for structure in wire.structures {
       let sample = try wire.sample(of: structure)
       guard case .object(let fields) = sample else {
@@ -567,7 +564,7 @@ struct IntegrationTests {
       note.replacing(")", with: ", due: Date(timeIntervalSince1970: \(seconds)))")
     }
     for line in [
-      "try #expect(samples().count == 22)",
+      "try #expect(samples().count == 23)",
       #"== [API.PutNote.Input(note: \#(note), shelf: "")], "PutNote.Input from \(json)")"#,
       #"== [API.Extra()], "Extra from \(json)")"#,
       "#expect(\(note).due == nil)",
@@ -593,7 +590,7 @@ struct IntegrationTests {
     }
     #expect(!swift.contains("@testable"))
     for line in [
-      "assertEquals(22, samples.size)",
+      "assertEquals(23, samples.size)",
       #"File("../../integration/wire.json")"#,
       #"assertEquals("Extra from $json", Extra, decoded(serializer<Extra>(), json))"#,
       #"assertEquals("ErrorBody from $json", ErrorBody(code = "", message = "", retryAfter = 0.0), decoded(serializer<ErrorBody>(), json))"#,

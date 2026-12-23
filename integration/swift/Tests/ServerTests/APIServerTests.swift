@@ -87,6 +87,12 @@ private struct SignedOut: OneRPCSignedOutHandler {
 
   func ping() async throws(Failure) {}
 
+  func wake() async throws(Failure) {}
+
+  func countShelves() async throws(Failure) -> API.CountShelves.Output {
+    API.CountShelves.Output(count: 2)
+  }
+
   func `is`(_ input: API.Is.Input) async throws(Failure) {}
 }
 
@@ -256,6 +262,8 @@ struct APIServerTests {
     let draft = API.PutDraft.Input(note: note(id: "n1"), weight: 0)
     #expect(try await client.putDraft(draft).shelf.name == "draft of n1")
     try await client.ping()
+    try await client.wake()
+    #expect(try await client.countShelves().count == 2)
     try await client.is(API.Is.Input(default: "d", val: "v", class: "c"))
     try await client.dropNote(API.DropNote.Input(id: "n1"))
     try await client.keep()
@@ -363,7 +371,8 @@ struct APIServerTests {
   /// A handler of the caller's own global actor is reached, and its output written, with no other turn between.
   @Test(arguments: [
     (OneRPCRequest.get(name: "ListShelves"), 200), (.post(name: "PutDraft", body: note), 500),
-    (.post(name: "Ping", body: Data("{}".utf8)), 200),
+    (.post(name: "Ping", body: Data("{}".utf8)), 200), (.get(name: "Wake"), 200),
+    (.post(name: "CountShelves", body: Data("{}".utf8)), 200),
     (.post(name: "Is", body: Data(#"{"default":"d","val":"v","class":"c"}"#.utf8)), 409),
   ])
   @Desk func aSignedOutHandlerOfTheCallersActorIsAnsweredInOneTurnOfIt(
@@ -520,8 +529,9 @@ struct APIServerTests {
   {
     let ping = await answered(to: .post(name: "Ping", body: Data(body.utf8)))
     let whoAmI = await answered(to: .post(name: "WhoAmI", body: Data(body.utf8)))
+    let count = await answered(to: .post(name: "CountShelves", body: Data(body.utf8)))
     guard isRead else {
-      for (method, answer) in [("Ping", ping), ("WhoAmI", whoAmI)] {
+      for (method, answer) in [("Ping", ping), ("WhoAmI", whoAmI), ("CountShelves", count)] {
         #expect(answer.response.status == 400)
         #expect(text(answer.response) == refused("unreadableInput", message: method))
         guard case .unanswered(.unreadableInput(method: method, _)) = answer.outcome else {
@@ -537,6 +547,8 @@ struct APIServerTests {
       whoAmI.response
         == OneRPCResponse(status: 200, body: Data(#"{"name":"ann","since":1500}"#.utf8)))
     #expect(whoAmI.outcome == .output(method: "WhoAmI"))
+    #expect(count.response == OneRPCResponse(status: 200, body: Data(#"{"count":2}"#.utf8)))
+    #expect(count.outcome == .output(method: "CountShelves"))
   }
 
   @Test func aMethodWithNoOutputIsAnswered200AndAnEmptyObjectFromItsHandler() async {
@@ -549,19 +561,24 @@ struct APIServerTests {
     #expect(kept.outcome == .failed(method: "DropNote", .shelfIsFull))
     let unasked = await answered(to: .post(name: "DropNote", body: last), identity: nil)
     #expect(unasked.outcome == .failed(method: "DropNote", .notSignedIn))
+    let woken = await answered(to: .get(name: "Wake"), identity: nil)
+    #expect(woken.response == OneRPCResponse(status: 200, body: Data("{}".utf8)))
+    #expect(woken.outcome == .output(method: "Wake"))
   }
 
   @Test func aMethodSentWithTheOtherVerbIsAnswered405WhoeverCalls() async {
-    for name in ["PutNote", "PutDraft"] {
+    for name in ["PutNote", "PutDraft", "CountShelves"] {
       let answer = await answered(to: .get(name: name), identity: nil)
       #expect(answer.response.status == 405)
       #expect(text(answer.response) == refused("wrongVerb", message: "\(name) is sent as a POST"))
       #expect(answer.outcome == .unanswered(.wrongVerb(method: name, allowed: .post)))
     }
-    let answer = await answered(to: .post(name: "ListShelves", body: Data()))
-    #expect(answer.response.status == 405)
-    #expect(text(answer.response) == refused("wrongVerb", message: "ListShelves is sent as a GET"))
-    #expect(answer.outcome == .unanswered(.wrongVerb(method: "ListShelves", allowed: .get)))
+    for name in ["ListShelves", "Wake"] {
+      let answer = await answered(to: .post(name: name, body: Data()))
+      #expect(answer.response.status == 405)
+      #expect(text(answer.response) == refused("wrongVerb", message: "\(name) is sent as a GET"))
+      #expect(answer.outcome == .unanswered(.wrongVerb(method: name, allowed: .get)))
+    }
   }
 
   /// An HTTP server hands over any verb, and one in other letters is another verb.
@@ -582,8 +599,10 @@ struct APIServerTests {
   }
 
   @Test func aGETsBodyIsNotRead() async {
-    let answer = await answered(verb: "GET", path: "/v1/ListShelves", body: Data("no JSON".utf8))
-    #expect(answer.response.status == 200)
+    for name in ["ListShelves", "Wake"] {
+      let answer = await answered(verb: "GET", path: "/v1/" + name, body: Data("no JSON".utf8))
+      #expect(answer.response.status == 200)
+    }
   }
 
   /// Each with a verb no method has too: a path that is no method's has no verb to allow.
@@ -614,7 +633,8 @@ struct APIServerTests {
 
   @Test(arguments: [
     OneRPCRequest.get(name: "ListShelves"), .post(name: "PutDraft", body: note),
-    .post(name: "Ping", body: Data("{}".utf8)),
+    .post(name: "Ping", body: Data("{}".utf8)), .get(name: "Wake"),
+    .post(name: "CountShelves", body: Data("{}".utf8)),
     .post(name: "Is", body: Data(#"{"default":"d","val":"v","class":"c"}"#.utf8)),
   ])
   func aSignedOutHandlersFailureIsAnsweredWithItsStatusAndItsBody(request: OneRPCRequest) async {
@@ -700,7 +720,7 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
-  @Test(arguments: [-377_705_116_801, 253_402_300_800, .infinity, -.infinity, .nan, 1e300])
+  @Test(arguments: [-377_705_116_800.001, 253_402_300_800, .infinity, -.infinity, .nan, 1e300])
   func anOutputWithATimeOutsideTheYearsIsAnswered500WithItsField(seconds: Double) async {
     let answer = await answered(
       to: .post(name: "WhoAmI", body: Data("{}".utf8)),
@@ -737,6 +757,12 @@ private struct NoNumber: OneRPCSignedOutHandler {
 
   func ping() async throws(Failure) {}
 
+  func wake() async throws(Failure) {}
+
+  func countShelves() async throws(Failure) -> API.CountShelves.Output {
+    API.CountShelves.Output(count: 0)
+  }
+
   func `is`(_ input: API.Is.Input) async throws(Failure) {}
 }
 
@@ -748,6 +774,10 @@ private struct Full: OneRPCSignedOutHandler {
   }
 
   func ping() async throws(Failure) { throw .shelfIsFull }
+
+  func wake() async throws(Failure) { throw .shelfIsFull }
+
+  func countShelves() async throws(Failure) -> API.CountShelves.Output { throw .shelfIsFull }
 
   func `is`(_ input: API.Is.Input) async throws(Failure) { throw .shelfIsFull }
 }
@@ -770,6 +800,12 @@ private struct AtTheDesk: OneRPCSignedOutHandler {
   }
 
   @Desk func ping() async throws(Failure) {}
+
+  @Desk func wake() async throws(Failure) {}
+
+  @Desk func countShelves() async throws(Failure) -> API.CountShelves.Output {
+    API.CountShelves.Output(count: 0)
+  }
 
   @Desk func `is`(_ input: API.Is.Input) async throws(Failure) { throw .shelfIsFull }
 }

@@ -129,6 +129,9 @@ class ApiClientTest {
         assertEquals("shelves", output.urlPath)
         assertEquals(listOf(OneRPCRequest(OneRPCVerb.GET, "ListShelves", null)), sent)
         assertEquals(listOf("v1/ListShelves"), sent.map { it.path })
+        sent.clear()
+        result { transport(200, "{}").wake() }
+        assertEquals(listOf(OneRPCRequest(OneRPCVerb.GET, "Wake", null)), sent)
     }
 
     @Test
@@ -841,11 +844,18 @@ class ApiClientTest {
             WhoAmI.Output(name = "ann", since = Instant.fromEpochMilliseconds(1500L)),
             output,
         )
+        val counted = result { transport(200, """{"count":2}""").countShelves() }
+        assertEquals(CountShelves.Output(count = 2), counted)
+        result { transport(200, "{}").keep() }
+        result { transport(200, "{}").`is`(Is.Input(default = "d", `val` = "v", `class` = "c")) }
         assertEquals(
             listOf(
                 OneRPCRequest(OneRPCVerb.POST, "Ping", "{}"),
                 OneRPCRequest(OneRPCVerb.POST, "DropNote", """{"id":"n1"}"""),
                 OneRPCRequest(OneRPCVerb.POST, "WhoAmI", "{}"),
+                OneRPCRequest(OneRPCVerb.POST, "CountShelves", "{}"),
+                OneRPCRequest(OneRPCVerb.POST, "Keep", "{}"),
+                OneRPCRequest(OneRPCVerb.POST, "Is", """{"default":"d","val":"v","class":"c"}"""),
             ),
             sent,
         )

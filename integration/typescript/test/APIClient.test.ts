@@ -74,6 +74,13 @@ test("aPostCarriesItsInputAndGivesItsOutput", async () => {
     sent.map((request) => [request.verb, request.name, request.path, request.body]),
     [["POST", "PutNote", "v1/PutNote", `{"note":${noteJSON},"shelf":"inbox"}`]],
   );
+  const drafts: OneRPCRequest[] = [];
+  const draft = await new OneRPCSignedOutClient(answering(200, answer, drafts)).putDraft({ note, weight: 2 });
+  assert.equal(draft.shelf.weight, 0.5);
+  assert.deepEqual(
+    drafts.map((request) => [request.verb, request.path, request.body]),
+    [["POST", "v1/PutDraft", `{"note":${noteJSON},"weight":2}`]],
+  );
 });
 
 test("aGetCarriesNoBody", async () => {
@@ -85,6 +92,12 @@ test("aGetCarriesNoBody", async () => {
     sent.map((request) => [request.verb, request.path, request.body]),
     [["GET", "v1/ListShelves", undefined]],
   );
+  const woken: OneRPCRequest[] = [];
+  await new OneRPCSignedOutClient(answering(200, "{}", woken)).wake();
+  assert.deepEqual(
+    woken.map((request) => [request.verb, request.path, request.body]),
+    [["GET", "v1/Wake", undefined]],
+  );
 });
 
 test("aMethodWithNoInputSendsAnEmptyObjectAndOneWithNoOutputReadsAnyObject", async () => {
@@ -95,6 +108,24 @@ test("aMethodWithNoInputSendsAnEmptyObjectAndOneWithNoOutputReadsAnyObject", asy
   assert.deepEqual(
     sent.map((request) => request.body),
     ["{}", '{"default":"d","val":"v","class":"c"}'],
+  );
+  const signedIn: OneRPCRequest[] = [];
+  const signedInClient = new OneRPCSignedInClient(answering(200, "{}", signedIn));
+  await signedInClient.keep();
+  await signedInClient.dropNote({ id: "n1" });
+  assert.deepEqual(
+    signedIn.map((request) => [request.path, request.body]),
+    [
+      ["v1/Keep", "{}"],
+      ["v1/DropNote", '{"id":"n1"}'],
+    ],
+  );
+  const counts: OneRPCRequest[] = [];
+  const output = await new OneRPCSignedOutClient(answering(200, '{"count":2}', counts)).countShelves();
+  assert.equal(output.count, 2);
+  assert.deepEqual(
+    counts.map((request) => [request.verb, request.path, request.body]),
+    [["POST", "v1/CountShelves", "{}"]],
   );
 });
 

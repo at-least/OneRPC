@@ -13,8 +13,6 @@ public protocol OneRPCSignedOutHandler: Sendable {
   associatedtype Failure: OneRPCFailure
 
   func listNotes() async throws(Failure) -> API.ListNotes.Output
-  func wake() async throws(Failure)
-  func countNotes() async throws(Failure) -> API.CountNotes.Output
   func signIn(_ input: API.SignIn.Input) async throws(Failure) -> API.SignIn.Output
 }
 
@@ -49,17 +47,6 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
       return try await Failed.answer("ListNotes", .get, sent: verb) {
         () throws(SignedOut.Failure) -> API.ListNotes.Output in
         try await signedOut.listNotes()
-      }
-    case "Wake":
-      return try await Failed.answer("Wake", .get, sent: verb) {
-        () throws(SignedOut.Failure) -> OneRPCNoOutput in
-        try await signedOut.wake()
-        return OneRPCNoOutput()
-      }
-    case "CountNotes":
-      return try await Failed.answer("CountNotes", .post, sent: verb, body) {
-        (_: OneRPCWire.Nothing) throws(SignedOut.Failure) -> API.CountNotes.Output in
-        try await signedOut.countNotes()
       }
     case "SignIn":
       return try await Failed.answer("SignIn", .post, sent: verb, body) {
