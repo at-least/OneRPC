@@ -44,6 +44,32 @@ struct DeclarationsTests {
     #expect(found.unread.map(\.could) == [[.beMethod, .beErrorBody, .holdFields]])
   }
 
+  /// The parser offers the file and the line the directive names beside the file's own.
+  @Test func aSourceLocationIsRefusedAndAFaultAfterItIsToldAtTheLineOfTheFileItself() {
+    let directive = "#sourceLocation(file: \"Other.swift\", line: 90)"
+    #expect(
+      declarations(
+        in: "\(directive)\nstruct A {\n  let a: Int\n}\n/** Of B. */\nstruct B {}", file: "A.swift"
+      ).faults == [
+        Fault(
+          "the code `\(directive)` is at the schema's top level, where nothing reads it; \(topRule); take it out",
+          at: SchemaPlace(file: "A.swift", line: 1)),
+        Fault(
+          "A.a is written with let; a field is written var a: Type",
+          at: SchemaPlace(file: "A.swift", line: 3)),
+        Fault(
+          "a comment is written /** */; write each line of it with ///, or with // for a note the schema alone holds",
+          at: SchemaPlace(file: "A.swift", line: 5)),
+      ])
+    #expect(
+      declarations(in: "\(directive)\nstruct A { var a: [String: Int }", file: "A.swift").faults
+        == [
+          Fault(
+            "expected ']' to end dictionary type", at: SchemaPlace(file: "A.swift", line: 2),
+            column: 31)
+        ])
+  }
+
   @Test func aPropertyWithAGetterIsComputedWhateverObserverStandsBesideIt() {
     let source = "struct A { var a: Int { get { 1 } didSet {} } }"
     #expect(
