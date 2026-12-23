@@ -863,6 +863,15 @@ struct APIServerTests {
     #expect(refusedTime < bound)
   }
 
+  /// No type names x, so the decoder never sees that its escape is wrong.
+  @Test func aBodyWhoseWrongEscapeHidesAKeyIsAnswered400() async {
+    let body = Data(#"{"id":"n1","x":"\uABC\","\#(marks(31))":1}"#.utf8)
+    let answer = await answered(to: .post(name: "DropNote", body: body))
+    #expect(answer.response.status == 400)
+    let why = OneRPCMisfit(place: nil, problem: noJSON)
+    #expect(answer.outcome == .unanswered(.unreadableInput(method: "DropNote", why: why)))
+  }
+
   /// A time's refusal names the path to it, which is walked for a time that is refused alone.
   @Test func manyTimesDeepInABodyAreReadInATimeThatGrowsWithItsSizeAlone() async {
     func shelf(_ field: String) -> String {

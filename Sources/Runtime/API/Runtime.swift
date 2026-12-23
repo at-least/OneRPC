@@ -48,8 +48,10 @@ public struct OneRPCResponse: Hashable, Sendable {
 
 /// Why a body does not fit the schema. Neither part quotes a value of the body, which may be a secret.
 public struct OneRPCMisfit: Hashable, Sendable {
-  /// The field, by the body's JSON keys: note.tags[1]. Nil when it is the body itself, and when no field is known: the
-  /// body is not JSON, a number is a fraction or past what its field holds, or the error is none of a coder's.
+  /// The field, by the body's JSON keys: note.tags[1]; a known value with too many combining marks has its own too. Nil
+  /// when it is the body itself, and when no field is known: the body is not JSON, a key has too many combining marks, a
+  /// number is a fraction or past what its field holds, or the error is none of a coder's. Nil too of what
+  /// OneRPCWire.whyCostly was asked, a text or a JSON.
   public let place: String?
   /// What is wrong there, with no place in it: expected a string, found a number.
   public let problem: String
@@ -203,30 +205,41 @@ public enum OneRPCWire: Sendable {
   /// Why a JSON is not to be decoded, or nil where it may be. Call it before a JSONDecoder reads what a stranger sent
   /// beside a method's body, as a JSON in a field; oneRPCAnswer and the client's functions call it themselves. The
   /// decoder puts the keys of each object into a Dictionary, those too that no type names, so a key is refused as
-  /// whyCostly(text:) refuses a text, written with escapes or without. So is a JSON with a zero byte, as no JSON: one in
-  /// UTF-8 holds none, and one in UTF-16 or UTF-32, whose keys this does not see and the decoder would read, always does.
+  /// whyCostly(text:) refuses a text, written with escapes or without.
   ///
-  /// It looks at keys alone, as a value costs the decoder nothing: one that is compared once it is decoded is asked of
-  /// whyCostly(text:). It takes a time that grows with the size of the JSON.
+  /// Refused as no JSON is what this and the decoder could read apart, where a key would stand that this does not see:
+  /// - a zero byte: JSON in UTF-8 holds none, and in UTF-16 or UTF-32, which the decoder would read, always one;
+  /// - a \u in a string with no four hex digits after it: the decoder steps over any four bytes there but a quote,
+  ///   and finds the fault only in a string that is asked for.
+  ///
+  /// Nil does not say that it is JSON, which the decoder says, and holds for a decoder that reads JSON alone: one with
+  /// allowsJSON5 finds keys where this sees none. It looks at keys alone, as a value costs the decoder
+  /// nothing: one that is compared once it is decoded is asked of whyCostly(text:). It takes a time that grows with the
+  /// size of the JSON.
   public static func whyCostly(json: Data) -> OneRPCMisfit? {
-    let decoder = JSONDecoder()
     // of the string being read: its first quote, and whether it holds an escape or what is not ASCII, as a mark does
     var start: Data.Index?
     var mayHoldMarks = false
     var isEscaped = false
+    var hexDigitsToCome = 0
     // the last string read, which is a key where a colon follows, if it may hold too many marks
-    var last: Data?
+    var last: Range<Data.Index>?
+    var keys: [Range<Data.Index>] = []
     for (index, byte) in zip(json.indices, json) {
-      if byte == 0 { return OneRPCMisfit(place: nil, problem: notJSON) }
+      if byte == 0 { return noJSON }
       if let first = start {
-        if isEscaped {
+        if hexDigitsToCome > 0 {
+          guard isHexDigit(byte) else { return noJSON }
+          hexDigitsToCome -= 1
+        } else if isEscaped {
           isEscaped = false
+          if byte == UInt8(ascii: "u") { hexDigitsToCome = 4 }
         } else if byte == UInt8(ascii: "\\") {
           isEscaped = true
           mayHoldMarks = true
         } else if byte == UInt8(ascii: "\"") {
           // a mark takes a byte or more
-          last = mayHoldMarks && index - first > mostMarks ? json[first...index] : nil
+          last = mayHoldMarks && index - first > mostMarks ? first..<index + 1 : nil
           start = nil
         } else if byte >= 0x80 {
           mayHoldMarks = true
@@ -235,15 +248,39 @@ public enum OneRPCWire: Sendable {
         start = index
         mayHoldMarks = false
       } else if byte == UInt8(ascii: ":"), let key = last {
-        // read once, however many colons follow in what is no JSON
+        // taken once, however many colons follow in what is no JSON
         last = nil
-        // as a value, which costs nothing; one the decoder does not read so gets into no Dictionary either
-        if let text = try? decoder.decode(String.self, from: key), hasTooManyMarks(text) {
-          return OneRPCMisfit(place: nil, problem: "a key with \(tooManyMarks)")
-        }
+        keys.append(key)
       }
     }
-    return nil
+    guard !keys.isEmpty else { return nil }
+    return hasTooManyMarks(keys: keys, of: json)
+      ? OneRPCMisfit(place: nil, problem: "a key with \(tooManyMarks)") : nil
+  }
+
+  private static func isHexDigit(_ byte: UInt8) -> Bool {
+    switch byte {
+    // 0 to 9, A to F and a to f
+    case 0x30...0x39, 0x41...0x46, 0x61...0x66: true
+    default: false
+    }
+  }
+
+  /// Whether one of these strings of a JSON has too many marks. Each is read as a value, which costs nothing.
+  private static func hasTooManyMarks(keys: [Range<Data.Index>], of json: Data) -> Bool {
+    let decoder = JSONDecoder()
+    // all in one string, as a decoding for each takes longer than the body's own; the space between two ends a run
+    var together = Data("\"".utf8)
+    for key in keys {
+      together.append(json[key].dropFirst().dropLast())
+      together.append(UInt8(ascii: " "))
+    }
+    together.append(UInt8(ascii: "\""))
+    if let text = try? decoder.decode(String.self, from: together) { return hasTooManyMarks(text) }
+    // the decoder does not read one of them, which gets into no Dictionary either; the others may
+    return keys.contains { key in
+      (try? decoder.decode(String.self, from: json[key])).map(hasTooManyMarks) == true
+    }
   }
 
   /// The same of a JSON that is a String.
@@ -266,6 +303,8 @@ public enum OneRPCWire: Sendable {
   /// How many combining marks a scalar becomes where nothing else is in its decomposition, and 0 for any other.
   private static func marks(of scalar: Unicode.Scalar) -> Int {
     switch scalar {
+    // no mark stands before U+0300, and to look a scalar's class up takes long beside this
+    case ..<"\u{300}": 0
     // each becomes two, though the class of the last three is 0
     case "\u{344}", "\u{F73}", "\u{F75}", "\u{F81}": 2
     default: scalar.properties.canonicalCombiningClass == .notReordered ? 0 : 1
@@ -408,6 +447,8 @@ public enum OneRPCWire: Sendable {
   }
 
   private static let notJSON = "not JSON, or a number its field cannot hold"
+
+  private static let noJSON = OneRPCMisfit(place: nil, problem: notJSON)
 
   /// Why a body is not read, by the decoder's error, which tells a body of no bytes as any that is no JSON. The kind of
   /// what was found is read from the body at the error's path, as each system words the error in its own way. It is left

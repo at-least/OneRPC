@@ -17,6 +17,16 @@ private struct Answering: OneRPCSignedOutTransport, OneRPCSignedInTransport {
   func send(_ request: OneRPCRequest) async throws(Never) -> OneRPCResponse { answer }
 }
 
+/// Whether an object has the key of 31 marks.
+private struct HasKeyOfMarks: Decodable {
+  let isFound: Bool
+
+  init(from decoder: any Decoder) throws {
+    let fields = try decoder.container(keyedBy: Step.self)
+    isFound = fields.contains(.key(acute(31)))
+  }
+}
+
 struct CostlyTextTests {
   /// What whyCostly(text:) counts of a scalar is what Foundation decomposes it to. A later Unicode's scalar that becomes
   /// marks and is not counted so fails here: it is added to marks(of:) in Sources/Runtime/API/Runtime.swift.
@@ -77,23 +87,76 @@ struct CostlyTextTests {
     }
   }
 
+  /// The decoder does not read the key with \q, which is in an object no type names, and reads those beside it. In the
+  /// last the decoder steps over ABC\ after the \u, so the quote after them ends the string and KEY is a key.
   @Test(arguments: [
-    #"{"KEY":1}"#, #" [ {"a":"\\","b":{"a":[],"KEY" : 1}} ] "#, #"{"a":"\\\"","KEY":1}"#,
-    "{\"a\":1,\"KEY\"\t\r\n:1}", #"{"KEY":1,"KEY":2}"#, #"{"a":{"é":1},"aKEYb":1}"#,
+    (#"{"KEY":1}"#, keyOfTooManyMarks),
+    (#" [ {"a":"\\","b":{"a":[],"KEY" : 1}} ] "#, keyOfTooManyMarks),
+    (#"{"a":"\\\"","KEY":1}"#, keyOfTooManyMarks),
+    ("{\"a\":1,\"KEY\"\t\r\n:1}", keyOfTooManyMarks),
+    (#"{"KEY":1,"KEY":2}"#, keyOfTooManyMarks),
+    (#"{"a":{"é":1},"aKEYb":1}"#, keyOfTooManyMarks),
+    (#"{"a":{"\qabcdefghijklmnopqrstuvwxyz01234":1},"KEY":1}"#, keyOfTooManyMarks),
+    (#"{"id":"n1","x":"\uABC\","KEY":1}"#, noJSON),
   ])
-  func aKeyIsFoundWhereverItStands(json: String) {
+  func aKeyIsFoundWhereverItStands(json: String, why: OneRPCMisfit) {
     for run in [
       acute(31), String(repeating: #"\u0301"#, count: 31), acute(1) + #"\u0316"# + acute(29),
       // U+1E8D0, a mark that JSON's escapes write as two
       String(repeating: "\u{1E8D0}", count: 31), String(repeating: #"\uD83A\uDCD0"#, count: 31),
     ] {
       let written = json.replacing("KEY", with: run)
-      #expect(OneRPCWire.whyCostly(json: written) == keyOfTooManyMarks, "\(json)")
+      #expect(OneRPCWire.whyCostly(json: written) == why, "\(json)")
       // of a Data that does not begin at 0
       let slice = Data("  \(written)".utf8).dropFirst(2)
-      #expect(OneRPCWire.whyCostly(json: slice) == keyOfTooManyMarks, "\(json)")
+      #expect(OneRPCWire.whyCostly(json: slice) == why, "\(json)")
     }
-    #expect(OneRPCWire.whyCostly(json: json.replacing("KEY", with: acute(30))) == nil)
+    let taken = json.replacing("KEY", with: acute(30))
+    #expect(OneRPCWire.whyCostly(json: taken) == (why == noJSON ? noJSON : nil), "\(json)")
+  }
+
+  /// The pass and the decoder have to end each string at the same quote. Each text of these characters stands before a key
+  /// of 31 marks, and wherever the decoder finds that key, the pass has refused the JSON.
+  @Test(arguments: [(#"\"ua"#, 7), ("\\\"u1,:{}\n", 5)])
+  func noStringBeforeAKeyHidesItFromThePass(characters: String, most: Int) {
+    let decoder = JSONDecoder()
+    var found = 0
+    var hidden: [String] = []
+    var texts = [""]
+    for length in 0...most {
+      for text in texts {
+        let json = Data(#"{"x":"\#(text)","\#(acute(31))":1}"#.utf8)
+        guard (try? decoder.decode(HasKeyOfMarks.self, from: json))?.isFound == true else {
+          continue
+        }
+        found += 1
+        if OneRPCWire.whyCostly(json: json) == nil { hidden.append(text) }
+      }
+      if length < most {
+        texts = texts.flatMap { text in characters.unicodeScalars.map { text + String($0) } }
+      }
+    }
+    #expect(found > 1000)
+    #expect(hidden.isEmpty, "after \(hidden.count) texts, the first \(hidden.prefix(5))")
+  }
+
+  /// Keys that may hold too many marks are read together, and the run of one does not go on in the next.
+  @Test func theMarksOfTwoKeysAreNotCountedAsOneRun() {
+    #expect(OneRPCWire.whyCostly(json: #"{"\#(acute(30))":1,"\#(acute(30))a":1}"#) == nil)
+  }
+
+  @Test(arguments: [
+    #"\u"#, #"\u12"#, #"\u123g"#, #"\u 123"#, #"\u12\n"#, #"\u+123"#, "\\u12\u{E9}",
+  ])
+  func aJSONWithAnEscapeOfNoFourHexDigitsIsNone(escape: String) {
+    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"\#(escape)"}"#) == noJSON)
+    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","\#(escape)":1}"#) == noJSON)
+  }
+
+  /// The decoder says of each what it is, where it is asked for: both step over the same bytes there.
+  @Test(arguments: [#"\u12aF"#, #"\uD83D"#, #"\q"#, #"\\u12"#])
+  func anotherEscapeIsLeftToTheDecoder(escape: String) {
+    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"\#(escape)"}"#) == nil)
   }
 
   @Test func aValueIsNoKey() {

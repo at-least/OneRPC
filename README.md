@@ -229,12 +229,13 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   (Swift 6.4) only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
   `Int64` and drops some fractions. Neither app writes such a spelling.
 - A body is UTF-8. Swift refuses one in UTF-16 or UTF-32 as no JSON, though Foundation's decoder would read it, and so
-  one that holds a zero byte anywhere, which no JSON does.
+  one that holds a zero byte anywhere, which no JSON does. So too one with a `\u` in a string and no four hex digits
+  after it, under a key the schema does not name as well, where Foundation's decoder does not look.
 - Swift reads no body with a key of more than 30 combining marks in a row, those written as escapes too, whether or not
   the schema names it: `the body: a key with more than 30 combining marks in a row`. No writing has more, and Foundation
   takes the square of their number to look such a key up. A value may hold any number of them, but a known value
   ([Known values](#known-values)). Kotlin and TypeScript compare strings by their code units, at no such cost, and read
-  both.
+  a body with such a key and one with such a known value.
 - Each language reads with its platform's decoder, and these differ on what none of OneRPC's files writes. Kotlin reads
   some bodies that neither Swift nor TypeScript reads: what stands under a key the schema does not name is skipped with
   no look at whether it is JSON (`{"extra":{bad}}`); in what stands under the case of an enum of structs a second time, a
@@ -947,12 +948,16 @@ rule:
 
 - `OneRPCWire.whyCostly(text:)`, before a text is compared, sorted, hashed or looked up in a `Dictionary` or a `Set`: a
   header, a path (the request's own and the one in `.noSuchMethod`), a `String` of an input, which reaches the handler
-  as it was sent.
+  as it was sent. A generated struct is `Hashable`, so `==` of two inputs, and a `Set` or a `Dictionary` of them,
+  compares or hashes each `String` in them: ask of each of those first.
 - `OneRPCWire.whyCostly(json:)`, before a JSON besides a method's body is decoded, one in a `String` of an input or in a
   header. It looks at the keys alone: a value that is compared once it is decoded is asked of `whyCostly(text:)`.
 
-Each gives nil where the work may go on, and else a `OneRPCMisfit` whose `problem` says why, `more than 30 combining
-marks in a row`. Its `place` is nil, as the server knows where the text stood:
+Each gives nil where the work may go on, and else a `OneRPCMisfit` whose `problem` says why: of a text `more than 30
+combining marks in a row`, and of a JSON `a key with more than 30 combining marks in a row` or, where it holds a
+zero byte or a `\u` with no four hex digits after it, `not JSON, or a number its field cannot hold`. Its `place` is nil,
+as the server knows where the text stood. Nil does not say that a text is JSON, which the decoder says, and holds for a
+decoder without `allowsJSON5` alone, as one with it reads keys in more spellings than JSON has:
 
 ```swift
 // client: a header's value; settings: a String of the input that holds a JSON
@@ -974,12 +979,12 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 | `.failed(method:_:)` | the handler or the closure threw | the failure's `status`; 500 for one that gives 200, which is an output's alone | the failure's `body` |
 | `.unanswered(.noSuchMethod)` | the path is not `/`, `API.pathPrefix` and a method's name letter for letter, whatever its verb | 404 | `Failure.body(of:)` |
 | `.unanswered(.wrongVerb)` | a method is sent with any verb but its own, a `HEAD` and an `OPTIONS` too | 405 | `Failure.body(of:)` |
-| `.unanswered(.unreadableInput)` | the body is not the method's input, or for a method with no input no JSON object | 400 | `Failure.body(of:)` |
+| `.unanswered(.unreadableInput)` | the body is not the method's input, or for a method with no input no JSON object; or it has a key or a known value with more than 30 combining marks in a row | 400 | `Failure.body(of:)` |
 | `.unanswered(.unwritableOutput)` | the output is one JSON cannot hold: a `Double` that is no number, or a time outside the years -9999 to 9999 | 500 | `Failure.body(of:)` |
 
 - A method's path is `API.PutNote.path`, `v1/PutNote`, for a server that treats one method apart before it reads the
-  body (a larger bound, a compressed body): it compares the bytes of the request's
-  path, `path.utf8.elementsEqual(("/" + API.PutNote.path).utf8)`, or asks `whyCostly(text:)` of it first
+  body (a larger bound, a compressed body): it compares the bytes of the request's path,
+  `path.utf8.elementsEqual(("/" + API.PutNote.path).utf8)`, or asks `whyCostly(text:)` of it first
   ([Texts a stranger sent](#texts-a-stranger-sent)).
 - An output's keys are sorted and `/` is written as it is, the same bytes each time.
 - `allowedVerb` is what the server sends as the `Allow` header of a 405, and nil for every other answer.
@@ -994,10 +999,13 @@ of the body. Printed, it is both: `note.title: expected a string, found a number
 
 - `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
   names the field fills it with `why.place`. It is nil, and printed `the body`, for a fault of the body itself (`the
-  body: expected an object, found an array`) and where the decoder gives no place.
+  body: expected an object, found an array`), for a key with too many combining marks, where the decoder gives no place,
+  and of what `whyCostly` was asked.
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number found
   where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`.
+  Swift alone says `the body: a key with more than 30 combining marks in a row`, and of a known value, at its place,
+  `provider: more than 30 combining marks in a row`.
 
 Foundation's decoder gives no place in `the body: not JSON, or a number its field cannot hold`, which is also a fraction
 for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.
