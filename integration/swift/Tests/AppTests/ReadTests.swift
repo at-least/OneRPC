@@ -9,21 +9,37 @@ private struct Settings: Decodable, Equatable {
 }
 
 /// A type of a project's own that holds a JSON in a string.
-private struct Row: Codable {
-  let settings: [String: [Int]]
+private struct Row<Value: Codable>: Codable {
+  let settings: [String: [Value]]
 
-  init(settings: [String: [Int]]) { self.settings = settings }
+  init(settings: [String: [Value]]) { self.settings = settings }
 
   init(from decoder: any Decoder) throws {
     let text = try decoder.singleValueContainer().decode(String.self)
     settings = try OneRPCWire.read(
-      [String: [Int]].self, from: Data(text.utf8), nameOfTheWhole: "the row's settings")
+      [String: [Value]].self, from: Data(text.utf8), nameOfTheWhole: "the row's settings")
   }
 
   func encode(to encoder: any Encoder) throws {
     let json = try OneRPCWire.json(of: settings, nameOfTheWhole: "the row's settings")
     var container = encoder.singleValueContainer()
     try container.encode(String(decoding: json, as: UTF8.self))
+  }
+}
+
+private struct Table<Value: Codable>: Codable {
+  let rows: [Row<Value>]
+}
+
+/// A number whose field may be past what a Double holds each whole number of, as README.md has it read.
+private struct ID: Decodable {
+  let unsigned: UInt64?
+  let signed: Int64?
+
+  init(from decoder: any Decoder) throws {
+    let decimal = try decoder.singleValueContainer().decode(Decimal.self)
+    unsigned = UInt64(decimal.description)
+    signed = Int64(decimal.description)
   }
 }
 
@@ -91,26 +107,99 @@ struct ReadTests {
         == "the body: not JSON, or a number its field cannot hold")
   }
 
-  /// A misfit quotes no value, so that of the inner JSON is told whole, behind the name of the outer one.
-  @Test func theMisfitOfAJSONThatATypeHoldsInAStringIsTold() throws {
-    let row = try OneRPCWire.json(of: Row(settings: ["a": [1]]), nameOfTheWhole: "the row")
-    #expect(row == Data(#""{\"a\":[1]}""#.utf8))
-    let held = try OneRPCWire.read(Row.self, from: row, nameOfTheWhole: "the row")
-    #expect(held.settings == ["a": [1]])
-    let unread = #expect(throws: OneRPCMisfit.self) {
-      try OneRPCWire.read(
-        Row.self, from: Data(#""{\"a\":[true]}""#.utf8), nameOfTheWhole: "the row")
+  private let marks = String(repeating: "\u{301}", count: 31)
+
+  @Test func aJSONThatATypeHoldsInAStringIsWrittenAndRead() throws {
+    let table = Table(rows: [Row(settings: ["a": [1]])])
+    let json = try OneRPCWire.json(of: table, nameOfTheWhole: "the table")
+    #expect(json == Data(#"{"rows":["{\"a\":[1]}"]}"#.utf8))
+    let read = try OneRPCWire.read(Table<Int>.self, from: json, nameOfTheWhole: "the table")
+    #expect(read.rows.map(\.settings) == [["a": [1]]])
+  }
+
+  /// A misfit quotes no value, so that of the inner JSON is told whole, with the name that the inner call was given: a place
+  /// in it is none of the outer JSON, whose own place, rows[1], the decoder does not tell.
+  @Test func theMisfitOfAJSONThatATypeHoldsInAStringIsToldAsOneOfThatJSON() {
+    let kind = "expected a whole number from -2^63 to 2^63 - 1, found true or false"
+    for (row, problem) in [
+      (#"{\"a\":[true]}"#, "a[0] of the row's settings: \(kind)"),
+      ("[]", "the row's settings: expected an object, found an array"),
+      (
+        #"{\"\#(marks)\":[]}"#,
+        "the row's settings: a key with more than 30 combining marks in a row"
+      ),
+    ] {
+      let json = Data(#"{"rows":["{}","\#(row)"]}"#.utf8)
+      let misfit = OneRPCMisfit(place: nil, problem: problem, nameOfTheWhole: "the table")
+      #expect(misfit.description == "the table: \(problem)")
+      #expect(throws: misfit) {
+        try OneRPCWire.read(Table<Int>.self, from: json, nameOfTheWhole: "the table")
+      }
     }
-    #expect(
-      unread?.description
-        == "the row: a[0]: expected a whole number from -2^63 to 2^63 - 1, found true or false")
-    let unwritten = #expect(throws: OneRPCMisfit.self) {
-      try OneRPCWire.json(
-        of: Row(settings: [String(repeating: "\u{301}", count: 31): []]), nameOfTheWhole: "the row"
-      )
+  }
+
+  @Test func theMisfitOfAJSONThatATypeWritesIntoAStringIsToldAsOneOfThatJSON() {
+    for (settings, problem) in [
+      (
+        ["b": [1, .nan]],
+        "b of the row's settings: expected a number JSON can hold, found NaN or an infinity"
+      ),
+      ([marks: []], "the row's settings: a key with more than 30 combining marks in a row"),
+    ] as [([String: [Double]], String)] {
+      let table = Table(rows: [Row(settings: [:]), Row(settings: settings)])
+      #expect(throws: OneRPCMisfit(place: nil, problem: problem, nameOfTheWhole: "the table")) {
+        try OneRPCWire.json(of: table, nameOfTheWhole: "the table")
+      }
     }
-    #expect(
-      unwritten?.description
-        == "the row: the row's settings: a key with more than 30 combining marks in a row")
+  }
+
+  /// README.md and the comment of read give the two calls for a JSON that a project decodes by a JSONDecoder of its own.
+  @Test(
+    arguments: [
+      ("9007199254740993", 9_007_199_254_740_993, 9_007_199_254_740_993),
+      ("9007199254740993.0", 9_007_199_254_740_993, 9_007_199_254_740_993),
+      ("900719925474099300e-2", 9_007_199_254_740_993, 9_007_199_254_740_993),
+      ("18446744073709551615", UInt64.max, nil), ("18446744073709551616", nil, nil),
+      ("9223372036854775807", 9_223_372_036_854_775_807, Int64.max),
+      ("-9223372036854775808", nil, Int64.min), ("-9223372036854775809", nil, nil),
+      ("0", 0, 0), ("-1", nil, -1), ("5.5", nil, nil), ("9007199254740992.5", nil, nil),
+      ("4503599627370497.5", nil, nil), ("5.\(String(repeating: "9", count: 50))", nil, nil),
+      // the fraction begins past the digits that a Decimal holds, and is dropped
+      (
+        "9007199254740993.\(String(repeating: "0", count: 30))1", 9_007_199_254_740_993,
+        9_007_199_254_740_993
+      ),
+      ("1e100", nil, nil),
+    ] as [(String, UInt64?, Int64?)])
+  func aDecimalKeepsEachIntegerOf64BitsAndNoOtherIsMadeOneButForAFractionPastItsDigits(
+    number: String, unsigned: UInt64?, signed: Int64?
+  ) throws {
+    let id = try JSONDecoder().decode(ID.self, from: Data(number.utf8))
+    #expect(id.unsigned == unsigned)
+    #expect(id.signed == signed)
+  }
+
+  /// Each ends the process where a decoder reads it as an Int128, and the first three as an Int64 or a UInt64 too.
+  @Test(arguments: [
+    "0.\(String(repeating: "0", count: 115))9007199254740993e131",
+    "9007199254740993\(String(repeating: "0", count: 200))E-200",
+    "0.\(String(repeating: "0", count: 91))\(String(repeating: "9", count: 38))e107",
+    "9007199254740993\(String(repeating: "0", count: 150))e-130",
+    "0.\(String(repeating: "0", count: 127))12345678901234567e150",
+  ])
+  func aDecimalIsRefusedWhereAnIntegerOf64BitsOrMoreEndsTheProcess(number: String) {
+    #expect(throws: DecodingError.self) {
+      try JSONDecoder().decode(ID.self, from: Data(number.utf8))
+    }
+  }
+
+  /// Why README.md has a whole number read as a Decimal.
+  @Test func aDoubleGivesAnotherIntegerFrom2ToThe53OnAndOneOfAFractionBelowIt() throws {
+    func read(_ number: String) throws -> Int? {
+      Int(exactly: try JSONDecoder().decode(Double.self, from: Data(number.utf8)))
+    }
+    #expect(try read("9007199254740991") == 9_007_199_254_740_991)
+    #expect(try read("9007199254740993") == 9_007_199_254_740_992)
+    #expect(try read("4503599627370497.5") == 4_503_599_627_370_498)
   }
 }

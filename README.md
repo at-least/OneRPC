@@ -1078,11 +1078,12 @@ work may go on, and `read` throws it. Of a text it is `the header alg: more than
 `read` refuses four kinds of JSON before it decodes it, under a key that the type does not name too: `a key with more
 than 30 combining marks in a row`, `nested deeper than 64`, `a number with an exponent and more than 100 characters`
 and, where it holds a zero byte or a `\u` with no four hex digits after it, `not JSON, or a number its field cannot
-hold`. What does not fit the type is told as of a method's body. A `DecodingError` that a type's own `init(from:)`
-throws is told by its place and none of its words, which may quote the value; a `OneRPCMisfit`, as of a JSON that the
-type holds in a string, by its words, `the row: the row's settings: nested deeper than 64`; and any other error by its
-type alone. In a string that is a value it counts no marks: one that is compared once it is decoded is asked of
-`whyCostly(text:)`.
+hold`. What does not fit the type is told as of a method's body. In a string that is a value it counts no marks: one
+that is compared once it is decoded is asked of `whyCostly(text:)`.
+
+Of an error that a type's own `init(from:)` throws, a `DecodingError` is told by its place and none of its words, which
+may quote the value; a `OneRPCMisfit`, as of a JSON that the type holds in a string, as one of that JSON ([Why a body
+does not fit](#why-a-body-does-not-fit)); and any other by its type alone.
 
 ```swift
 // client: a header's value; settings: a String of the input that holds a JSON
@@ -1099,21 +1100,52 @@ do throws(OneRPCMisfit) {
 }
 ```
 
-Two kinds of JSON are not for `read`:
+What `read` does not give has one way: `read` with an empty struct as the type, which refuses those four kinds and
+reads any other JSON, and then a `JSONDecoder` of the project's own over the same bytes. It is for a decoder with
+settings, as for a type of another module whose times are ISO 8601, and for a caller that is to catch an error of its
+type's own `init(from:)` by its type. A log takes the type of that decoder's error alone, as its words may quote what
+it read. A type of the project's own needs no settings: its `CodingKeys` and its `init(from:)` say what a key strategy
+or a date strategy would.
+
+```swift
+/// Reads any JSON and looks at no part of it.
+struct AnyJSON: Decodable {}
+
+func release(from json: Data) -> Release? {
+  do throws(OneRPCMisfit) {
+    _ = try OneRPCWire.read(AnyJSON.self, from: json, nameOfTheWhole: "the file release.json")
+  } catch {
+    log("the release is not read: \(error)")
+    return nil
+  }
+  let decoder = JSONDecoder()
+  decoder.dateDecodingStrategy = .iso8601
+  do { return try decoder.decode(Release.self, from: json) } catch {
+    log("the release is not read, by an error of type \(type(of: error))")
+    return nil
+  }
+}
+```
+
+Two kinds of JSON are not for `read`, in either way:
 
 - One that nests deeper than 64 objects and arrays, as a crash report's stack does. The project decodes it by a
   `JSONDecoder` of its own, and holds by itself what `read` holds for it:
-  - No field that the outside fills is an integer of 64 bits or more: `Int`, `Int64`, `UInt`, `UInt64`, `Int128`, `UInt128`,
-    an enum with such a raw value, or a type that reads one, as a `Duration`, a `Range<Int>` or a struct of the schema with
-    an `Int` or a `Date`. Each ends the process at some numbers. The field is a `Double`, made an integer by
-    `Int(exactly:)`. An integer of 32 bits or fewer, a `Float`, a `Decimal`, a `String` and a `Bool` end it at none.
+  - No field that the outside fills is an integer of 64 bits or more: `Int`, `Int64`, `UInt`, `UInt64`, `Int128`,
+    `UInt128`, an enum with such a raw value, or a type that reads one, as a `Duration`, a `Range<Int>` or a struct of
+    the schema with an `Int` or a `Date`. Each ends the process at some numbers. An integer of 32 bits or fewer, a
+    `Double`, a `Float`, a `Decimal`, a `String` and a `Bool` end it at none.
+  - A whole number is read as a `Decimal` and made by `UInt64(decimal.description)` or `Int64(decimal.description)`,
+    which is nil for a fraction and for one out of range. A fraction that begins past the 38 or 39 digits a `Decimal`
+    holds is dropped. A `Double` made one by `Int(exactly:)` is right below 2^53 in size alone, and gives no error
+    above it: `9007199254740993` becomes 9007199254740992. Below it a fraction finer than a `Double` holds is lost too:
+    `4503599627370497.5` becomes a whole number.
   - The depth it lets in fits the stack of the thread that decodes, 512 KB where Swift's concurrency runs on Apple's
     systems.
   - The size it lets in is one whose longest key may be combining marks alone: 100 kB of them take seconds.
   - A log takes the type of the error alone, as a `JSONDecoder`'s may quote what it read.
-- JSON5, or a JSON for a decoder with settings of the project's own. In place of a key strategy or a date strategy the type
-  has its `CodingKeys` and an `init(from:)`, and what `userInfo` would give is put to the value once it is read. JSON5 is
-  decoded by a `JSONDecoder` of the project's own, which then holds all of the above.
+- JSON5, whose keys may be spelled in ways that `read` does not see before it decodes. It is decoded by a `JSONDecoder`
+  of the project's own, which then holds all of the above.
 
 ### The answer
 
@@ -1146,19 +1178,25 @@ the body. Printed, it is the first two: `note.title: expected a string, found a 
 third and the second: `the body: expected an object, found an array`.
 
 - `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
-  names the field fills it with `why.place`. It is nil for a fault of the body itself, for a key with too many combining
-  marks, where the decoder gives no place, for a body that nests too deep or has too long a number with an exponent, and
-  of a text that `whyCostly(text:)` was asked.
+  names the field fills it with `why.place`. It is nil for a fault of the body itself, for a key with too many
+  combining marks, where the decoder gives no place, for a body that nests too deep or has too long a number with an
+  exponent, and of a text that `whyCostly(text:)` was asked. It is nil too in Swift where a type of the project's own
+  threw a `OneRPCMisfit` from its `init(from:)` or `encode(to:)`, as of a JSON that it holds in a string: at which
+  field that type stands, as `rows[1]`, is not told.
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number found
   where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`,
   and one that nests too deep `nested deeper than 64`.
   Swift alone says `the body: a key with more than 30 combining marks in a row`, `the body: a number with an exponent
   and more than 100 characters`, and of a known value, at its place, `provider: more than 30 combining marks in a row`.
+  Of the misfit that a type of the project's own threw it tells that one, by the name of its own whole and with its
+  place in that: `the table: a[0] of the row's settings: expected a string, found a number`, or where it has none `the
+  table: the row's settings: nested deeper than 64`.
 - `nameOfTheWhole` is what the place is a field of: `the body` in a misfit of a call or of `oneRPCAnswer`, and what the
-  caller of Swift's `whyCostly(text:)`, `read` or `json(of:nameOfTheWhole:)` or of Kotlin's `oneRPCWhyUnread` gave for a
-  header's value, a document or what the app stored; of a document's `json()` it is `the document Catalog`. It says
-  nothing of where in the whole the fault is, which `place` alone says.
+  caller of Swift's `whyCostly(text:)`, `read` or `json(of:nameOfTheWhole:)` or of Kotlin's `oneRPCWhyUnread` gave for
+  a header's value, a document or what the app stored; of a document's `json()` it is `the document Catalog`. It says
+  nothing of where the fault is, which `place` says, or `problem` where a type of the project's own threw the misfit of
+  another whole.
 
 Foundation's decoder gives no place in `the body: not JSON, or a number its field cannot hold`, which is also a fraction
 for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.

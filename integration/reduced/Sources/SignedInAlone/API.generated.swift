@@ -119,12 +119,16 @@ public struct OneRPCResponse: Hashable, Sendable {
 /// OneRPCWire.json(of:nameOfTheWhole:) throw, and what OneRPCWire.whyCostly gives. No part quotes a value of it, which may
 /// be a secret.
 public struct OneRPCMisfit: Error, Hashable, Sendable {
-  /// The field, by the JSON's keys: note.tags[1]; a known value with too many combining marks has its own too. Nil when it
-  /// is the whole itself, and when no field is known: the whole is not JSON, a key has too many combining marks, a number
-  /// is a fraction or past what its field holds, the error is none of a coder's, or the JSON was refused before it was
-  /// decoded. Nil too of a text that OneRPCWire.whyCostly was asked.
+  /// The field, by the JSON's keys: note.tags[1]; a known value with too many combining marks has its own too. Nil when
+  /// it is the whole itself, and when no field is known: the whole is not JSON, a key has too many combining marks, a
+  /// number is a fraction or past what its field holds, the error is none of a coder's, or the JSON was refused before it
+  /// was decoded. Nil too of a text that OneRPCWire.whyCostly was asked, and where a type's own init(from:) or
+  /// encode(to:) threw a misfit, as of a JSON that it holds in a string: at which field the type stands, as rows[1], its
+  /// coder does not tell.
   public let place: String?
-  /// What is wrong there, with no place in it: expected a string, found a number.
+  /// What is wrong there, with no place of this whole in it: expected a string, found a number. The misfit that a type's
+  /// own init(from:) or encode(to:) threw is told in it by the name of its own whole, with the place in that where it has
+  /// one: a[0] of the row's settings: expected a string, found a number, or the row's settings: nested deeper than 64.
   public let problem: String
   /// What the whole is that place is a field of: the body, where a method's is read or written, and else what the caller of
   /// OneRPCWire calls it, as the header alg. It is there with a place and without one.
@@ -238,8 +242,9 @@ extension OneRPCCallError {
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
 public enum OneRPCWire: Sendable {
-  // Each declaration here that is marked unavailable is for the compiler's words alone. The empty name is for a call as it was written before a caller
-  // gave one: without it the compiler asks for that name first, and says what to write in the build after it.
+  // Each declaration here that is marked unavailable is for the compiler's words alone. The empty name is for a call as it
+  // was written before a caller gave one: without it the compiler asks for that name first, and says what to write in the
+  // build after it.
 
   @available(
     *, unavailable,
@@ -298,6 +303,12 @@ public enum OneRPCWire: Sendable {
   /// Swift's concurrency runs on is 512 KB, on Apple's systems, and half of it holds so many of a release build, of an enum
   /// of twenty structs with twenty fields each too, and of a debug build those of a type half as wide. Kotlin and
   /// TypeScript have the same bound.
+  ///
+  /// It is the bound of each read alone. A type whose init(from:) reads a JSON that it holds in a string does so on the
+  /// stack of the read that it stands in, so the levels of both add up: one such in another may take the whole of the 512
+  /// KB. And one that reads itself so has no bound here, as a string holds the next: a few wholes of 64 levels, in a body
+  /// under 1 kB, overflow that stack. Such a type keeps the inner JSON as a String, and its caller reads that by a call
+  /// of its own once this one has returned, in a loop with a bound: the stacks do not add up then.
   private static let mostNested = 64
 
   /// A value's JSON, its keys sorted, so that the same value gives the same bytes each time, and / as it is, as the Kotlin
@@ -306,8 +317,10 @@ public enum OneRPCWire: Sendable {
   ///
   /// nameOfTheWhole is what the caller calls the whole value, "the catalog", which is printed where the fault is of no
   /// field: the catalog: nested deeper than 64. An EncodingError that a type's own encode(to:) throws is told by its
-  /// place and none of its words, which may quote the value; a OneRPCMisfit, as of a JSON that the type holds in a string, by
-  /// its words; and any other error by its type alone.
+  /// place and none of its words, which may quote the value. A OneRPCMisfit that it throws, as of a JSON that it writes
+  /// into a string, is told as one of that JSON, and where the type stands in this one is not told: the table: b of the
+  /// row's settings: expected a number JSON can hold, found NaN or an infinity. Any other error is told by its type
+  /// alone.
   ///
   /// The encoder recurses too, and has written the value before its JSON is counted: one nested several times as deep as
   /// is read overflows the stack. Bound a tree that others make deeper, as answers to answers, where it grows.
@@ -328,8 +341,7 @@ public enum OneRPCWire: Sendable {
 
   /// The value of a JSON from outside, a document, a webhook's body or a JSON in a field: the one call for it, which the
   /// client's functions and oneRPCAnswer make of a method's body too. A JSONDecoder alone may end the process at a number
-  /// spelled at length or at a value nested deep, and its error may quote what it read. An empty struct as the type reads
-  /// any JSON and looks at no part of it.
+  /// spelled at length or at a value nested deep, and its error may quote what it read.
   ///
   /// Refused before it is decoded, under a key that no type names too:
   /// - more than mostNested objects and arrays open at once: the decoder's stack grows with them until the process ends;
@@ -344,21 +356,37 @@ public enum OneRPCWire: Sendable {
   /// Of a string that is a value no marks are counted: ask whyCostly(text:) of one before it is compared. The look takes a
   /// time that grows with the size of the JSON.
   ///
-  /// What is thrown quotes no value of the JSON. A DecodingError that a type's own init(from:) throws is told by its place
-  /// and none of its words, which may quote one; a OneRPCMisfit, as of a JSON that the type holds in a string, by its
-  /// words; and any other error by its type alone. nameOfTheWhole is what the caller calls the JSON, "the field settings", which is printed where no place in
-  /// it is known: the field settings: nested deeper than 64.
+  /// What is thrown quotes no value of the JSON. nameOfTheWhole is what the caller calls the JSON, "the field settings",
+  /// which is printed where no place in it is known: the field settings: nested deeper than 64. A DecodingError that a
+  /// type's own init(from:) throws is told by its place and none of its words, which may quote a value. A OneRPCMisfit
+  /// that it throws, as of a JSON that it holds in a string, is told as one of that JSON, and where the type stands in
+  /// this one is not told: the table: a[0] of the row's settings: expected a string, found a number. Any other error is
+  /// told by its type alone.
   ///
-  /// Two are not for this:
-  /// - A JSON nested deeper than mostNested, as a crash report's stack is. Decode it by a JSONDecoder of your own, and hold
-  ///   by yourself what this holds for you. No field that the outside fills is an integer of 64 bits or more (Int, Int64,
-  ///   UInt, UInt64, Int128, UInt128), an enum of such a raw value or a type that reads one, as a Duration, a Range<Int> or a
-  ///   schema's struct with an Int or a Date: each ends the process at some numbers. Read a Double and make the integer by
-  ///   Int(exactly:); an integer of 32 bits or fewer, a Float, a Decimal, a String and a Bool end it at none. The depth that
-  ///   you let in fits the stack of the thread that decodes. The size that you let in is one whose longest key may be all
-  ///   combining marks, as the decoder takes a time that grows as the square of their number. And the error is logged by its type alone.
-  /// - JSON5, or a JSON for a decoder with settings of your own. In place of a key or date strategy, give the type its
-  ///   CodingKeys and an init(from:). JSON5 is decoded by a JSONDecoder of your own, with all of the above held by yourself.
+  /// A type that reads a JSON held in a string stands on the stack of this call, so the levels of both add up: mostNested
+  /// says what that comes to.
+  ///
+  /// What this does not give, a decoder with settings of your own or an error of a type's own init(from:) to catch by its
+  /// type, has one way: call this with an empty struct as the type, which refuses what is said above and reads any other
+  /// JSON, then decode the same bytes by a JSONDecoder of your own, whose error is logged by its type alone. Settings are
+  /// for a type of another module: one of your own says by its CodingKeys and its init(from:) what a key or date strategy
+  /// would.
+  ///
+  /// Two are not for this, in either way:
+  /// - A JSON nested deeper than mostNested, as a crash report's stack is. Decode it by a JSONDecoder of your own, and
+  ///   hold by yourself what this holds for you. No field that the outside fills is an integer of 64 bits or more (Int,
+  ///   Int64, UInt, UInt64, Int128, UInt128), an enum of such a raw value or a type that reads one, as a Duration, a
+  ///   Range<Int> or a schema's struct with an Int or a Date: each ends the process at some numbers. An integer of 32
+  ///   bits or fewer, a Double, a Float, a Decimal, a String and a Bool end it at none. A whole number is read as a
+  ///   Decimal and made by UInt64(decimal.description) or Int64(decimal.description), nil for a fraction and for one out
+  ///   of range; a fraction that begins past the 38 or 39 digits a Decimal holds is dropped. A Double made one by
+  ///   Int(exactly:) is right below 2^53 in size alone, and gives no error above it: 9007199254740993 becomes
+  ///   9007199254740992. Below it a fraction finer than a Double holds is lost too: 4503599627370497.5 becomes a whole
+  ///   number. The depth that you let in fits the stack of the thread that decodes. The size that you let in is one whose
+  ///   longest key may be all combining marks, as the decoder takes a time that grows as the square of their number. And
+  ///   the error is logged by its type alone.
+  /// - JSON5, whose keys may be spelled in ways that the look does not see. Decode it by a JSONDecoder of your own, with
+  ///   all of the above held by yourself.
   public static func read<Value: Decodable>(
     _ type: Value.Type, from json: Data, nameOfTheWhole: String
   ) throws(OneRPCMisfit) -> Value {
@@ -401,6 +429,13 @@ public enum OneRPCWire: Sendable {
     hasTooManyMarks(text)
       ? OneRPCMisfit(place: nil, problem: tooManyMarks, nameOfTheWhole: nameOfTheWhole) : nil
   }
+
+  @available(
+    *, unavailable,
+    message:
+      "write OneRPCWire.whyCostly(text: header, nameOfTheWhole: \"the header alg\"), with what you call the text as the name: it is printed where the text would be"
+  )
+  public static func whyCostly(text: String) -> OneRPCMisfit? { fatalError("unavailable") }
 
   /// Why read refuses a JSON before it decodes it, as it says there, or nil. Nil does not say that it is JSON, which the
   /// decoder says, and is an answer only for one whose allowsJSON5 is false: another reads keys that this does not see.
@@ -663,7 +698,7 @@ public enum OneRPCWire: Sendable {
     func misfit(_ path: [any CodingKey], _ problem: String) -> OneRPCMisfit {
       OneRPCMisfit(place: place(path), problem: problem, nameOfTheWhole: nameOfTheWhole)
     }
-    if let inner = error as? OneRPCMisfit { return misfit([], "\(inner)") }
+    if let inner = error as? OneRPCMisfit { return misfit([], problem(of: inner)) }
     guard case .invalidValue(let value, let context) = error as? EncodingError else {
       return misfit([], "not written, by \(unprinted(error, quoting: nameOfTheWhole))")
     }
@@ -708,7 +743,7 @@ public enum OneRPCWire: Sendable {
       }
     }
     let unknown = misfit([], "not read, by \(unprinted(error, quoting: nameOfTheWhole))")
-    if let inner = error as? OneRPCMisfit { return misfit([], "\(inner)") }
+    if let inner = error as? OneRPCMisfit { return misfit([], problem(of: inner)) }
     guard let error = error as? DecodingError else { return unknown }
     switch error {
     case .valueNotFound(let type, let context):
@@ -732,6 +767,13 @@ public enum OneRPCWire: Sendable {
     @unknown default:
       return unknown
     }
+  }
+
+  /// What is said of a whole in which a type's own init(from:) or encode(to:) threw the misfit of another: that misfit, by
+  /// the name of its own whole also where it has a place, which would read as a place of this one.
+  private static func problem(of inner: OneRPCMisfit) -> String {
+    let place = inner.place.map { "\($0) of " } ?? ""
+    return "\(place)\(inner.nameOfTheWhole): \(inner.problem)"
   }
 
   /// An error of no kind a coder is known to throw, by its type alone.

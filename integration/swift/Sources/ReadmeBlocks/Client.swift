@@ -43,6 +43,30 @@ func read(bytes: Data) -> API.Catalog? {
   }
 }
 
+/// A type as another module has one, whose times are ISO 8601.
+struct Release: Decodable, Equatable {
+  let build: Int
+  let date: Date
+}
+
+/// Reads any JSON and looks at no part of it.
+struct AnyJSON: Decodable {}
+
+func release(from json: Data) -> Release? {
+  do throws(OneRPCMisfit) {
+    _ = try OneRPCWire.read(AnyJSON.self, from: json, nameOfTheWhole: "the file release.json")
+  } catch {
+    log("the release is not read: \(error)")
+    return nil
+  }
+  let decoder = JSONDecoder()
+  decoder.dateDecodingStrategy = .iso8601
+  do { return try decoder.decode(Release.self, from: json) } catch {
+    log("the release is not read, by an error of type \(type(of: error))")
+    return nil
+  }
+}
+
 struct Guest: OneRPCSignedOutTransport {
   let server: URL
 

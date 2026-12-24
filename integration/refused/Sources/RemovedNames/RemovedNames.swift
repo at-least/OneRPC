@@ -10,5 +10,6 @@ func called(json: Data, text: String, settings: Settings) throws {
   _ = OneRPCWire.whyUnwritten(CocoaError(.coderInvalidValue))
   _ = OneRPCWire.whyCostly(json: json)
   _ = OneRPCWire.whyCostly(json: text)
+  _ = OneRPCWire.whyCostly(text: text)
   _ = OneRPCWire.whyUnread(CocoaError(.coderReadCorrupt), of: json)
 }

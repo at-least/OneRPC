@@ -91,6 +91,17 @@ struct ReadmeBlocksTests {
     #expect(read(bytes: Data("{}".utf8)) == nil)
   }
 
+  /// The third ends the process where the decoder with settings reads it with no look before.
+  @Test func aJSONForADecoderWithSettingsIsLookedAtBeforeThatDecodesIt() {
+    let date = #""date":"2026-12-15T09:20:00Z""#
+    #expect(
+      release(from: Data(#"{"build":3,\#(date)}"#.utf8))
+        == Release(build: 3, date: Date(timeIntervalSince1970: 1_797_326_400)))
+    #expect(release(from: Data(#"{"build":3,"date":0}"#.utf8)) == nil)
+    let number = "0.\(String(repeating: "0", count: 115))9007199254740993e131"
+    #expect(release(from: Data(#"{"build":\#(number),\#(date)}"#.utf8)) == nil)
+  }
+
   @Test func aHeaderOfTooManyMarksIsRefusedBeforeItIsLookedUp() throws {
     let limits = ["app": 3]
     #expect(try limited(client: "app", settings: "{}", limits: limits).0 == 3)
