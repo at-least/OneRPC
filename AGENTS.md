@@ -89,8 +89,9 @@ mini, by its `one-gate test-main`.
 
 - `one-gate.json` says which steps the Mac runs, those not `only-on` Linux, and why it runs them. `one-gate test` on Linux
   gives no word of the Mac's.
-- A change to a file such a step `reads` is run on the mini before main has it, once the generated files are written
-  again: `on-mini one-gate test` in the checkout on boss, which takes along what is not committed yet.
+- A change of the module or its tests, or to a file that another such step `reads`, is run on the mini before main has
+  it, once the generated files are written again: `on-mini one-gate test` in the checkout on boss, which takes along what
+  is not committed yet.
 
 ## A version's tag
 

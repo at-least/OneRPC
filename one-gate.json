@@ -3,13 +3,21 @@
   "parts": [
     {
       "part": "onerpc",
-      "only-on": "linux",
+      "why": "the module walks folders, follows links and compares paths by Foundation, which is each system's own, and projects run it on both, so it is built and tested on both; what else is checked here reads text, which is the same on both, on Linux alone",
       "checks": [
         {
           "check": "acceptance",
           "why": "the acceptance tests use what a consumer can",
           "refuse-lines": { "pattern": "@testable", "among": ["Tests/AcceptanceTests"] },
+          "only-on": "linux",
           "fix": "a test that needs what is not public is a unit test: move it to Tests/OneRPCTests"
+        },
+        {
+          "check": "tests-run-on-both",
+          "why": "a test an #if leaves out is in no list of that system's tests, and its run passes",
+          "refuse-lines": { "pattern": "^\\s*#if\\b", "among": ["Tests"] },
+          "only-on": "linux",
+          "fix": "have both systems build the test; one that a system cannot hold asks for that by .enabled(if:), with the words to print where it is skipped"
         },
         {
           "check": "build",
@@ -19,6 +27,7 @@
         {
           "check": "kotlin-lint",
           "why": "runtime and main both declare the runtime in app.api, and read together each declaration is a second one, which leaves detekt's types unresolved, so each source set is read as Gradle compiles it",
+          "only-on": "linux",
           "detekt": {
             "source-sets": [
               ["integration/kotlin/src/runtime"],
