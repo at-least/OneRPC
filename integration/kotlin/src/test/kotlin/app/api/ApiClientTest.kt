@@ -680,7 +680,7 @@ class ApiClientTest {
         val pitch: String = "",
     )
 
-    /** Swift tells the first four in the same words. */
+    /** Swift tells the first with the range of its type, and the next three in the same words. */
     @Test
     fun ofAClassTheAppWroteWhatGoesThereAndTheKindFoundAreToldWithNoRange() {
         val aNumber = "expected a number, found a string"

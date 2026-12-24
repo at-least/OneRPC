@@ -54,10 +54,10 @@ public struct OneRPCResponse: Hashable, Sendable {
 public struct OneRPCMisfit: Error, Hashable, Sendable {
   /// The field, by the JSON's keys: note.tags[1]; a known value with too many combining marks has its own too, and so has
   /// what a type's own init(from:) threw of OneRPCWire.decodingError(at:problemQuotingNoValue:). Nil when it is the whole
-  /// itself, and when no field is known: the whole is not JSON, a key has too many combining marks, a number is a fraction
-  /// or past what its field holds, the error is none of a coder's, or the JSON was refused before it was decoded. Nil too
-  /// of a text that OneRPCWire.whyCostly was asked, and where a type's own init(from:) or encode(to:) threw a misfit, as
-  /// of a JSON that it holds in a string: at which field the type stands, as rows[1], its coder does not tell.
+  /// itself, and when no field is known: the whole is not JSON, a key has too many combining marks, a number that its field
+  /// cannot hold was not found again, the error is none of a coder's, or the JSON was refused before it was decoded. Nil too of a text that OneRPCWire.whyCostly was asked, and
+  /// where a type's own init(from:) or encode(to:) threw a misfit, as of a JSON that it holds in a string: at which field
+  /// the type stands, as rows[1], its coder does not tell.
   public let place: String?
   /// What is wrong there, with no place of this whole in it: expected a string, found a number. The misfit that a type's
   /// own init(from:) or encode(to:) threw is in it as it is printed, with the name of its own whole and its place in that:
@@ -236,8 +236,9 @@ public enum OneRPCWire: Sendable {
   /// The most objects and arrays that stand open at once in a JSON that is read. The decoder recurses, on the stack of the
   /// thread it is called on, and a type that holds itself through a list lets the body say how deep. The least stack that
   /// Swift's concurrency runs on is 512 KB, on Apple's systems, and half of it holds so many of a release build, of an enum
-  /// of twenty structs with twenty fields each too, and of a debug build those of a type half as wide. Kotlin and
-  /// TypeScript have the same bound.
+  /// of twenty structs with twenty fields each too, and of a debug build those of a type half as wide. So it does where
+  /// the JSON is read again for the place of a number, which takes up to twice the stack of the first read in a release build
+  /// and two and a half times in a debug one. Kotlin and TypeScript have the same bound.
   ///
   /// It is the bound of each read alone. A type whose init(from:) reads a JSON that it holds in a string does so on the
   /// stack of the read that it stands in, so the levels of both add up: one such in another may take the whole of the 512
@@ -315,8 +316,12 @@ public enum OneRPCWire: Sendable {
   ///   rows[1]: the row's settings: a[0]: expected a string, found a number;
   /// - any other error, by its type alone.
   ///
-  /// A number that its field cannot hold, a fraction at an Int or one out of range, has no place, as the decoder gives
-  /// none: the field settings: a number its field cannot hold.
+  /// Of a number that its field cannot hold, a fraction at an Int or one out of range, the decoder gives no place. The JSON
+  /// is then read once more to find it: the field settings: limit: expected a whole number from -2^63 to 2^63 - 1, found
+  /// another number. Where that reading does not come to the number, no place is told: the field settings: a number its
+  /// field cannot hold. That is so where a type's init(from:) reads otherwise the second time or decodes a JSON that it
+  /// holds by a JSONDecoder of its own. A type's own init(from:) is called a second time too where it threw a dataCorrupted
+  /// with no path itself, as the decoder's error is one.
   ///
   /// A type whose init(from:) reads a JSON that it holds, as in a string, calls this for it and no JSONDecoder. The error
   /// of one has its place in the inner JSON, which would be told as a place in this one, with the kind of what stands there
@@ -352,7 +357,7 @@ public enum OneRPCWire: Sendable {
       throw OneRPCMisfit(place: nil, problem: problem, nameOfTheWhole: nameOfTheWhole)
     }
     do { return try JSONDecoder().decode(type, from: json) } catch {
-      throw whyNotRead(error, of: json, nameOfTheWhole: nameOfTheWhole)
+      throw whyNotRead(error, of: json, as: type, nameOfTheWhole: nameOfTheWhole)
     }
   }
 
@@ -691,9 +696,9 @@ public enum OneRPCWire: Sendable {
     }
   }
 
-  /// A second read of a body, for what stands along a path and the kind of its value there. A JSONDecoder reads it, as it did the first time, so
-  /// of a key written twice it takes the same value. JSONSerialization's true and 1 are both an NSNumber, which each
-  /// system tells apart in its own way.
+  /// A second read of a body, for what stands along a path and the kind of its value there. A JSONDecoder reads it, as it
+  /// did the first time, so of a key written twice it takes the same value. JSONSerialization's true and 1 are both an
+  /// NSNumber, which each system tells apart in its own way.
   private struct ValueFound: Decodable {
     private struct NoValueAtPath: Error {}
 
@@ -761,6 +766,191 @@ public enum OneRPCWire: Sendable {
     }
   }
 
+  /// Where a number stands that its type cannot hold. It is no DecodingError, as the decoder's own error of such a number
+  /// is none inside the decoding: so an init(from:) that catches one by its type does as it did in the first read.
+  private struct NumberNotHeld: Error {
+    let path: [any CodingKey]
+    let type: any Any.Type
+
+    /// The number at which a body is not read as this type, by a second read of it: the decoder's error does not say
+    /// where it was thrown, and its words quote the number and are each system's own. Nil where that read throws anything
+    /// else, or nothing.
+    static func found<Value: Decodable>(as type: Value.Type, in body: Data) -> NumberNotHeld? {
+      do { _ = try JSONDecoder().decode(Placed<Value>.self, from: body) } catch {
+        return error as? NumberNotHeld
+      }
+      return nil
+    }
+
+    /// What Foundation's decoder reads at its path, whose error of a number is thrown as this. A Date is read by a Double.
+    static func placed<Value>(
+      in decoder: any Decoder, by read: (any SingleValueDecodingContainer) throws -> Value
+    ) throws -> Value {
+      do { return try read(decoder.singleValueContainer()) } catch let error
+        where !(error is DecodingError)
+      {
+        throw NumberNotHeld(
+          path: decoder.codingPath, type: Value.self == Date.self ? Double.self : Value.self)
+      }
+    }
+  }
+
+  /// A value that Foundation's decoder reads as it does any, and that knows its path meanwhile.
+  private struct Placed<Value: Decodable>: Decodable {
+    let value: Value
+
+    init(from decoder: any Decoder) throws {
+      guard isReadWhole(Value.self) else {
+        value = try Value(from: PlacingDecoder(base: decoder))
+        return
+      }
+      value = try NumberNotHeld.placed(in: decoder) { try $0.decode(Value.self) }
+    }
+  }
+
+  /// Whether the decoder reads a type itself. The init(from:) of one that is Swift's asks a decoder for that type again,
+  /// without end where it is not among these, and that of one that is Foundation's reads another JSON than this decoder.
+  private static func isReadWhole(_ type: any Any.Type) -> Bool {
+    typesReadWhole.contains(ObjectIdentifier(type))
+  }
+
+  private static let typesReadWhole = Set(
+    ([
+      Bool.self, String.self, Double.self, Float.self, Int.self, Int8.self, Int16.self, Int32.self,
+      Int64.self, UInt.self, UInt8.self, UInt16.self, UInt32.self, UInt64.self, Decimal.self,
+      Data.self, Date.self, URL.self,
+    ] as [any Any.Type]).map(ObjectIdentifier.init))
+
+  /// Foundation's decoder, but that each value in it is read as a Placed. One generic decode stands for those of the
+  /// protocols' own types too, but for Int128 and UInt128, of which Swift's own says that they are not supported: a type that
+  /// takes another number where one of them is not read would be told at that one.
+  private struct PlacingDecoder: Decoder, SingleValueDecodingContainer {
+    let base: any Decoder
+
+    var codingPath: [any CodingKey] { base.codingPath }
+    var userInfo: [CodingUserInfoKey: Any] { base.userInfo }
+
+    func container<Key: CodingKey>(keyedBy type: Key.Type) throws -> KeyedDecodingContainer<Key> {
+      KeyedDecodingContainer(PlacingFields(base: try base.container(keyedBy: type)))
+    }
+
+    func unkeyedContainer() throws -> any UnkeyedDecodingContainer {
+      PlacingItems(try base.unkeyedContainer())
+    }
+
+    func singleValueContainer() -> any SingleValueDecodingContainer { self }
+
+    func decodeNil() -> Bool { (try? base.singleValueContainer().decodeNil()) ?? false }
+
+    func decode<Value: Decodable>(_ type: Value.Type) throws -> Value {
+      try base.singleValueContainer().decode(Placed<Value>.self).value
+    }
+
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    func decode(_ type: Int128.Type) throws -> Int128 {
+      try NumberNotHeld.placed(in: base) { try $0.decode(type) }
+    }
+
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    func decode(_ type: UInt128.Type) throws -> UInt128 {
+      try NumberNotHeld.placed(in: base) { try $0.decode(type) }
+    }
+  }
+
+  private struct PlacingFields<Key: CodingKey>: KeyedDecodingContainerProtocol {
+    let base: KeyedDecodingContainer<Key>
+
+    var codingPath: [any CodingKey] { base.codingPath }
+    var allKeys: [Key] { base.allKeys }
+
+    func contains(_ key: Key) -> Bool { base.contains(key) }
+
+    func decodeNil(forKey key: Key) throws -> Bool { try base.decodeNil(forKey: key) }
+
+    func decode<Value: Decodable>(_ type: Value.Type, forKey key: Key) throws -> Value {
+      guard isReadWhole(type) else { return try base.decode(Placed<Value>.self, forKey: key).value }
+      do { return try base.decode(type, forKey: key) } catch let error
+        where !(error is DecodingError)
+      {
+        return try base.decode(Placed<Value>.self, forKey: key).value
+      }
+    }
+
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    func decode(_: Int128.Type, forKey key: Key) throws -> Int128 {
+      try base.decode(Placed<Int128>.self, forKey: key).value
+    }
+
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    func decode(_: UInt128.Type, forKey key: Key) throws -> UInt128 {
+      try base.decode(Placed<UInt128>.self, forKey: key).value
+    }
+
+    func nestedContainer<Nested: CodingKey>(keyedBy type: Nested.Type, forKey key: Key) throws
+      -> KeyedDecodingContainer<Nested>
+    {
+      KeyedDecodingContainer(
+        PlacingFields<Nested>(base: try base.nestedContainer(keyedBy: type, forKey: key)))
+    }
+
+    func nestedUnkeyedContainer(forKey key: Key) throws -> any UnkeyedDecodingContainer {
+      PlacingItems(try base.nestedUnkeyedContainer(forKey: key))
+    }
+
+    func superDecoder() throws -> any Decoder { PlacingDecoder(base: try base.superDecoder()) }
+
+    func superDecoder(forKey key: Key) throws -> any Decoder {
+      PlacingDecoder(base: try base.superDecoder(forKey: key))
+    }
+  }
+
+  private struct PlacingItems: UnkeyedDecodingContainer {
+    private var base: any UnkeyedDecodingContainer
+
+    init(_ base: any UnkeyedDecodingContainer) { self.base = base }
+
+    var codingPath: [any CodingKey] { base.codingPath }
+    var count: Int? { base.count }
+    var isAtEnd: Bool { base.isAtEnd }
+    var currentIndex: Int { base.currentIndex }
+
+    mutating func decodeNil() throws -> Bool { try base.decodeNil() }
+
+    mutating func decode<Value: Decodable>(_ type: Value.Type) throws -> Value {
+      // past the last item the error names the type that was asked for, by which an init(from:) may catch it
+      guard base.isAtEnd || isReadWhole(type) else {
+        return try base.decode(Placed<Value>.self).value
+      }
+      do { return try base.decode(type) } catch let error where !(error is DecodingError) {
+        return try base.decode(Placed<Value>.self).value
+      }
+    }
+
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    mutating func decode(_: Int128.Type) throws -> Int128 {
+      try base.decode(Placed<Int128>.self).value
+    }
+
+    @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
+    mutating func decode(_: UInt128.Type) throws -> UInt128 {
+      try base.decode(Placed<UInt128>.self).value
+    }
+
+    mutating func nestedContainer<Key: CodingKey>(keyedBy type: Key.Type) throws
+      -> KeyedDecodingContainer<Key>
+    {
+      KeyedDecodingContainer(PlacingFields(base: try base.nestedContainer(keyedBy: type)))
+    }
+
+    mutating func nestedUnkeyedContainer() throws -> any UnkeyedDecodingContainer {
+      PlacingItems(try base.nestedUnkeyedContainer())
+    }
+
+    mutating func superDecoder() throws -> any Decoder {
+      PlacingDecoder(base: try base.superDecoder())
+    }
+  }
+
   /// What is said of a field's Date that milliseconds(of:) gives nil for.
   fileprivate static let timeOutside = "a time outside the years -9999 to 9999"
 
@@ -823,9 +1013,9 @@ public enum OneRPCWire: Sendable {
   /// Why a JSON is not read, by the error of the decoder of read, which tells one of no bytes as any that is no JSON. The
   /// kind of what was found is read from the JSON at the error's path, as each system words the error in its own way. It is
   /// left out where the JSON has no value at that path: a type's own init(from:) threw the error for another JSON.
-  private static func whyNotRead(_ error: any Error, of body: Data, nameOfTheWhole: String)
-    -> OneRPCMisfit
-  {
+  private static func whyNotRead(
+    _ error: any Error, of body: Data, as type: any Decodable.Type, nameOfTheWhole: String
+  ) -> OneRPCMisfit {
     func misfit(_ path: [any CodingKey], _ problem: String) -> OneRPCMisfit {
       // most paths tell it by themselves, and the body is not read again
       let areItems =
@@ -835,14 +1025,20 @@ public enum OneRPCWire: Sendable {
         place: place(path, areItems: areItems), problem: problem, nameOfTheWhole: nameOfTheWhole)
     }
     guard !body.isEmpty else { return misfit([], "empty, where a JSON object goes") }
+    func wholeNumber<Whole: FixedWidthInteger>(_: Whole.Type) -> String {
+      let bits = Whole.isSigned ? Whole.bitWidth - 1 : Whole.bitWidth
+      return "a whole number from \(Whole.isSigned ? "-2^\(bits)" : "0") to 2^\(bits) - 1"
+    }
     func kind(_ type: Any.Type) -> String {
       switch type {
       case is Date.Type: kindOfTime
       case is String.Type: "a string"
       case is Bool.Type: "true or false"
-      case is Int.Type, is Int64.Type: "a whole number from -2^63 to 2^63 - 1"
+      case let whole as any FixedWidthInteger.Type: wholeNumber(whole)
       case is Double.Type: "a number a Double holds"
-      // of a document of the project's own
+      // of a type of the project's own, as are the integers of other sizes
+      case is Float.Type: "a number a Float holds"
+      case is Decimal.Type: "a number a Decimal holds"
       case is any Numeric.Type: "a number"
       case is [Any].Type: "an array"
       default: "an object"
@@ -859,15 +1055,20 @@ public enum OneRPCWire: Sendable {
       let found = ValueFound.at(context.codingPath, in: body)?.kind.map { ", found \($0)" }
       return misfit(context.codingPath, "expected \(kind(type))\(found ?? "")")
     case .dataCorrupted(let context):
-      let problem =
-        if let ours = context.underlyingError as? ValueNotRead {
-          ours.problem
-        } else if context.codingPath.isEmpty {
-          problemOfCorrupted(body, inTheWords: context.debugDescription)
-        } else {
-          valueNotHeldProblem
-        }
-      return misfit(context.codingPath, problem)
+      if let ours = context.underlyingError as? ValueNotRead {
+        return misfit(context.codingPath, ours.problem)
+      }
+      guard context.codingPath.isEmpty else {
+        return misfit(context.codingPath, valueNotHeldProblem)
+      }
+      guard let number = NumberNotHeld.found(as: type, in: body) else {
+        return misfit([], problemOfCorrupted(body, inTheWords: context.debugDescription))
+      }
+      // the keys of its path are the decoder's, and tell an item by themselves: the body is not read a third time
+      return OneRPCMisfit(
+        place: place(number.path, areItems: []),
+        problem: "expected \(kind(number.type)), found another number",
+        nameOfTheWhole: nameOfTheWhole)
     case .keyNotFound(let key, let context):
       return misfit(context.codingPath + [key], "missing")
     @unknown default:

@@ -277,12 +277,15 @@ struct WhatArrivesTests {
     async throws
   {
     let digits = String(repeating: "9", count: 1_000_000)
-    let isNoInt = "a number its field cannot hold"
-    for (number, problem) in [
-      (digits, isNoInt), ("1.5" + digits, isNoInt), ("0.5" + digits, isNoInt),
-      ("1e" + digits, problemOfALongExponentNumber),
+    let isNoInt = "expected a whole number from -2^63 to 2^63 - 1, found another number"
+    for (number, place, problem) in [
+      (digits, "words", isNoInt), ("1.5" + digits, "words", isNoInt),
+      ("0.5" + digits, "words", isNoInt), ("1e" + digits, nil, problemOfALongExponentNumber),
     ] {
-      let why = OneRPCMisfit(place: nil, problem: problem, nameOfTheWhole: "the body")
+      func why(at note: String) -> OneRPCMisfit {
+        OneRPCMisfit(
+          place: place.map { "\(note).\($0)" }, problem: problem, nameOfTheWhole: "the body")
+      }
       let answer = output(shelfJSON(notes: noteJSON(words: number)))
       let (refused, time) = try await timed { () -> OneRPCMisfit? in
         do throws(OneRPCCallError<Never>) {
@@ -292,12 +295,13 @@ struct WhatArrivesTests {
         } catch {}
         return nil
       }
-      #expect(refused == why, "\(number.prefix(4))")
+      #expect(refused == why(at: "shelves[0].notes[0]"), "\(number.prefix(4))")
       #expect(time < .seconds(3), "\(number.prefix(4))")
       let request = input(shelfJSON(), note: noteJSON(words: number))
       let (answered, timeOfARequest) = try await timed { await answered(toPutDraft: request) }
       #expect(
-        answered.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)),
+        answered.outcome
+          == .unanswered(.unreadableInput(method: "PutDraft", why: why(at: "note"))),
         "\(number.prefix(4))")
       #expect(timeOfARequest < .seconds(3), "\(number.prefix(4))")
     }

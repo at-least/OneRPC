@@ -446,7 +446,7 @@ struct APIServerTests {
     ("", "the body: empty, where a JSON object goes"),
     (
       input(note: noteJSON(["words": "1.5"])),
-      "the body: a number its field cannot hold"
+      "the body: note.words: expected a whole number from -2^63 to 2^63 - 1, found another number"
     ),
     ("[]", "the body: expected an object, found an array"),
     (input(note: "7"), "the body: note: expected an object, found a number"),
@@ -522,7 +522,8 @@ struct APIServerTests {
     (input(note: noteJSON(["due": "253402300800000"])), "note.due"),
     (input(note: noteJSON(["tags": #"["a",7]"#])), "note.tags[1]"),
     (input(note: noteJSON(["origin": "{}"])), "note.origin.app"),
-    ("[]", nil), ("null", nil), ("no JSON", nil), (input(note: noteJSON(["words": "1.5"])), nil),
+    (input(note: noteJSON(["words": "1.5"])), "note.words"),
+    ("[]", nil), ("null", nil), ("no JSON", nil),
   ])
   func anUnreadableInputGivesItsFieldAloneAndNilWhereNoneIsKnown(
     body: String, place: String?

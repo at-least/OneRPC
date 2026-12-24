@@ -249,8 +249,9 @@ private let noDifferences: [String: Set<String>] = [
     #"\nJSON input:"#, #"(?s) at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#,
     "eE",
     "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?", "REDUNDANT_VISIBILITY_MODIFIER",
-    // Swift's words too, which it makes of two texts
-    "not read, by an error of type",
+    // Swift's words too, which it makes of two texts, or of a type's size, or
+    // that stand in a longer text of its own
+    "another number", "not read, by an error of type", "a whole number from -2^63 to 2^63 - 1",
     // what the compiler says of a name that was taken out
     #"write oneRPCRead(text, serializer, \"the file catalog.json\") in place of this and of the OneRPCJson.decodeFromString whose error this was given, and catch (error: OneRPCUnreadableJson) there: error.why is the OneRPCMisfit that this gave; the comment of oneRPCRead says what to do with a JSON that it does not take, one nested deeper than"#,
   ],
@@ -263,7 +264,7 @@ private let noDifferences: [String: Set<String>] = [
     // README.md tells of it is held by nobody
     "boolean", "number", "object", "string", "a",
     // Swift's words too, which stand in a longer text of its own, or which it makes of two
-    "a number JSON can hold", "NaN or an infinity",
+    "a number JSON can hold", "NaN or an infinity", "another number",
     "an object with one of the keys (", "more than one of them",
   ],
 ]

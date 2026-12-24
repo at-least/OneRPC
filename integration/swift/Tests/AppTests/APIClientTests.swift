@@ -260,7 +260,7 @@ struct APIClientTests {
     (#"{"url_path":"912345678""#, "the body: not JSON: it ends too early"),
     (
       output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": "912345678.5"]))]"]))]"),
-      "the body: a number its field cannot hold"
+      "the body: shelves[0].notes[0].words: expected a whole number from -2^63 to 2^63 - 1, found another number"
     ),
     (#"["912345678"]"#, "the body: expected an object, found an array"),
     (

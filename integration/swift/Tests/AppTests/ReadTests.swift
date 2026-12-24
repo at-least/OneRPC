@@ -88,7 +88,10 @@ struct ReadTests {
       "the field settings: limit: expected a whole number from -2^63 to 2^63 - 1, found a string"
     ),
     (#"{"name":"a"}"#, "the field settings: limit: missing"),
-    (#"{"limit":3.5}"#, "the field settings: a number its field cannot hold"),
+    (
+      #"{"limit":3.5}"#,
+      "the field settings: limit: expected a whole number from -2^63 to 2^63 - 1, found another number"
+    ),
     ("[]", "the field settings: expected an object, found an array"),
     ("", "the field settings: empty, where a JSON object goes"),
     ("limit", "the field settings: not JSON"),

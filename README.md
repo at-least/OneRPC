@@ -1249,34 +1249,43 @@ found a number`, or where there is no place the name and the problem, `the body:
   hold, stands there as the sender wrote it, `the file: text.912345678: expected a string, found a number`: it is no
   value, but it is a text of the sender's, and a log that takes the misfit takes it. Kotlin tells no more than the field
   that holds the `Map`, and TypeScript reads no such type. `place` is nil for a fault of the body itself, for an error
-  that is told by its type alone, for a key with too many combining marks, where the decoder gives no place, for a body
-  that nests too deep, ends too early, has too long a number with an exponent or a string with half of a character, and
-  of a text that `whyCostly(text:)` was asked. It is nil too in Swift where a type of the project's own threw a
+  that is told by its type alone, for a key with too many combining marks, for a number whose place is not found, for a
+  body that nests too deep, ends too early, has too long a number with an exponent or a string with half of a character,
+  and of a text that `whyCostly(text:)` was asked. It is nil too in Swift where a type of the project's own threw a
   `OneRPCMisfit` from its `init(from:)` or `encode(to:)`, as of a JSON that it holds in a string: at which field that
   type stands, as `rows[1]`, is not told. So it is in Kotlin where a serializer of the app's own threw a
   `OneRPCUnreadableJson`.
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
-  goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number found
-  where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`,
-  one that nests too deep `nested deeper than 64`, and one that ends with an object, an array or a string still open
-  `not JSON: it ends too early`. Of a value that a type of the project's own refuses with
-  `decodingError(at:problemQuotingNoValue:)` it is the words that the type gave. Swift alone says `the body: a key with
-  more than 30 combining marks in a row`, `the body: a number with an exponent and more than 100 characters`, and of a
-  known value, at its place, `the body: provider: more than 30 combining marks in a row`. Of the misfit that a type of
-  the project's own threw, in Swift and in Kotlin, it is that one as it is printed, with the name of its own whole: `the
-  table: the row's settings: a[0]: expected a string, found a number`, or `the table: the row's settings: nested deeper
-  than 64`.
+  goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number that
+  does not fit what goes there, as a fraction for an `Int` or one that is no time, is `found another number`. A body of
+  no bytes is `empty, where a JSON object goes`, one that nests too deep `nested deeper than 64`, and one that ends with
+  an object, an array or a string still open `not JSON: it ends too early`. Of a value that a type of the project's own
+  refuses with `decodingError(at:problemQuotingNoValue:)` it is the words that the type gave. Swift alone says `the
+  body: a key with more than 30 combining marks in a row`, `the body: a number with an exponent and more than 100
+  characters`, and of a known value, at its place, `the body: provider: more than 30 combining marks in a row`. Of the
+  misfit that a type of the project's own threw, in Swift and in Kotlin, it is that one as it is printed, with the name
+  of its own whole: `the table: the row's settings: a[0]: expected a string, found a number`, or `the table: the row's
+  settings: nested deeper than 64`.
 - `nameOfTheWhole` is what the place is a field of: `the body` in a misfit of a call or of `oneRPCAnswer`, and what the
   caller of Swift's `whyCostly(text:)`, `read` or `json(of:nameOfTheWhole:)` or of Kotlin's `oneRPCRead` gave for a
   header's value, a document or what the app stored; of a document's `json()` it is `the document Catalog`. The misfit
   is printed with it, so words put before a misfit do not say it once more: `not read: the file catalog.json: not JSON`.
 
-A body that is no JSON, and does not end too early, is `the body: not JSON` in Swift. One that is, with a number that
-its field cannot hold, as a fraction for an `Int` or a number past `Int64`, is `the body: a number its field cannot
-hold`: Foundation's decoder does not say which. The texts are the same on Linux and the Mac.
+A body that is no JSON, and does not end too early, is `the body: not JSON` in Swift. The texts are the same on Linux
+and the Mac.
 
-Kotlin and TypeScript say the same words, but for these. Both give a fraction for an `Int`, and a number its field
-cannot hold, their place and `found another number`. A body that is not JSON for another reason than an early end is
+Foundation's decoder does not say where a number stands that its field cannot hold, a fraction for an `Int`, a number
+past `Int64` or `1e400` for a `Double`. So Swift reads such a body once more to find it, and tells it as any other
+field, `the body: note.words: expected a whole number from -2^63 to 2^63 - 1, found another number`; of two such numbers
+in one dictionary it tells either. It says the same of a number that would fit in a spelling that Foundation refuses,
+`0e1` for a `Double` or `9223372036854775807.0` for an `Int`. Of a type of the schema the place is always told. Of a
+type of the project's own the second reading may not come to the number, and then none is, `the file: a number its field
+cannot hold`:
+
+- where an `init(from:)` reads otherwise the second time than the first
+- where one decodes a JSON that it holds, as in a string, by a `JSONDecoder` of its own
+
+Kotlin and TypeScript say the same words, but for these. A body that is not JSON for another reason than an early end is
 `not JSON of what goes there` in Kotlin, at the field reached where there is one, and `not JSON` in TypeScript as in
 Swift; Kotlin's decoder reads a word with no quotes as a value, and tells one as `found something that is no JSON`, or
 as `a value the field cannot hold` where no kind can be told. Where a string, an array or an object goes, or a number or

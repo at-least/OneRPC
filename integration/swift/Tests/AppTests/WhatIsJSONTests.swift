@@ -48,7 +48,9 @@ private func misfit(_ problem: String) -> OneRPCMisfit {
 private let notJSON = misfit("not JSON")
 private let endsTooEarly = misfit("not JSON: it ends too early")
 private let halfOfACharacter = misfit("a string with half of a character")
-private let numberNotHeld = misfit("a number its field cannot hold")
+private let noDouble = OneRPCMisfit(
+  place: "x", problem: "expected a number a Double holds, found another number",
+  nameOfTheWhole: "the body")
 
 struct WhatIsJSONTests {
   /// Where a string of this content is not refused as why: what the decoder refuses in a string that it is asked for alone,
@@ -132,16 +134,16 @@ struct WhatIsJSONTests {
     #expect(refusal(AnyJSON.self, of: number) == nil)
   }
 
+  /// PlaceOfANumberTests has how it is told.
   @Test func aNumberThatItsFieldCannotHoldIsToldAsOneAndNotAsNoJSON() {
     for number in ["3.5", "99999999999999999999", "1e400"] {
       let json = #"{"x":\#(number)}"#
-      #expect(refusal(Field<Int>.self, of: json) == numberNotHeld, "\(number)")
+      #expect(
+        refusal(Field<Int>.self, of: json)?.description
+          == "the body: x: expected a whole number from -2^63 to 2^63 - 1, found another number",
+        "\(number)")
       #expect(refusal(AnyJSON.self, of: json) == nil, "\(number)")
     }
-    #expect(refusal(Field<Int8>.self, of: #"{"x":300}"#) == numberNotHeld)
-    #expect(refusal(Field<Double>.self, of: #"{"x":1e400}"#) == numberNotHeld)
-    #expect(refusal(Field<[Int]>.self, of: #"{"x":[1,99999999999999999999,3.5]}"#) == numberNotHeld)
-    #expect(numberNotHeld.description == "the body: a number its field cannot hold")
   }
 
   @Test func whatIsNoJSONIsToldSoBesideANumberThatItsFieldCannotHoldToo() {
@@ -196,7 +198,7 @@ struct WhatIsJSONTests {
   /// time, it takes a digit after the e for one of the number itself.
   @Test func someZerosWithAnExponentAreReadAsNoDouble() {
     for zero in ["0e1", "0E1", "0e5", "0.00e5", "-0.0e5", "0.00e+5", "0.00e55", "0.000e5"] {
-      #expect(refusal(Field<Double>.self, of: #"{"x":\#(zero)}"#) == numberNotHeld, "\(zero)")
+      #expect(refusal(Field<Double>.self, of: #"{"x":\#(zero)}"#) == noDouble, "\(zero)")
     }
     for zero in ["0", "0.0", "0e0", "0e10", "0e+1", "-0e1", "0.0e5", "0.000e50"] {
       #expect(refusal(Field<Double>.self, of: #"{"x":\#(zero)}"#) == nil, "\(zero)")
