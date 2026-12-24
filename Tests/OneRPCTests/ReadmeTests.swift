@@ -345,11 +345,13 @@ struct ReadmeTests {
     #expect(Set(told.map { String($0.output.1) }) == Set(bounds))
   }
 
-  @Test func howLongANumberKotlinReadsExactlyIsAsTheReadmeSays() throws {
+  @Test func howLongANumberIsReadIsAsTheReadmeSays() throws {
     let kotlin = try text(of: kotlinRuntimeFile)
     let bound = try #require(kotlin.firstMatch(of: /ONERPC_LONGEST_WHOLE = ([0-9]+)/)).output.1
+    let swift = try #require(apiRuntime.firstMatch(of: /longestWithExponent = ([0-9]+)/)).output.1
     let readme = inOneLine(try text(of: "README.md"))
     #expect(readme.contains("in each spelling of no more than \(bound) characters"))
+    #expect(readme.contains("that has an exponent and more than \(swift) characters"))
   }
 
   @Test func theLiteralsOfCodeAreItsTextsCutAtWhatIsInterpolated() {

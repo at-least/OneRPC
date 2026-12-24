@@ -160,6 +160,15 @@ struct CostlyTextTests {
     #expect(hidden.isEmpty, "after \(hidden.count) texts, the first \(hidden.prefix(5))")
   }
 
+  /// No schema's key has so many: a type of the project's own may.
+  @Test func aValueWithSuchAKeyIsNotWritten() throws {
+    let error = try #require(throws: EncodingError.self) {
+      try OneRPCWire.json(of: [acute(31): 1])
+    }
+    #expect(OneRPCWire.whyUnwritten(error) == misfitOfAKeyOfTooManyMarks)
+    #expect(try OneRPCWire.json(of: ["a": 1]) == Data(#"{"a":1}"#.utf8))
+  }
+
   /// Keys that may hold too many marks are read together, and the run of one does not go on in the next.
   @Test func theMarksOfTwoKeysAreNotCountedAsOneRun() {
     #expect(OneRPCWire.whyCostly(json: #"{"\#(acute(30))":1,"\#(acute(30))a":1}"#) == nil)

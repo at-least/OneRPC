@@ -110,7 +110,8 @@ export class OneRPCRefused extends OneRPCCallError {
 }
 
 /**
- * The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
+ * The body is not JSON of what its status says it holds, a 200's the method's output, another's the error body, or it is
+ * nested deeper than is read.
  * Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
  * Printed, it shows nothing of the response, whose body may hold a token.
  */

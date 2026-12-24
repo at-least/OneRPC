@@ -232,8 +232,9 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   Foundation does, by way of a `Double`, so one nearer to 5 than a `Double` can tell is 5, and a `Double` takes no
   `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling of no more than
   100 characters and refuses a longer one, and Foundation (Swift 6.4) reads exactly only one written as digits alone:
-  with a fraction or an exponent it refuses some near the ends of `Int64` and drops some fractions. Neither app writes
-  such a spelling.
+  with a fraction or an exponent it refuses some near the ends of `Int64` and drops some fractions. Swift refuses a body
+  with a number of any type that has an exponent and more than 100 characters, `the body: not JSON, or a number its
+  field cannot hold`, as Foundation ends the process at some of them. Neither app writes such a spelling.
 - A body is UTF-8. Swift refuses one in UTF-16 or UTF-32 as no JSON, though Foundation's decoder would read it, and so
   one that holds a zero byte anywhere, which no JSON does. So too one with a `\u` in a string and no four hex digits
   after it, under a key the schema does not name as well, where Foundation's decoder does not look.
@@ -706,7 +707,7 @@ name. In Kotlin each is a `OneRPCCallException`, but what `send` threw, which is
 | `.unwritableInput` | `OneRPCUnwritableInput` | the input is one JSON cannot hold, or nests too deep ([Required](#required)); nothing is sent |
 | `.sendFailed` | what `send` threw | `send` threw; the server may have run the method, as a timeout comes after the request reached it too |
 | `.refused` | `OneRPCRefused` | the server answered another status than 200: the error has the status and the schema's error body |
-| `.unreadableAnswer` | `OneRPCUnreadableAnswer` | the body is not JSON of what its status says it holds |
+| `.unreadableAnswer` | `OneRPCUnreadableAnswer` | the body is not JSON of what its status says it holds, or nests too deep |
 
 ```swift
 do {
@@ -790,14 +791,14 @@ value the field cannot hold`, as:
   wrong, as above, and the kind is that of what stands at the wrong place
 
 The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, `json(of:)`, which gives what
-the encoder writes of a value and throws an `EncodingError` for one that nests too deep, what makes a `OneRPCMisfit`
-of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), what tells a text or a
-JSON that is not to be compared or decoded (`whyCostly`, under [Texts a stranger sent](#texts-a-stranger-sent)), and
-`Nothing`, what a body with no field is read as. `whyUnread` reads the kind of what was found from `body` itself, at
-the place the error names, as a `JSONDecoder` with no setting reads it: given an error of another body, or of a decoder
-set to read other keys than the body's (`convertFromSnakeCase`) or more than JSON (`allowsJSON5`), it says what goes
-there alone, `firstName: expected a string`. `OneRPCWire.encoder` writes the JSON a call sends, so a project may store
-its own JSON with it, and a change of how it writes is a change of the wire.
+the encoder writes of a value and throws an `EncodingError` for one whose JSON `whyCostly(json:)` refuses, what makes a
+`OneRPCMisfit` of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), what
+tells a text or a JSON that is not to be compared or decoded (`whyCostly`, under [Texts a stranger
+sent](#texts-a-stranger-sent)), and `Nothing`, what a body with no field is read as. `whyUnread` reads the kind of what
+was found from `body` itself, at the place the error names, as a `JSONDecoder` with no setting reads it: given an error
+of another body, or of a decoder set to read other keys than the body's (`convertFromSnakeCase`) or more than JSON
+(`allowsJSON5`), it says what goes there alone, `firstName: expected a string`. `OneRPCWire.json(of:)` writes the JSON a
+call sends, so a project may store its own JSON with it, and a change of how it writes is a change of the wire.
 
 ## TypeScript
 
@@ -997,11 +998,12 @@ rule:
   is asked of `whyCostly(text:)`.
 
 Each gives nil where the work may go on, and else a `OneRPCMisfit` whose `problem` says why: of a text `more than 30
-combining marks in a row`, and of a JSON `a key with more than 30 combining marks in a row`, `nested deeper than 64` or, where it holds a
-zero byte or a `\u` with no four hex digits after it, `not JSON, or a number its field cannot hold`. Its `place` is nil,
-as the server knows where the text stood. Nil does not say that a text is JSON, which the decoder says. Nil is an
-answer only for a `JSONDecoder` whose `allowsJSON5` is false, as it is unless set: one that has it true reads keys in
-spellings JSON does not have, which `whyCostly(json:)` does not see.
+combining marks in a row`, and of a JSON `a key with more than 30 combining marks in a row`, `nested deeper than 64` or,
+where it holds a zero byte, a `\u` with no four hex digits after it or a number with an exponent and more than 100
+characters, `not JSON, or a number its field cannot hold`. Its `place` is nil, as the server knows where the text stood.
+Nil does not say that a text is JSON, which the decoder says. Nil is an answer only for a `JSONDecoder` whose
+`allowsJSON5` is false, as it is unless set: one that has it true reads keys in spellings JSON does not have, which
+`whyCostly(json:)` does not see.
 
 A server that looks up a header's value and decodes a JSON it was sent in a field asks both first:
 

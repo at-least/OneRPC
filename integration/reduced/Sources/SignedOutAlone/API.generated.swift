@@ -168,7 +168,8 @@ public enum OneRPCCallError<Failure: Error>: Error {
   case sendFailed(method: String, failure: Failure)
   /// The server answered with another status than 200 and the schema's error body.
   case refused(method: String, status: Int, error: OneRPCErrorBody)
-  /// The body is not JSON of what its status says it holds: a 200's the method's output, another's the error body.
+  /// The body is not JSON of what its status says it holds, a 200's the method's output, another's the error body, or
+  /// OneRPCWire.whyCostly(json:) refuses it.
   /// Whatever its status, a 200 too, the method is not known to have run: a proxy may have answered for the server.
   /// why quotes nothing of the body, which may hold a token.
   case unreadableAnswer(method: String, response: OneRPCResponse, why: OneRPCMisfit)
@@ -272,7 +273,8 @@ public enum OneRPCWire: Sendable {
   private static let mostNested = 64
 
   /// What encoder writes of a value. An EncodingError is thrown for one that JSON cannot hold, and for one whose JSON
-  /// whyCostly(json:) refuses, as it is nested too deep: who it is for would refuse it. whyUnwritten tells why.
+  /// whyCostly(json:) refuses, as who it is for would: a value nested too deep, or of a type of the project's own a key with
+  /// too many combining marks. whyUnwritten tells why.
   ///
   /// The encoder recurses too, and has written the value before its JSON is counted: one nested several times as deep as
   /// is read overflows the stack. Bound a tree that others make deeper, as answers to answers, where it grows.
@@ -331,6 +333,8 @@ public enum OneRPCWire: Sendable {
   /// - a \u in a string with no four hex digits after it: the decoder steps over any four bytes there but a quote,
   ///   and finds the fault only in a string that is asked for.
   ///
+  /// Refused in the same words is a number with an exponent that is spelled in more than longestWithExponent characters.
+  ///
   /// Nil does not say that a text is JSON, which the decoder says. Nil is an answer only for a JSONDecoder whose
   /// allowsJSON5 is false, as it is unless set: one that has it true reads keys in spellings JSON does not have, which this
   /// does not see.
@@ -348,6 +352,9 @@ public enum OneRPCWire: Sendable {
     var keys: [Range<Data.Index>] = []
     // a closing bracket too many takes it below 0, and no decoder reads past that
     var nested = 0
+    // of the number being read
+    var numberLength = 0
+    var hasExponent = false
     for (index, byte) in zip(json.indices, json) {
       if byte == 0 { return misfitOfNoJSON }
       if let first = start {
@@ -382,10 +389,27 @@ public enum OneRPCWire: Sendable {
         last = nil
         keys.append(key)
       }
+      let isInNumber = start == nil && isOfANumber(byte)
+      numberLength = isInNumber ? numberLength + 1 : 0
+      hasExponent = isInNumber && (hasExponent || byte | 0x20 == UInt8(ascii: "e"))
+      if hasExponent && numberLength > longestWithExponent { return misfitOfNoJSON }
     }
     guard !keys.isEmpty else { return nil }
     return hasTooManyMarks(keys: keys, of: json)
       ? OneRPCMisfit(place: nil, problem: "a key with \(tooManyMarks)") : nil
+  }
+
+  /// The most characters of a number with an exponent. The decoder makes one a Decimal where an Int goes, and ends the
+  /// process where a Decimal does not hold the exponent it is spelled with, below -128 or above 127, however small the
+  /// number is: so many characters spell none such of a number that is near an Int.
+  private static let longestWithExponent = 100
+
+  private static func isOfANumber(_ byte: UInt8) -> Bool {
+    switch byte {
+    // 0 to 9, +, -, ., E and e
+    case 0x30...0x39, 0x2B, 0x2D, 0x2E, 0x45, 0x65: true
+    default: false
+    }
   }
 
   private static func isHexDigit(_ byte: UInt8) -> Bool {

@@ -296,4 +296,39 @@ struct WhatArrivesTests {
       #expect(timeOfARequest < .seconds(3), "\(number.prefix(4))")
     }
   }
+
+  /// Foundation makes such a number a Decimal where an Int goes, and ends the process where a Decimal does not hold the
+  /// exponent it is spelled with: from 135 characters on, of those tried. One with no exponent it reads at any length.
+  @Test func aNumberWithAnExponentIsReadIn100CharactersAndRefusedInMore() async throws {
+    func words(_ number: String) async throws -> Int {
+      try await Answering(output(shelfJSON(notes: noteJSON(words: number)))).listShelves()
+        .shelves[0].notes[0].words
+    }
+    func zeros(_ count: Int) -> String { String(repeating: "0", count: count) }
+    let whole = 9_007_199_254_740_993
+    for number in ["\(whole)\(zeros(80))e-80", "\(whole).\(zeros(1_000_000))", "\(whole)E0"] {
+      #expect(try await words(number) == whole, "\(number.prefix(30))")
+    }
+    let why = OneRPCMisfit(place: nil, problem: "not JSON, or a number its field cannot hold")
+    for number in [
+      "\(whole)\(zeros(81))e-81", "\(whole)\(zeros(200))E-200", "0.\(zeros(115))\(whole)e131",
+      "\(whole)\(zeros(1_000_000))e-1000000",
+    ] {
+      let body = output(shelfJSON(notes: noteJSON(words: number)))
+      await #expect(
+        throws: OneRPCCallError<Never>.unreadableAnswer(
+          method: "ListShelves", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
+          why: why)
+      ) {
+        try await Answering(body).listShelves()
+      }
+      let request = await answered(
+        toPutDraft: input(shelfJSON(), note: noteJSON(words: number)))
+      #expect(request.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
+    }
+    // what stands in a string or beside another number is no part of one
+    let digits = String(repeating: "1e1", count: 100)
+    #expect(OneRPCWire.whyCostly(json: #"{"\#(digits)":"\#(digits)"}"#) == nil)
+    #expect(OneRPCWire.whyCostly(json: "[\(String(repeating: "1e1,", count: 100))1]") == nil)
+  }
 }
