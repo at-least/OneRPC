@@ -107,7 +107,7 @@ struct ConfigTests {
     ("", "kotlin.sourceRoot is \"\"; write the Kotlin source root, \"android/app/src/main/java/\""),
     (
       "android",
-      "kotlin.sourceRoot \"android\" does not end in /; write the Kotlin source root, \"android/app/src/main/java/\""
+      "kotlin.sourceRoot \"android\" does not end in /; write \"android/\""
     ),
   ])
   func aKotlinSourceRootThatIsNoFolderIsRefused(sourceRoot: String, fault: String) {
@@ -134,7 +134,7 @@ struct ConfigTests {
     config.typeScript = TypeScript(folder: "web/src/api")
     #expect(
       faults(of: config) == [
-        "typeScript.folder \"web/src/api\" does not end in /; write the folder of the web app's source the file goes in, \"web/src/api/\""
+        "typeScript.folder \"web/src/api\" does not end in /; write \"web/src/api/\""
       ])
   }
 
@@ -151,7 +151,7 @@ struct ConfigTests {
     config.server = Server(sourceRoot: "Sources")
     #expect(
       faults(of: config) == [
-        "server.sourceRoot \"Sources\" does not end in /; write the folder of the server package's modules, \"Sources/\""
+        "server.sourceRoot \"Sources\" does not end in /; write \"Sources/\""
       ])
   }
 
@@ -181,15 +181,18 @@ struct ConfigTests {
 
   /// A folder with several faults is refused by the first of them, in this order.
   @Test(arguments: [
-    ("/./web", "begins with /, and a folder is read from the root, which it may leave with ../"),
-    ("./web", "does not end in /"),
+    (
+      "/./web",
+      "begins with /, and a folder is read from the root, which it may leave with ../; write the folder of the web app's source the file goes in, \"web/src/api/\""
+    ),
+    ("./web", "does not end in /; write \"web/\""),
   ])
   func aFolderIsRefusedByItsFirstFaultAlone(written: String, fault: String) {
     var config = config()
     config.typeScript = TypeScript(folder: written)
     #expect(
       faults(of: config) == [
-        "typeScript.folder \"\(written)\" \(fault); write the folder of the web app's source the file goes in, \"web/src/api/\""
+        "typeScript.folder \"\(written)\" \(fault)"
       ])
   }
 

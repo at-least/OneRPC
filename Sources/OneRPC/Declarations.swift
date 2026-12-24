@@ -80,6 +80,16 @@ struct StructDeclaration {
     /// Each case holds a schema struct.
     case choice([EnumCase])
   }
+
+  func codingKey(of property: Property) -> EnumCase? {
+    codingKeys?.first { $0.name == property.name }
+  }
+
+  /// The field's name on the wire: the raw value of its case in CodingKeys, or its own name. nil for a raw value that is
+  /// no plain string.
+  func jsonName(of property: Property) -> String? {
+    codingKey(of: property).map(\.value) ?? property.name
+  }
 }
 
 enum Marker: String, CaseIterable {
@@ -276,6 +286,9 @@ struct Declarations {
   private(set) var unread: [Unread] = []
   /// The methods, structs and enums with members under #if, by name: "Put", "Put.Input".
   private var partlyUnread: Set<String> = []
+  /// The structs with CodingKeys that are refused and not read, by name as above, with no backticks: what a field's JSON
+  /// name is stands there.
+  private var keysUnread: Set<String> = []
 
   fileprivate mutating func refuse(_ name: Unread.Name, could: Set<Unread.Could>, by fault: Fault) {
     faults.append(fault)
@@ -296,12 +309,28 @@ struct Declarations {
     }
   }
 
+  fileprivate mutating func leaveKeysUnread(of name: String) {
+    keysUnread.insert(withoutBackticks(name))
+  }
+
+  /// Those of each extension in a file, one under #if or in a file that does not parse too.
+  fileprivate mutating func leaveKeysUnread(ofExtensionsIn node: Syntax) {
+    if let found = node.as(ExtensionDeclSyntax.self), declaresCodingKeys(Syntax(found.memberBlock))
+    {
+      leaveKeysUnread(of: found.extendedType.trimmedDescription)
+    }
+    for child in node.children(viewMode: .sourceAccurate) {
+      leaveKeysUnread(ofExtensionsIn: child)
+    }
+  }
+
   mutating func append(_ other: Declarations) {
     structs += other.structs
     methods += other.methods
     faults += other.faults
     unread += other.unread
     partlyUnread.formUnion(other.partlyUnread)
+    keysUnread.formUnion(other.keysUnread)
   }
 
   var firsts: [StructDeclaration] {
@@ -316,6 +345,8 @@ struct Declarations {
     case structure(String)
     /// A field, a case, an Input or an Output that the declaration of this name does not show.
     case member(of: String)
+    /// CodingKeys of the struct of this name that are not read.
+    case codingKeys(of: String)
   }
 
   func lacks(_ sought: Sought) -> Bool {
@@ -332,6 +363,8 @@ struct Declarations {
         && !unread.contains { $0.name == .any || $0.name == .one(name) }
     case .member(let name):
       !partlyUnread.contains(name)
+    case .codingKeys(let name):
+      !keysUnread.contains(withoutBackticks(name))
     }
   }
 }
@@ -349,10 +382,13 @@ func declarations(in source: String, file: String) -> Declarations {
   let lines = SourceLocationConverter(fileName: file, tree: tree)
   if let first = ParseDiagnosticsGenerator.diagnostics(for: tree).first {
     let location = first.location(converter: lines)
-    return unreadable(
+    var unread = unreadable(
       Fault(first.message, at: SchemaPlace(location), column: location.column))
+    unread.leaveKeysUnread(ofExtensionsIn: Syntax(tree))
+    return unread
   }
   var reader = Reader(lines: lines)
+  reader.found.leaveKeysUnread(ofExtensionsIn: Syntax(tree))
   for statement in tree.statements {
     reader.read(topLevel: statement.item)
   }
@@ -360,9 +396,33 @@ func declarations(in source: String, file: String) -> Declarations {
   return reader.found
 }
 
+/// Whether a declaration of CodingKeys, an enum or a typealias, stands anywhere in it.
+private func declaresCodingKeys(_ node: Syntax) -> Bool {
+  node.as(EnumDeclSyntax.self)?.name.text == "CodingKeys"
+    || node.as(TypeAliasDeclSyntax.self)?.name.text == "CodingKeys"
+    || node.children(viewMode: .sourceAccurate).contains(where: declaresCodingKeys)
+}
+
+/// Whether an enum of CodingKeys that is not of String gives a case another JSON name than its own: a string for a raw
+/// value, or a member beside its cases, as a stringValue is.
+private func mayRename(_ keys: EnumDeclSyntax) -> Bool {
+  keys.memberBlock.members.contains {
+    guard let written = $0.decl.as(EnumCaseDeclSyntax.self) else { return true }
+    return written.elements.contains {
+      $0.rawValue?.value.is(StringLiteralExprSyntax.self) == true
+    }
+  }
+}
+
+/// The name of a field or a case as the schema writes it: between backticks where Swift reserves it.
+func writtenName(_ name: String) -> String {
+  Parser.parse(source: "enum E { case \(name) }; struct S { var \(name): Int }").hasError
+    ? "`\(name)`" : name
+}
+
 /// By scalars: a name between backticks may begin with a combining mark, and may hold U+1FEF, which is equal to a
 /// backtick.
-private func withoutBackticks(_ name: String) -> String {
+func withoutBackticks(_ name: String) -> String {
   String(String.UnicodeScalarView(name.unicodeScalars.filter { $0 != "`" }))
 }
 
@@ -445,9 +505,12 @@ private struct Reader {
     "\(what) is at the schema's top level, where nothing reads it; \(topRule); \(write)"
   }
 
+  /// What stands before the first { of its first line. By scalars: "\r\n" is one Character, which is no "\n".
   private func quoted(_ node: some SyntaxProtocol) -> String {
-    let start = node.trimmedDescription.prefix { $0 != "{" && $0 != "\n" }
-    return "`\(start.trimmingCharacters(in: .whitespaces))`"
+    let start = node.trimmedDescription.unicodeScalars.prefix {
+      !"{\n\r".unicodeScalars.contains($0)
+    }
+    return "`\(String(start).trimmingCharacters(in: .whitespaces))`"
   }
 
   private mutating func refuse(
@@ -717,12 +780,18 @@ private struct Reader {
       }
       keysPlace = place(of: member)
       found.readNothingUnderIf(of: keys.memberBlock.members.map(\.decl), in: "\(name)")
+      if keys.memberBlock.members.contains(where: { $0.decl.is(IfConfigDeclSyntax.self) }) {
+        found.leaveKeysUnread(of: "\(name)")
+      }
       let isOfStrings = keys.inheritanceClause?.inheritedTypes.contains {
         $0.type.trimmedDescription == "String"
       }
       guard isOfStrings == true else {
+        if mayRename(keys) {
+          found.leaveKeysUnread(of: "\(name)")
+        }
         fault(
-          "\(name)'s CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey",
+          "\(name)'s CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, each case written case name or case name = \"json_name\"",
           at: member)
         return
       }
@@ -737,10 +806,14 @@ private struct Reader {
       }
       declared.codingKeys = cases
     } else if let alias = member.as(TypeAliasDeclSyntax.self), alias.name.text == "CodingKeys" {
+      found.leaveKeysUnread(of: "\(name)")
       fault(
         "\(name) names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct",
         at: member)
     } else if !refuseNested(member, inside: name) {
+      if declaresCodingKeys(Syntax(member)) {
+        found.leaveKeysUnread(of: "\(name)")
+      }
       fault(
         "\(name) has \(description(of: member)); \(memberRule); \(removal(of: member))", at: member)
     }
@@ -776,6 +849,10 @@ private struct Reader {
       let written = binding.pattern.trimmedDescription
       let name = withoutBackticks(written)
       let field = "\(declared.name).\(name)"
+      // made for a refusal alone, as it is parsed
+      func ownVar() -> String {
+        fieldWritten(name, isOfDocument: declared.inheritance == .document)
+      }
       if modifiers.contains("static") {
         fault(
           "\(declared.name) has the static property \(name); \(memberRule); take it out", at: place
@@ -790,15 +867,15 @@ private struct Reader {
           continue
         }
         fault(
-          "\(field) has an observer, which the generated type would not have; write var \(name): Type alone",
+          "\(field) has an observer, which the generated type would not have; write \(ownVar()): Type alone",
           at: place)
       } else if let modifier = modifiers.first {
         fault(
-          "\(field) is written with \(modifier); a field is written var \(name): Type, and the generated type makes it public",
+          "\(field) is written with \(modifier); a field is written \(ownVar()): Type, and the generated type makes it public",
           at: place)
       } else if variable.bindingSpecifier.tokenKind != .keyword(.var) {
         fault(
-          "\(field) is written with \(variable.bindingSpecifier.text); a field is written var \(name): Type",
+          "\(field) is written with \(variable.bindingSpecifier.text); a field is written \(ownVar()): Type",
           at: place)
       } else if binding.initializer != nil {
         fault(

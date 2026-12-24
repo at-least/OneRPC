@@ -157,7 +157,8 @@ private func checkedModule(_ module: String) throws(Wrong) -> String {
   return module
 }
 
-/// A folder relative to the root, which it may leave: ../android/app/src/main/java/.
+/// A folder relative to the root, which it may leave: ../android/app/src/main/java/. write is what to write where the
+/// value names no folder to make one of.
 private func checkedFolder(_ written: String, in value: String, write: String) throws(Wrong)
   -> String
 {
@@ -170,10 +171,10 @@ private func checkedFolder(_ written: String, in value: String, write: String) t
         "\(value) \"\(written)\" begins with /, and a folder is read from the root, which it may leave with ../; write \(write)"
     )
   }
-  guard endsByBytes(written, in: "/") else {
-    throw Wrong(text: "\(value) \"\(written)\" does not end in /; write \(write)")
-  }
   let plain = plainFolder(written)
+  guard endsByBytes(written, in: "/") else {
+    throw Wrong(text: "\(value) \"\(written)\" does not end in /; write \"\(plain)\"")
+  }
   guard written == plain else {
     throw Wrong(
       text:

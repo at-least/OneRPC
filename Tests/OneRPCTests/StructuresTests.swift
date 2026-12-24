@@ -257,13 +257,14 @@ struct StructuresTests {
   }
 
   @Test(arguments: [
-    "struct E: Error {}", "struct E: Error { var code: String?; var tries: [Int]? }",
+    ("struct E: Error {}", "code"),
+    ("struct E: Error { var code: String?; var tries: [Int]? }", "name"),
   ])
-  func anErrorBodyWithNoFieldThatIsAlwaysThereIsRefused(body: String) {
+  func anErrorBodyWithNoFieldThatIsAlwaysThereIsRefused(body: String, field: String) {
     #expect(
       throws: Refusal([
         Fault(
-          "E is the schema's error body and has no field that is always there; give it one, var code: String, so the {} of a proxy is not read as it",
+          "E is the schema's error body and has no field that is always there; give it one, var \(field): String, so the {} of a proxy is not read as it",
           at: SchemaPlace(file: file, line: 1))
       ])
     ) {
@@ -379,7 +380,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "P.Output's CodingKeys has a case b, and P.Output has no field b; take the case out or declare var b",
+          "P.Output's CodingKeys has a case b, and P.Output has no field b; take the case out or declare var b: Type",
           at: SchemaPlace(file: file, line: 5))
       ])
     ) {
@@ -439,7 +440,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "P.Output.\(name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, and write its JSON name in CodingKeys (case name = \"\(name)\")",
+          "P.Output.\(name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, var name, and write its JSON name in CodingKeys (enum CodingKeys: String, CodingKey { case name = \"\(name)\" })",
           at: SchemaPlace(file: file, line: 2))
       ])
     ) {
@@ -472,7 +473,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "P.Output.Name begins with a capital letter, as the types the generated files name do; begin it with a small letter, and write its JSON name in CodingKeys (case name = \"Name\")",
+          "P.Output.Name begins with a capital letter, as the types the generated files name do; begin it with a small letter, var name, and write its JSON name in CodingKeys (enum CodingKeys: String, CodingKey { case name = \"Name\" })",
           at: SchemaPlace(file: file, line: 2))
       ])
     ) {

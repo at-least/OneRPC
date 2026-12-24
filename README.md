@@ -457,8 +457,9 @@ released name is never changed, and the language may be asked for later.
   types of the files' own do, used now or not, so that a later version of OneRPC adds one without meeting a schema's.
 - Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the names every JavaScript
   object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read as
-  JavaScript's function; and each that begins with `_`, as `__proto__` does, kept for members that JavaScript or a later
-  version of OneRPC gives a value. Each is free as a JSON name, written in `CodingKeys`.
+  JavaScript's function; a document's `json`, as its Swift type has `json()`; and each that begins with `_`, as
+  `__proto__` does, kept for members that JavaScript or a later version of OneRPC gives a value. Each is free as a JSON
+  name, written in `CodingKeys`.
 - Refused as a method: one whose function every Kotlin object has, `Equals` and `HashCode`, as a call would reach
   Kotlin's and send nothing; and one whose function JavaScript would call with no one asking, `Then`, `ToJSON` and those
   every JavaScript object has.

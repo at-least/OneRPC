@@ -254,8 +254,9 @@ private func places(in read: Declarations) -> Places {
       }
     }
     for property in held.properties {
-      let key = held.codingKeys?.first { $0.name == property.name }?.value ?? property.name
-      found.members["\(held.name).\(key)"] = property.place
+      if let jsonName = held.jsonName(of: property) {
+        found.members["\(held.name).\(jsonName)"] = property.place
+      }
     }
   }
   return found
