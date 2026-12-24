@@ -388,6 +388,38 @@ class ApiClientTest {
         )
     }
 
+    /** Whose fields that have one path are numbers, the one in shelf declared last and first. */
+    @Serializable
+    private data class Label(
+        @SerialName("shelf.size") val size: Long = 0,
+        val shelf: Shelf = Shelf(),
+    ) {
+        @Serializable data class Shelf(val size: Byte = 0)
+    }
+
+    @Serializable
+    private data class LabelOfAShelf(
+        val shelf: Label.Shelf = Label.Shelf(),
+        @SerialName("shelf.size") val size: Long = 0,
+    )
+
+    /**
+     * A bound of oneRPCRead, which the comment of OneRPCPath.starts tells: the library reads the
+     * number in quotes, and refuses the other.
+     */
+    @Test
+    fun aNumberInQuotesIsToldInPlaceOfANumberTooLargeAtAnotherFieldOfItsPath() {
+        val text = """{"shelf.size":"5","shelf":{"size":912345678}}"""
+        val why = misfit("shelf.size", "expected a number, found a string")
+        assertEquals(why, whyUnread(text, serializer<Label>()))
+        assertEquals(why, whyUnread(text, serializer<LabelOfAShelf>()))
+        // with none in quotes, no kind is another than goes there
+        assertEquals(
+            misfit("shelf.size", "a value the field cannot hold"),
+            whyUnread(text.replace("\"5\"", "5"), serializer<Label>()),
+        )
+    }
+
     /**
      * What goes there and the kind of what was found are both said, and the value never: it may be
      * a token. An app reads JSON of its own with OneRPCJson, from a text or from a JsonElement.
@@ -705,6 +737,19 @@ class ApiClientTest {
         )
     }
 
+    /**
+     * README.md says it: the library's path of the refused pitch begins in the sealed class, and is
+     * that of the field beside it, which is told.
+     */
+    @Test
+    fun ofASealedClassWhoseTypeIsNotItsFirstKeyTheKindToldIsOfAFieldOfTheSameNameOutsideIt() {
+        val text = """{"sound":{"pitch":"high","type":"tone"},"pitch":912345678}"""
+        assertEquals(
+            misfit("pitch", "expected a string, found a number"),
+            whyUnread(text, serializer<Settings>()),
+        )
+    }
+
     /** README.md says both. */
     @Test
     fun aTextTheLibraryCannotReadIsToldAsNoJsonAndAWordWithNoQuotesAsAValue() {
@@ -838,6 +883,28 @@ class ApiClientTest {
             misfit("tracks", problem),
             whyUnread("""{"tracks":{"x":{}},"tracks":5}""", serializer<Library>()),
         )
+    }
+
+    @Serializable private data class Folder(val notes: Map<String, Note> = emptyMap())
+
+    /** README.md says it. */
+    @Test
+    fun ofANumberABooleanAndATimeOfASchemasTypeInAMapTheKindFoundIsToldAtTheFieldThatHoldsTheMap() {
+        val problems =
+            mapOf(
+                """"words":"912345678"""" to
+                    "expected a whole number from -2^63 to 2^63 - 1, found a string",
+                """"words":912345678.5""" to
+                    "expected a whole number from -2^63 to 2^63 - 1, found another number",
+                """"pinned":912345678""" to "expected true or false, found a number",
+                """"due":"912345678"""" to
+                    "expected a time as the milliseconds since 1970, in the years -9999 to 9999, " +
+                        "found a string",
+            )
+        for ((field, problem) in problems) {
+            val text = """{"notes":{"n1":{$field}}}"""
+            assertEquals(text, misfit("notes", problem), whyUnread(text, serializer<Folder>()))
+        }
     }
 
     /**
@@ -1228,14 +1295,14 @@ class ApiClientTest {
 
     // From here on is what README.md says Kotlin's decoder does apart from the others.
     @Test
-    fun whatStandsUnderAnUnknownKeyIsSkippedWithNoLookAtWhetherItIsJSON() {
+    fun whatStandsUnderAnUnknownKeyIsSkippedWithNoLookAtWhetherItIsJson() {
         val body = """{"name":"ann","since":1500,"extra":{bad}}"""
         assertEquals("ann", result { transport(200, body).whoAmI() }.name)
         result { transport(200, """{"x": unquoted}""").ping() }
     }
 
     @Test
-    fun aWordWithNoQuotesPassesForAValueUnderACaseWrittenASecondTimeAndOtherTextThatIsNoJSONIsRefused() {
+    fun aWordWithNoQuotesPassesForAValueUnderACaseWrittenASecondTimeAndOtherTextThatIsNoJsonIsRefused() {
         fun board(second: String) =
             """{"first":{"link":{"url":"u"},"link":$second},"all":[],"slots":[]}"""
         for (second in listOf("bad", "123abc", """{"url":[bad]}""")) {

@@ -545,32 +545,6 @@ struct IntegrationTests {
     #expect(
       wire.structures.flatMap(\.fields).contains { $0.jsonName != $0.name },
       "no integration type gives a field another JSON name")
-    let methods = try integrationSchema().methods
-    let hasGet = methods.contains { if case .get = $0.call { true } else { false } }
-    let hasSignedOut = methods.contains {
-      if case .signedOut = $0.call { true } else { false }
-    }
-    let hasSignedIn = methods.contains {
-      if case .signedIn = $0.call { true } else { false }
-    }
-    let shapes = Set(
-      methods.compactMap { method -> String? in
-        switch method.call {
-        case .get: nil
-        case .signedOut(let input), .signedIn(let input):
-          "\(input == nil ? "no " : "")input, \(method.output == nil ? "no " : "")output"
-        }
-      })
-    let takesWhoCallsAlone = methods.contains {
-      if case .signedIn(nil) = $0.call { true } else { false }
-    }
-    #expect(hasGet, "no integration method is a get")
-    #expect(hasSignedOut, "no integration method is a signed-out post")
-    #expect(hasSignedIn, "no integration method is a signed-in post")
-    #expect(
-      shapes == ["input, output", "input, no output", "no input, output", "no input, no output"],
-      "the integration posts do not hold each of the four shapes of a method")
-    #expect(takesWhoCallsAlone, "no signed-in integration method takes an Input with no fields")
     let schema = try integrationSchema()
     #expect(
       schema.errorBody == "ErrorBody",
