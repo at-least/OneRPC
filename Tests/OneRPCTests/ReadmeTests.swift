@@ -249,6 +249,8 @@ private let noDifferences: [String: Set<String>] = [
     #"\nJSON input:"#, #"(?s) at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#,
     "eE",
     "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?", "REDUNDANT_VISIBILITY_MODIFIER",
+    // what the compiler says of a name that was taken out
+    #"write oneRPCRead(text, serializer, \"the file catalog.json\") in place of this and of the OneRPCJson.decodeFromString whose error this was given, and catch (error: OneRPCUnreadableJson) there: error.why is the OneRPCMisfit that this gave; the comment of oneRPCRead says what to do with a JSON that it does not take, one nested deeper than"#,
   ],
   typeScriptRuntimeFile: [
     // the errors' names
@@ -384,10 +386,10 @@ struct ReadmeTests {
   @Test func whatTheReadmeSaysOfItsKotlinBlocksTextsIsWhatTheirTestsExpect() throws {
     let readme = inOneLine(try text(of: "README.md"))
     let stored =
-      #/Of `([^`]+)`, `oneRPCWhyUnread` with `serializer<StoredNotes>\(\)` then says `([^`]+): ([^`:]+)`/#
+      #/Of `([^`]+)`, `oneRPCRead` with `serializer<StoredNotes>\(\)` then says `([^`]+): ([^`:]+)`/#
     let told = try #require(
       readme.firstMatch(of: stored),
-      "README.md has no sentence \"Of `<text>`, `oneRPCWhyUnread` with `serializer<StoredNotes>()` then says `<place>: <problem>`\" after the block of StoredNotes: write it so, or change this test with it"
+      "README.md has no sentence \"Of `<text>`, `oneRPCRead` with `serializer<StoredNotes>()` then says `<place>: <problem>`\" after the block of StoredNotes: write it so, or change this test with it"
     ).output
     let expected = #""""\#(told.1)""" to misfit("\#(told.2)", "\#(told.3)")"#
     #expect(

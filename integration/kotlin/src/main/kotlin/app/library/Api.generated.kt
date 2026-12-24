@@ -179,10 +179,10 @@ private fun Decoder.notOneCase(cases: SerialDescriptor, hasSeveral: Boolean): On
 }
 
 /**
- * " at path: $.updated", which [oneRPCWhyUnread] reads; nothing where the library tells none. It
- * tells a path only where a read fails, so two are asked for: a JsonElement, which is read again,
- * is not both an object and a list, and in a text neither follows a value, but in one that is no
- * JSON. The path of a JsonElement begins at the innermost object or list of it.
+ * " at path: $.updated", which [whyUnread] reads; nothing where the library tells none. It tells a
+ * path only where a read fails, so two are asked for: a JsonElement, which is read again, is not
+ * both an object and a list, and in a text neither follows a value, but in one that is no JSON. The
+ * path of a JsonElement begins at the innermost object or list of it.
  */
 private fun Decoder.pathOfTheValueRead(): String =
     try {
@@ -299,8 +299,8 @@ internal data class OneRPCMisfit(
     public val problem: String,
     /**
      * What the whole is that [place] is a field of: the body, where a method's is read or written,
-     * and else what the caller of [oneRPCWhyUnread] calls it, as the catalog. It is there with a
-     * place and without one.
+     * and else what the caller of [oneRPCRead] calls it, as the catalog. It is there with a place
+     * and without one.
      */
     public val nameOfTheWhole: String,
 ) {
@@ -390,28 +390,30 @@ private fun isNestedTooDeep(json: String): Boolean {
     return false
 }
 
-private fun <T> read(response: OneRPCResponse, method: String, serializer: KSerializer<T>): T {
-    if (isNestedTooDeep(response.body)) {
-        val why = OneRPCMisfit(null, ONERPC_NESTED_TOO_DEEP, ONERPC_THE_BODY)
-        throw OneRPCUnreadableAnswer(method, response, why)
+private fun <T> read(response: OneRPCResponse, method: String, serializer: KSerializer<T>): T =
+    try {
+        oneRPCRead(response.body, serializer, ONERPC_THE_BODY)
+    } catch (expected: OneRPCUnreadableJson) {
+        throw OneRPCUnreadableAnswer(method, response, expected.why)
     }
-    return try {
-        OneRPCJson.decodeFromString(serializer, response.body)
-    } catch (e: IllegalArgumentException) {
-        // no cause: the library's message quotes the body
-        val why = oneRPCWhyUnread(e, response.body, serializer, ONERPC_THE_BODY)
-        throw OneRPCUnreadableAnswer(method, response, why)
-    }
-}
 
 /**
- * Why [body] was not read, of the [error] that OneRPCJson.decodeFromString threw for it with
- * [serializer]. It is for a document and for what the app stored, as well as for a method's body.
+ * What [oneRPCRead] throws of a text that is not read; [why] says where. The message is [why] as it
+ * is printed and there is no cause, as the library's message quotes the text: so a log may take
+ * this whole, its stack trace too.
+ */
+internal class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
+    kotlinx.serialization.SerializationException("$why")
+
+/**
+ * The value of a JSON besides a method's body, a document or what the app stored: the one call for
+ * it, which the client functions make of a method's body too. [serializer] is that of a type of the
+ * schema, of a class that the app wrote itself, or JsonElement.serializer().
  *
- * A call's [OneRPCUnreadableAnswer] says the same of its body, which it names the body. Of one
- * nested deeper than a call reads it says that alone, as the call refuses it before it is read.
- *
- * A log takes this and never the error's own message, which may hold the text.
+ * What is not read is thrown as a [OneRPCUnreadableJson]. Refused before it is decoded is a text
+ * with more objects and arrays open at once than [ONERPC_MOST_NESTED], under a key that no type
+ * names too: OneRPCJson.decodeFromString alone ends in a StackOverflowError at one nested past the
+ * stack, which is no Exception.
  *
  * [nameOfTheWhole] is what the caller calls the text, "the catalog". It is printed where no place
  * in the text is known: the catalog: not JSON of what goes there.
@@ -421,16 +423,71 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
  * Where it is of a class that the app wrote itself, a part of the text may be quoted: a value in
  * it, or a key of a Map, that is written like a path in kotlinx.serialization's own messages ("at
  * path: $.name") can be taken for the place. A kind told there is that of a value which was not
- * refused.
+ * refused. What a serializer that the app wrote itself throws is told as a value the field cannot
+ * hold, with no place, where it is an IllegalArgumentException, and is thrown as it is where it is
+ * another.
  *
- * It is for a text alone. The path in an error of decodeFromJsonElement begins at the innermost
- * object, so the place would be wrong.
+ * To catch an IllegalArgumentException of such a serializer by its type, call this with
+ * JsonElement.serializer(), which reads any JSON that is not nested deeper, and then
+ * OneRPCJson.decodeFromString with the same text. A JSON nested deeper is read by
+ * OneRPCJson.decodeFromString alone, on a thread whose stack holds the depth that the app lets in.
+ * A log takes the type of an error of decodeFromString and never its message, which may hold the
+ * text.
  */
-@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+internal fun <T> oneRPCRead(
+    text: String,
+    serializer: kotlinx.serialization.DeserializationStrategy<T>,
+    nameOfTheWhole: String,
+): T {
+    if (isNestedTooDeep(text)) {
+        throw OneRPCUnreadableJson(OneRPCMisfit(null, ONERPC_NESTED_TOO_DEEP, nameOfTheWhole))
+    }
+    return try {
+        OneRPCJson.decodeFromString(serializer, text)
+    } catch (e: IllegalArgumentException) {
+        throw OneRPCUnreadableJson(whyUnread(e, text, serializer.descriptor, nameOfTheWhole))
+    } catch (e: java.lang.StringIndexOutOfBoundsException) {
+        // the library looks past the end of a text that ends inside a number in quotes, at a number
+        // of a class that the app wrote itself; of a text that is JSON it is a serializer's own
+        if (parsed(text) != null) throw e
+        throw OneRPCUnreadableJson(OneRPCMisfit(null, ONERPC_NOT_JSON, nameOfTheWhole))
+    }
+}
+
+// No call of it compiles: it is for the compiler's words alone. The empty name is for a call as it
+// was written before a caller gave one: without it the compiler asks for that name first, and says
+// what to write in the build after it.
+@kotlin.Deprecated(
+    "write oneRPCRead(text, serializer, \"the file catalog.json\") in place of this and of the OneRPCJson.decodeFromString whose error this was given, and catch (error: OneRPCUnreadableJson) there: error.why is the OneRPCMisfit that this gave; the comment of oneRPCRead says what to do with a JSON that it does not take, one nested deeper than $ONERPC_MOST_NESTED",
+    level = kotlin.DeprecationLevel.ERROR,
+)
 internal fun oneRPCWhyUnread(
     error: IllegalArgumentException,
     body: String,
     serializer: KSerializer<*>,
+    nameOfTheWhole: String = "",
+): OneRPCMisfit = whyUnread(error, body, serializer.descriptor, nameOfTheWhole)
+
+private const val ONERPC_NOT_JSON = "not JSON of what goes there"
+
+/** The JSON of [text], null where it is none. */
+private fun parsed(text: String): JsonElement? =
+    try {
+        OneRPCJson.parseToJsonElement(text)
+    } catch (expected: IllegalArgumentException) {
+        null
+    }
+
+/**
+ * Why [body] was not read as what [type] describes, of the [error] that OneRPCJson.decodeFromString
+ * threw for it. The path in an error of decodeFromJsonElement begins at the innermost object, so
+ * the place would be wrong.
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private fun whyUnread(
+    error: IllegalArgumentException,
+    body: String,
+    type: SerialDescriptor,
     nameOfTheWhole: String,
 ): OneRPCMisfit {
     if (body.isEmpty()) {
@@ -443,13 +500,8 @@ internal fun oneRPCWhyUnread(
     val path = told.substringAfterLast("at path: $", "").substringBefore("\n")
     // a path may stand in a key of a Map, which the library's own has between [' and ']
     val isInKey = "['" in told.substringBeforeLast("at path: $").substringAfter("at path: $", "")
-    val json =
-        try {
-            OneRPCJson.parseToJsonElement(body)
-        } catch (expected: IllegalArgumentException) {
-            null
-        }
-    val starts = serializer.descriptor.reached(path, json)
+    val json = parsed(body)
+    val starts = type.reached(path, json)
     val length = starts.maxOf { it.path.length }
     // two where two fields have the one path
     val reached = starts.filter { it.path.length == length }
@@ -471,7 +523,7 @@ internal fun oneRPCWhyUnread(
             missing != null -> "missing"
             error is OneRPCValueNotRead && !isInKey -> error.problem
             otherKind != null -> otherKind
-            json == null -> "not JSON of what goes there"
+            json == null -> ONERPC_NOT_JSON
             else -> "a value the field cannot hold"
         }
     return OneRPCMisfit(place.removePrefix(".").ifEmpty { null }, problem, nameOfTheWhole)

@@ -534,7 +534,7 @@ class ApiClientTest {
             result { transport(200, """{"shelves":[$shelf]}""").listShelves() }
         }
 
-    /** The one function says it for a text the app read itself and for a call's answer. */
+    /** The one call reads a text of the app's own and a call's answer. */
     @Test
     fun whyATextOfTheAppsOwnIsNotReadIsWhatACallSaysOfAnAnswerOfThatText() {
         val time = "a time as the milliseconds since 1970, in the years -9999 to 9999"
@@ -581,13 +581,18 @@ class ApiClientTest {
         }
     }
 
-    /** What an app does with a text of its own, one that is refused. */
+    /**
+     * What an app is told of a text of its own that is refused, and how what is thrown is printed.
+     */
     private fun whyUnread(text: String, serializer: KSerializer<*>): OneRPCMisfit {
         val thrown =
-            assertThrows(text, IllegalArgumentException::class.java) {
-                OneRPCJson.decodeFromString(serializer, text)
+            assertThrows(text, OneRPCUnreadableJson::class.java) {
+                oneRPCRead(text, serializer, "the body")
             }
-        return oneRPCWhyUnread(thrown, text, serializer, "the body")
+        // the library's own message quotes the text, so it is no cause either
+        assertEquals(text, "${thrown.why}", thrown.message)
+        assertEquals(text, null, thrown.cause)
+        return thrown.why
     }
 
     /** What a document or a file of the app's own is, only the caller knows. */
@@ -602,12 +607,11 @@ class ApiClientTest {
             )
         for ((text, printed) in texts) {
             val thrown =
-                assertThrows(text, IllegalArgumentException::class.java) {
-                    OneRPCJson.decodeFromString(serializer<Catalog>(), text)
+                assertThrows(text, OneRPCUnreadableJson::class.java) {
+                    oneRPCRead(text, serializer<Catalog>(), "the catalog")
                 }
-            val why = oneRPCWhyUnread(thrown, text, serializer<Catalog>(), "the catalog")
-            assertEquals(printed, "$why")
-            assertEquals("the catalog", why.nameOfTheWhole)
+            assertEquals(printed, thrown.message)
+            assertEquals("the catalog", thrown.why.nameOfTheWhole)
         }
     }
 
@@ -827,8 +831,8 @@ class ApiClientTest {
     }
 
     /**
-     * A bound of oneRPCWhyUnread, which its comment tells: such a key in a Map<String, …> can name
-     * the place alone, where what is refused is no enum class's constant.
+     * A bound of oneRPCRead, which its comment tells: such a key in a Map<String, …> can name the
+     * place alone, where what is refused is no enum class's constant.
      */
     @Test
     fun aStringKeyOfAMapWrittenAsTheLibrarysPathNamesNoKindAndNoMissingKey() {
@@ -974,16 +978,23 @@ class ApiClientTest {
     }
 
     /**
-     * README.md says each of these. The library's own reader of a number in quotes looks past the
-     * end of the text; one that no longer does fails the first two, and README.md's sentence goes.
+     * The library's own reader of a number in quotes looks past the end of the text, with an error
+     * that is no IllegalArgumentException. One that no longer does fails the first of each, and the
+     * catch in oneRPCRead goes.
      */
     @Test
-    fun aTextThatEndsInsideANumberInQuotesIsNoIllegalArgumentAtAClassOfTheAppsOwnAndIsOneAtASchemasType() {
-        assertThrows(StringIndexOutOfBoundsException::class.java) {
-            OneRPCJson.decodeFromString(serializer<StoredNotes>(), """{"notes":[{"id":"1""")
-        }
-        assertThrows(StringIndexOutOfBoundsException::class.java) {
-            OneRPCJson.decodeFromString(serializer<Size>(), """{"seats":"1""")
+    fun aTextThatEndsInsideANumberInQuotesIsToldAsNoJsonAtAClassOfTheAppsOwnAndAtASchemasType() {
+        val cutOff =
+            mapOf(
+                """{"notes":[{"id":"1""" to serializer<StoredNotes>(),
+                """{"seats":"1""" to serializer<Size>(),
+            )
+        for ((text, serializer) in cutOff) {
+            assertThrows(text, StringIndexOutOfBoundsException::class.java) {
+                OneRPCJson.decodeFromString(serializer, text)
+            }
+            val why = misfit(null, "not JSON of what goes there")
+            assertEquals(text, why, whyUnread(text, serializer))
         }
         assertEquals(
             misfit("notes[0].length", "not JSON of what goes there"),
@@ -1027,10 +1038,10 @@ class ApiClientTest {
     )
 
     /**
-     * A bound of oneRPCWhyUnread, which its comment tells, and nothing wanted: the library quotes
-     * the value before the path, or the key in it, and what follows "JSON input:" is not looked at.
-     * Of such a value a kind there is told too, though it was not refused, and of such a key where
-     * an enum class's constant is refused, the key itself or a value under it.
+     * A bound of oneRPCRead, which its comment tells, and nothing wanted: the library quotes the
+     * value before the path, or the key in it, and what follows "JSON input:" is not looked at. Of
+     * such a value a kind there is told too, though it was not refused, and of such a key where an
+     * enum class's constant is refused, the key itself or a value under it.
      */
     @Test
     fun ofAClassTheAppWroteAValueOrAKeyWrittenAsTheLibrarysPathNamesThePlace() {

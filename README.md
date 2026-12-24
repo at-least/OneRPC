@@ -262,11 +262,11 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
     stack. In a debug build, whose functions take more of it, Swift's writer may overflow it within the bound: an enum
     of twenty structs with twenty fields each, written at about 50 levels, overflows 512 KB. A tree that callers make
     deeper one request at a time, as answers to answers, is bounded by the handler that adds to it.
-  - A JSON that a project reads or writes itself is counted by TypeScript's `OneRPCJson`, and in Swift by
-    `OneRPCWire.read` ([Texts a stranger sent](#texts-a-stranger-sent)) and `OneRPCWire.json(of:nameOfTheWhole:)`. Kotlin's
-    `OneRPCJson.encodeToString` and `OneRPCJson.decodeFromString` count nothing: what the first writes may be refused
-    where it is read, and a text or a value nested past the thread's stack is a `StackOverflowError`, which is no
-    `Exception`.
+  - A JSON that a project reads or writes itself is counted by TypeScript's `OneRPCJson`, in Swift by `OneRPCWire.read`
+    ([Texts a stranger sent](#texts-a-stranger-sent)) and `OneRPCWire.json(of:nameOfTheWhole:)`, and in Kotlin, where it
+    is read, by `oneRPCRead` ([The app's own JSON](#the-apps-own-json)). Kotlin's `OneRPCJson.encodeToString` and
+    `OneRPCJson.decodeFromString` count nothing: what the first writes may be refused where it is read, and a text or a
+    value nested past the thread's stack is a `StackOverflowError`, which is no `Exception`.
 - Swift reads no body with a key of more than 30 combining marks in a row, those written as escapes too, whether or not
   the schema names it: `the body: a key with more than 30 combining marks in a row`. No writing has more, and Foundation
   takes the square of their number to look such a key up. A value may hold any number of them, but a known value
@@ -303,7 +303,7 @@ read as no time; a body that lacks a `Date` is not read. Every Kotlin file start
   outside; no time is nil, not one of these. A database may hold less: PostgreSQL's times start at 4713 BC.
 - The generated types read and write the number themselves, so the client's and the server's coders need no date
   strategy, and in Swift a coder of the app's own (a cache on disk) reads and writes the same whatever its date
-  strategy. Kotlin's types are read and written as JSON alone, by `OneRPCJson` ([The app's own JSON](#the-apps-own-json)).
+  strategy. Kotlin's types are read and written as JSON alone ([The app's own JSON](#the-apps-own-json)).
 - A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
   under some whole milliseconds, so dropping what is finer would write the millisecond before. So a time the app made is
   not equal to the same time read back, and one it compares later is the one the server answered.
@@ -466,7 +466,8 @@ let bytes = try API.Catalog(albums: albums).json()
 ```
 
 It is read with no function of its own: in Swift by `OneRPCWire.read` and never by a `JSONDecoder`, which may end the app
-([Texts a stranger sent](#texts-a-stranger-sent)), and in Kotlin by `OneRPCJson`:
+([Texts a stranger sent](#texts-a-stranger-sent)), and in Kotlin by `oneRPCRead` and never by `OneRPCJson.decodeFromString`,
+for the same reason ([The app's own JSON](#the-apps-own-json)):
 
 ```swift
 do throws(OneRPCMisfit) {
@@ -477,14 +478,6 @@ do throws(OneRPCMisfit) {
   return nil
 }
 ```
-
-```kotlin
-val catalog = OneRPCJson.decodeFromString(serializer<Catalog>(), text)
-```
-
-Why a document was not read is what `read` throws in Swift, and in Kotlin what `oneRPCWhyUnread(error, text, serializer,
-"the file catalog.json")` gives: a log there takes that and never the caught error's own message, which may hold the JSON
-that was read ([The app's own JSON](#the-apps-own-json)).
 
 An app skips a key it does not know, and does not read a document that lacks a field of its schema's. Kotlin only
 reads a document: it sorts no keys, so its bytes are others. So are those TypeScript writes, in the schema's order.
@@ -768,39 +761,42 @@ do {
 
 ### The app's own JSON
 
-An app that reads JSON itself, a document or what it stored, learns why one was not read as a `OneRPCMisfit` ([Why a
-body does not fit](#why-a-body-does-not-fit)). It says what a call's unreadable answer says of that body, by the name
-that the app gives in place of `the body`: `nameOfTheWhole`, what the app calls the JSON, `"the file catalog.json"`, which
-is printed where no place in it is known: `the file catalog.json: expected an object, found an array`.
-
-In Swift `OneRPCWire.read` reads it and throws that misfit ([Texts a stranger sent](#texts-a-stranger-sent)).
-
-In Kotlin the misfit is made of the error caught and the text that was read, by `oneRPCWhyUnread(error, text, serializer,
-nameOfTheWhole)`, with the serializer the text was read with. It is another than a call's for a body that a call refuses
-before it reads it, one that nests too deep ([Required](#required)). The caught error's own message may hold the JSON, a
-phone or a token in it, so a log takes the misfit and never the message, nor the error itself, which prints it:
+An app that reads JSON itself, a document or what it stored, reads it by one call: in Swift `OneRPCWire.read` ([Texts a
+stranger sent](#texts-a-stranger-sent)), in Kotlin `oneRPCRead(text, serializer, nameOfTheWhole)`. Of one that is not
+read it says why as a `OneRPCMisfit` ([Why a body does not fit](#why-a-body-does-not-fit)), in the words of a call's
+unreadable answer, by the name that the app gives in place of `the body`: `nameOfTheWhole`, what the app calls the JSON,
+`"the file catalog.json"`, which is printed where no place in it is known: `the file catalog.json: expected an object,
+found an array`. Swift's throws the misfit, and Kotlin's a `OneRPCUnreadableJson`, whose `why` it is:
 
 ```kotlin
-val serializer = serializer<Catalog>()
 val catalog =
   try {
-    OneRPCJson.decodeFromString(serializer, text)
-  } catch (error: IllegalArgumentException) {
-    val why = oneRPCWhyUnread(error, text, serializer, "the file catalog.json")
-    log("the catalog is not read: $why")
+    oneRPCRead(text, serializer<Catalog>(), "the file catalog.json")
+  } catch (error: OneRPCUnreadableJson) {
+    log("the catalog is not read: ${error.why}")
     null
   }
 ```
 
-It logs `the catalog is not read: albums[0].title: expected a string, found a number`. `oneRPCWhyUnread` is for a text
-that `OneRPCJson.decodeFromString` read: the path in an error of `decodeFromJsonElement` begins at the innermost object,
-so the place would be wrong.
+It logs `the catalog is not read: albums[0].title: expected a string, found a number`. A `OneRPCUnreadableJson` is a
+`SerializationException`, and so an `IllegalArgumentException`, as the errors of `OneRPCJson.decodeFromString` are. Their
+messages may hold the JSON, a phone or a token in it, and its message is the misfit alone, with no cause, so a log may
+take it whole.
 
-In Kotlin, nothing can be told of JSON read by hand, key by key: the errors of what `OneRPCJson.parseToJsonElement`
-gives (`jsonObject`, `jsonPrimitive`, `long`) name no key and no place and may quote the value, and there is no
-serializer to give to `oneRPCWhyUnread`. JSON of another shape than the schema's, as an older version of the app stored
-it, gets a class of the app's own with the fields the app needs, and is read by `OneRPCJson.decodeFromString` with that
-class's serializer:
+`oneRPCRead` refuses a text that nests too deep before it reads it ([Required](#required)), and takes any serializer: of a
+type of the schema, of a class of the app's own, or `JsonElement.serializer()` for JSON that the app looks through by
+hand. What it does not give is had by `OneRPCJson.decodeFromString`, of whose error a log takes the type alone:
+
+- An `IllegalArgumentException` that a serializer of the app's own throws, to be caught by its type: `oneRPCRead` with
+  `JsonElement.serializer()`, which refuses what nests too deep and reads any other JSON, and then `decodeFromString` of
+  the same text. An error of another kind, `oneRPCRead` throws as it is.
+- A JSON that nests deeper than 64 objects and arrays, as a crash report's stack does: `decodeFromString` alone, on a
+  thread whose stack holds the depth that the app lets in. Why one was not read is not told.
+
+In Kotlin, nothing can be told of what is looked through by hand, key by key: the errors of a `JsonElement`
+(`jsonObject`, `jsonPrimitive`, `long`) name no key and no place and may quote the value. JSON of another shape than the
+schema's, as an older version of the app stored it, gets a class of the app's own with the fields the app needs, and is
+read by `oneRPCRead` with that class's serializer:
 
 ```kotlin
 @Serializable data class StoredNotes(val notes: List<StoredNote>)
@@ -816,17 +812,14 @@ data class StoredNote(
 A time, a `kotlin.time.Instant`, is written with `OneRPCTimeSerializer`, as here: it is then read, written and refused as
 a time of the schema is ([Time](#time)).
 
-Of `{"notes":[{"id":"one","title":"a"}]}`, `oneRPCWhyUnread` with `serializer<StoredNotes>()` then says `notes[0].id:
+Of `{"notes":[{"id":"one","title":"a"}]}`, `oneRPCRead` with `serializer<StoredNotes>()` then says `notes[0].id:
 expected a number, found a string`. A field whose key may be missing or null is nullable and has a default, as `due`:
 without the default a missing key is refused, and a null is refused where the type is not nullable. A key the class does
 not name is skipped, whatever kind of value stands under it. At a `Long`, a number in quotes is read as the number and
 `5.0` is refused, both unlike in a type of the schema.
 
-Of a text that ends inside a number in quotes at a `Long` or an `Int` of such a class, as `{"notes":[{"id":"1`,
-kotlinx.serialization (seen at 1.11.0 and 1.13.0) throws a `StringIndexOutOfBoundsException`, which is no
-`IllegalArgumentException`. An app that reads a file which may be cut off catches it in a `catch` of its own, beside the
-example's: `oneRPCWhyUnread` takes an `IllegalArgumentException` alone, so a `catch` widened to both does not compile. At
-a type of the schema such a text is refused with an `IllegalArgumentException`, as any other is.
+Of a text that ends inside a number in quotes at a `Long` or an `Int` of such a class, as a file that was cut off,
+`{"notes":[{"id":"1`, no place is told: `the file notes.json: not JSON of what goes there`.
 
 In Kotlin, of a class the app wrote itself, a number or a boolean that is not read is told with the kind found and no
 range, `expected a number, found a string`. Where the library reads the text and no more can be told, the problem is `a
@@ -1193,7 +1186,7 @@ third and the second: `the body: expected an object, found an array`.
   place in that: `the table: a[0] of the row's settings: expected a string, found a number`, or where it has none `the
   table: the row's settings: nested deeper than 64`.
 - `nameOfTheWhole` is what the place is a field of: `the body` in a misfit of a call or of `oneRPCAnswer`, and what the
-  caller of Swift's `whyCostly(text:)`, `read` or `json(of:nameOfTheWhole:)` or of Kotlin's `oneRPCWhyUnread` gave for
+  caller of Swift's `whyCostly(text:)`, `read` or `json(of:nameOfTheWhole:)` or of Kotlin's `oneRPCRead` gave for
   a header's value, a document or what the app stored; of a document's `json()` it is `the document Catalog`. It says
   nothing of where the fault is, which `place` says, or `problem` where a type of the project's own threw the misfit of
   another whole.

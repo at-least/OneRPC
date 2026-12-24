@@ -26,6 +26,16 @@ configurations[runtime.implementationConfigurationName].extendsFrom(
     configurations.implementation.get(),
 )
 
+// calls of what was taken out of the generated file: it does not build, no other task asks for it,
+// and the gate's step removed-names-kotlin holds the errors it fails with
+val removedNames by sourceSets.creating
+
+configurations[removedNames.implementationConfigurationName].extendsFrom(
+    configurations.implementation.get(),
+)
+
+dependencies { removedNames.implementationConfigurationName(sourceSets.main.get().output) }
+
 tasks.test { dependsOn(app.classesTaskName, runtime.classesTaskName) }
 
 kotlin {

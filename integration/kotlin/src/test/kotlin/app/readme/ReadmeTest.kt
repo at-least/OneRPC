@@ -70,30 +70,27 @@ class ReadmeTest {
         assertEquals(listOf("token and code"), shown)
     }
 
-    @Test
-    fun aDocumentIsReadWithTheRuntimesJson() {
-        val text = """{"albums":[{"title":"a"}]}"""
-        val catalog = OneRPCJson.decodeFromString(serializer<Catalog>(), text)
-        assertEquals(Catalog(albums = listOf(Album(title = "a"))), catalog)
-    }
-
     private fun log(line: String) {
         shown += line
     }
 
-    @Test
-    fun whyADocumentIsNotReadIsLogged() {
-        val text = """{"albums":[{"title":5}]}"""
-        val serializer = serializer<Catalog>()
+    private fun catalog(text: String): Catalog? {
         val catalog =
             try {
-                OneRPCJson.decodeFromString(serializer, text)
-            } catch (error: IllegalArgumentException) {
-                val why = oneRPCWhyUnread(error, text, serializer, "the file catalog.json")
-                log("the catalog is not read: $why")
+                oneRPCRead(text, serializer<Catalog>(), "the file catalog.json")
+            } catch (error: OneRPCUnreadableJson) {
+                log("the catalog is not read: ${error.why}")
                 null
             }
-        assertEquals(null, catalog)
+        return catalog
+    }
+
+    @Test
+    fun aDocumentIsReadAndWhyOneIsNotIsLogged() {
+        val read = catalog("""{"albums":[{"title":"a"}]}""")
+        assertEquals(Catalog(albums = listOf(Album(title = "a"))), read)
+        assertEquals(emptyList<String>(), shown)
+        assertEquals(null, catalog("""{"albums":[{"title":5}]}"""))
         val line = "the catalog is not read: albums[0].title: expected a string, found a number"
         assertEquals(listOf(line), shown)
     }
@@ -103,16 +100,16 @@ class ReadmeTest {
         val text = """{"notes":[{"id":1,"title":"a","due":1796976000123},{"id":2,"title":"b"}]}"""
         val due = Instant.fromEpochMilliseconds(1796976000123)
         val stored = StoredNotes(listOf(StoredNote(1, "a", due), StoredNote(2, "b")))
-        assertEquals(stored, OneRPCJson.decodeFromString(serializer<StoredNotes>(), text))
+        assertEquals(stored, oneRPCRead(text, serializer<StoredNotes>(), "the stored notes"))
         assertEquals(text, OneRPCJson.encodeToString(serializer<StoredNotes>(), stored))
         val bad = text.replace("1796976000123", "\"2026-12-15\"")
         val thrown =
-            assertThrows(IllegalArgumentException::class.java) {
-                OneRPCJson.decodeFromString(serializer<StoredNotes>(), bad)
+            assertThrows(OneRPCUnreadableJson::class.java) {
+                oneRPCRead(bad, serializer<StoredNotes>(), "the stored notes")
             }
         assertEquals(
             "notes[0].due: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string",
-            "${oneRPCWhyUnread(thrown, bad, serializer<StoredNotes>(), "the stored notes")}",
+            thrown.message,
         )
         val endless = StoredNotes(listOf(StoredNote(1, "a", Instant.DISTANT_FUTURE)))
         val notWritten =

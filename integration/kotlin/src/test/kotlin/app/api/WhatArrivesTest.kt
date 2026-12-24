@@ -16,6 +16,15 @@ import org.junit.Test
 /** Why a method's body does not fit. */
 internal fun misfit(place: String?, problem: String) = OneRPCMisfit(place, problem, "the body")
 
+/** On a thread with the 1 MB of stack that Java gives one where nothing is said. */
+internal fun <T> onTheSmallestStack(work: () -> T): T {
+    var result: Result<T>? = null
+    val thread = Thread(null, { result = runCatching(work) }, "1 MB of stack", 1L shl 20)
+    thread.start()
+    thread.join()
+    return checkNotNull(result) { "the thread ended with no result" }.getOrThrow()
+}
+
 /** An answer to an app, as deep and as large as a stranger makes it. */
 class WhatArrivesTest {
     private class Answering(private val body: String, private val status: Int) :
@@ -36,15 +45,6 @@ class WhatArrivesTest {
 
     private fun listShelves(body: String, status: Int = 200) = result {
         Answering(body, status).listShelves()
-    }
-
-    /** On a thread with the 1 MB of stack that Java gives one where nothing is said. */
-    private fun <T> onTheSmallestStack(work: () -> T): T {
-        var result: Result<T>? = null
-        val thread = Thread(null, { result = runCatching(work) }, "1 MB of stack", 1L shl 20)
-        thread.start()
-        thread.join()
-        return checkNotNull(result) { "the thread ended with no result" }.getOrThrow()
     }
 
     /**

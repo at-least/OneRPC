@@ -220,6 +220,19 @@
           "reads": ["integration/kotlin", "integration/wire.json"]
         },
         {
+          "step": "removed-names-kotlin",
+          "why": "a call of a name that was taken out of the Kotlin file is told what to write in its place, with the arguments of each version that had it",
+          "run": ["one-gate", "gradle", "integration/kotlin", "compileRemovedNamesKotlin"],
+          "must-fail": true,
+          "prints": [
+            "RemovedNames.kt:12:5 'fun oneRPCWhyUnread(error: IllegalArgumentException, body: String, serializer: KSerializer<*>, nameOfTheWhole: String = ...): OneRPCMisfit' is deprecated. write oneRPCRead(text, serializer, \"the file catalog.json\") in place of this and of the OneRPCJson.decodeFromString whose error this was given, and catch (error: OneRPCUnreadableJson) there: error.why is the OneRPCMisfit that this gave",
+            "RemovedNames.kt:15:5 'fun oneRPCWhyUnread(error: IllegalArgumentException, body: String, serializer: KSerializer<*>, nameOfTheWhole: String = ...): OneRPCMisfit' is deprecated. write oneRPCRead(text, serializer, \"the file catalog.json\") in place of this and of the OneRPCJson.decodeFromString whose error this was given, and catch (error: OneRPCUnreadableJson) there: error.why is the OneRPCMisfit that this gave"
+          ],
+          "only-on": "linux",
+          "reads": ["integration/kotlin"],
+          "fix": "a name that was taken out compiled, is not found, or has a message that names another call than the one to write, or the build failed of something else: mend its declaration in integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt, or integration/kotlin/src/removedNames, whose lines the errors name"
+        },
+        {
           "step": "typescript",
           "node-test": { "among": ["integration/typescript/test"] },
           "only-on": "linux",
