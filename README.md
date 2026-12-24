@@ -956,8 +956,9 @@ rule:
 Each gives nil where the work may go on, and else a `OneRPCMisfit` whose `problem` says why: of a text `more than 30
 combining marks in a row`, and of a JSON `a key with more than 30 combining marks in a row` or, where it holds a
 zero byte or a `\u` with no four hex digits after it, `not JSON, or a number its field cannot hold`. Its `place` is nil,
-as the server knows where the text stood. Nil does not say that a text is JSON, which the decoder says, and holds for a
-decoder without `allowsJSON5` alone, as one with it reads keys in more spellings than JSON has:
+as the server knows where the text stood. Nil does not say that a text is JSON, which the decoder says. Nil is an
+answer only for a `JSONDecoder` whose `allowsJSON5` is false, as it is unless set: one that has it true reads keys in
+spellings JSON does not have, which `whyCostly(json:)` does not see:
 
 ```swift
 // client: a header's value; settings: a String of the input that holds a JSON

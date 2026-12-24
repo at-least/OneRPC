@@ -1861,10 +1861,12 @@ public enum OneRPCWire: Sendable {
   /// - a \u in a string with no four hex digits after it: the decoder steps over any four bytes there but a quote,
   ///   and finds the fault only in a string that is asked for.
   ///
-  /// Nil does not say that it is JSON, which the decoder says, and holds for a decoder that reads JSON alone: one with
-  /// allowsJSON5 finds keys where this sees none. It looks at keys alone, as a value costs the decoder
-  /// nothing: one that is compared once it is decoded is asked of whyCostly(text:). It takes a time that grows with the
-  /// size of the JSON.
+  /// Nil does not say that a text is JSON, which the decoder says. Nil is an answer only for a JSONDecoder whose
+  /// allowsJSON5 is false, as it is unless set: one that has it true reads keys in spellings JSON does not have, which this
+  /// does not see.
+  ///
+  /// It looks at keys alone, as a value costs the decoder nothing: one that is compared once it is decoded is asked of
+  /// whyCostly(text:). It takes a time that grows with the size of the JSON.
   public static func whyCostly(json: Data) -> OneRPCMisfit? {
     // of the string being read: its first quote, and whether it holds an escape or what is not ASCII, as a mark does
     var start: Data.Index?
@@ -1875,10 +1877,10 @@ public enum OneRPCWire: Sendable {
     var last: Range<Data.Index>?
     var keys: [Range<Data.Index>] = []
     for (index, byte) in zip(json.indices, json) {
-      if byte == 0 { return noJSON }
+      if byte == 0 { return misfitOfNoJSON }
       if let first = start {
         if hexDigitsToCome > 0 {
-          guard isHexDigit(byte) else { return noJSON }
+          guard isHexDigit(byte) else { return misfitOfNoJSON }
           hexDigitsToCome -= 1
         } else if isEscaped {
           isEscaped = false
@@ -2095,9 +2097,9 @@ public enum OneRPCWire: Sendable {
     return OneRPCMisfit(place: place(context.codingPath), problem: problem)
   }
 
-  private static let notJSON = "not JSON, or a number its field cannot hold"
+  private static let notJSONProblem = "not JSON, or a number its field cannot hold"
 
-  private static let noJSON = OneRPCMisfit(place: nil, problem: notJSON)
+  private static let misfitOfNoJSON = OneRPCMisfit(place: nil, problem: notJSONProblem)
 
   /// Why a body is not read, by the decoder's error, which tells a body of no bytes as any that is no JSON. The kind of
   /// what was found is read from the body at the error's path, as each system words the error in its own way. It is left
@@ -2136,7 +2138,7 @@ public enum OneRPCWire: Sendable {
           ours.problem
         } else if context.codingPath.isEmpty {
           // a decoder may give a number of the wrong size or a fraction this error, with no path
-          notJSON
+          notJSONProblem
         } else {
           "a value the field cannot hold"
         }
