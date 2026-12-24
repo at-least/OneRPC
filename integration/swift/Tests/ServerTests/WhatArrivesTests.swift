@@ -142,21 +142,7 @@ private let shelvesOf480Levels = shelvesJSON(120, around: shelfJSON())
 private let aMegabyteOfBrackets = String(repeating: "[", count: 1 << 20)
 
 private let misfit = OneRPCMisfit(place: nil, problem: "nested deeper than 64")
-
-/// Of the processor's time on the thread this is called on, as a clock on the wall measures how busy the machine is too.
-/// What is timed waits for nothing, so it ends on the thread it began on.
-private func timed<Result>(_ work: () async throws -> Result) async throws -> (Result, Duration) {
-  func now() throws -> (spent: Duration, thread: Thread) {
-    var time = timespec()
-    try #require(unsafe clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
-    return (.seconds(time.tv_sec) + .nanoseconds(time.tv_nsec), Thread.current)
-  }
-  let start = try now()
-  let result = try await work()
-  let end = try now()
-  try #require(end.thread === start.thread, "the work went on on another thread")
-  return (result, end.spent - start.spent)
-}
+private let problemOfALongExponentNumber = "a number with an exponent and more than 100 characters"
 
 struct WhatArrivesTests {
   @Test func anAnswerAtTheBoundOfDepthIsReadOnTheSmallestStackAndADeeperOneIsRefused() async throws
@@ -275,8 +261,12 @@ struct WhatArrivesTests {
     async throws
   {
     let digits = String(repeating: "9", count: 1_000_000)
-    let why = OneRPCMisfit(place: nil, problem: "not JSON, or a number its field cannot hold")
-    for number in [digits, "1.5" + digits, "0.5" + digits, "1e" + digits] {
+    let isNoInt = "not JSON, or a number its field cannot hold"
+    for (number, problem) in [
+      (digits, isNoInt), ("1.5" + digits, isNoInt), ("0.5" + digits, isNoInt),
+      ("1e" + digits, problemOfALongExponentNumber),
+    ] {
+      let why = OneRPCMisfit(place: nil, problem: problem)
       let answer = output(shelfJSON(notes: noteJSON(words: number)))
       let (refused, time) = try await timed { () -> OneRPCMisfit? in
         do throws(OneRPCCallError<Never>) {
@@ -297,8 +287,9 @@ struct WhatArrivesTests {
     }
   }
 
-  /// Foundation makes such a number a Decimal where an Int goes, and ends the process where a Decimal does not hold the
-  /// exponent it is spelled with: from 135 characters on, of those tried. One with no exponent it reads at any length.
+  /// Foundation reads such a number as a Decimal where an Int goes, and ends the process where Decimal gives it up among
+  /// its digits, whatever the exponent behind them: 0., 91 zeros, 38 nines and e107, 135 characters whose Double is 1e16,
+  /// has 129 digits after the point, one too many. A number with no exponent is read at any length.
   @Test func aNumberWithAnExponentIsReadIn100CharactersAndRefusedInMore() async throws {
     func words(_ number: String) async throws -> Int {
       try await Answering(output(shelfJSON(notes: noteJSON(words: number)))).listShelves()
@@ -309,9 +300,12 @@ struct WhatArrivesTests {
     for number in ["\(whole)\(zeros(80))e-80", "\(whole).\(zeros(1_000_000))", "\(whole)E0"] {
       #expect(try await words(number) == whole, "\(number.prefix(30))")
     }
-    let why = OneRPCMisfit(place: nil, problem: "not JSON, or a number its field cannot hold")
+    let why = OneRPCMisfit(place: nil, problem: problemOfALongExponentNumber)
+    #expect(why.description == "the body: a number with an exponent and more than 100 characters")
+    let nines = String(repeating: "9", count: 38)
     for number in [
       "\(whole)\(zeros(81))e-81", "\(whole)\(zeros(200))E-200", "0.\(zeros(115))\(whole)e131",
+      "0.\(zeros(91))\(nines)e107",
       "\(whole)\(zeros(1_000_000))e-1000000",
     ] {
       let body = output(shelfJSON(notes: noteJSON(words: number)))
@@ -326,6 +320,11 @@ struct WhatArrivesTests {
         toPutDraft: input(shelfJSON(), note: noteJSON(words: number)))
       #expect(request.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
     }
+    // under a key that no type names, in what is JSON
+    #expect(OneRPCWire.whyCostly(json: #"{"extra":1\#(zeros(97))e1}"#) == nil)
+    #expect(OneRPCWire.whyCostly(json: #"{"extra":1\#(zeros(98))e1}"#) == why)
+    // a line of dashes after a word, as in a page of text, is no number
+    #expect(OneRPCWire.whyCostly(json: "three\(String(repeating: "-", count: 101))") == nil)
     // what stands in a string or beside another number is no part of one
     let digits = String(repeating: "1e1", count: 100)
     #expect(OneRPCWire.whyCostly(json: #"{"\#(digits)":"\#(digits)"}"#) == nil)

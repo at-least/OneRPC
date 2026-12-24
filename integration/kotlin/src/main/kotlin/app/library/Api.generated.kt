@@ -365,14 +365,15 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
 
 /**
  * Why [body] was not read, of the [error] that OneRPCJson.decodeFromString threw for it with
- * [serializer]: what a call's [OneRPCUnreadableAnswer] says of the same body. The error's own
- * message may hold the body, so a log takes this and never that message. It quotes nothing of the
- * body where [serializer] is of the schema's types; of a class the app wrote itself, a value or a
- * key of a Map that is written as the library's own path can name the place, and a kind there that
- * was not refused; of a key in a Map<String, …> the place alone, where what is refused is no enum
- * class's constant. A value that holds "at path: $" and a [' after it looks like such a key, and is
- * told with its place and no kind. It is for a text alone: the path in an error of
- * decodeFromJsonElement begins at the innermost object.
+ * [serializer]: what a call's [OneRPCUnreadableAnswer] says of the same body, but of one nested
+ * deeper than a call reads, which a call refuses before it is read. The error's own message may
+ * hold the body, so a log takes this and never that message. It quotes nothing of the body where
+ * [serializer] is of the schema's types; of a class the app wrote itself, a value or a key of a Map
+ * that is written as the library's own path can name the place, and a kind there that was not
+ * refused; of a key in a Map<String, …> the place alone, where what is refused is no enum class's
+ * constant. A value that holds "at path: $" and a [' after it looks like such a key, and is told
+ * with its place and no kind. It is for a text alone: the path in an error of decodeFromJsonElement
+ * begins at the innermost object.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 internal fun oneRPCWhyUnread(

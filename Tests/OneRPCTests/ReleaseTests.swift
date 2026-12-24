@@ -408,13 +408,6 @@ struct ReleaseTests {
       "a method is named faq; begin its name with a capital letter A to Z; the name differs from FAQ, as it is released, in capitals alone; write FAQ if it is that one, else another name; its name is its path, so the path changes with it",
       "enum FAQ: Get { struct Output { var a: Int } }"
     ),
-    // one between backticks is told of them alone: the next run names the twin of one that stays Faq
-    (
-      "enum FAQ: Get { struct Output { var a: Int } }",
-      "enum `Faq`: Get { struct Output { var a: Int } }",
-      "a method is named `Faq`, and Faq is no word Swift reserves; write it with no backticks, Faq, wherever the schema names it",
-      "enum FAQ: Get { struct Output { var a: Int } }"
-    ),
     (
       "struct NOTE { var a: Int }\nenum Put: Get { struct Output { var a: NOTE } }",
       "struct note { var a: Int }\nenum Put: Get { struct Output { var a: note } }",
@@ -488,6 +481,35 @@ struct ReleaseTests {
     try project.write(followed + end)
     let ofTheNext = project.refusal()
     #expect(ofTheNext == "generate refused nothing")
+  }
+
+  /// One between backticks is told of them alone, and FAQ is told to be put back beside it: the next run says of the two
+  /// what they differ in.
+  @Test func aNameInBackticksBesideAReleasedOneInOtherCapitalsIsFollowedRunByRun() throws {
+    let end = "\nstruct Refused: Error { var code: String }"
+    func method(_ name: String) -> String { "enum \(name): Get { struct Output { var a: Int } }" }
+    let project = try Project(method("FAQ") + end)
+    try project.release()
+    try project.write(method("`Faq`") + end)
+    let refusal = project.refusal()
+    #expect(
+      refusal.contains(
+        "FAQ is gone and is released as Get (Schema/v1/API.released.txt); put it back"),
+      "\(refusal)")
+    #expect(
+      refusal.contains(
+        "a method is named `Faq`, and Faq is no word Swift reserves; write it with no backticks, Faq, wherever the schema names it"
+      ), "\(refusal)")
+    try project.write("\(method("Faq"))\n\(method("FAQ"))\(end)")
+    let ofTheNext = project.refusal()
+    #expect(
+      ofTheNext.contains(
+        "a method is named Faq, which differs in capitals alone from FAQ at Schema/v1/Notes.swift:2: "
+      ), "\(ofTheNext)")
+    #expect(ofTheNext.contains("; give it another name; its name is its path"), "\(ofTheNext)")
+    try project.write("\(method("Other"))\n\(method("FAQ"))\(end)")
+    let ofTheLast = project.refusal()
+    #expect(ofTheLast == "generate refused nothing")
   }
 
   /// The part may hold the released declaration, so no refusal says that Note is free, taken or gone.

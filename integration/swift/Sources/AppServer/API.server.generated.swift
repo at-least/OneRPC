@@ -141,7 +141,8 @@ public enum OneRPCUnanswered: Hashable, Sendable {
   case noSuchMethod(path: String)
   /// The method is sent with another verb than allowed, the one it has.
   case wrongVerb(method: String, allowed: OneRPCVerb)
-  /// The body is not the method's input as JSON: why.place is the field, nil when there is none to name.
+  /// The body is not the method's input as JSON, or OneRPCWire.whyCostly(json:) refuses it: why.place is the field, nil
+  /// when there is none to name.
   case unreadableInput(method: String, why: OneRPCMisfit)
   /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999) or
   /// one that OneRPCWire.json(of:) refuses as nested too deep: the server's fault.

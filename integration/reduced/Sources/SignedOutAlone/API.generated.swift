@@ -333,14 +333,16 @@ public enum OneRPCWire: Sendable {
   /// - a \u in a string with no four hex digits after it: the decoder steps over any four bytes there but a quote,
   ///   and finds the fault only in a string that is asked for.
   ///
-  /// Refused in the same words is a number with an exponent that is spelled in more than longestWithExponent characters.
+  /// Refused in words of its own is a number with an exponent and more than longestWithExponent characters, one under a key
+  /// that no type names too: the decoder may end the process at one where an Int goes.
   ///
   /// Nil does not say that a text is JSON, which the decoder says. Nil is an answer only for a JSONDecoder whose
   /// allowsJSON5 is false, as it is unless set: one that has it true reads keys in spellings JSON does not have, which this
   /// does not see.
   ///
-  /// It looks at no value, as one costs the decoder nothing: one that is compared once it is decoded is asked of
-  /// whyCostly(text:). It takes a time that grows with the size of the JSON.
+  /// Of the values it looks at the numbers alone, at how each is spelled, and in a string at what follows a \u: it counts
+  /// no marks there, so a string that is compared once it is decoded is asked of whyCostly(text:). It takes a time that
+  /// grows with the size of the JSON.
   public static func whyCostly(json: Data) -> OneRPCMisfit? {
     // of the string being read: its first quote, and whether it holds an escape or what is not ASCII, as a mark does
     var start: Data.Index?
@@ -389,26 +391,46 @@ public enum OneRPCWire: Sendable {
         last = nil
         keys.append(key)
       }
-      let isInNumber = start == nil && isOfANumber(byte)
+      let isInNumber = start == nil && (numberLength > 0 ? isOfANumber(byte) : beginsANumber(byte))
       numberLength = isInNumber ? numberLength + 1 : 0
       hasExponent = isInNumber && (hasExponent || byte | 0x20 == UInt8(ascii: "e"))
-      if hasExponent && numberLength > longestWithExponent { return misfitOfNoJSON }
+      if hasExponent && numberLength > longestWithExponent {
+        return OneRPCMisfit(
+          place: nil,
+          problem: "a number with an exponent and more than \(longestWithExponent) characters")
+      }
     }
     guard !keys.isEmpty else { return nil }
     return hasTooManyMarks(keys: keys, of: json)
       ? OneRPCMisfit(place: nil, problem: "a key with \(tooManyMarks)") : nil
   }
 
-  /// The most characters of a number with an exponent. The decoder makes one a Decimal where an Int goes, and ends the
-  /// process where a Decimal does not hold the exponent it is spelled with, below -128 or above 127, however small the
-  /// number is: so many characters spell none such of a number that is near an Int.
+  /// The most characters of a number with an exponent. Where an Int goes, the decoder reads a number whose Double is from
+  /// 2^53 on as a Decimal, and Decimal gives a number up while it reads the digits: at the 129th that it takes after the
+  /// point, and at the 128th that it drops before the point, where it drops each one after the 38 or 39 it holds. The
+  /// decoder takes that for a malformed number, looks for the fault, finds none and ends the process.
+  ///
+  /// The exponent is read after the digits, so it saves no such number, and no bound of the exponent does in place of this
+  /// one. At what a Decimal's exponent holds, -128 to 127, it would let some through: 0., 91 zeros, 38 nines and e107,
+  /// whose Double is 1e16. Low enough to stop them all, it would refuse 1e300, which a Double holds, and the type a number
+  /// is read as is not known here. With so few characters a number reaches neither limit. Nor does one with no exponent, of
+  /// any length: an Int holds none with so many digits before the point, and those after it are dropped once a Decimal is
+  /// full.
   private static let longestWithExponent = 100
+
+  private static func beginsANumber(_ byte: UInt8) -> Bool {
+    switch byte {
+    // 0 to 9 and -
+    case 0x30...0x39, 0x2D: true
+    default: false
+    }
+  }
 
   private static func isOfANumber(_ byte: UInt8) -> Bool {
     switch byte {
-    // 0 to 9, +, -, ., E and e
-    case 0x30...0x39, 0x2B, 0x2D, 0x2E, 0x45, 0x65: true
-    default: false
+    // beside those +, ., E and e
+    case 0x2B, 0x2E, 0x45, 0x65: true
+    default: beginsANumber(byte)
     }
   }
 

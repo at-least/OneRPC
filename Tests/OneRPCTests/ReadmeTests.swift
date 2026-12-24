@@ -350,8 +350,14 @@ struct ReadmeTests {
     let bound = try #require(kotlin.firstMatch(of: /ONERPC_LONGEST_WHOLE = ([0-9]+)/)).output.1
     let swift = try #require(apiRuntime.firstMatch(of: /longestWithExponent = ([0-9]+)/)).output.1
     let readme = inOneLine(try text(of: "README.md"))
-    #expect(readme.contains("in each spelling of no more than \(bound) characters"))
-    #expect(readme.contains("that has an exponent and more than \(swift) characters"))
+    let ofKotlin = readme.matches(of: /in each spelling of no more than ([0-9]+) characters/)
+    #expect(Set(ofKotlin.map(\.output.1)) == [bound])
+    let ofSwift = readme.matches(of: /an exponent and more than ([0-9]+) characters/)
+    #expect(Set(ofSwift.map(\.output.1)) == [swift])
+    #expect(
+      readme.matches(of: /[0-9]+ characters/).count == ofKotlin.count + ofSwift.count,
+      "README.md says a number of characters in other words than these two, which this test holds to no bound: write it in the words of the bound it is of"
+    )
   }
 
   @Test func theLiteralsOfCodeAreItsTextsCutAtWhatIsInterpolated() {
