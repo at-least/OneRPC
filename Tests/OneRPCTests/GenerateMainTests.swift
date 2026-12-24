@@ -415,6 +415,36 @@ struct GenerateMainTests {
     #expect(told[1].hasPrefix("OneRPC: generate failed after "), "\(told)")
   }
 
+  /// Its reader has stopped. The process is given the signal's usual effect, which one started by another may lack.
+  @Test func aRunWhoseReaderStopsIsKilledAndSaysNothingMore() async throws {
+    let project = try Project()
+    let root = project.root.path
+    let result = await #expect(
+      processExitsWith: .signal(SIGPIPE), observing: [\.standardErrorContent]
+    ) { [root = root as String] in
+      signal(SIGPIPE, SIG_DFL)
+      let pipe = Pipe()
+      try pipe.fileHandleForReading.close()
+      try #require(dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO) == STDOUT_FILENO)
+      runGenerateProgram([], of: both, root: URL(filePath: root))
+    }
+    #expect(try #require(result).standardErrorContent == [])
+  }
+
+  @Test func aRunThatFailsAndCannotSayWhyTellsOfItByItsExitStatusAlone() async throws {
+    let project = try Project()
+    let root = project.root.path
+    let result = await #expect(
+      processExitsWith: .exitCode(1), observing: [\.standardOutputContent]
+    ) { [root = root as String] in
+      let unwritable = try FileHandle(forReadingFrom: URL(filePath: "/dev/null"))
+      try #require(dup2(unwritable.fileDescriptor, STDERR_FILENO) == STDERR_FILENO)
+      runGenerateProgram(["relase"], of: both, root: URL(filePath: root))
+    }
+    let said = lines(try #require(result).standardOutputContent)
+    #expect(said == ["OneRPC: \"relase\" begins, of v1, v2, under the root \(root)", ""])
+  }
+
   /// Told by the read's error, as a file that is replaced unread gives the write's or none. A folder is in its place, as
   /// a file that no one may read is read by root all the same.
   @Test func aFileThatIsThereAndCannotBeReadIsRefusedWithWhatToDo() throws {
@@ -428,6 +458,11 @@ struct GenerateMainTests {
       ), "\(refusal)")
     let file = try project.text(of: paths[0] + "/Kept.swift")
     #expect(file == "by hand")
+  }
+
+  @Test func aPathInACommandToRunIsQuotedWhereAShellWouldReadMoreInIt() {
+    #expect(shellWord("/a/B-1_2/c.swift") == "/a/B-1_2/c.swift")
+    #expect(shellWord("/My App/it's") == #"'/My App/it'\''s'"#)
   }
 
   @Test(.enabled(if: geteuid() != 0, "the user root reads a file of any mode"))
@@ -449,6 +484,22 @@ struct GenerateMainTests {
     }
   }
 
+  /// A fault of what is declared may come of what was not read, and a link does not.
+  @Test(.enabled(if: geteuid() != 0, "the user root reads a file of any mode"))
+  func besideASchemaFileThatCannotBeReadALinkIsToldAndNoFaultOfWhatIsDeclared() throws {
+    let project = try Project()
+    try project.put("struct Held {}", at: "Schema/v1/A.swift")
+    try project.setMode(0, of: "Schema/v1/A.swift")
+    try project.put("struct Faulty { var a: Float }", at: "Schema/v1/B.swift")
+    let ofTheFile = try project.refusal([], of: both)
+    #expect(ofTheFile.hasPrefix("OneRPC: Schema/v1/A.swift cannot be read, "), "\(ofTheFile)")
+    #expect(!ofTheFile.contains("\n"), "\(ofTheFile)")
+    try project.link("Schema/v1/Linked", to: "../v2")
+    let ofTheLink = try project.refusal([], of: both)
+    #expect(ofTheLink.hasPrefix("OneRPC: Schema/v1/Linked is a link to ../v2, "), "\(ofTheLink)")
+    #expect(!ofTheLink.contains("\n"), "\(ofTheLink)")
+  }
+
   @Test(.enabled(if: geteuid() != 0, "the user root reads a file of any mode"))
   func aRecordThatCannotBeReadIsRefusedByItsPathWithWhatToDo() throws {
     let project = try Project()
@@ -466,13 +517,15 @@ struct GenerateMainTests {
   @Test(.enabled(if: geteuid() != 0, "the user root looks into a folder of any mode"))
   func aVersionsFolderInOneThatCannotBeLookedIntoIsRefusedAsSuch() throws {
     let project = try Project()
+    let folder = try fileWritten(at: "Schema", root: project.root).file.path
     try project.setMode(0, of: "Schema")
     defer { try? project.setMode(0o755, of: "Schema") }
     let refusal = project.refusalAlone(of: both)
     #expect(
       refusal.hasPrefix(
-        "OneRPC: Schema/v1/ cannot be followed, as \(project.root.path)/Schema/v1 cannot be looked at, "
-      ), "\(refusal)")
+        "OneRPC: Schema/v1/ cannot be followed, as \(folder)/v1 cannot be looked at, "),
+      "\(refusal)")
+    #expect(refusal.contains("; mend what the error names, as with chmod u+x \(folder) where "))
   }
 
   @Test func theKotlinFileIsWrittenUnderItsPackagesFolders() throws {
@@ -713,14 +766,17 @@ struct GenerateMainTests {
     #expect(ofNone.hasPrefix("refused nothing"), "\(ofNone)")
   }
 
-  /// The paths alone differ in the accent, or in capitals, and one of the folders is a link to the other: as on a Mac,
-  /// where the two are one without a link.
+  /// The paths alone differ in the accent, or in capitals, and the two folders are one: on a Mac's usual file system
+  /// they are so by their names, and where they are not, the second is a link to the first.
   @Test(arguments: [("caf\u{E9}/", "cafe\u{301}/"), ("web/", "Web/")])
   func twoPathsThatDifferInAnAccentOrCapitalsAloneAreToldSoWhereTheyAreOneFile(
     first: String, second: String
   ) throws {
     let project = try Project()
-    try project.link(String(second.dropLast()), to: String(first.dropLast()))
+    try project.put("", at: first + "Kept.ts")
+    if !FileManager.default.fileExists(atPath: project.root.appending(path: second).path) {
+      try project.link(String(second.dropLast()), to: String(first.dropLast()))
+    }
     var two = both
     two[0].typeScript = TypeScript(folder: first)
     two[1].typeScript = TypeScript(folder: second)
@@ -742,7 +798,7 @@ struct GenerateMainTests {
     var two = both
     two[0].typeScript = TypeScript(folder: "web/v1/")
     two[1].typeScript = TypeScript(folder: "web/v2/")
-    let file = try fileWritten(at: first, root: project.root).path
+    let file = try fileWritten(at: first, root: project.root).file.path
     let refusal = try project.refusal([], of: two)
     #expect(
       refusal
@@ -757,7 +813,7 @@ struct GenerateMainTests {
     var two = both
     two[0].typeScript = TypeScript(folder: "web/v1/")
     two[1].typeScript = TypeScript(folder: "web/v2/")
-    let web = try fileWritten(at: "web", root: project.root).path
+    let web = try fileWritten(at: "web", root: project.root).file.path
     let refusal = try project.refusal([], of: two)
     #expect(
       refusal
@@ -803,12 +859,54 @@ struct GenerateMainTests {
     let project = try Project()
     try project.link(link, to: named)
     let place =
-      try fileWritten(at: "Sources", root: project.root).path
+      try fileWritten(at: "Sources", root: project.root).file.path
       + link.dropFirst("Sources".count)
     let refusal = try project.refusal([], of: both)
     #expect(
       refusal
-        == "OneRPC: \(paths[3]) cannot be followed, as \(place) is a link after 40 others, as one that names itself is; put a file or a folder in its place, or a link that leads to one"
+        == "OneRPC: \(paths[3]) cannot be followed, as \(place) is a link that leads to itself; take that link away and run the same command again, which makes a generated file and the folders above it itself"
+    )
+    try FileManager.default.removeItem(atPath: place)
+    let said = try project.saysOfFiles([], of: both)
+    #expect(said == paths.map { "OneRPC: wrote \($0)" })
+  }
+
+  /// The links on the way that lead elsewhere are to stay, one above the root too, as a Mac's /var is.
+  @Test(arguments: [true, false])
+  func aLinkThatLeadsToItselfByOthersIsTheOneToBeTakenAway(isNamedFromTheTop: Bool) throws {
+    let project = try Project()
+    let above = project.root.appending(path: "above")
+    try project.link("above", to: ".")
+    try project.link("Sources", to: "shared/Sources")
+    try project.link(
+      "shared/Sources/One",
+      to: isNamedFromTheTop ? above.appending(path: "Sources/One").path : "../../Sources/One")
+    let shared = try fileWritten(at: "shared/Sources", root: project.root).file.path
+    let refusal = #expect(throws: Refusal.self) {
+      try fileWritten(at: paths[0], root: above)
+    }
+    #expect(
+      refusal?.description.contains(", as \(shared)/One is a link that leads to itself; ") == true,
+      "\(String(describing: refusal))")
+    // one passed twice leads to itself in neither
+    let twice = try fileWritten(at: "above/above/kept", root: above).file.path
+    let once = try fileWritten(at: "kept", root: project.root).file.path
+    #expect(twice == once)
+  }
+
+  /// The program makes no folder of a schema, so the run after the link is gone says the rest.
+  @Test func aSchemasFolderThatIsALinkToItselfIsRefusedAndThenTheOneThatIsNotThere() throws {
+    let project = try Project()
+    let folder = project.root.appending(path: "Schema/v2")
+    try FileManager.default.removeItem(at: folder)
+    try project.link("Schema/v2", to: "v2")
+    let ofTheLink = try project.refusal([], of: both)
+    #expect(ofTheLink.contains("/Schema/v2 is a link that leads to itself; "), "\(ofTheLink)")
+    try FileManager.default.removeItem(at: folder)
+    let ofNone = try project.refusal([], of: both)
+    #expect(
+      ofNone
+        == "OneRPC: version \"v2\": Schema/v2/ is no folder under root \(project.root.path); write the schema there, or the version of a folder under Schema/"
     )
   }
 
@@ -818,13 +916,17 @@ struct GenerateMainTests {
     for number in 1...50 {
       try project.link("links/\(number)", to: number == 1 ? "../kept" : "\(number - 1)")
     }
-    let file = try fileWritten(at: "links/30/a", root: project.root).path
-    let kept = try fileWritten(at: "kept/a", root: project.root).path
+    let file = try fileWritten(at: "links/30/a", root: project.root).file.path
+    let kept = try fileWritten(at: "kept/a", root: project.root).file.path
     #expect(file == kept)
     let refusal = #expect(throws: Refusal.self) {
       try fileWritten(at: "links/50/a", root: project.root)
     }
     #expect(refusal?.description.contains(" is a link after 40 others, ") == true)
+    try FileManager.default.removeItem(at: project.root.appending(path: "links/50"))
+    try project.link("links/50", to: "../kept")
+    let mended = try fileWritten(at: "links/50/a", root: project.root).file.path
+    #expect(mended == kept)
   }
 
   /// A step that is not a link, or not there, is told from one that cannot be looked at: here as its name is longer than a
@@ -836,7 +938,7 @@ struct GenerateMainTests {
     try project.put("", at: "web/Kept.ts")
     var two = both
     two[1].typeScript = TypeScript(folder: "web/\(step)/")
-    let web = try fileWritten(at: "web", root: project.root).path
+    let web = try fileWritten(at: "web", root: project.root).file.path
     let refusal = try project.refusal([], of: two)
     #expect(
       refusal.hasPrefix(
@@ -844,8 +946,30 @@ struct GenerateMainTests {
       ), "\(refusal)")
     #expect(
       refusal.hasSuffix(
-        "; mend what the error names, as with chmod u+x of a folder above it that this user may not enter, and run the same command again"
+        "; mend what the error names, as with chmod u+x \(web) where this user may not enter that folder, and run the same command again"
       ), "\(refusal)")
+  }
+
+  /// The step is found to be none before the first write, as the folder above it is not there yet, and that write makes
+  /// the folder.
+  @Test func aStepThatOnlyAnEarlierWriteBringsToLightIsRefusedWithWhatWasWritten() throws {
+    let project = try Project()
+    let step = String(repeating: "a", count: 300)
+    var two = both
+    two[0].typeScript = TypeScript(folder: "web/v1/")
+    two[1].typeScript = TypeScript(folder: "web/\(step)/")
+    var said: [String] = []
+    let error = #expect(throws: Refusal.self) {
+      try carryOut([], of: two, root: project.root, elapsed: { .zero }, say: { said.append($0) })
+    }
+    #expect(
+      said.suffix(5)
+        == (paths.prefix(2) + ["web/v1/API.generated.ts"] + paths.suffix(2))
+        .map { "OneRPC: wrote \($0)" })
+    let told = try #require(error).description
+    #expect(told.hasPrefix("OneRPC: web/\(step)/API.generated.ts cannot be written, "), "\(told)")
+    #expect(
+      told.contains("; each file that a line wrote or unchanged names holds what is generated, "))
   }
 
   /// What the folder holds may be a link to the other Config's file.
@@ -858,11 +982,12 @@ struct GenerateMainTests {
     var two = both
     two[1].typeScript = TypeScript(folder: "web/shut/in/")
     let refusal = project.refusalAlone(of: two)
-    let web = try fileWritten(at: "web", root: project.root).path
+    let web = try fileWritten(at: "web", root: project.root).file.path
     #expect(
       refusal.hasPrefix(
         "OneRPC: web/shut/in/API.generated.ts cannot be followed, as \(web)/shut/in cannot be looked at, "
       ), "\(refusal)")
+    #expect(refusal.contains("; mend what the error names, as with chmod u+x \(web)/shut where "))
     let isWritten = FileManager.default.fileExists(
       atPath: project.root.appending(path: "Sources").path)
     #expect(!isWritten)

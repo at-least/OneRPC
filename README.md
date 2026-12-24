@@ -125,12 +125,13 @@ OneRPC: generate is done in 44 ms: wrote 4, unchanged 0
 OneRPC: generate failed after 41 ms, exit status 1
 ```
 
-   The second is on standard error, behind the lines that say why, and so is every refusal. Only a run that was killed
-   has neither, as one is whose output goes to a program that stops reading it. Any other word than `release`, any fault
-   of a `Config` or a schema, and whatever cannot be read is refused before a file is written, so a misspelt `release`
-   does not pass for one. A write that fails is told there too: each file that a line `wrote` or `unchanged` names holds
-   what is generated, the one it tells of and those after it are as they were, and the same command, run again, writes
-   the rest.
+   The second is on standard error, behind the lines that say why, and so is every refusal. A run has neither in two
+   cases: it was killed, as it usually is at its next line where a program reads its output and stops early, such as
+   `head -1`; or it failed and its standard error cannot be written, where its exit status 1 alone tells of it. Any
+   other word than `release`, any fault of a `Config` or a schema, and whatever cannot be read is refused before a file
+   is written, so a misspelt `release` does not pass for one. A write that fails is told there too: each file that a
+   line `wrote` or `unchanged` names holds what is generated, the one it tells of and those after it are as they were,
+   and the same command, run again, writes the rest.
 
 4. A test reads the same `config()` and `root()` and fails while a generated file differs from what the schema
    generates. It binds the paths first, so its failure prints them:
@@ -576,8 +577,8 @@ under the root given, the source roots the Kotlin file and the server's go under
 - Two `Config`s that would write one file are refused, by a link too, and on every system those whose paths differ in
   capitals alone (`API` and `Api`) or in the spelling of `é`, as a Mac's usual file system holds the two as one.
 - A link on the way to a generated file is followed, and the file it leads to is written. A path that cannot be followed
-  is refused before a file is written: one through a folder this user may not look into, or through more than 40 links,
-  as one that names itself is.
+  is refused before a file is written: one through a folder this user may not look into, through a link that leads to
+  itself, or through more than 40 links.
 
 ## Refusals
 
@@ -591,8 +592,9 @@ OneRPC: Schema/v1/Notes.swift:6: Note.due has type Date??, an optional of an opt
 OneRPC: Schema/v1/Notes.swift:11: Body is declared inside PutNote.Input; declare it at the top level
 ```
 
-A file that cannot be read is refused by its path, with the system's error and what to do. With one of the schema's, no
-other fault of the schema is told, as it may come of what was not read.
+A file that cannot be read is refused by its path, with the system's error and what to do. Where a file of the schema
+cannot be read, no fault of what the schema declares is told, as it may come of what was not read. A link in the
+schema's folder is told before a file is read.
 
 ## Versions
 

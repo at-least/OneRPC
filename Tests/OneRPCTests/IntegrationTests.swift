@@ -306,8 +306,9 @@ extension Wire {
 /// Writes the file at path whole or not at all, and one that holds text already not at all, as the generate program does:
 /// the other tests of the run read these files meanwhile.
 private func rewrite(_ path: String, with text: String, root: URL) throws {
-  guard try !holds(text, at: path, root: root) else { return }
-  try write(GeneratedFile(path: path, text: text), root: root)
+  let file = try fileWritten(at: path, root: root)
+  guard try !holds(text, in: file) else { return }
+  try write(text, to: file)
 }
 
 struct IntegrationTests {
@@ -340,7 +341,7 @@ struct IntegrationTests {
       if ProcessInfo.processInfo.environment["ONERPC_UPDATE"] == "1" {
         try rewrite(path, with: content, root: root)
       }
-      let isHeld = try holds(content, at: path, root: root)
+      let isHeld = try holds(content, in: fileWritten(at: path, root: root))
       #expect(isHeld, "\(path) is stale: ONERPC_UPDATE=1 swift test rewrites it")
     }
   }

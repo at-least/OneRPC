@@ -75,8 +75,7 @@ private func firstOfEachVersion<Of>(_ configs: [Of], version: (Of) -> String) ->
 
 /// Writes what the words ask, in the order of the Configs, then of the paths, so a write that fails leaves the same
 /// files replaced each time. Whatever is read is read before a file is written. The line that says what began stands
-/// before every check, so that each refusal is read beside the versions and the root it is of. What it throws is a
-/// Refusal alone, so an error of Foundation's is given its words where it is met.
+/// before every check, so that each refusal is read beside the versions and the root it is of.
 func carryOut(
   _ words: [String], of configs: [Config], root: URL, elapsed: () -> Duration,
   say: (String) throws(Refusal) -> Void
@@ -121,8 +120,13 @@ func carryOut(
       return (config.record(of: wire.schema), "OneRPC: \(config.version): \(what)")
     }
   }
-  let isHeld = try toWrite.map { each throws(Refusal) in
-    try holds(each.file.text, at: each.file.path, root: root)
+  // followed here and not by the write: a folder that the first write makes may have a later path refused on its way
+  let writes = try toWrite.map { generated, released throws(Refusal) in
+    let followed = try fileWritten(at: generated.path, root: root)
+    return (
+      text: generated.text, followed: followed, isHeld: try holds(generated.text, in: followed),
+      released: released
+    )
   }
   for (config, wire) in read {
     try say(
@@ -131,31 +135,30 @@ func carryOut(
         : "OneRPC: \(config.version) is held to its record \(config.recordPath), and a change of what that has is refused"
     )
   }
-  for ((file, released), isHeld) in zip(toWrite, isHeld) {
+  for (text, followed, isHeld, released) in writes {
     if !isHeld {
-      try write(file, root: root)
+      try write(text, to: followed)
     }
-    try say("OneRPC: \(isHeld ? "unchanged" : "wrote") \(file.path)")
+    try say("OneRPC: \(isHeld ? "unchanged" : "wrote") \(followed.path)")
     if let released {
       try say(released)
     }
   }
-  let unchanged = isHeld.count { $0 }
+  let unchanged = writes.count { $0.isHeld }
   try say(
-    "OneRPC: \(asked) is done in \(milliseconds(elapsed())) ms: wrote \(isHeld.count - unchanged), unchanged \(unchanged)"
+    "OneRPC: \(asked) is done in \(milliseconds(elapsed())) ms: wrote \(writes.count - unchanged), unchanged \(unchanged)"
   )
 }
 
 /// Whole or not at all: who reads the file meanwhile has its text of before or this one.
-func write(_ generated: GeneratedFile, root: URL) throws(Refusal) {
-  let file = try fileWritten(at: generated.path, root: root)
+func write(_ text: String, to followed: FollowedPath) throws(Refusal) {
   do {
     try FileManager.default.createDirectory(
-      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(generated.text.utf8).write(to: file, options: .atomic)
+      at: followed.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: followed.file, options: .atomic)
   } catch {
     throw Refusal(
-      "\(generated.path) cannot be written, \(error); each file that a line wrote or unchanged names holds what is generated, and this one and those after it are as they were; mend what the error names and run the same command again, which writes the rest"
+      "\(followed.path) cannot be written, \(error); each file that a line wrote or unchanged names holds what is generated, and this one and those after it are as they were; mend what the error names and run the same command again, which writes the rest"
     )
   }
 }
@@ -189,7 +192,7 @@ private func refuseOneFolderOfTwo(_ versions: [CheckedConfig]) throws(Refusal) {
 private func refuseOneFileOfTwo(_ configs: [CheckedConfig], root: URL) throws(Refusal) {
   var found: [String: (path: String, file: String)] = [:]
   for path in configs.flatMap({ $0.plannedFiles.map(\.path) }) {
-    let file = try fileWritten(at: path, root: root).path
+    let file = try fileWritten(at: path, root: root).file.path
     guard let first = found.updateValue((path, file), forKey: nameOnAMac(file)) else { continue }
     let own =
       "and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"

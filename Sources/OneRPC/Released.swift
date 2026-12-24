@@ -131,8 +131,8 @@ struct Released {
     guard FileManager.default.fileExists(atPath: path.path) else { return nil }
     let data = try dataOfFile(
       file, at: path,
-      orElse:
-        "the schema is held to what it says is released, so let this user read it, chmod u+r \(file), or restore the file as it was committed"
+      mend:
+        "the schema is held to what it says is released, so let this user read it, chmod u+r \(shellWord(file)), or restore the file as it was committed"
     )
     guard let text = String(data: data, encoding: .utf8) else {
       throw Refusal("\(file) is not UTF-8 text; restore the file as it was committed")

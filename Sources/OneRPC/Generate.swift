@@ -312,8 +312,9 @@ public func staleFiles(_ config: Config, root: URL) throws -> [String] {
 /// The paths of the files that do not hold what is generated.
 func pathsOfStale(_ files: [GeneratedFile], root: URL) throws(Refusal) -> [String] {
   var paths: [String] = []
-  for file in files where try !holds(file.text, at: file.path, root: root) {
-    paths.append(file.path)
+  for generated in files
+  where try !holds(generated.text, in: try fileWritten(at: generated.path, root: root)) {
+    paths.append(generated.path)
   }
   return paths
 }
@@ -324,16 +325,33 @@ func nameOnAMac(_ name: String) -> String {
   name.folding(options: .caseInsensitive, locale: nil)
 }
 
+/// A path followed to the file it is of. Its init is this file's, where fileWritten alone calls it, so that none is read
+/// or written by a path whose links were not followed.
+struct FollowedPath {
+  /// Relative to the root, as a refusal names it.
+  let path: String
+  let file: URL
+
+  fileprivate init(path: String, file: URL) {
+    self.path = path
+    self.file = file
+  }
+}
+
 /// The file that a path is of, which a write goes to: each link on the way is followed by what it says, and what it names
 /// need not be there yet. Foundation's resolvingSymlinksInPath does not say what it does with such a path, and on Linux
 /// follows none of its links. An atomic write puts a file in a link's place, so it is given this path. A path that cannot
 /// be followed to its end is refused, as two that are one file would be taken for two.
-func fileWritten(at path: String, root: URL) throws(Refusal) -> URL {
+func fileWritten(at path: String, root: URL) throws(Refusal) -> FollowedPath {
   var left = Array(steps(of: root.appending(path: path).path).reversed())
   var found: [Substring] = []
   let mostLinks = 40
   var linksLeft = mostLinks
+  // the links of whose words a step is still to be taken, each with how many steps are left behind them: one met again
+  // meanwhile leads to itself. The last link met may be another, as one above the root, which is to stay
+  var open: [(link: String, stepsBehind: Int)] = []
   while let step = left.popLast() {
+    open.removeAll { left.count < $0.stepsBehind }
     if step == ".." {
       _ = found.popLast()
       continue
@@ -343,24 +361,34 @@ func fileWritten(at path: String, root: URL) throws(Refusal) -> URL {
     do {
       link = try namedByLink(at: here)
     } catch {
+      // each step before this one was looked at, so what refuses the look is this name or this folder
+      let folder = "/" + found.joined(separator: "/")
       throw Refusal(
-        "\(path) cannot be followed, as \(here) cannot be looked at, \(error); mend what the error names, as with chmod u+x of a folder above it that this user may not enter, and run the same command again"
+        "\(path) cannot be followed, as \(here) cannot be looked at, \(error); mend what the error names, as with chmod u+x \(shellWord(folder)) where this user may not enter that folder, and run the same command again"
       )
     }
     guard let link else {
       found.append(step)
       continue
     }
+    guard !open.contains(where: { $0.link == here }) else {
+      throw Refusal(
+        "\(path) cannot be followed, as \(here) is a link that leads to itself; take that link away and run the same command again, which makes a generated file and the folders above it itself"
+      )
+    }
     guard linksLeft > 0 else {
       throw Refusal(
-        "\(path) cannot be followed, as \(here) is a link after \(mostLinks) others, as one that names itself is; put a file or a folder in its place, or a link that leads to one"
+        "\(path) cannot be followed, as \(here) is a link after \(mostLinks) others, the most that are followed; have the first of them name what the last leads to, and run the same command again"
       )
     }
     linksLeft -= 1
+    open.append((here, left.count))
     found = link.utf8.first == UInt8(ascii: "/") ? [] : found
     left += steps(of: link).reversed()
   }
-  return URL(filePath: "/" + found.joined(separator: "/"), directoryHint: .notDirectory)
+  return FollowedPath(
+    path: path,
+    file: URL(filePath: "/" + found.joined(separator: "/"), directoryHint: .notDirectory))
 }
 
 /// What the link at path names, and nil where no link stands there: something else, or nothing yet, as below a file too,
@@ -376,24 +404,29 @@ private func namedByLink(at path: String) throws -> String? {
   }
 }
 
-/// What stands in the file. what is what to do where it cannot be read.
-func dataOfFile(_ path: String, at file: URL, orElse what: String) throws(Refusal) -> Data {
+/// A path as a command to run holds it: in quotes where a shell would read more in it than its letters.
+func shellWord(_ path: String) -> String {
+  let plain = identifierCharacters + "/.-".unicodeScalars
+  guard !path.unicodeScalars.allSatisfy({ plain.contains($0) }) else { return path }
+  return "'" + path.replacing("'", with: "'\\''") + "'"
+}
+
+func dataOfFile(_ path: String, at file: URL, mend: String) throws(Refusal) -> Data {
   do {
     return try Data(contentsOf: file)
   } catch {
-    throw Refusal("\(path) cannot be read, \(error); \(what)")
+    throw Refusal("\(path) cannot be read, \(error); \(mend)")
   }
 }
 
-/// Whether the file at path, or what a link there names, holds text byte for byte: what staleFiles calls stale is what
-/// the generate program writes. One that is there and cannot be read is refused.
-func holds(_ text: String, at path: String, root: URL) throws(Refusal) -> Bool {
-  let file = try fileWritten(at: path, root: root)
-  guard FileManager.default.fileExists(atPath: file.path) else { return false }
+/// Whether the file holds text byte for byte: what staleFiles calls stale is what the generate program writes. One that
+/// is there and cannot be read is refused.
+func holds(_ text: String, in followed: FollowedPath) throws(Refusal) -> Bool {
+  guard FileManager.default.fileExists(atPath: followed.file.path) else { return false }
   let held = try dataOfFile(
-    path, at: file,
-    orElse:
-      "a file is written where what stands there is not what is generated, so let this user read it, chmod u+r \(path), or move it away"
+    followed.path, at: followed.file,
+    mend:
+      "a file is written where what stands there is not what is generated, so let this user read it, chmod u+r \(shellWord(followed.path)), or move it away"
   )
   return held == Data(text.utf8)
 }
@@ -422,7 +455,7 @@ private func filesRead(in schemaFolder: String, root: URL) throws(Refusal) -> [S
       try look()
     } catch {
       throw Refusal(
-        "\(folder) cannot be read, \(error); what stands in it may be of the schema, so let this user read it, chmod u+rx \(folder), or take it out"
+        "\(folder) cannot be read, \(error); what stands in it may be of the schema, so let this user read it, chmod u+rx \(shellWord(folder)), or take it out"
       )
     }
   }
@@ -471,8 +504,8 @@ private func schemaSources(root: URL, schemaFolder name: String) throws(Refusal)
     do throws(Refusal) {
       data = try dataOfFile(
         path, at: root.appending(path: path),
-        orElse:
-          "what stands in it is of the schema, so let this user read it, chmod u+r \(path), or take it out"
+        mend:
+          "what stands in it is of the schema, so let this user read it, chmod u+r \(shellWord(path)), or take it out"
       )
     } catch {
       unread.append((path, error))
