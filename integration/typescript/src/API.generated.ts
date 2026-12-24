@@ -36,8 +36,9 @@ export interface OneRPCResponse {
 }
 
 /**
- * Sends one request, its verb, path and body, and returns the answer, whatever the status; it throws when it has no
- * answer to return, and a client's function throws the same.
+ * Sends one request, its verb, path and body, and returns the answer, whatever the status. It throws where it returns
+ * none: no answer came, or one came that it would not read, as one of more bytes than it takes. A client's function
+ * throws the same.
  */
 export type OneRPCSend = (request: OneRPCRequest) => Promise<OneRPCResponse>;
 
@@ -49,23 +50,39 @@ export interface OneRPCUnknown {
 /**
  * A text that is not read as a type of the schema, or a value to write that JSON cannot hold or that is of another kind
  * than goes there. The message says where and what goes there, shelves[0].name: expected a string, found a number, and
- * quotes nothing of the value, which may hold a token.
+ * quotes nothing of the value, which may hold a token. Where no place in it is known, the message has nameOfTheWhole,
+ * what the caller calls the whole text or value: the stored note: not JSON.
  */
 export class OneRPCWireError extends Error {
   readonly #path: string;
   readonly #why: string;
+  readonly #nameOfTheWhole: string;
 
-  constructor(path: string, why: string) {
-    super(`${path.replace(/^\./, "") || "the body"}: ${why}`);
+  constructor(path: string, why: string, nameOfTheWhole: string) {
+    super(`${path.replace(/^\./, "") || nameOfTheWhole}: ${why}`);
     this.name = "OneRPCWireError";
     this.#path = path;
     this.#why = why;
+    this.#nameOfTheWhole = nameOfTheWhole;
   }
 
   /** The same, in the value at place of what holds it. */
   under(place: string): OneRPCWireError {
-    return new OneRPCWireError(place + this.#path, this.#why);
+    return new OneRPCWireError(place + this.#path, this.#why, this.#nameOfTheWhole);
   }
+
+  /** The same, of a whole that has another name. */
+  withNameOfTheWhole(nameOfTheWhole: string): OneRPCWireError {
+    return new OneRPCWireError(this.#path, this.#why, nameOfTheWhole);
+  }
+}
+
+/**
+ * What the functions below throw. They do not know what the whole is, which is a method's body where a client calls them;
+ * a OneRPCType, which its caller gives the name, puts that in its place.
+ */
+function fault(path: string, why: string): OneRPCWireError {
+  return new OneRPCWireError(path, why, "the body");
 }
 
 /** What a client's function throws, besides what its send threw. */
@@ -88,7 +105,7 @@ export class OneRPCUnwritableInput extends OneRPCCallError {
   readonly why: string;
 
   constructor(method: string, why: string) {
-    super(method, `${method}'s input is not written: ${why}`);
+    super(method, `${method}'s input is not written as JSON: ${why}`);
     this.name = "OneRPCUnwritableInput";
     this.why = why;
   }
@@ -137,14 +154,20 @@ export class OneRPCUnreadableAnswer extends OneRPCCallError {
   }
 }
 
-/** A type of the schema as JSON text. Both throw OneRPCWireError. */
+/**
+ * A type of the schema as JSON text. Both throw OneRPCWireError, whose message has nameOfTheWhole where the fault is of no
+ * field: "the stored note", of a text that is not JSON or of a value that nests too deep.
+ */
 export interface OneRPCType<T> {
-  readonly read: (text: string) => T;
-  readonly write: (value: T) => string;
+  readonly read: (text: string, nameOfTheWhole: string) => T;
+  readonly write: (value: T, nameOfTheWhole: string) => string;
 }
 
 function oneRPCType<T>(from: (json: unknown) => T, to: (value: T) => string): OneRPCType<T> {
-  return { read: (text) => from(parsed(text)), write: (value) => bounded(to(value)) };
+  return {
+    read: (text, nameOfTheWhole) => inWhole(nameOfTheWhole, () => from(parsed(text))),
+    write: (value, nameOfTheWhole) => inWhole(nameOfTheWhole, () => bounded(to(value))),
+  };
 }
 
 /**
@@ -171,7 +194,7 @@ function bounded(text: string): string {
     } else if (character === "{" || character === "[") {
       nested += 1;
       if (nested > mostNested) {
-        throw new OneRPCWireError("", `nested deeper than ${String(mostNested)}`);
+        throw fault("", `nested deeper than ${String(mostNested)}`);
       }
     } else if (character === "}" || character === "]") {
       nested -= 1;
@@ -182,14 +205,14 @@ function bounded(text: string): string {
 
 function parsed(text: string): unknown {
   if (text === "") {
-    throw new OneRPCWireError("", "empty, where a JSON object goes");
+    throw fault("", "empty, where a JSON object goes");
   }
   bounded(text);
   try {
     return JSON.parse(text);
   } catch {
     // no cause: the engine's message quotes the text
-    throw new OneRPCWireError("", "expected JSON");
+    throw fault("", "not JSON");
   }
 }
 
@@ -199,12 +222,26 @@ function isFields(json: unknown): json is OneRPCFields {
   return typeof json === "object" && json !== null && !Array.isArray(json);
 }
 
+/** No type predicate, as Array.isArray is: beside a list's own type that one gives items of any type. */
+function isList(value: unknown): boolean {
+  return Array.isArray(value);
+}
+
 /** What work gives, a fault in it told with the place it is at. */
 function at<T>(place: string, work: () => T): T {
   try {
     return work();
   } catch (error) {
     throw error instanceof OneRPCWireError ? error.under(place) : error;
+  }
+}
+
+/** What work gives, a fault in it told of the whole that has this name. */
+function inWhole<T>(nameOfTheWhole: string, work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    throw error instanceof OneRPCWireError ? error.withNameOfTheWhole(nameOfTheWhole) : error;
   }
 }
 
@@ -226,7 +263,7 @@ function kindFound(value: unknown): string {
 }
 
 function unfit(what: string, found: string): OneRPCWireError {
-  return new OneRPCWireError("", `expected ${what}, found ${found}`);
+  return fault("", `expected ${what}, found ${found}`);
 }
 
 function expected(what: string, json: unknown): OneRPCWireError {
@@ -246,15 +283,30 @@ function expectedToWrite(what: string, value: unknown): OneRPCWireError {
 
 const wholeNumber = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
 
+/** What a refusal says goes where a time does. */
+const kindOfTime = "a time as the milliseconds since 1970, in the years -9999 to 9999";
+
 /** The milliseconds since 1970 of the years -9999 to 9999 in UTC, which a time is in, as in Swift. */
 function isTime(milliseconds: number): boolean {
   return milliseconds >= -377_705_116_800_000 && milliseconds <= 253_402_300_799_999;
 }
 
+/**
+ * The milliseconds since 1970 of a Date, one of another window or realm too, which is no instanceof this one's; undefined
+ * of a value that is no Date.
+ */
+function millisecondsOf(value: unknown): number | undefined {
+  try {
+    return Date.prototype.getTime.call(value);
+  } catch {
+    return undefined;
+  }
+}
+
 /** A string may hold half of a character, as "😀".slice(0, 1) does, which no UTF-8 holds and Swift does not read. */
 function whole(text: string): string {
   if (/[\uD800-\uDFFF]/u.test(text)) {
-    throw new OneRPCWireError("", "a string with half of a character");
+    throw fault("", "a string with half of a character");
   }
   return text;
 }
@@ -290,7 +342,7 @@ const read = {
     if (typeof json === "number" && Number.isInteger(json) && isTime(json)) {
       return new Date(json);
     }
-    throw expectedNumber("a time as the milliseconds since 1970, in the years -9999 to 9999", json);
+    throw expectedNumber(kindOfTime, json);
   },
   fields: (json: unknown): OneRPCFields => {
     if (isFields(json)) {
@@ -304,7 +356,7 @@ const read = {
   field: <T>(fields: OneRPCFields, key: string, from: (json: unknown) => T): T => {
     // a key of its own: every object has a toString and a constructor
     if (!Object.hasOwn(fields, key)) {
-      throw new OneRPCWireError(`.${key}`, "missing");
+      throw fault(`.${key}`, "missing");
     }
     return at(`.${key}`, () => from(fields[key]));
   },
@@ -367,11 +419,21 @@ const write = {
     return Object.is(value, -0) ? "-0" : String(value);
   },
   time: (value: Date): string => {
-    const milliseconds = value.getTime();
+    const milliseconds = millisecondsOf(value);
+    if (milliseconds === undefined) {
+      // milliseconds are a number, so a number is told that a Date goes there
+      throw expected(typeof value === "number" ? "a Date" : kindOfTime, value);
+    }
     if (isTime(milliseconds)) {
       return String(milliseconds);
     }
-    throw new OneRPCWireError("", "a time outside the years -9999 to 9999");
+    throw fault("", "a time outside the years -9999 to 9999");
+  },
+  /** Refuses a value that is no object where a struct or an enum of structs goes. */
+  object: (value: unknown): void => {
+    if (!isFields(value)) {
+      throw expected("an object", value);
+    }
   },
   nothing: (): string => {
     return "{}";
@@ -390,13 +452,19 @@ const write = {
     const item = (values: readonly T[], value: T, index: number): string => {
       // new Array<string>(2) holds no string, whatever its type says
       if (!Object.hasOwn(values, index)) {
-        throw new OneRPCWireError("", "an item never set");
+        throw fault("", "an item never set");
       }
       return to(value);
     };
-    // Array.from and not map, which skips an item never set
-    return (values) =>
-      `[${Array.from(values, (value, index) => at(`[${String(index)}]`, () => item(values, value, index))).join(",")}]`;
+    return (values) => {
+      // Array.from below would take a string's characters for items, and an object for an empty list
+      if (!isList(values)) {
+        throw expected("an array", values);
+      }
+      // Array.from and not map, which skips an item never set
+      const items = Array.from(values, (value, index) => at(`[${String(index)}]`, () => item(values, value, index)));
+      return `[${items.join(",")}]`;
+    };
   },
   optional: <T>(to: (value: T) => string): ((value: T | undefined) => string) => {
     return (value) => (value === undefined ? "null" : to(value));
@@ -954,6 +1022,7 @@ function Reason$read(json: unknown): Reason {
 }
 
 function Reason$write(value: Reason): string {
+  write.object(value);
   return write.fields([write.field("word", value.word, write.known)]);
 }
 
@@ -968,6 +1037,7 @@ function Origin$read(json: unknown): Origin {
 }
 
 function Origin$write(value: Origin): string {
+  write.object(value);
   return write.fields([
     write.field("app", value.app, write.known),
     write.field("others", value.others, write.list(write.known)),
@@ -999,6 +1069,7 @@ function Note$read(json: unknown): Note {
 }
 
 function Note$write(value: Note): string {
+  write.object(value);
   return write.fields([
     write.field("id", value.id, write.text),
     write.field("body", value.body, write.text),
@@ -1027,6 +1098,7 @@ function Link$read(json: unknown): Link {
 }
 
 function Link$write(value: Link): string {
+  write.object(value);
   return write.fields([write.field("url", value.url, write.text)]);
 }
 
@@ -1039,6 +1111,7 @@ function Photo$read(json: unknown): Photo {
 }
 
 function Photo$write(value: Photo): string {
+  write.object(value);
   return write.fields([
     write.field("width", value.width, write.whole),
     write.optionalField("taken", value.taken, write.time),
@@ -1053,6 +1126,7 @@ function Clipping$read(json: unknown): Clipping {
 }
 
 function Clipping$write(value: Clipping): string {
+  write.object(value);
   return write.fields([write.field("shelves", value.shelves, write.list(Shelf$write))]);
 }
 
@@ -1061,7 +1135,8 @@ function Extra$read(json: unknown): Extra {
   return {};
 }
 
-function Extra$write(): string {
+function Extra$write(value: Extra): string {
+  write.object(value);
   return write.nothing();
 }
 
@@ -1084,6 +1159,7 @@ function Shelf$read(json: unknown): Shelf {
 }
 
 function Shelf$write(value: Shelf): string {
+  write.object(value);
   return write.fields([
     write.field("name", value.name, write.text),
     write.field("notes", value.notes, write.list(Note$write)),
@@ -1108,6 +1184,7 @@ function GET$read(json: unknown): GET {
 }
 
 function GET$write(value: GET): string {
+  write.object(value);
   return write.fields([write.field("path", value.path, write.text)]);
 }
 
@@ -1121,6 +1198,7 @@ function ErrorBody$read(json: unknown): ErrorBody {
 }
 
 function ErrorBody$write(value: ErrorBody): string {
+  write.object(value);
   return write.fields([
     write.field("code", value.code, write.text),
     write.field("message", value.message, write.text),
@@ -1140,6 +1218,7 @@ function Album$read(json: unknown): Album {
 }
 
 function Album$write(value: Album): string {
+  write.object(value);
   return write.fields([
     write.field("title", value.title, write.text),
     write.field("rating", value.rating, write.double),
@@ -1160,6 +1239,7 @@ function Catalog$read(json: unknown): Catalog {
 }
 
 function Catalog$write(value: Catalog): string {
+  write.object(value);
   return write.fields([
     write.field("updated", value.updated, write.time),
     write.field("title", value.title, write.text),
@@ -1179,6 +1259,7 @@ function Board$read(json: unknown): Board {
 }
 
 function Board$write(value: Board): string {
+  write.object(value);
   return write.fields([
     write.field("first", value.first, Attachment$write),
     write.field("all", value.all, write.list(Attachment$write)),
@@ -1309,6 +1390,7 @@ function Words$read(json: unknown): Words {
 }
 
 function Words$write(value: Words): string {
+  write.object(value);
   return write.fields([
     write.field("id", value.id, write.text),
     write.optionalField("abstract", value.abstract, write.text),
@@ -1439,6 +1521,7 @@ function Inherited$read(json: unknown): Inherited {
 }
 
 function Inherited$write(value: Inherited): string {
+  write.object(value);
   return write.fields([
     write.field("toString", value.text, write.text),
     write.optionalField("constructor", value.maker, write.text),
@@ -1456,6 +1539,7 @@ function PutNote$Input$read(json: unknown): PutNote.Input {
 }
 
 function PutNote$Input$write(value: PutNote.Input): string {
+  write.object(value);
   return write.fields([write.field("note", value.note, Note$write), write.field("shelf", value.shelf, write.text)]);
 }
 
@@ -1468,6 +1552,7 @@ function PutNote$Output$read(json: unknown): PutNote.Output {
 }
 
 function PutNote$Output$write(value: PutNote.Output): string {
+  write.object(value);
   return write.fields([
     write.optionalField("shelf.notes", value.noteCount, write.whole),
     write.field("shelf", value.shelf, Shelf$write),
@@ -1484,6 +1569,7 @@ function PutDraft$Input$read(json: unknown): PutDraft.Input {
 }
 
 function PutDraft$Input$write(value: PutDraft.Input): string {
+  write.object(value);
   return write.fields([
     write.field("note", value.note, Note$write),
     write.field("weight", value.weight, write.double),
@@ -1499,6 +1585,7 @@ function PutDraft$Output$read(json: unknown): PutDraft.Output {
 }
 
 function PutDraft$Output$write(value: PutDraft.Output): string {
+  write.object(value);
   return write.fields([write.field("shelf", value.shelf, Shelf$write)]);
 }
 
@@ -1514,6 +1601,7 @@ function ListShelves$Output$read(json: unknown): ListShelves.Output {
 }
 
 function ListShelves$Output$write(value: ListShelves.Output): string {
+  write.object(value);
   return write.fields([
     write.field("shelves", value.shelves, write.list(Shelf$write)),
     write.field("url_path", value.urlPath, write.text),
@@ -1531,6 +1619,7 @@ function CountShelves$Output$read(json: unknown): CountShelves.Output {
 }
 
 function CountShelves$Output$write(value: CountShelves.Output): string {
+  write.object(value);
   return write.fields([write.field("count", value.count, write.whole)]);
 }
 
@@ -1544,6 +1633,7 @@ function Is$Input$read(json: unknown): Is.Input {
 }
 
 function Is$Input$write(value: Is.Input): string {
+  write.object(value);
   return write.fields([
     write.field("default", value.default, write.text),
     write.field("val", value.val, write.text),
@@ -1559,6 +1649,7 @@ function DropNote$Input$read(json: unknown): DropNote.Input {
 }
 
 function DropNote$Input$write(value: DropNote.Input): string {
+  write.object(value);
   return write.fields([write.field("id", value.id, write.text)]);
 }
 
@@ -1571,6 +1662,7 @@ function WhoAmI$Output$read(json: unknown): WhoAmI.Output {
 }
 
 function WhoAmI$Output$write(value: WhoAmI.Output): string {
+  write.object(value);
   return write.fields([write.field("name", value.name, write.text), write.field("since", value.since, write.time)]);
 }
 
@@ -1582,6 +1674,7 @@ function POST$Input$read(json: unknown): POST.Input {
 }
 
 function POST$Input$write(value: POST.Input): string {
+  write.object(value);
   return write.fields([write.field("get", value.get, GET$write)]);
 }
 
@@ -1593,6 +1686,7 @@ function POST$Output$read(json: unknown): POST.Output {
 }
 
 function POST$Output$write(value: POST.Output): string {
+  write.object(value);
   return write.fields([write.field("got", value.got, write.list(GET$write))]);
 }
 
@@ -1626,6 +1720,7 @@ function Attachment$read(json: unknown): Attachment {
 }
 
 function Attachment$write(value: Attachment): string {
+  write.object(value);
   switch (value.kind) {
     case "link":
       return write.fields([write.field(value.kind, value.value, Link$write)]);
@@ -1668,6 +1763,7 @@ function Inheritance$read(json: unknown): Inheritance {
 }
 
 function Inheritance$write(value: Inheritance): string {
+  write.object(value);
   switch (value.kind) {
     case "toString":
       return write.fields([write.field(value.kind, value.value, Extra$write)]);
@@ -1680,7 +1776,7 @@ function Inheritance$write(value: Inheritance): string {
   }
 }
 
-/** Each type as JSON text, for a document, or a cache of the app's own: OneRPCJson.ErrorBody.read(text). */
+/** Each type as JSON text, for a document, or a cache of the app's own: OneRPCJson.ErrorBody.read(text, "the stored text"). */
 export const OneRPCJson = {
   Reason: oneRPCType<Reason>(Reason$read, Reason$write),
   Origin: oneRPCType<Origin>(Origin$read, Origin$write),

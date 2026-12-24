@@ -174,16 +174,14 @@ class ApiClientTest {
     fun aJsonObjectWithoutAFieldThatIsNotOptionalIsThrownAsUnreadable() {
         val answers =
             listOf(
-                OneRPCResponse(401, "{}") to OneRPCMisfit("code", "missing"),
-                OneRPCResponse(502, """{"message":"bad gateway"}""") to
-                    OneRPCMisfit("code", "missing"),
+                OneRPCResponse(401, "{}") to misfit("code", "missing"),
+                OneRPCResponse(502, """{"message":"bad gateway"}""") to misfit("code", "missing"),
                 OneRPCResponse(401, """{"code":null}""") to
-                    OneRPCMisfit("code", "expected a string, found null"),
-                OneRPCResponse(200, "{}") to OneRPCMisfit("shelves", "missing"),
-                OneRPCResponse(200, """{"message":"sign in"}""") to
-                    OneRPCMisfit("shelves", "missing"),
+                    misfit("code", "expected a string, found null"),
+                OneRPCResponse(200, "{}") to misfit("shelves", "missing"),
+                OneRPCResponse(200, """{"message":"sign in"}""") to misfit("shelves", "missing"),
                 OneRPCResponse(200, answerHolding("""[$noteJson,{"origin":{}}]""")) to
-                    OneRPCMisfit("shelves[0].notes[1].origin.app", "missing"),
+                    misfit("shelves[0].notes[1].origin.app", "missing"),
             )
         for ((answer, why) in answers) {
             val thrown =
@@ -213,7 +211,7 @@ class ApiClientTest {
                 }
             assertEquals("ListShelves", thrown.method)
             assertEquals(OneRPCResponse(502, body), thrown.response)
-            assertEquals(OneRPCMisfit(null, problem), thrown.why)
+            assertEquals(misfit(null, problem), thrown.why)
         }
     }
 
@@ -225,7 +223,7 @@ class ApiClientTest {
             }
         val problem =
             "expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null"
-        assertEquals(OneRPCMisfit("since", problem), thrown.why)
+        assertEquals(misfit("since", problem), thrown.why)
     }
 
     @Test
@@ -326,7 +324,7 @@ class ApiClientTest {
     /** PutNote's answer has a field shelf.notes, a number, beside notes in shelf, a list. */
     @Test
     fun ofTwoFieldsOfOnePathTheOneWhoseValueWasRefusedIsTold() {
-        val list = OneRPCMisfit("shelf.notes", "expected an array, found a string")
+        val list = misfit("shelf.notes", "expected an array, found a string")
         val number = "expected a whole number from -2^63 to 2^63 - 1, found a string"
         val whys =
             mapOf(
@@ -337,7 +335,7 @@ class ApiClientTest {
                 // the list is refused before the number is read, which the runtime would refuse
                 """{"shelf":{"name":"s","notes":"912345678"},"shelf.notes":"one"}""" to list,
                 """{"shelf.notes":"912345678","shelf":{"name":"s","notes":[]}}""" to
-                    OneRPCMisfit("shelf.notes", number),
+                    misfit("shelf.notes", number),
             )
         for ((body, why) in whys) {
             val thrown =
@@ -372,9 +370,8 @@ class ApiClientTest {
         val whys =
             mapOf(
                 """{"shelf.title":null,"shelf":{"title":912345678}}""" to
-                    OneRPCMisfit("shelf.title", found),
-                """{"shelf.gain":null,"shelf":{"gain":912345678}}""" to
-                    OneRPCMisfit("shelf.gain", found),
+                    misfit("shelf.title", found),
+                """{"shelf.gain":null,"shelf":{"gain":912345678}}""" to misfit("shelf.gain", found),
             )
         for ((text, why) in whys) {
             assertEquals(text, why, whyUnread(text, serializer<Sign>()))
@@ -386,7 +383,7 @@ class ApiClientTest {
     fun ofTwoFieldsOfOnePathTheFirstDeclaredIsToldWhereBothValuesAreOfAnotherKind() {
         val text = """{"shelf":{"title":true},"shelf.title":912345678}"""
         assertEquals(
-            OneRPCMisfit("shelf.title", "expected a string, found a number"),
+            misfit("shelf.title", "expected a string, found a number"),
             whyUnread(text, serializer<Sign>()),
         )
     }
@@ -537,30 +534,29 @@ class ApiClientTest {
             mapOf(
                 // refused by kotlinx.serialization
                 """{"url_path":{"912345678":1}}""" to
-                    OneRPCMisfit("url_path", "expected a string, found an object"),
+                    misfit("url_path", "expected a string, found an object"),
                 """{"shelves":"912345678"}""" to
-                    OneRPCMisfit("shelves", "expected an array, found a string"),
+                    misfit("shelves", "expected an array, found a string"),
                 """{"shelves":[["912345678"]]}""" to
-                    OneRPCMisfit("shelves[0]", "expected an object, found an array"),
-                """["912345678"]""" to OneRPCMisfit(null, "expected an object, found an array"),
+                    misfit("shelves[0]", "expected an object, found an array"),
+                """["912345678"]""" to misfit(null, "expected an object, found an array"),
                 """{"shelves":[{"attachment":{"link":{"912345678":1}}}]}""" to
-                    OneRPCMisfit("shelves[0].attachment.link.url", "missing"),
-                "912345678, a proxy's page" to OneRPCMisfit(null, "not JSON of what goes there"),
-                """{"url_path":"912345678",""" to
-                    OneRPCMisfit("url_path", "not JSON of what goes there"),
+                    misfit("shelves[0].attachment.link.url", "missing"),
+                "912345678, a proxy's page" to misfit(null, "not JSON of what goes there"),
+                """{"url_path":"912345678",""" to misfit("url_path", "not JSON of what goes there"),
                 """{"url_path":"912345678","shelves":[{"weight":""" to
-                    OneRPCMisfit("shelves[0].weight", "not JSON of what goes there"),
-                "" to OneRPCMisfit(null, "empty, where a JSON object goes"),
+                    misfit("shelves[0].weight", "not JSON of what goes there"),
+                "" to misfit(null, "empty, where a JSON object goes"),
                 // refused by the runtime
                 """{"shelves":[{"weight":"912345678"}]}""" to
-                    OneRPCMisfit(
+                    misfit(
                         "shelves[0].weight",
                         "expected a number a Double holds, found a string",
                     ),
                 """{"shelves":[{"opened":"912345678"}]}""" to
-                    OneRPCMisfit("shelves[0].opened", "expected $time, found a string"),
+                    misfit("shelves[0].opened", "expected $time, found a string"),
                 """{"shelves":[{"notes":[{"pinned":912345678}]}]}""" to
-                    OneRPCMisfit(
+                    misfit(
                         "shelves[0].notes[0].pinned",
                         "expected true or false, found a number",
                     ),
@@ -583,7 +579,28 @@ class ApiClientTest {
             assertThrows(text, IllegalArgumentException::class.java) {
                 OneRPCJson.decodeFromString(serializer, text)
             }
-        return oneRPCWhyUnread(thrown, text, serializer)
+        return oneRPCWhyUnread(thrown, text, serializer, "the body")
+    }
+
+    /** What a document or a file of the app's own is, only the caller knows. */
+    @Test
+    fun whatNoPlaceIsKnownOfIsPrintedByTheNameItsCallerGives() {
+        val texts =
+            mapOf(
+                "[]" to "the catalog: expected an object, found an array",
+                "" to "the catalog: empty, where a JSON object goes",
+                "no JSON" to "the catalog: not JSON of what goes there",
+                "{}" to "updated: missing",
+            )
+        for ((text, printed) in texts) {
+            val thrown =
+                assertThrows(text, IllegalArgumentException::class.java) {
+                    OneRPCJson.decodeFromString(serializer<Catalog>(), text)
+                }
+            val why = oneRPCWhyUnread(thrown, text, serializer<Catalog>(), "the catalog")
+            assertEquals(printed, "$why")
+            assertEquals("the catalog", why.nameOfTheWhole)
+        }
     }
 
     private enum class Theme {
@@ -625,20 +642,16 @@ class ApiClientTest {
         val aNumber = "expected a number, found a string"
         val whys =
             mapOf(
-                """{"volume":"912345678"}""" to OneRPCMisfit("volume", aNumber),
+                """{"volume":"912345678"}""" to misfit("volume", aNumber),
                 """{"volume":1,"muted":"912345678"}""" to
-                    OneRPCMisfit("muted", "expected true or false, found a string"),
-                """{"title":[912345678]}""" to
-                    OneRPCMisfit("title", "expected a string, found an array"),
-                """{"theme":912345678}""" to
-                    OneRPCMisfit("theme", "expected a string, found a number"),
-                """{"mark":912345678}""" to
-                    OneRPCMisfit("mark", "expected a string, found a number"),
+                    misfit("muted", "expected true or false, found a string"),
+                """{"title":[912345678]}""" to misfit("title", "expected a string, found an array"),
+                """{"theme":912345678}""" to misfit("theme", "expected a string, found a number"),
+                """{"mark":912345678}""" to misfit("mark", "expected a string, found a number"),
                 // a value class is written as what it holds
-                """{"gain":"loud"}""" to OneRPCMisfit("gain", aNumber),
-                """{"room":{"seats":"many"}}""" to OneRPCMisfit("room.seats", aNumber),
-                """{"plays":912345678}""" to
-                    OneRPCMisfit("plays", "expected an object, found a number"),
+                """{"gain":"loud"}""" to misfit("gain", aNumber),
+                """{"room":{"seats":"many"}}""" to misfit("room.seats", aNumber),
+                """{"plays":912345678}""" to misfit("plays", "expected an object, found a number"),
             )
         for ((text, why) in whys) {
             assertEquals(text, why, whyUnread(text, serializer<Settings>()))
@@ -665,7 +678,7 @@ class ApiClientTest {
                 """{"sound":{"pitch":"high","type":"tone"}}""" to "pitch",
             )
         for ((text, place) in places) {
-            val why = OneRPCMisfit(place, "a value the field cannot hold")
+            val why = misfit(place, "a value the field cannot hold")
             assertEquals(text, why, whyUnread(text, serializer<Settings>()))
         }
     }
@@ -675,12 +688,12 @@ class ApiClientTest {
     fun aTextTheLibraryCannotReadIsToldAsNoJsonAndAWordWithNoQuotesAsAValue() {
         val whys =
             mapOf(
-                """{"mark":"ab",}""" to OneRPCMisfit("mark", "not JSON of what goes there"),
+                """{"mark":"ab",}""" to misfit("mark", "not JSON of what goes there"),
                 """{"title":tru}""" to
-                    OneRPCMisfit("title", "expected a string, found something that is no JSON"),
+                    misfit("title", "expected a string, found something that is no JSON"),
                 // where no kind is told
-                """{"sound":tru}""" to OneRPCMisfit("sound", "a value the field cannot hold"),
-                """{"plays":{"a":tru}}""" to OneRPCMisfit("plays", "a value the field cannot hold"),
+                """{"sound":tru}""" to misfit("sound", "a value the field cannot hold"),
+                """{"plays":{"a":tru}}""" to misfit("plays", "a value the field cannot hold"),
             )
         for ((text, why) in whys) {
             assertEquals(text, why, whyUnread(text, serializer<Settings>()))
@@ -735,11 +748,11 @@ class ApiClientTest {
                 """{"shelf":{"title":5},"shelf":{},"shelf.title":true}""",
             )
         for (text in signs) {
-            val why = OneRPCMisfit("shelf.title", "a value the field cannot hold")
+            val why = misfit("shelf.title", "a value the field cannot hold")
             assertEquals(text, why, whyUnread(text, serializer<Sign>()))
         }
         assertEquals(
-            OneRPCMisfit("title", "a value the field cannot hold"),
+            misfit("title", "a value the field cannot hold"),
             whyUnread("""{"name":5,"title":true}""", serializer<Renamed>()),
         )
     }
@@ -753,7 +766,7 @@ class ApiClientTest {
         )
         val text = """{"shelf.title":5,"shelf":null}"""
         assertEquals(
-            OneRPCMisfit("shelf.title", "expected a string, found a number"),
+            misfit("shelf.title", "expected a string, found a number"),
             whyUnread(text, serializer<Sign>()),
         )
     }
@@ -778,16 +791,16 @@ class ApiClientTest {
     fun aKeyMissingInsideAMapIsToldAtTheFieldThatHoldsTheMap() {
         val problem = "a value the field cannot hold"
         assertEquals(
-            OneRPCMisfit("tracks", problem),
+            misfit("tracks", problem),
             whyUnread("""{"tracks":{"x":{}}}""", serializer<Library>()),
         )
         assertEquals(
-            OneRPCMisfit(null, problem),
+            misfit(null, problem),
             whyUnread("""{"x":{}}""", serializer<Map<String, Track>>()),
         )
         // the refused key is in the first Map, and what the last is was not refused
         assertEquals(
-            OneRPCMisfit("tracks", problem),
+            misfit("tracks", problem),
             whyUnread("""{"tracks":{"x":{}},"tracks":5}""", serializer<Library>()),
         )
     }
@@ -801,14 +814,14 @@ class ApiClientTest {
         for (end in listOf("[", """\n""", """\nJSON input:""")) {
             for (value in listOf("5", "{}")) {
                 val text = """{"tracks":{"x at path: $.name$end":$value},"name":7}"""
-                val why = OneRPCMisfit("name", "a value the field cannot hold")
+                val why = misfit("name", "a value the field cannot hold")
                 assertEquals(text, why, whyUnread(text, serializer<Library>()))
             }
         }
         // nor is told what the generated file itself refuses a value with
         for (end in listOf("[", """\n""", """\nJSON input:""")) {
             val text = """{"times":{"x at path: $.name$end":{"at":"many"}},"name":7}"""
-            val why = OneRPCMisfit("name", "a value the field cannot hold")
+            val why = misfit("name", "a value the field cannot hold")
             assertEquals(text, why, whyUnread(text, serializer<Diary>()))
         }
         // a value that holds the start of a path takes nothing from what is told of it, but where
@@ -819,7 +832,7 @@ class ApiClientTest {
                 "at path: $['" to "a value the field cannot hold",
             )) {
             val text = """{"rate":"$value"}"""
-            assertEquals(text, OneRPCMisfit("rate", problem), whyUnread(text, serializer<Prices>()))
+            assertEquals(text, misfit("rate", problem), whyUnread(text, serializer<Prices>()))
         }
     }
 
@@ -857,7 +870,7 @@ class ApiClientTest {
     fun anItemOfAListTheAppReadsByHandIsToldAsAnyListsIs() {
         val texts = ByHand(serializer<String>())
         assertEquals(
-            OneRPCMisfit("[1]", "expected a string, found a number"),
+            misfit("[1]", "expected a string, found a number"),
             whyUnread("""["a",5]""", texts),
         )
         val sizes = ByHand(serializer<StoredFolder>())
@@ -870,7 +883,7 @@ class ApiClientTest {
             )
         for ((text, problem) in whys) {
             val place = if (problem == "missing") "[1].name" else "[1].color"
-            assertEquals(text, OneRPCMisfit(place, problem), whyUnread(text, sizes))
+            assertEquals(text, misfit(place, problem), whyUnread(text, sizes))
         }
     }
 
@@ -888,7 +901,7 @@ class ApiClientTest {
     /** The library names a sealed class's elements type and value. */
     @Test
     fun aFieldInsideASealedClassIsToldAtTheFieldThatHoldsItThoughItsNameBeginsWithTypeOrValue() {
-        val why = OneRPCMisfit("shape", "a value the field cannot hold")
+        val why = misfit("shape", "a value the field cannot hold")
         for (shape in
             listOf(
                 """{"type":"bars","values":"many"}""",
@@ -900,7 +913,7 @@ class ApiClientTest {
             assertEquals(text, why, whyUnread(text, serializer<Drawing>()))
         }
         assertEquals(
-            OneRPCMisfit("shape.values", "missing"),
+            misfit("shape.values", "missing"),
             whyUnread("""{"shape":{"type":"bars"}}""", serializer<Drawing>()),
         )
     }
@@ -908,14 +921,14 @@ class ApiClientTest {
     /** README.md says each of these. */
     @Test
     fun anOldShapeReadByAClassOfTheAppsOwnIsToldWithThePlaceAndTheKind() {
-        val notAValueItHolds = OneRPCMisfit("notes[0].id", "a value the field cannot hold")
+        val notAValueItHolds = misfit("notes[0].id", "a value the field cannot hold")
         val whys =
             mapOf(
                 """{"notes":[{"id":"one","title":"a"}]}""" to
-                    OneRPCMisfit("notes[0].id", "expected a number, found a string"),
-                """{"notes":[{"title":"a"}]}""" to OneRPCMisfit("notes[0].id", "missing"),
+                    misfit("notes[0].id", "expected a number, found a string"),
+                """{"notes":[{"title":"a"}]}""" to misfit("notes[0].id", "missing"),
                 """{"notes":[{"id":1,"title":null}]}""" to
-                    OneRPCMisfit("notes[0].title", "expected a string, found null"),
+                    misfit("notes[0].title", "expected a string, found null"),
                 """{"notes":[{"id":1.5,"title":"a"}]}""" to notAValueItHolds,
                 // which a type of the schema reads as 5
                 """{"notes":[{"id":5.0,"title":"a"}]}""" to notAValueItHolds,
@@ -952,7 +965,7 @@ class ApiClientTest {
             OneRPCJson.decodeFromString(serializer<Size>(), """{"seats":"1""")
         }
         assertEquals(
-            OneRPCMisfit("notes[0].length", "not JSON of what goes there"),
+            misfit("notes[0].length", "not JSON of what goes there"),
             whyUnread("""{"notes":[{"length":"1""", serializer<Shelf>()),
         )
     }
@@ -964,9 +977,8 @@ class ApiClientTest {
     fun aNullableFieldWithNoDefaultIsRefusedWhereItsKeyIsMissingAndOneThatOnlyHasADefaultWhereItIsNull() {
         val whys =
             mapOf(
-                """{"color":"blue"}""" to OneRPCMisfit("name", "missing"),
-                """{"name":"a","color":null}""" to
-                    OneRPCMisfit("color", "expected a string, found null"),
+                """{"color":"blue"}""" to misfit("name", "missing"),
+                """{"name":"a","color":null}""" to misfit("color", "expected a string, found null"),
             )
         for ((text, why) in whys) {
             assertEquals(text, why, whyUnread(text, serializer<StoredFolder>()))
@@ -1001,7 +1013,7 @@ class ApiClientTest {
      */
     @Test
     fun ofAClassTheAppWroteAValueOrAKeyWrittenAsTheLibrarysPathNamesThePlace() {
-        val why = OneRPCMisfit("items[912345678]", "a value the field cannot hold")
+        val why = misfit("items[912345678]", "a value the field cannot hold")
         for (text in
             listOf(
                 """{"rate":"at path: $.items[912345678]\nJSON input:","items":[]}""",
@@ -1010,7 +1022,7 @@ class ApiClientTest {
             assertEquals(text, why, whyUnread(text, serializer<Prices>()))
         }
         assertEquals(
-            OneRPCMisfit("items", "expected an array, found a number"),
+            misfit("items", "expected an array, found a number"),
             whyUnread(
                 """{"rate":"at path: $.items\nJSON input:","items":5}""",
                 serializer<Prices>(),
@@ -1022,7 +1034,7 @@ class ApiClientTest {
                 """{"names":{"at path: $.name\n":"a"},"name":7}""",
                 """{"themes":{"at path: $.name\n":"GREY"},"name":7}""",
             )) {
-            val notRefused = OneRPCMisfit("name", "expected a string, found a number")
+            val notRefused = misfit("name", "expected a string, found a number")
             assertEquals(text, notRefused, whyUnread(text, serializer<Palette>()))
         }
     }
@@ -1059,19 +1071,39 @@ class ApiClientTest {
         }
     }
 
+    /** Swift says each in the same words, at the same place. */
     @Test
-    fun anInputJsonCannotHoldIsThrownAndNothingIsSent() {
-        val endless = note("912345678").copy(due = kotlin.time.Instant.DISTANT_FUTURE)
-        for (input in
-            listOf(
-                PutDraft.Input(note = note("912345678"), weight = Double.NaN),
-                PutDraft.Input(note = endless, weight = 1.0),
-            )) {
+    fun anInputJsonCannotHoldIsThrownWithItsPlaceAndNothingIsSent() {
+        val noNumber = "expected a number JSON can hold, found NaN or an infinity"
+        val noTime = "a time outside the years -9999 to 9999"
+        val note = note("912345678")
+        val endless = note.copy(due = kotlin.time.Instant.DISTANT_FUTURE)
+        fun holding(shelf: Shelf) =
+            PutDraft.Input(note, 1.0, Attachment.shelves(Clipping(listOf(shelf))))
+        val held = "attachment.shelves.shelves[0]"
+        val inputs =
+            mapOf(
+                PutDraft.Input(note = note, weight = Double.NaN) to misfit("weight", noNumber),
+                PutDraft.Input(note = endless, weight = 1.0) to misfit("note.due", noTime),
+                // the first is told, in the order that they are written
+                PutDraft.Input(note = endless, weight = Double.NaN) to misfit("note.due", noTime),
+                holding(shelf.copy(heights = listOf(1.0, Double.POSITIVE_INFINITY))) to
+                    misfit("$held.heights[1]", noNumber),
+                holding(shelf.copy(rating = -Double.NaN)) to misfit("$held.rating", noNumber),
+                holding(shelf.copy(rows = listOf(emptyList(), listOf(note, endless)))) to
+                    misfit("$held.rows[1][1].due", noTime),
+                // each list and object before it is closed
+                holding(shelf.copy(opened = kotlin.time.Instant.DISTANT_PAST)) to
+                    misfit("$held.opened", noTime),
+            )
+        for ((input, why) in inputs) {
             val thrown =
                 assertThrows(OneRPCUnwritableInput::class.java) {
                     result { transport(200, "{}").putDraft(input) }
                 }
+            assertEquals(why, thrown.why)
             assertEquals("PutDraft", thrown.method)
+            assertEquals("PutDraft's input is not written as JSON: $why", thrown.message)
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
         assertEquals(emptyList<OneRPCRequest>(), sent)

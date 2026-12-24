@@ -77,8 +77,11 @@ async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
 test("anAnswerAtTheBoundOfDepthIsReadAndADeeperOneIsRefused", async () => {
   const read = await listShelves(output(shelvesJSON(15, shelfJSON())));
   assert.deepEqual(
-    OneRPCJson.ListShelves.Output.write(read),
-    OneRPCJson.ListShelves.Output.write({ shelves: [shelves(15, shelf)], urlPath: "", marker: {}, markers: [] }),
+    OneRPCJson.ListShelves.Output.write(read, "the value"),
+    OneRPCJson.ListShelves.Output.write(
+      { shelves: [shelves(15, shelf)], urlPath: "", marker: {}, markers: [] },
+      "the value",
+    ),
   );
   const deeper = [
     output(shelvesJSON(15, shelfJSON({ rows: "[]" }))),
@@ -93,8 +96,8 @@ test("anAnswerAtTheBoundOfDepthIsReadAndADeeperOneIsRefused", async () => {
       );
     }
     assert.throws(
-      () => OneRPCJson.Board.read(body),
-      (error) => error instanceof OneRPCWireError && error.message === tooDeep,
+      () => OneRPCJson.Board.read(body, "the board"),
+      (error) => error instanceof OneRPCWireError && error.message === "the board: nested deeper than 64",
     );
   }
 });
@@ -116,11 +119,11 @@ test("aValueAtTheBoundOfDepthIsWrittenAndADeeperOneIsRefused", async () => {
     (error) => error instanceof OneRPCUnwritableInput && error.why === tooDeep,
   );
   assert.equal(sent.length, 1);
-  const written = OneRPCJson.Board.write({ first: good, all: [], slots: [] });
-  assert.equal(OneRPCJson.Board.write(OneRPCJson.Board.read(written)), written);
+  const written = OneRPCJson.Board.write({ first: good, all: [], slots: [] }, "the value");
+  assert.equal(OneRPCJson.Board.write(OneRPCJson.Board.read(written, "the text"), "the value"), written);
   assert.throws(
-    () => OneRPCJson.Board.write({ first: bad, all: [], slots: [] }),
-    (error) => error instanceof OneRPCWireError && error.message === tooDeep,
+    () => OneRPCJson.Board.write({ first: bad, all: [], slots: [] }, "the board"),
+    (error) => error instanceof OneRPCWireError && error.message === "the board: nested deeper than 64",
   );
 });
 

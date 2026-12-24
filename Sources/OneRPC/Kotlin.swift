@@ -232,14 +232,14 @@ private func declaration(of choice: Choice, visibility: String) -> String {
     \(elements)            }
 
             override fun serialize(encoder: Encoder, value: \(name)) {
-                encoder.encodeStructure(descriptor) {
+                encoder.ofJson().encodeStructure(descriptor) {
                     when (value) {
     \(written)                }
                 }
             }
 
             override fun deserialize(decoder: Decoder): \(name) =
-                decoder.decodeStructure(descriptor) {
+                decoder.ofJson().decodeStructure(descriptor) {
                     var read: \(name)? = null
                     var first = CompositeDecoder.DECODE_DONE
                     var hasAnother = false

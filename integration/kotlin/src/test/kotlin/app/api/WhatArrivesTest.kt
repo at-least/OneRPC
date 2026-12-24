@@ -13,6 +13,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Why a method's body does not fit. */
+internal fun misfit(place: String?, problem: String) = OneRPCMisfit(place, problem, "the body")
+
 /** An answer to an app, as deep and as large as a stranger makes it. */
 class WhatArrivesTest {
     private class Answering(private val body: String, private val status: Int) :
@@ -107,7 +110,7 @@ class WhatArrivesTest {
                     assertThrows(OneRPCUnreadableAnswer::class.java) {
                         onTheSmallestStack { listShelves(body, status) }
                     }
-                assertEquals(OneRPCMisfit(null, "nested deeper than 64"), thrown.why)
+                assertEquals(misfit(null, "nested deeper than 64"), thrown.why)
                 assertEquals("the body: nested deeper than 64", "${thrown.why}")
             }
         }
@@ -128,8 +131,9 @@ class WhatArrivesTest {
             assertThrows(OneRPCUnwritableInput::class.java) {
                 put(shelf(rows = listOf(listOf(note))))
             }
+        assertEquals(misfit(null, "nested deeper than 64"), thrown.why)
         assertEquals(
-            "PutDraft's input is not written as JSON: a Double in it is no number, a time is outside the years -9999 to 9999, or it is nested deeper than 64",
+            "PutDraft's input is not written as JSON: the body: nested deeper than 64",
             thrown.message,
         )
         assertEquals(1, transport.sent.size)
@@ -165,7 +169,7 @@ class WhatArrivesTest {
                     assertThrows(OneRPCUnreadableAnswer::class.java) { words(number) }
                 }
             assertEquals(
-                OneRPCMisfit(
+                misfit(
                     "shelves[0].notes[0].words",
                     "expected a whole number from -2^63 to 2^63 - 1, found another number",
                 ),

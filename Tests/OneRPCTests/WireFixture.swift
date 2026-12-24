@@ -575,7 +575,7 @@ struct WireFixture {
                   _ = try decoded(API.Catalog.self, noTime)
                   Issue.record("a catalog was read with no time")
               } catch {
-                  #expect(OneRPCWire.whyUnread(error, of: Data(noTime.utf8)).description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
+                  #expect(OneRPCWire.whyUnread(error, of: Data(noTime.utf8), nameOfTheWhole: "the catalog").description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
               }
               catalog.albums[0].rating = .nan
               #expect(throws: EncodingError.self) { try catalog.json() }
@@ -588,7 +588,7 @@ struct WireFixture {
           @Test func whatTheOthersWriteIsReadAsTheSameValue() throws {
               for (own, kotlins, typeScripts) in [\#(Self.writtenAlbums.map { "(\(Self.swiftRawString($0.swift)), \(Self.swiftRawString($0.kotlin)), \(Self.swiftRawString($0.typeScript)))" }.joined(separator: ", "))] {
                   for json in [own, kotlins, typeScripts] {
-                      #expect(try String(decoding: OneRPCWire.encoder.encode(decoded(API.Album.self, json)), as: UTF8.self) == own, "\(json)")
+                      #expect(try String(decoding: OneRPCWire.json(of: decoded(API.Album.self, json)), as: UTF8.self) == own, "\(json)")
                   }
               }
           }

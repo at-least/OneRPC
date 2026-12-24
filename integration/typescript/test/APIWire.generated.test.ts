@@ -8,15 +8,15 @@ import type { Album, OneRPCType, Attachment } from "../src/API.generated.ts";
 
 /** Each text is read as value. */
 function reads<T>(type: OneRPCType<T>, texts: readonly string[], value: T): void {
-  for (const json of texts) assert.equal(type.write(type.read(json)), type.write(value), json);
+  for (const json of texts) assert.equal(type.write(type.read(json, "the text"), "the value"), type.write(value, "the value"), json);
 }
 
 function refuses<T>(type: OneRPCType<T>, texts: readonly string[]): void {
-  for (const json of texts) assert.throws(() => type.read(json), OneRPCWireError, json);
+  for (const json of texts) assert.throws(() => type.read(json, "the text"), OneRPCWireError, json);
 }
 
 function roundTrips<T>(type: OneRPCType<T>, json: string): void {
-  assert.deepEqual(JSON.parse(type.write(type.read(json))), JSON.parse(json));
+  assert.deepEqual(JSON.parse(type.write(type.read(json, "the text"), "the value")), JSON.parse(json));
 }
 
 // The names and types are the schema's: each sample has a value of its own in each field.
@@ -138,20 +138,20 @@ test("aNumberIsReadInEachOfItsSpellingsAndNothingElseIs", () => {
 // JavaScript's number does not tell the whole numbers past 2^53 - 1 apart, so one is refused and not read as another.
 test("aWholeNumberPastWhatANumberHoldsIsRefusedReadAndWritten", () => {
   for (const largest of [Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER]) {
-    const json = OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: largest, marks: [] });
-    assert.equal(OneRPCJson.Note.read(json).words, largest);
+    const json = OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: largest, marks: [] }, "the value");
+    assert.equal(OneRPCJson.Note.read(json, "the text").words, largest);
   }
   const why = { message: "words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number" };
   for (const json of ["{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740993,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740993.0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9.007199254740993e15,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740992,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":-9007199254740992,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9223372036854775807,\"marks\":[]}"]) {
-    assert.throws(() => OneRPCJson.Note.read(json), why, json);
+    assert.throws(() => OneRPCJson.Note.read(json, "the text"), why, json);
   }
   // a whole number has one zero, which JSON may write -0
-  assert.ok(Object.is(OneRPCJson.Note.read("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":-0,\"marks\":[]}").words, 0));
+  assert.ok(Object.is(OneRPCJson.Note.read("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":-0,\"marks\":[]}", "the text").words, 0));
   for (const past of [Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, 5.5]) {
-    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: past, marks: [] }), why, String(past));
+    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: past, marks: [] }, "the value"), why, String(past));
   }
   for (const none of [NaN, Infinity]) {
-    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: none, marks: [] }), {
+    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: none, marks: [] }, "the value"), {
       message: "words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found NaN or an infinity",
     });
   }
@@ -159,7 +159,7 @@ test("aWholeNumberPastWhatANumberHoldsIsRefusedReadAndWritten", () => {
 
 test("aDoubleThatIsNoNumberIsNotWritten", () => {
   for (const none of [NaN, Infinity, -Infinity]) {
-    assert.throws(() => OneRPCJson.Shelf.write({ name: "", notes: [], weight: none, heights: [], rows: [], slots: [] }), {
+    assert.throws(() => OneRPCJson.Shelf.write({ name: "", notes: [], weight: none, heights: [], rows: [], slots: [] }, "the value"), {
       message: "weight: expected a number JSON can hold, found NaN or an infinity",
     });
   }
@@ -177,16 +177,16 @@ test("aNumberTooSmallIsZeroAndAKeyWrittenTwiceIsReadAtItsLast", () => {
 // A Date of JavaScript's holds whole milliseconds, and may be none.
 test("aTimeIsReadAndWrittenAsTheMillisecondsSince1970", () => {
   for (const milliseconds of [-377705116800000, -77901091200000, -62135769600000, -62135596800001, -62135596800000, -1, 0, 1, 71269749820, 1797326743123, 64092211200000, 253402300799999]) {
-    const json = OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: new Date(milliseconds) });
+    const json = OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: new Date(milliseconds) }, "the value");
     assert.ok(json.includes(`"due":${String(milliseconds)}`), json);
-    assert.equal(OneRPCJson.Note.read(json).due?.getTime(), milliseconds);
+    assert.equal(OneRPCJson.Note.read(json, "the text").due?.getTime(), milliseconds);
   }
   for (const milliseconds of [-377705116800001, 253402300800000, 8.64e15, NaN]) {
-    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: new Date(milliseconds) }), {
+    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: new Date(milliseconds) }, "the value"), {
       message: "due: a time outside the years -9999 to 9999",
     });
   }
-  assert.ok(!OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [] }).includes("due"));
+  assert.ok(!OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [] }, "the value").includes("due"));
 });
 
 // A document is read from the bytes its Swift server writes, where no value is no key.
@@ -197,7 +197,7 @@ test("aDocumentIsReadFromTheBytesSwiftWrites", () => {
   ];
   const json = "{\"albums\":[{\"isReissue\":true,\"isrc\":\"TWA471200001\",\"rating\":4.1,\"released\":1796976000123,\"title\":\"AC/DC\"},{\"isReissue\":false,\"rating\":0.1,\"title\":\"\"}],\"title\":\"rock/live\",\"updated\":1796976001456}";
   reads(OneRPCJson.Catalog, [json], { updated: new Date(1796976001456), title: "rock/live", albums });
-  const read = OneRPCJson.Catalog.read(json);
+  const read = OneRPCJson.Catalog.read(json, "the text");
   assert.equal(read.updated.getTime(), 1796976001456);
   assert.equal(read.cover, undefined);
   assert.equal(read.albums[1]?.released, undefined);
@@ -206,7 +206,7 @@ test("aDocumentIsReadFromTheBytesSwiftWrites", () => {
     ["\"2026-12-15T09:25:43.123Z\"", "a string"],
     ["1796976001456.5", "another number"],
   ] as const) {
-    assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`), {
+    assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`, "the text"), {
       message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found ${found}`,
     });
   }
@@ -216,7 +216,7 @@ test("aDocumentIsReadFromTheBytesSwiftWrites", () => {
 test("whatTheOthersWriteIsReadAsTheSameValue", () => {
   for (const [own, swifts, kotlins] of [["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":-0,\"isReissue\":true,\"released\":-377705116800000}", "{\"isReissue\":true,\"rating\":-0,\"released\":-377705116800000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":-0.0,\"isReissue\":true,\"released\":-377705116800000}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1,\"isReissue\":true,\"released\":-77901091200000}", "{\"isReissue\":true,\"rating\":1,\"released\":-77901091200000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1.0,\"isReissue\":true,\"released\":-77901091200000}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":10000000,\"isReissue\":true,\"released\":-62135769600000}", "{\"isReissue\":true,\"rating\":10000000,\"released\":-62135769600000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1.0E7,\"isReissue\":true,\"released\":-62135769600000}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":10000000000000000,\"isReissue\":true,\"released\":-62135596800001}", "{\"isReissue\":true,\"rating\":1e+16,\"released\":-62135596800001,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1.0E16,\"isReissue\":true,\"released\":-62135596800001}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":0.00001,\"isReissue\":true,\"released\":-62135596800000}", "{\"isReissue\":true,\"rating\":1e-05,\"released\":-62135596800000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1.0E-5,\"isReissue\":true,\"released\":-62135596800000}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":0.3333333333333333,\"isReissue\":true,\"released\":-1}", "{\"isReissue\":true,\"rating\":0.3333333333333333,\"released\":-1,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":0.3333333333333333,\"isReissue\":true,\"released\":-1}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1.7976931348623157e+308,\"isReissue\":true,\"released\":0}", "{\"isReissue\":true,\"rating\":1.7976931348623157e+308,\"released\":0,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1.7976931348623157E308,\"isReissue\":true,\"released\":0}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":0.30000000000000004,\"isReissue\":true,\"released\":1}", "{\"isReissue\":true,\"rating\":0.30000000000000004,\"released\":1,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":0.30000000000000004,\"isReissue\":true,\"released\":1}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":0.1,\"isReissue\":true,\"released\":71269749820}", "{\"isReissue\":true,\"rating\":0.1,\"released\":71269749820,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":0.1,\"isReissue\":true,\"released\":71269749820}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":100,\"isReissue\":true,\"released\":1797326743123}", "{\"isReissue\":true,\"rating\":100,\"released\":1797326743123,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":100.0,\"isReissue\":true,\"released\":1797326743123}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1e+22,\"isReissue\":true,\"released\":64092211200000}", "{\"isReissue\":true,\"rating\":1e+22,\"released\":64092211200000,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":1.0E22,\"isReissue\":true,\"released\":64092211200000}"], ["{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":-2.5,\"isReissue\":true,\"released\":253402300799999}", "{\"isReissue\":true,\"rating\":-2.5,\"released\":253402300799999,\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\"}", "{\"title\":\"\\u0001\\b\\t\\n\\f\\r\\u001f\\\"/\\\\<&>'éé ﻿😀$\",\"rating\":-2.5,\"isReissue\":true,\"released\":253402300799999}"]] as const) {
     for (const json of [own, swifts, kotlins]) {
-      assert.equal(OneRPCJson.Album.write(OneRPCJson.Album.read(json)), own, json);
+      assert.equal(OneRPCJson.Album.write(OneRPCJson.Album.read(json, "the text"), "the value"), own, json);
     }
   }
 });
@@ -225,10 +225,10 @@ test("whatTheOthersWriteIsReadAsTheSameValue", () => {
 // skipped as in a struct, and is no case.
 test("anEnumOfStructsIsReadAndWrittenByItsCasesName", () => {
   const board = { first: { kind: "link", value: { url: "u" } }, all: [], slots: [undefined] } as const;
-  assert.equal(OneRPCJson.Board.write(board), "{\"first\":{\"link\":{\"url\":\"u\"}},\"all\":[],\"slots\":[null]}");
+  assert.equal(OneRPCJson.Board.write(board, "the value"), "{\"first\":{\"link\":{\"url\":\"u\"}},\"all\":[],\"slots\":[null]}");
   reads(OneRPCJson.Board, ["{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"slate\":{\"url\":\"v\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"slate\":null,\"link\":{\"url\":\"u\",\"title\":\"t\"}},\"slots\":[]}"], { ...board, slots: [] });
   refuses(OneRPCJson.Board, ["{\"all\":[],\"first\":{},\"slots\":[]}", "{\"all\":[],\"first\":null,\"slots\":[]}", "{\"all\":[],\"first\":[],\"slots\":[]}", "{\"all\":[],\"first\":5,\"slots\":[]}", "{\"all\":[],\"first\":\"link\",\"slots\":[]}", "{\"all\":[],\"first\":{\"slate\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":null},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":\"u\"},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{}},\"slots\":[]}", "{\"all\":[],\"first\":{\"Link\":{\"url\":\"u\"}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":{\"width\":1}},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":null},\"slots\":[]}", "{\"all\":[],\"first\":{\"link\":{\"url\":\"u\"},\"photo\":5},\"slots\":[]}", "{\"all\":[],\"first\":{\"photo\":{\"url\":\"u\"}},\"slots\":[]}"]);
-  const photo = OneRPCJson.Board.read("{\"all\":[],\"first\":{\"photo\":{\"width\":1,\"taken\":2000}},\"slots\":[]}").first;
+  const photo = OneRPCJson.Board.read("{\"all\":[],\"first\":{\"photo\":{\"width\":1,\"taken\":2000}},\"slots\":[]}", "the text").first;
   assert.equal(taken(photo)?.getTime(), 2000);
 });
 
@@ -254,20 +254,20 @@ function taken(attachment: Attachment): Date | undefined {
 // A list says which of its items is not written.
 test("aListIsWrittenItemByItem", () => {
   const board = { first: { kind: "link", value: { url: "" } }, all: [] } as const;
-  const json = OneRPCJson.Board.write({ ...board, slots: [undefined, undefined] });
+  const json = OneRPCJson.Board.write({ ...board, slots: [undefined, undefined] }, "the value");
   assert.equal(json, "{\"first\":{\"link\":{\"url\":\"\"}},\"all\":[],\"slots\":[null,null]}");
-  assert.deepEqual(OneRPCJson.Board.read(json).slots, [undefined, undefined]);
+  assert.deepEqual(OneRPCJson.Board.read(json, "the text").slots, [undefined, undefined]);
   const photo: Attachment = { kind: "photo", value: { width: 0.5 } };
-  assert.throws(() => OneRPCJson.Board.write({ ...board, slots: [undefined, photo] }), {
+  assert.throws(() => OneRPCJson.Board.write({ ...board, slots: [undefined, photo] }, "the value"), {
     message: /^slots\[1\]\.photo\.width: expected a whole number/,
   });
   const shelf = { name: "", notes: [], weight: 0, heights: [], rows: [], slots: [] };
   const origin = { app: "web", others: [], reason: { word: "val" } } as const;
   for (const [place, unset] of [
-    ["slots", (): string => OneRPCJson.Board.write({ ...board, slots: new Array<Attachment | undefined>(1) })],
-    ["all", (): string => OneRPCJson.Board.write({ ...board, all: new Array<Attachment>(1), slots: [] })],
-    ["labels", (): string => OneRPCJson.Shelf.write({ ...shelf, labels: new Array<string>(1) })],
-    ["others", (): string => OneRPCJson.Origin.write({ ...origin, others: new Array<NoteApp>(1) })],
+    ["slots", (): string => OneRPCJson.Board.write({ ...board, slots: new Array<Attachment | undefined>(1) }, "the value")],
+    ["all", (): string => OneRPCJson.Board.write({ ...board, all: new Array<Attachment>(1), slots: [] }, "the value")],
+    ["labels", (): string => OneRPCJson.Shelf.write({ ...shelf, labels: new Array<string>(1) }, "the value")],
+    ["others", (): string => OneRPCJson.Origin.write({ ...origin, others: new Array<NoteApp>(1) }, "the value")],
   ] as const) {
     assert.throws(unset, { message: `${place}[0]: an item never set` });
   }
@@ -285,35 +285,35 @@ test("theNamesEveryObjectHasAreTheOnesGenerateRefuses", () => {
 
 test("aKeyEveryObjectHasIsReadWhereTheBodyHoldsIt", () => {
   const json = "{\"toString\":\"t\",\"held\":{\"valueOf\":{}}}";
-  assert.deepEqual(OneRPCJson.Inherited.read(json), {
+  assert.deepEqual(OneRPCJson.Inherited.read(json, "the text"), {
     text: "t",
     maker: undefined,
     held: { kind: "valueOf", value: {} },
     reserved: undefined,
   });
-  assert.throws(() => OneRPCJson.Inherited.read("{\"held\":{\"valueOf\":{}}}"), { message: "toString: missing" });
+  assert.throws(() => OneRPCJson.Inherited.read("{\"held\":{\"valueOf\":{}}}", "the text"), { message: "toString: missing" });
 });
 
 // A value this build does not know is kept and written back as it came.
 test("aKnownValueIsItsTextAndAnUnknownOneIsKept", () => {
   const json = "{\"app\":\"Paper 筆記\",\"others\":[\"notes\",\"web\"],\"last\":\"desk\",\"reason\":{\"word\":\"default\"}}";
-  assert.deepEqual(OneRPCJson.Origin.read(json), {
+  assert.deepEqual(OneRPCJson.Origin.read(json, "the text"), {
     app: "Paper 筆記",
     others: ["notes", "web"],
     last: "desk",
     reason: { word: "default" },
   });
-  assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(json)), json);
+  assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(json, "the text"), "the value"), json);
   const later = "{\"app\":\"slate\",\"others\":[\"notes\",\"slate\"],\"last\":\"slate\",\"reason\":{\"word\":\"toString\"}}";
-  assert.deepEqual(OneRPCJson.Origin.read(later), {
+  assert.deepEqual(OneRPCJson.Origin.read(later, "the text"), {
     app: { unknown: "slate" },
     others: ["notes", { unknown: "slate" }],
     last: { unknown: "slate" },
     reason: { word: { unknown: "toString" } },
   });
-  assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(later)), later);
+  assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(later, "the text"), "the value"), later);
   const quoted = "{\"app\":\"a\\\"b\\\\\",\"others\":[],\"reason\":{\"word\":\"\"}}";
-  assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(quoted)), quoted);
+  assert.equal(OneRPCJson.Origin.write(OneRPCJson.Origin.read(quoted, "the text"), "the value"), quoted);
   assert.deepEqual(NoteApp.known, ["notes", "Paper 筆記", "web", "desk"]);
   assert.deepEqual(Word.known, ["default", "in", "is", "init", "val", "hashCode", "hashValue", "serializer", "listOf"]);
   refuses(OneRPCJson.Origin, ["{\"app\":1,\"others\":[],\"reason\":{\"word\":\"\"}}", "{\"app\":\"notes\",\"others\":[null],\"reason\":{\"word\":\"\"}}"]);

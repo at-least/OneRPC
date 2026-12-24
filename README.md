@@ -251,10 +251,10 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
     of twenty structs with twenty fields each, written at about 50 levels, overflows 512 KB. A tree that callers make
     deeper one request at a time, as answers to answers, is bounded by the handler that adds to it.
   - A JSON that a project reads or writes itself is counted by TypeScript's `OneRPCJson`, and in Swift by
-    `OneRPCWire.whyCostly(json:)` ([Texts a stranger sent](#texts-a-stranger-sent)) and `OneRPCWire.json(of:)`.
-    `OneRPCWire.encoder` counts nothing, and neither do Kotlin's `OneRPCJson.encodeToString` and
-    `OneRPCJson.decodeFromString`: what the first two write may be refused where it is read, and in Kotlin a text or a
-    value nested past the thread's stack is a `StackOverflowError`, which is no `Exception`.
+    `OneRPCWire.whyCostly(json:)` ([Texts a stranger sent](#texts-a-stranger-sent)) and `OneRPCWire.json(of:)`. Kotlin's
+    `OneRPCJson.encodeToString` and `OneRPCJson.decodeFromString` count nothing: what the first writes may be refused
+    where it is read, and a text or a value nested past the thread's stack is a `StackOverflowError`, which is no
+    `Exception`.
 - Swift reads no body with a key of more than 30 combining marks in a row, those written as escapes too, whether or not
   the schema names it: `the body: a key with more than 30 combining marks in a row`. No writing has more, and Foundation
   takes the square of their number to look such a key up. A value may hold any number of them, but a known value
@@ -290,7 +290,8 @@ read as no time; a body that lacks a `Date` is not read. Every Kotlin file start
   Swift's `Date.distantPast` and `Date.distantFuture` are inside, and Kotlin's `DISTANT_PAST` and `DISTANT_FUTURE`
   outside; no time is nil, not one of these. A database may hold less: PostgreSQL's times start at 4713 BC.
 - The generated types read and write the number themselves, so the client's and the server's coders need no date
-  strategy, and a coder of the app's own (a cache on disk) reads and writes the same whatever its date strategy.
+  strategy, and in Swift a coder of the app's own (a cache on disk) reads and writes the same whatever its date
+  strategy. Kotlin's types are read and written as JSON alone, by `OneRPCJson` ([The app's own JSON](#the-apps-own-json)).
 - A time the app made is written as the nearest millisecond by both: a Swift `Date` holds seconds as a `Double`, a hair
   under some whole milliseconds, so dropping what is finer would write the millisecond before. So a time the app made is
   not equal to the same time read back, and one it compares later is the one the server answered.
@@ -456,7 +457,7 @@ It is read with no function of its own, in Swift and in Kotlin. Swift first asks
 numbers spelled at length:
 
 ```swift
-if let why = OneRPCWire.whyCostly(json: bytes) {
+if let why = OneRPCWire.whyCostly(json: bytes, nameOfTheWhole: "the file catalog.json") {
   log("the catalog is not read: \(why)")
   return nil
 }
@@ -467,9 +468,9 @@ let catalog = try JSONDecoder().decode(API.Catalog.self, from: bytes)
 val catalog = OneRPCJson.decodeFromString(serializer<Catalog>(), text)
 ```
 
-Why a document was not read is told by `OneRPCWire.whyUnread(error, of: bytes)` in Swift and by
-`oneRPCWhyUnread(error, text, serializer)` in Kotlin. A log takes that and never the caught error's own message, which
-may hold the JSON that was read ([The app's own JSON](#the-apps-own-json)).
+Why a document was not read is told by `OneRPCWire.whyUnread(error, of: bytes, nameOfTheWhole: "the file catalog.json")`
+in Swift and by `oneRPCWhyUnread(error, text, serializer, "the file catalog.json")` in Kotlin. A log takes that and never
+the caught error's own message, which may hold the JSON that was read ([The app's own JSON](#the-apps-own-json)).
 
 An app skips a key it does not know, and does not read a document that lacks a field of its schema's. Kotlin only
 reads a document: it sorts no keys, so its bytes are others. So are those TypeScript writes, in the schema's order.
@@ -693,11 +694,11 @@ let output = try await Session(server: server, token: token).putNote(API.PutNote
   has no field has a function that returns nothing, and reads any JSON object as its answer. No `Input` or `Output` is
   generated for either.
 
-Where no server answered over HTTP, what `send` does decides the error the caller gets:
+Where `send` has no answer to return, what it does decides the error the caller gets:
 
-- No answer came (offline, a timeout, the app's own transport that found the device locked), or one that is not HTTP's,
-  with no status: `send` throws the app's own error. In Swift the call throws `.sendFailed` with it, and in Kotlin that
-  error as it is.
+- No answer came (offline, a timeout, the app's own transport that found the device locked), one came that is not HTTP's,
+  with no status, or one that `send` would not read, as one of more bytes than it takes: `send` throws the app's own
+  error. In Swift the call throws `.sendFailed` with it, and in Kotlin that error as it is.
 - `send` returns a `OneRPCResponse` only for a status and a body a server answered. One made up in its place, a 502 with
   an empty body, is read as a server's answer: the call throws `.unreadableAnswer`, in Kotlin `OneRPCUnreadableAnswer`,
   which hides the reason `send` knew.
@@ -714,8 +715,8 @@ name. In Kotlin each is a `OneRPCCallException`, but what `send` threw, which is
 
 | Swift | Kotlin | When |
 | --- | --- | --- |
-| `.unwritableInput` | `OneRPCUnwritableInput` | the input is one JSON cannot hold, or nests too deep ([Required](#required)); nothing is sent |
-| `.sendFailed` | what `send` threw | `send` threw; the server may have run the method, as a timeout comes after the request reached it too |
+| `.unwritableInput` | `OneRPCUnwritableInput` | the input is one JSON cannot hold, or nests too deep ([Required](#required)); `why` says which, and the field where one is known; nothing is sent |
+| `.sendFailed` | what `send` threw | `send` threw; the server may have run the method, as a timeout comes after the request reached it too, and so does an answer that `send` would not read, as one of more bytes than it takes |
 | `.refused` | `OneRPCRefused` | the server answered another status than 200: the error has the status and the schema's error body |
 | `.unreadableAnswer` | `OneRPCUnreadableAnswer` | the body is not JSON of what its status says it holds, or nests too deep ([Required](#required)); in Swift also one that has a known value with more than 30 combining marks in a row, or that `whyCostly(json:)` refuses for something else ([Texts a stranger sent](#texts-a-stranger-sent)) |
 
@@ -731,7 +732,7 @@ do {
   is the same in every API.
 - A JSON object another machine answered with (a proxy's 502) lacks the error body's fields and is `.unreadableAnswer`,
   and so is the `{}` that `oneRPCAnswer` gives for an error body JSON cannot hold.
-- The `why` of `.unwritableInput`, `.unreadableAnswer` and Kotlin's `OneRPCUnreadableAnswer` is a `OneRPCMisfit`
+- The `why` of each unwritable input and each unreadable answer, in Swift and in Kotlin, is a `OneRPCMisfit`
   ([Why a body does not fit](#why-a-body-does-not-fit)).
 - An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
   a body that is not read, nor of an input. The body itself is the error's `response`, for the app to read; a
@@ -741,14 +742,17 @@ do {
 
 ### The app's own JSON
 
-An app that reads JSON itself, a document or what it stored, learns why one was not read as a `OneRPCMisfit`
-([Why a body does not fit](#why-a-body-does-not-fit)), the same that a call's unreadable answer gives for that body, but
-of one that a call refuses before it reads it: one that nests too deep ([Required](#required)) and, in Swift, whatever
-`whyCostly(json:)` refuses ([Texts a stranger sent](#texts-a-stranger-sent)). A Swift app asks `whyCostly(json:)` first,
-which gives the `OneRPCMisfit` that the call would. Of another body it is made of the error caught and the JSON that was
-read: `OneRPCWire.whyUnread(error, of: bytes)` in Swift, and in Kotlin `oneRPCWhyUnread(error, text, serializer)`, with
-the serializer the text was read with. The caught error's own message may hold the JSON, a phone or a token in it, so a
-log takes the misfit and never the message, nor the error itself, which prints it:
+An app that reads JSON itself, a document or what it stored, learns why one was not read as a `OneRPCMisfit` ([Why a
+body does not fit](#why-a-body-does-not-fit)). It says what a call's unreadable answer says of that body, by the name
+that the app gives in place of `the body`. It is another for a body that a call refuses before it reads it: one that
+nests too deep ([Required](#required)) and, in Swift, whatever `whyCostly(json:)` refuses ([Texts a stranger
+sent](#texts-a-stranger-sent)). A Swift app asks `whyCostly(json:)` first, which gives the reason that the call would.
+For a body that `whyCostly(json:)` does not refuse, the misfit is made of the error caught and the JSON that was read:
+by `OneRPCWire.whyUnread(error, of: bytes, nameOfTheWhole:)` in Swift, and in Kotlin by `oneRPCWhyUnread(error, text,
+serializer, nameOfTheWhole)`, with the serializer the text was read with. The last argument is what the app calls the
+JSON, `"the file catalog.json"`, which is printed where no place in it is known: `the file catalog.json: expected an
+object, found an array`. The caught error's own message may hold the JSON, a phone or a token in it, so a log takes the
+misfit and never the message, nor the error itself, which prints it:
 
 ```kotlin
 val serializer = serializer<Catalog>()
@@ -756,7 +760,8 @@ val catalog =
   try {
     OneRPCJson.decodeFromString(serializer, text)
   } catch (error: IllegalArgumentException) {
-    log("the catalog is not read: ${oneRPCWhyUnread(error, text, serializer)}")
+    val why = oneRPCWhyUnread(error, text, serializer, "the file catalog.json")
+    log("the catalog is not read: $why")
     null
   }
 ```
@@ -774,14 +779,22 @@ class's serializer:
 ```kotlin
 @Serializable data class StoredNotes(val notes: List<StoredNote>)
 
-@Serializable data class StoredNote(val id: Long, val title: String, val due: Long? = null)
+@Serializable
+data class StoredNote(
+  val id: Long,
+  val title: String,
+  @Serializable(with = OneRPCTimeSerializer::class) val due: Instant? = null,
+)
 ```
+
+A time, a `kotlin.time.Instant`, is written with `OneRPCTimeSerializer`, as here: it is then read, written and refused as
+a time of the schema is ([Time](#time)).
 
 Of `{"notes":[{"id":"one","title":"a"}]}`, `oneRPCWhyUnread` with `serializer<StoredNotes>()` then says `notes[0].id:
 expected a number, found a string`. A field whose key may be missing or null is nullable and has a default, as `due`:
 without the default a missing key is refused, and a null is refused where the type is not nullable. A key the class does
-not name is skipped, whatever kind of value stands under it. A number in quotes is read as the number, and `5.0` is
-refused at a `Long`, both unlike in a type of the schema.
+not name is skipped, whatever kind of value stands under it. At a `Long`, a number in quotes is read as the number and
+`5.0` is refused, both unlike in a type of the schema.
 
 Of a text that ends inside a number in quotes at a `Long` or an `Int` of such a class, as `{"notes":[{"id":"1`,
 kotlinx.serialization (seen at 1.11.0 and 1.13.0) throws a `StringIndexOutOfBoundsException`, which is no
@@ -794,24 +807,30 @@ range, `expected a number, found a string`. Where the library reads the text and
 value the field cannot hold`, as:
 
 - of a number its field cannot hold, and of a string of several characters at a `Char`
-- of a value an enum class does not know, which has no place either: `the body: a value the field cannot hold`
+- of a value an enum class does not know, which has no place either: `the file catalog.json: a value
+  the field cannot hold`
 - of a value inside a `Map`, a key missing there too, at the field that holds the `Map`: `tracks: a value the field
-  cannot hold`, or `the body` where the text itself was read as a `Map`. A number, a boolean or a time of a type of the
-  schema, as one in a `Map<String, Album>`, is told with the kind found, at that field too
+  cannot hold`, or with no place where the text itself was read as a `Map`. A number, a boolean or a time of a type of
+  the schema, as one in a `Map<String, Album>`, is told with the kind found, at that field too
 - of a sealed class or a value inside one, at the field that holds the class. Neither that place nor a kind told there
   is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, so the place is
   wrong, as above, and the kind is that of what stands at the wrong place
 
-The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, which does not count how deep
-a value nests, `json(of:)`, which gives what the encoder writes of a value and throws an `EncodingError` for one whose
-JSON `whyCostly(json:)` refuses, what makes a `OneRPCMisfit` of an error of reading or writing a body (`whyUnread(error,
-of: body)`, `whyUnwritten(error)`), what tells a text or a JSON that is not to be compared or decoded (`whyCostly`,
-under [Texts a stranger sent](#texts-a-stranger-sent)), and `Nothing`, what a body with no field is read as. `whyUnread`
-reads the kind of what was found from `body` itself, at the place the error names, as a `JSONDecoder` with no setting
-reads it: given an error of another body, or of a decoder set to read other keys than the body's
-(`convertFromSnakeCase`) or more than JSON (`allowsJSON5`), it says what goes there alone, `firstName: expected a
-string`. `OneRPCWire.json(of:)` writes the JSON a call sends, so a project may store its own JSON with it, and a change
-of how it writes is a change of the wire.
+Kotlin's types are for `OneRPCJson` alone. Another `Json` is not refused, and what it writes and reads is by its own
+settings, which may not be the wire's. In any other format of kotlinx.serialization (a binary one, a `Bundle`) a
+number, a boolean, a time and an enum of structs of the schema are refused, at the write as at the read, with a
+`SerializationException` that names the format's class: `a type of OneRPC's is written and read as JSON alone, and … is
+of another format: use OneRPCJson`. A store of another format is given the text that `OneRPCJson.encodeToString` writes.
+
+The Swift file also declares `OneRPCWire`, which the server's file uses too: `json(of:)`, which gives a value's JSON and
+throws an `EncodingError` for one whose JSON `whyCostly(json:)` refuses, what makes a `OneRPCMisfit` of an error of
+reading or writing a JSON (`whyUnread(error, of: body, nameOfTheWhole:)`, `whyUnwritten(error, nameOfTheWhole:)`), what
+tells a text or a JSON that is not to be compared or decoded (`whyCostly`, under [Texts a stranger
+sent](#texts-a-stranger-sent)), and `Nothing`, what a body with no field is read as. `whyUnread` reads the kind of what
+was found from `body` itself, at the place the error names, as a `JSONDecoder` with no setting reads it: given an error
+of another body, or of a decoder set to read other keys than the body's (`convertFromSnakeCase`) or more than JSON
+(`allowsJSON5`), it says what goes there alone, `firstName: expected a string`. `OneRPCWire.json(of:)` writes the JSON a
+call sends, so a project may store its own JSON with it, and a change of how it writes is a change of the wire.
 
 ## TypeScript
 
@@ -873,10 +892,11 @@ export async function keep(note: Note, token: string): Promise<string> {
   there, `note.due: a time outside the years -9999 to 9999`, and what `send` threw as it is. Printed or given to
   `JSON.stringify`, none shows the answer's body or the error body, which may hold a token or a phone; nor does a
   request its body.
-- `OneRPCJson` reads and writes each struct and each method's input and output as text, for a document or a cache of
-  the app's own: `OneRPCJson.Catalog.read(text)`, `OneRPCJson.Note.write(note)`,
-  `OneRPCJson.PutNote.Input.write(input)`. They throw `OneRPCWireError`. `JSON.stringify` of a value is not the API's
-  JSON.
+- `OneRPCJson` reads and writes each struct and each method's input and output as text, for a document or a cache of the
+  app's own: `OneRPCJson.Catalog.read(text, "the stored catalog")`, `OneRPCJson.Note.write(note, "the note")`,
+  `OneRPCJson.PutNote.Input.write(input, "the draft")`. They throw `OneRPCWireError`. The last argument is what the app
+  calls the whole text or value, which the error's message has where the fault is of no field: `the stored catalog: not
+  JSON`. `JSON.stringify` of a value is not the API's JSON.
 - It parses with the engine's `JSON.parse`, which hides two things that no server of OneRPC's writes. A number too small
   for a `Double`, `1e-400`, is read as 0, where Swift and Kotlin refuse it. A key written twice is read at its last, as
   Kotlin reads a struct's field; Swift reads its first, and so does Kotlin for the case of an enum of structs.
@@ -1007,14 +1027,17 @@ rule:
   as it was sent. A generated struct is `Hashable`, so `==` of two inputs, and a `Set` or a `Dictionary` of them,
   compares or hashes each `String` in them: ask of each of those first.
 - `OneRPCWire.whyCostly(json:)`, before a JSON besides a method's body is decoded, one in a `String` of an input or in a
-  header. It looks at the keys, at how deep the JSON nests, and of the values at the numbers alone, at how each is
-  spelled, and in a string at what follows a `\u`: it counts no marks there, so a string that is compared once it is
-  decoded is asked of `whyCostly(text:)`.
+  header. It looks at the keys and at how deep the JSON nests. Of a number it looks at how it is spelled, and of a string
+  that is a value only for a zero byte and at what follows a `\u`: it counts no marks there, so a string that is compared
+  once it is decoded is asked of `whyCostly(text:)`.
 
-Each gives nil where the work may go on, and else a `OneRPCMisfit` whose `problem` says why: of a text `more than 30
-combining marks in a row`, and of a JSON `a key with more than 30 combining marks in a row`, `nested deeper than 64`, `a
+Each also takes `nameOfTheWhole`, what the server calls the text or the JSON, `"the header alg"`. Each gives nil where
+the work may go on, and else a `OneRPCMisfit` whose `problem` says why: of a text `more than 30 combining marks in a
+row`, and of a JSON `a key with more than 30 combining marks in a row`, `nested deeper than 64`, `a
 number with an exponent and more than 100 characters` or, where it holds a zero byte or a `\u` with no four hex digits
-after it, `not JSON, or a number its field cannot hold`. Its `place` is nil, as the server knows where the text stood.
+after it, `not JSON, or a number its field cannot hold`. Its `place` is nil, and printed it begins with that name: `the
+header alg: more than 30 combining marks in a row`.
+
 Nil does not say that a text is JSON, which the decoder says. Nil is an answer only for a `JSONDecoder` whose
 `allowsJSON5` is false, as it is unless set: one that has it true reads keys in spellings JSON does not have, which
 `whyCostly(json:)` does not see.
@@ -1023,8 +1046,10 @@ A server that looks up a header's value and decodes a JSON it was sent in a fiel
 
 ```swift
 // client: a header's value; settings: a String of the input that holds a JSON
-guard OneRPCWire.whyCostly(text: client) == nil, OneRPCWire.whyCostly(json: settings) == nil else {
-  throw Refused.unreadable  // one case more of the server's own
+if let why = OneRPCWire.whyCostly(text: client, nameOfTheWhole: "the header client")
+  ?? OneRPCWire.whyCostly(json: settings, nameOfTheWhole: "the field settings")
+{
+  throw Refused.unreadable(why)  // one case more of the server's own
 }
 let limit = limits[client] ?? 10
 let read = try JSONDecoder().decode(Settings.self, from: Data(settings.utf8))
@@ -1056,36 +1081,41 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 
 ## Why a body does not fit
 
-A `OneRPCMisfit` says why a body does not fit the schema, to the server and to the app, in two parts that quote no value
-of the body. Printed, it is both: `note.title: expected a string, found a number`.
+A `OneRPCMisfit` says why a body does not fit the schema, to the server and to the app, in parts that quote no value of
+the body. Printed, it is the first two: `note.title: expected a string, found a number`, or where there is no place the
+third and the second: `the body: expected an object, found an array`.
 
 - `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
-  names the field fills it with `why.place`. It is nil, and printed `the body`, for a fault of the body itself (`the
-  body: expected an object, found an array`), for a key with too many combining marks, where the decoder gives no place,
-  for a body that nests too deep or has too long a number with an exponent, and of what `whyCostly` was asked.
+  names the field fills it with `why.place`. It is nil for a fault of the body itself, for a key with too many combining
+  marks, where the decoder gives no place, for a body that nests too deep or has too long a number with an exponent, and
+  of what `whyCostly` was asked.
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number found
   where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`,
   and one that nests too deep `nested deeper than 64`.
   Swift alone says `the body: a key with more than 30 combining marks in a row`, `the body: a number with an exponent
   and more than 100 characters`, and of a known value, at its place, `provider: more than 30 combining marks in a row`.
+- `nameOfTheWhole` is what the place is a field of: `the body` in a misfit of a call or of `oneRPCAnswer`, and what the
+  caller of `whyCostly`, `whyUnread`, `whyUnwritten` or Kotlin's `oneRPCWhyUnread` gave for a header's value, a document
+  or what the app stored. It is never a field's name.
 
 Foundation's decoder gives no place in `the body: not JSON, or a number its field cannot hold`, which is also a fraction
 for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.
 
 Kotlin and TypeScript say the same words, but for these. Both give a fraction for an `Int`, and a number its field
 cannot hold, their place and `found another number`. A body that is not JSON is `not JSON of what goes there` in Kotlin,
-at the field reached where there is one, and `expected JSON` in TypeScript; Kotlin's decoder reads a word with no quotes
-as a value, and tells one as `found something that is no JSON`, or as `a value the field cannot hold` where no kind can
-be told. Where a string, an array or an object goes, or a number or a boolean of a class the app wrote itself, Kotlin
-tells a value of another kind as `a value the field cannot hold` if its key, or one above it, is written twice; what
-stands where a number, a boolean or a time of the schema goes is told as of a key written once. In TypeScript a whole
-number is `a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`. A string with half of a
-character is told with its place, `name: a string with half of a character`, where Swift says `the body: not JSON, or a
-number its field cannot hold`. Of a value to write TypeScript says `an item never set` for a hole in an array and, where
-a string, a number or a boolean goes, `found no value` for `undefined` and `found a bigint` or the like, by the value's
-`typeof`. An enum of structs whose `kind` is none of its cases is `expected an object with one of the kinds (google,
-apple), found none of them`. TypeScript's `why` is one text of both parts.
+at the field reached where there is one, and `not JSON` in TypeScript; Kotlin's decoder reads a word with no quotes as a
+value, and tells one as `found something that is no JSON`, or as `a value the field cannot hold` where no kind can be
+told. Where a string, an array or an object goes, or a number or a boolean of a class the app wrote itself, Kotlin tells
+a value of another kind as `a value the field cannot hold` if its key, or one above it, is written twice; what stands
+where a number, a boolean or a time of the schema goes is told as of a key written once. In TypeScript a whole number is
+`a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`. A string with half of a character is
+told with its place, `name: a string with half of a character`, where Swift says `the body: not JSON, or a number its
+field cannot hold`. Of a value to write that is of another kind than goes there TypeScript says what it says of one it
+reads, but `a number JSON can hold` where a `Double` goes, and `found no value` for `undefined` and `found a bigint` or
+the like, by the value's `typeof`; for a number where a time goes it says `expected a Date, found a number`, and `an
+item never set` for a hole in an array. An enum of structs whose `kind` is none of its cases is `expected an object with
+one of the kinds (google, apple), found none of them`. TypeScript's `why` is one text of both parts.
 
 ## The generated files
 

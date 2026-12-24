@@ -1,8 +1,10 @@
 package app.readme
 
+import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 // Each Kotlin block of README.md stands in this file, as it is there but for its indentation, with
@@ -10,7 +12,12 @@ import org.junit.Test
 
 @Serializable data class StoredNotes(val notes: List<StoredNote>)
 
-@Serializable data class StoredNote(val id: Long, val title: String, val due: Long? = null)
+@Serializable
+data class StoredNote(
+    val id: Long,
+    val title: String,
+    @Serializable(with = OneRPCTimeSerializer::class) val due: Instant? = null,
+)
 
 class ReadmeTest {
     private val shown = mutableListOf<String>()
@@ -82,11 +89,30 @@ class ReadmeTest {
             try {
                 OneRPCJson.decodeFromString(serializer, text)
             } catch (error: IllegalArgumentException) {
-                log("the catalog is not read: ${oneRPCWhyUnread(error, text, serializer)}")
+                val why = oneRPCWhyUnread(error, text, serializer, "the file catalog.json")
+                log("the catalog is not read: $why")
                 null
             }
         assertEquals(null, catalog)
         val line = "the catalog is not read: albums[0].title: expected a string, found a number"
         assertEquals(listOf(line), shown)
+    }
+
+    @Test
+    fun aTimeInAClassOfTheAppsOwnIsReadAndWrittenAsOneOfTheSchemas() {
+        val text = """{"notes":[{"id":1,"title":"a","due":1796976000123},{"id":2,"title":"b"}]}"""
+        val due = Instant.fromEpochMilliseconds(1796976000123)
+        val stored = StoredNotes(listOf(StoredNote(1, "a", due), StoredNote(2, "b")))
+        assertEquals(stored, OneRPCJson.decodeFromString(serializer<StoredNotes>(), text))
+        assertEquals(text, OneRPCJson.encodeToString(serializer<StoredNotes>(), stored))
+        val bad = text.replace("1796976000123", "\"2026-12-15\"")
+        val thrown =
+            assertThrows(IllegalArgumentException::class.java) {
+                OneRPCJson.decodeFromString(serializer<StoredNotes>(), bad)
+            }
+        assertEquals(
+            "notes[0].due: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string",
+            "${oneRPCWhyUnread(thrown, bad, serializer<StoredNotes>(), "the stored notes")}",
+        )
     }
 }

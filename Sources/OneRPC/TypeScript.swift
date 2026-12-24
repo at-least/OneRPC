@@ -168,7 +168,8 @@ private func functions(of structure: Structure) -> [String] {
 
       """,
       """
-      function \(write)(): string {
+      function \(write)(value: \(name)): string {
+        write.object(value);
         return write.nothing();
       }
 
@@ -199,6 +200,7 @@ private func functions(of structure: Structure) -> [String] {
     """,
     """
     function \(write)(value: \(name)): string {
+      write.object(value);
     \(written)
     }
 
@@ -234,6 +236,7 @@ private func functions(of choice: Choice) -> [String] {
     """,
     """
     function \(name)$write(value: \(name)): string {
+      write.object(value);
       switch (value.kind) {
     \(writes)    default:
           throw write.noneOf([\(keys)]);
@@ -249,7 +252,7 @@ private func types(of schema: Schema) -> String {
     "oneRPCType<\(name)>(\(function(name, .read)), \(function(name, .write)))"
   }
   var out = """
-    /** Each type as JSON text, for a document, or a cache of the app's own: OneRPCJson.\(schema.errorBody).read(text). */
+    /** Each type as JSON text, for a document, or a cache of the app's own: OneRPCJson.\(schema.errorBody).read(text, "the stored text"). */
     export const OneRPCJson = {
 
     """

@@ -115,25 +115,30 @@ public struct OneRPCResponse: Hashable, Sendable {
   }
 }
 
-/// Why a body does not fit the schema. Neither part quotes a value of the body, which may be a secret.
+/// Why a body, or another JSON or text, does not fit what goes there. No part quotes a value of it, which may be a secret.
 public struct OneRPCMisfit: Hashable, Sendable {
-  /// The field, by the body's JSON keys: note.tags[1]; a known value with too many combining marks has its own too. Nil
-  /// when it is the body itself, and when no field is known: the body is not JSON, a key has too many combining marks, a
-  /// number is a fraction or past what its field holds, or the error is none of a coder's. Nil too of what
-  /// OneRPCWire.whyCostly was asked, a text or a JSON.
+  /// The field, by the JSON's keys: note.tags[1]; a known value with too many combining marks has its own too. Nil when it
+  /// is the whole itself, and when no field is known: the whole is not JSON, a key has too many combining marks, a number
+  /// is a fraction or past what its field holds, or the error is none of a coder's. Nil too of what OneRPCWire.whyCostly
+  /// was asked, a text or a JSON.
   public let place: String?
   /// What is wrong there, with no place in it: expected a string, found a number.
   public let problem: String
+  /// What the whole is that place is a field of: the body, where a method's is read or written, and else what the caller of
+  /// whyCostly, whyUnread or whyUnwritten calls it, as the header alg. It is there with a place and without one.
+  public let nameOfTheWhole: String
 
-  public init(place: String?, problem: String) {
+  public init(place: String?, problem: String, nameOfTheWhole: String) {
     self.place = place
     self.problem = problem
+    self.nameOfTheWhole = nameOfTheWhole
   }
 }
 
 extension OneRPCMisfit: CustomStringConvertible {
-  /// note.tags[1]: expected a string, found a number, or with no place, the body: expected an object, found an array.
-  public var description: String { "\(place ?? "the body"): \(problem)" }
+  /// note.tags[1]: expected a string, found a number, or with no place, the name of the whole: the body: expected an object,
+  /// found an array.
+  public var description: String { "\(place ?? nameOfTheWhole): \(problem)" }
 }
 
 /// Everything a method's client function throws.
@@ -141,7 +146,8 @@ public enum OneRPCCallError<Failure: Error>: Error {
   /// The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999) or one that
   /// OneRPCWire.json(of:) refuses as nested too deep; nothing was sent.
   case unwritableInput(method: String, why: OneRPCMisfit)
-  /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
+  /// What send threw. The server may have run the method: send may throw after the request reached it, for a timeout, or
+  /// for an answer that it would not read, as one of more bytes than it takes.
   case sendFailed(method: String, failure: Failure)
   /// The server answered with another status than 200 and the schema's error body.
   case refused(method: String, status: Int, error: OneRPCErrorBody)
@@ -159,7 +165,7 @@ extension OneRPCCallError: CustomStringConvertible {
   public var description: String {
     switch self {
     case .unwritableInput(let method, let why): "\(method)'s input is not written as JSON: \(why)"
-    case .sendFailed(let method, let failure): "\(method) got no answer: \(failure)"
+    case .sendFailed(let method, let failure): "\(method)'s send failed: \(failure)"
     case .refused(let method, let status, _): "\(method) was answered \(status)"
     case .unreadableAnswer(let method, let response, let why):
       "\(method)'s answer of status \(response.status) is not read: \(why)"
@@ -167,18 +173,18 @@ extension OneRPCCallError: CustomStringConvertible {
   }
 }
 
-/// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
-/// has no answer to return. Its requests are the Get and SignedOut methods', called before sign-in: they take no
-/// token. An API with no such method has it too, with no function.
+/// Sends one request, its verb, path and body, and returns the answer, whatever the status. send throws where it returns
+/// none: no answer came, or one came that it would not read, as one of more bytes than it takes. Its requests are the Get
+/// and SignedOut methods', called before sign-in: they take no token. An API with no such method has it too, with no function.
 public protocol OneRPCSignedOutTransport: Sendable {
   associatedtype Failure: Error
 
   func send(_ request: OneRPCRequest) async throws(Failure) -> OneRPCResponse
 }
 
-/// Sends one request, its verb, path and body, and returns the answer, whatever the status; send throws when it
-/// has no answer to return. Its requests are the SignedIn methods': each carries what tells the server who calls.
-/// An API with no such method has it too, with no function.
+/// Sends one request, its verb, path and body, and returns the answer, whatever the status. send throws where it returns
+/// none: no answer came, or one came that it would not read, as one of more bytes than it takes. Its requests are the
+/// SignedIn methods': each carries what tells the server who calls. An API with no such method has it too, with no function.
 public protocol OneRPCSignedInTransport: Sendable {
   associatedtype Failure: Error
 
@@ -211,7 +217,8 @@ extension OneRPCCallError {
     do {
       body = try OneRPCWire.json(of: input)
     } catch {
-      throw .unwritableInput(method: method, why: OneRPCWire.whyUnwritten(error))
+      throw .unwritableInput(
+        method: method, why: OneRPCWire.whyUnwritten(error, nameOfTheWhole: "the body"))
     }
     return try await answer(to: .post(name: method, body: body), send: send)
   }
@@ -220,13 +227,14 @@ extension OneRPCCallError {
     throws(Self)
     -> Body
   {
-    if let why = OneRPCWire.whyCostly(json: response.body) {
+    if let why = OneRPCWire.whyCostly(json: response.body, nameOfTheWhole: "the body") {
       throw .unreadableAnswer(method: method, response: response, why: why)
     }
     do {
       return try JSONDecoder().decode(Body.self, from: response.body)
     } catch {
-      let why = OneRPCWire.whyUnread(error, of: response.body)
+      let why = OneRPCWire.whyUnread(
+        error, of: response.body, nameOfTheWhole: "the body")
       throw .unreadableAnswer(method: method, response: response, why: why)
     }
   }
@@ -234,13 +242,12 @@ extension OneRPCCallError {
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
 public enum OneRPCWire: Sendable {
-  /// The keys sorted, so the same value gives the same bytes each time, and / as it is, as the Kotlin client
-  /// writes it.
-  public static var encoder: JSONEncoder {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    return encoder
-  }
+  @available(
+    *, unavailable,
+    message:
+      "write OneRPCWire.json(of: value), which gives the same bytes and refuses a value nested too deep"
+  )
+  public static var encoder: JSONEncoder { fatalError("unavailable") }
 
   /// The most objects and arrays that stand open at once in a JSON that is read. The decoder recurses, on the stack of the
   /// thread it is called on, and a type that holds itself through a list lets the body say how deep. The least stack that
@@ -249,20 +256,23 @@ public enum OneRPCWire: Sendable {
   /// TypeScript have the same bound.
   private static let mostNested = 64
 
-  /// What encoder writes of a value. An EncodingError is thrown for one that JSON cannot hold, and for one whose JSON
+  /// A value's JSON, its keys sorted, so that the same value gives the same bytes each time, and / as it is, as the Kotlin
+  /// client writes it. An EncodingError is thrown for one that JSON cannot hold, and for one whose JSON
   /// whyCostly(json:) refuses, as who it is for would: a value nested too deep, or of a type of the project's own a key with
   /// too many combining marks. whyUnwritten tells why.
   ///
   /// The encoder recurses too, and has written the value before its JSON is counted: one nested several times as deep as
   /// is read overflows the stack. Bound a tree that others make deeper, as answers to answers, where it grows.
   public static func json(of value: some Encodable) throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let json = try encoder.encode(value)
-    if let why = whyCostly(json: json) {
+    if let problem = problemOfCostly(json: json) {
       throw EncodingError.invalidValue(
         value,
         .init(
-          codingPath: [], debugDescription: why.problem,
-          underlyingError: ValueNotWritten(problem: why.problem)))
+          codingPath: [], debugDescription: problem,
+          underlyingError: ValueNotWritten(problem: problem)))
     }
     return json
   }
@@ -292,9 +302,11 @@ public enum OneRPCWire: Sendable {
   /// is not 0, and one whose decomposition holds marks alone, as each mark it becomes (U+0344 and U+0F73 as two). Any
   /// other scalar ends a run; the marks that a letter such as U+00E9 decomposes to, three at most, are not counted.
   ///
-  /// Its place is nil, which is printed as the body: the caller, who knows where the text stood, says that.
-  public static func whyCostly(text: String) -> OneRPCMisfit? {
-    hasTooManyMarks(text) ? OneRPCMisfit(place: nil, problem: tooManyMarks) : nil
+  /// nameOfTheWhole is what the caller calls the text, "the header alg", as no place is known here: it is printed for one,
+  /// the header alg: more than 30 combining marks in a row.
+  public static func whyCostly(text: String, nameOfTheWhole: String) -> OneRPCMisfit? {
+    hasTooManyMarks(text)
+      ? OneRPCMisfit(place: nil, problem: tooManyMarks, nameOfTheWhole: nameOfTheWhole) : nil
   }
 
   /// Why a JSON is not to be decoded, or nil where it may be. Call it before a JSONDecoder reads what a stranger sent
@@ -317,10 +329,24 @@ public enum OneRPCWire: Sendable {
   /// allowsJSON5 is false, as it is unless set: one that has it true reads keys in spellings JSON does not have, which this
   /// does not see.
   ///
-  /// Of the values it looks at the numbers alone, at how each is spelled, and in a string at what follows a \u: it counts
-  /// no marks there, so a string that is compared once it is decoded is asked of whyCostly(text:). It takes a time that
-  /// grows with the size of the JSON.
-  public static func whyCostly(json: Data) -> OneRPCMisfit? {
+  /// Of a number it looks at how it is spelled, and of a string that is a value only for a zero byte and at what follows a
+  /// \u: it counts no marks there, so a string that is compared once it is decoded is asked of whyCostly(text:). It takes
+  /// a time that grows with the size of the JSON.
+  ///
+  /// nameOfTheWhole is what the caller calls the JSON, "the field settings", which is printed as the place that is not
+  /// known: the field settings: nested deeper than 64.
+  public static func whyCostly(json: Data, nameOfTheWhole: String) -> OneRPCMisfit? {
+    problemOfCostly(json: json).map {
+      OneRPCMisfit(place: nil, problem: $0, nameOfTheWhole: nameOfTheWhole)
+    }
+  }
+
+  /// The same of a JSON that is a String.
+  public static func whyCostly(json: String, nameOfTheWhole: String) -> OneRPCMisfit? {
+    whyCostly(json: Data(json.utf8), nameOfTheWhole: nameOfTheWhole)
+  }
+
+  private static func problemOfCostly(json: Data) -> String? {
     // of the string being read: its first quote, and whether it holds an escape or what is not ASCII, as a mark does
     var start: Data.Index?
     var mayHoldMarks = false
@@ -335,10 +361,10 @@ public enum OneRPCWire: Sendable {
     var numberLength = 0
     var hasExponent = false
     for (index, byte) in zip(json.indices, json) {
-      if byte == 0 { return misfitOfNoJSON }
+      if byte == 0 { return notJSONProblem }
       if let first = start {
         if hexDigitsToCome > 0 {
-          guard isHexDigit(byte) else { return misfitOfNoJSON }
+          guard isHexDigit(byte) else { return notJSONProblem }
           hexDigitsToCome -= 1
         } else if isEscaped {
           isEscaped = false
@@ -359,7 +385,7 @@ public enum OneRPCWire: Sendable {
       } else if byte == UInt8(ascii: "{") || byte == UInt8(ascii: "[") {
         nested += 1
         if nested > mostNested {
-          return OneRPCMisfit(place: nil, problem: "nested deeper than \(mostNested)")
+          return "nested deeper than \(mostNested)"
         }
       } else if byte == UInt8(ascii: "}") || byte == UInt8(ascii: "]") {
         nested -= 1
@@ -372,14 +398,11 @@ public enum OneRPCWire: Sendable {
       numberLength = isInNumber ? numberLength + 1 : 0
       hasExponent = isInNumber && (hasExponent || byte | 0x20 == UInt8(ascii: "e"))
       if hasExponent && numberLength > longestWithExponent {
-        return OneRPCMisfit(
-          place: nil,
-          problem: "a number with an exponent and more than \(longestWithExponent) characters")
+        return "a number with an exponent and more than \(longestWithExponent) characters"
       }
     }
     guard !keys.isEmpty else { return nil }
-    return hasTooManyMarks(keys: keys, of: json)
-      ? OneRPCMisfit(place: nil, problem: "a key with \(tooManyMarks)") : nil
+    return hasTooManyMarks(keys: keys, of: json) ? "a key with \(tooManyMarks)" : nil
   }
 
   /// The most characters of a number with an exponent. Where an Int goes, the decoder reads a number whose Double is from
@@ -434,11 +457,6 @@ public enum OneRPCWire: Sendable {
     return keys.contains { key in
       (try? decoder.decode(String.self, from: json[key])).map(hasTooManyMarks) == true
     }
-  }
-
-  /// The same of a JSON that is a String.
-  public static func whyCostly(json: String) -> OneRPCMisfit? {
-    whyCostly(json: Data(json.utf8))
   }
 
   private static func hasTooManyMarks(_ text: String) -> Bool {
@@ -586,10 +604,14 @@ public enum OneRPCWire: Sendable {
   /// What is said of a field's Date that milliseconds(of:) gives nil for.
   fileprivate static let timeOutside = "a time outside the years -9999 to 9999"
 
-  /// Why a value is not written as JSON.
-  public static func whyUnwritten(_ error: any Error) -> OneRPCMisfit {
+  /// Why a value is not written as JSON, by the error that json(of:) or an encoder threw. nameOfTheWhole is what the caller
+  /// calls the whole value, "the catalog", which is printed where the fault is of no field: the catalog: nested deeper than 64.
+  public static func whyUnwritten(_ error: any Error, nameOfTheWhole: String) -> OneRPCMisfit {
+    func misfit(_ path: [any CodingKey], _ problem: String) -> OneRPCMisfit {
+      OneRPCMisfit(place: place(path), problem: problem, nameOfTheWhole: nameOfTheWhole)
+    }
     guard case .invalidValue(let value, let context) = error as? EncodingError else {
-      return OneRPCMisfit(place: nil, problem: "not written, by \(unprinted(error))")
+      return misfit([], "not written, by \(unprinted(error, quoting: nameOfTheWhole))")
     }
     let problem =
       if let ours = context.underlyingError as? ValueNotWritten {
@@ -605,21 +627,25 @@ public enum OneRPCWire: Sendable {
       } else {
         "a value the field cannot hold"
       }
-    return OneRPCMisfit(place: place(context.codingPath), problem: problem)
+    return misfit(context.codingPath, problem)
   }
 
   private static let notJSONProblem = "not JSON, or a number its field cannot hold"
-
-  private static let misfitOfNoJSON = OneRPCMisfit(place: nil, problem: notJSONProblem)
 
   /// Why a body is not read, by the decoder's error, which tells a body of no bytes as any that is no JSON. The kind of
   /// what was found is read from the body at the error's path, as each system words the error in its own way. It is left
   /// out in one case, where the body has no value at that path: the error is of another body, or of a decoder set to
   /// read other keys than the body's (convertFromSnakeCase) or more than JSON (allowsJSON5).
-  public static func whyUnread(_ error: any Error, of body: Data) -> OneRPCMisfit {
-    guard !body.isEmpty else {
-      return OneRPCMisfit(place: nil, problem: "empty, where a JSON object goes")
+  ///
+  /// body may be any JSON, a document too. nameOfTheWhole is what the caller calls it, "the catalog", which is printed where
+  /// no place in it is known: the catalog: empty, where a JSON object goes.
+  public static func whyUnread(_ error: any Error, of body: Data, nameOfTheWhole: String)
+    -> OneRPCMisfit
+  {
+    func misfit(_ path: [any CodingKey], _ problem: String) -> OneRPCMisfit {
+      OneRPCMisfit(place: place(path), problem: problem, nameOfTheWhole: nameOfTheWhole)
     }
+    guard !body.isEmpty else { return misfit([], "empty, where a JSON object goes") }
     func kind(_ type: Any.Type) -> String {
       switch type {
       case is Date.Type: kindOfTime
@@ -633,16 +659,14 @@ public enum OneRPCWire: Sendable {
       default: "an object"
       }
     }
-    let unknown = OneRPCMisfit(place: nil, problem: "not read, by \(unprinted(error))")
+    let unknown = misfit([], "not read, by \(unprinted(error, quoting: nameOfTheWhole))")
     guard let error = error as? DecodingError else { return unknown }
     switch error {
     case .valueNotFound(let type, let context):
-      return OneRPCMisfit(
-        place: place(context.codingPath), problem: "expected \(kind(type)), found null")
+      return misfit(context.codingPath, "expected \(kind(type)), found null")
     case .typeMismatch(let type, let context):
       let found = ValueFound.kind(at: context.codingPath, in: body).map { ", found \($0)" }
-      return OneRPCMisfit(
-        place: place(context.codingPath), problem: "expected \(kind(type))\(found ?? "")")
+      return misfit(context.codingPath, "expected \(kind(type))\(found ?? "")")
     case .dataCorrupted(let context):
       let problem =
         if let ours = context.underlyingError as? ValueNotRead {
@@ -653,20 +677,20 @@ public enum OneRPCWire: Sendable {
         } else {
           "a value the field cannot hold"
         }
-      return OneRPCMisfit(place: place(context.codingPath), problem: problem)
+      return misfit(context.codingPath, problem)
     case .keyNotFound(let key, let context):
-      return OneRPCMisfit(place: place(context.codingPath + [key]), problem: "missing")
+      return misfit(context.codingPath + [key], "missing")
     @unknown default:
       return unknown
     }
   }
 
   /// An error of no kind a coder is known to throw, by its type alone.
-  private static func unprinted(_ error: any Error) -> String {
-    "an error of type \(type(of: error)), not printed as it may quote the body"
+  private static func unprinted(_ error: any Error, quoting whole: String) -> String {
+    "an error of type \(type(of: error)), not printed as it may quote \(whole)"
   }
 
-  /// Where in a body its coder stopped, by its JSON keys: note.tags[1], or nil for the body itself.
+  /// Where in a JSON its coder stopped, by its keys: note.tags[1], or nil for the whole itself.
   private static func place(_ path: [any CodingKey]) -> String? {
     guard !path.isEmpty else { return nil }
     var place = ""

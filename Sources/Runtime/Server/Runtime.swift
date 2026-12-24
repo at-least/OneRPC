@@ -61,7 +61,10 @@ private func writtenError(_ body: OneRPCErrorBody, status: Int) -> (
   do {
     return (OneRPCResponse(status: status, body: try OneRPCWire.json(of: body)), nil)
   } catch {
-    return (OneRPCResponse(status: 500, body: Data("{}".utf8)), OneRPCWire.whyUnwritten(error))
+    return (
+      OneRPCResponse(status: 500, body: Data("{}".utf8)),
+      OneRPCWire.whyUnwritten(error, nameOfTheWhole: "the body")
+    )
   }
 }
 
@@ -200,13 +203,13 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
 
   private static func input<Input: Decodable>(_ body: Data, of method: String) throws(Self) -> Input
   {
-    if let why = OneRPCWire.whyCostly(json: body) {
+    if let why = OneRPCWire.whyCostly(json: body, nameOfTheWhole: "the body") {
       throw .unanswered(.unreadableInput(method: method, why: why))
     }
     do {
       return try JSONDecoder().decode(Input.self, from: body)
     } catch {
-      let why = OneRPCWire.whyUnread(error, of: body)
+      let why = OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body")
       throw .unanswered(.unreadableInput(method: method, why: why))
     }
   }
@@ -217,7 +220,9 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     do {
       return try OneRPCWire.json(of: output)
     } catch {
-      throw .unanswered(.unwritableOutput(method: method, why: OneRPCWire.whyUnwritten(error)))
+      throw .unanswered(
+        .unwritableOutput(
+          method: method, why: OneRPCWire.whyUnwritten(error, nameOfTheWhole: "the body")))
     }
   }
 }

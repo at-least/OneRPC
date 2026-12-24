@@ -167,18 +167,17 @@ private let noDifferences: [String: Set<String>] = [
     // the names of the file's own types, and what an error or a request prints
     "OneRPCTime", "OneRPCLong", "OneRPCDouble", "OneRPCBoolean", "OneRPCRequest(",
     "OneRPCResponse(", "characters)",
-    "'s input is not written as JSON: a Double in it is no number, a time is outside the years -9999 to 9999, or it is",
-    // thrown where a value is written, and taken for OneRPCUnwritableInput
-    "a time is outside the years -9999 to 9999",
+    // thrown to an app that gives a type to another format, and told by no why
+    "a type of OneRPC's is written and read as JSON alone, and",
+    "is of another format: use OneRPCJson",
     // what the library's messages, a number and the compiler are read or told by
     #"\nJSON input:"#, #"(?s) at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#,
     "eE",
     "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?", "REDUNDANT_VISIBILITY_MODIFIER",
   ],
   typeScriptRuntimeFile: [
-    // the errors' names, and what one prints before its why
+    // the errors' names
     "OneRPCWireError", "OneRPCUnwritableInput", "OneRPCRefused", "OneRPCUnreadableAnswer",
-    "'s input is not written:",
     // the field of an OneRPCUnknown, which write.known looks for
     "unknown",
     // what typeof gives, and what `a ${typeof value}` is cut to: APIClient.test.ts alone holds found a bigint, and that
@@ -273,7 +272,7 @@ struct ReadmeTests {
       readme.firstMatch(of: stored),
       "README.md has no sentence \"Of `<text>`, `oneRPCWhyUnread` with `serializer<StoredNotes>()` then says `<place>: <problem>`\" after the block of StoredNotes: write it so, or change this test with it"
     ).output
-    let expected = #""""\#(told.1)""" to OneRPCMisfit("\#(told.2)", "\#(told.3)")"#
+    let expected = #""""\#(told.1)""" to misfit("\#(told.2)", "\#(told.3)")"#
     #expect(
       inOneLine(try text(of: kotlinClientTests)).contains(expected),
       "README.md says what is told of \(told.1), and no test of \(kotlinClientTests) expects it: write \(expected) there, or README.md's sentence as the test has it"

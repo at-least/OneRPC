@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
+import { runInNewContext } from "node:vm";
 import {
   type GET,
   type Note,
@@ -175,10 +176,10 @@ test("anAnswerThatIsNotItsStatussIsThrownAsUnreadableWithItsPlaceAndPrintsNothin
   const opened = "expected a time as the milliseconds since 1970, in the years -9999 to 9999";
   const oneAttachment = `expected an object with one of the keys (${attachments})`;
   const answers: readonly (readonly [status: number, body: string, why: string])[] = [
-    [502, "912345678, a proxy's page", "the body: expected JSON"],
+    [502, "912345678, a proxy's page", "the body: not JSON"],
     [401, '{"message":"912345678"}', "code: missing"],
     [200, "", "the body: empty, where a JSON object goes"],
-    [200, '{"name":"912345678"', "the body: expected JSON"],
+    [200, '{"name":"912345678"', "the body: not JSON"],
     [200, '["912345678"]', "the body: expected an object, found an array"],
     [200, "null", "the body: expected an object, found null"],
     [200, '{"shelves":{"912345678":1}}', "shelves: expected an array, found an object"],
@@ -247,13 +248,13 @@ test("aRefusalSaysWhatGoesThereAndTheKindFoundInItsPlace", () => {
     const [field, inNote] = place.split("notes[0].");
     for (const [value, found] of kinds.filter((kind) => !taken.includes(kind[1]))) {
       const given = inNote === undefined ? { [String(field)]: value } : { notes: [{ ...note, [inNote]: value }] };
-      assert.throws(() => OneRPCJson.Shelf.read(JSON.stringify({ ...shelf, ...given })), {
+      assert.throws(() => OneRPCJson.Shelf.read(JSON.stringify({ ...shelf, ...given }), "the text"), {
         message: `${place}: expected ${wanted}, found ${found}`,
       });
     }
   }
   const tooLarge = `{"name":"","notes":[],"weight":912345678e400,"heights":[],"rows":[],"slots":[]}`;
-  assert.throws(() => OneRPCJson.Shelf.read(tooLarge), {
+  assert.throws(() => OneRPCJson.Shelf.read(tooLarge, "the text"), {
     message: "weight: expected a number a Double holds, found another number",
   });
 });
@@ -274,21 +275,21 @@ test("aValueThatIsNotWrittenIsToldWithTheKindFound", () => {
   const whole = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
   for (const [value, found] of values) {
     const untyped: Record<string, unknown> = { ...shelf, weight: value };
-    assert.throws(() => Reflect.apply(OneRPCJson.Shelf.write, undefined, [untyped]), {
+    assert.throws(() => Reflect.apply(OneRPCJson.Shelf.write, undefined, [untyped, "the value"]), {
       message: `weight: expected a number JSON can hold, found ${found}`,
     });
-    assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [{ ...note, words: value }]), {
+    assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [{ ...note, words: value }, "the value"]), {
       message: `words: expected ${whole}, found ${found}`,
     });
   }
-  assert.throws(() => OneRPCJson.Note.write({ ...note, words: 1.5 }), {
+  assert.throws(() => OneRPCJson.Note.write({ ...note, words: 1.5 }, "the value"), {
     message: `words: expected ${whole}, found another number`,
   });
 });
 
-// The same of a string and a boolean, which would be written as no JSON or as another kind. Typed code too can give
-// undefined: an index past an array's end has the type of its items.
-test("aStringABooleanOrAnEnumOfStructsThatIsNoneIsNotWrittenAndNotSent", async () => {
+// The same of every type but a number, which would be written as no JSON or as another kind, a string as the list of its
+// characters. Typed code too can give undefined: an index past an array's end has the type of its items.
+test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
   const values: readonly (readonly [value: unknown, found: string])[] = [
     [null, "null"],
     [undefined, "no value"],
@@ -303,6 +304,7 @@ test("aStringABooleanOrAnEnumOfStructsThatIsNoneIsNotWrittenAndNotSent", async (
     [["912345678"], "an array"],
     [{ 912345678: 1 }, "an object"],
   ];
+  const time = "a time as the milliseconds since 1970, in the years -9999 to 9999";
   const origin = { app: "ios", others: [], reason: { word: "val" } };
   const fields: readonly (readonly [wanted: string, place: string, given: (value: unknown) => object])[] = [
     ["a string", "body", (value) => ({ body: value })],
@@ -312,7 +314,14 @@ test("aStringABooleanOrAnEnumOfStructsThatIsNoneIsNotWrittenAndNotSent", async (
     ["a string", "origin.others[0]", (value) => ({ origin: { ...origin, others: [value] } })],
     ["true or false", "pinned", (value) => ({ pinned: value })],
     ["true or false", "flags[0]", (value) => ({ flags: [value] })],
+    [time, "due", (value) => ({ due: value })],
+    ["an array", "tags", (value) => ({ tags: value })],
+    ["an array", "origin.others", (value) => ({ origin: { ...origin, others: value } })],
+    ["an object", "origin", (value) => ({ origin: value })],
+    ["an object", "origin.reason", (value) => ({ origin: { ...origin, reason: value } })],
   ];
+  /** The fields above that may have no value, and have none where it is undefined. */
+  const optional = ["title", "due", "origin"];
   const sent: OneRPCRequest[] = [];
   const client = new OneRPCSignedInClient(answering(200, "{}", sent));
   const put = async (untyped: object): Promise<void> => {
@@ -320,13 +329,14 @@ test("aStringABooleanOrAnEnumOfStructsThatIsNoneIsNotWrittenAndNotSent", async (
   };
   for (const [wanted, place, given] of fields) {
     for (const [value, found] of values.filter((kind) => kind[1] !== wanted)) {
-      // a field that may have no value has none
-      if (place === "title" && value === undefined) {
+      if (optional.includes(place) && value === undefined) {
         continue;
       }
       const untyped = { ...note, ...given(value) };
-      const why = `${place}: expected ${wanted}, found ${found}`;
-      assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [untyped]), { message: why });
+      // milliseconds are a number, and what goes there is a Date
+      const told = wanted === time && typeof value === "number" ? "a Date" : wanted;
+      const why = `${place}: expected ${told}, found ${found}`;
+      assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [untyped, "the value"]), { message: why });
       const error = await thrown(OneRPCUnwritableInput, put(untyped));
       assert.equal(error.why, `note.${why}`);
       assert.ok(!printed(error).includes("912345678"), printed(error));
@@ -336,21 +346,73 @@ test("aStringABooleanOrAnEnumOfStructsThatIsNoneIsNotWrittenAndNotSent", async (
   for (const [value, found] of values.filter((kind) => kind[1] !== "a string")) {
     const untyped = { ...origin, app: { unknown: value } };
     const why = `app: expected a string, found ${found}`;
-    assert.throws(() => Reflect.apply(OneRPCJson.Origin.write, undefined, [untyped]), { message: why });
+    assert.throws(() => Reflect.apply(OneRPCJson.Origin.write, undefined, [untyped, "the value"]), { message: why });
   }
   const signedOut = new OneRPCSignedOutClient(answering(200, "{}", sent));
-  const putDraft = async (untyped: object): Promise<void> => {
+  const putDraft = async (untyped: unknown): Promise<void> => {
     await Reflect.apply(async (input: never) => signedOut.putDraft(input), undefined, [untyped]);
   };
   for (const attachment of [{ kind: "912345678", value: {} }, { kind: undefined, value: {} }, { link: { url: "" } }]) {
     const untyped = { note, weight: 1, attachment };
     const why = `attachment: expected an object with one of the kinds (${attachments}), found none of them`;
-    assert.throws(() => Reflect.apply(OneRPCJson.PutDraft.Input.write, undefined, [untyped]), { message: why });
+    assert.throws(() => Reflect.apply(OneRPCJson.PutDraft.Input.write, undefined, [untyped, "the value"]), {
+      message: why,
+    });
     const error = await thrown(OneRPCUnwritableInput, putDraft(untyped));
     assert.equal(error.why, why);
     assert.ok(!printed(error).includes("912345678"), printed(error));
   }
+  const board = { first: { kind: "in", value: {} }, all: [], slots: [] };
+  for (const [value, found] of values.filter((kind) => kind[1] !== "an object")) {
+    // an enum of structs, a struct with no field in one, and each as an item of a list
+    for (const [place, given] of [
+      ["first", { first: value }],
+      ["first.in", { first: { kind: "in", value } }],
+      ["all[0]", { all: [value] }],
+    ] as const) {
+      const why = `${place}: expected an object, found ${found}`;
+      const untyped = { ...board, ...given };
+      assert.throws(() => Reflect.apply(OneRPCJson.Board.write, undefined, [untyped, "the board"]), { message: why });
+    }
+    // the whole itself, and the attachment and the input of a call
+    const whole = `expected an object, found ${found}`;
+    assert.throws(() => Reflect.apply(OneRPCJson.Board.write, undefined, [value, "the board"]), {
+      message: `the board: ${whole}`,
+    });
+    const input = await thrown(OneRPCUnwritableInput, putDraft(value));
+    assert.equal(input.why, `the body: ${whole}`);
+    if (value !== undefined) {
+      const error = await thrown(OneRPCUnwritableInput, putDraft({ note, weight: 1, attachment: value }));
+      assert.equal(error.why, `attachment: ${whole}`);
+    }
+  }
   assert.deepEqual(sent, []);
+});
+
+// A Date and a list of another window, frame or worker is no instanceof this one's.
+test("aDateAndAListOfAnotherRealmAreWritten", () => {
+  const due: unknown = runInNewContext("new Date(1796976000123)");
+  const tags: unknown = runInNewContext("['a']");
+  for (const [made, own] of [
+    [due, Date.prototype],
+    [tags, Array.prototype],
+  ]) {
+    assert.notEqual(Object.getPrototypeOf(made), own);
+  }
+  const written: unknown = Reflect.apply(OneRPCJson.Note.write, undefined, [{ ...note, due, tags }, "the note"]);
+  assert.equal(written, OneRPCJson.Note.write({ ...note, due: new Date(1796976000123), tags: ["a"] }, "the note"));
+});
+
+// What a page stores is no body, and only the page knows what it is.
+test("whatNoPlaceIsKnownOfIsPrintedByTheNameItsCallerGives", () => {
+  for (const [text, why] of [
+    ["912345678, a page", "not JSON"],
+    ["", "empty, where a JSON object goes"],
+    ["[]", "expected an object, found an array"],
+  ] as const) {
+    assert.throws(() => OneRPCJson.Catalog.read(text, "the stored catalog"), { message: `the stored catalog: ${why}` });
+  }
+  assert.throws(() => OneRPCJson.Catalog.read("{}", "the stored catalog"), { message: "updated: missing" });
 });
 
 test("anInputJSONCannotHoldIsThrownAndNothingIsSent", async () => {
@@ -391,29 +453,29 @@ test("aStringWithHalfOfACharacterIsNeitherSentNorRead", async () => {
 test("aBodyThatIsNoJSONAndThatKotlinReadsIsRefused", () => {
   const names = ["a\nb", "a\tb", "a\u0001b"];
   for (const body of [...names.map((name) => `{"name":"${name}","since":0}`), '{"name":"a" "since":0}']) {
-    assert.throws(() => OneRPCJson.WhoAmI.Output.read(body), { message: "the body: expected JSON" });
+    assert.throws(() => OneRPCJson.WhoAmI.Output.read(body, "the text"), { message: "the text: not JSON" });
   }
 });
 
 // README.md says it, and that Swift reads the key as the field's
 test("aKeyThatIsCanonicallyEqualToAFieldsIsSkipped", () => {
   for (const key of ["api\u212Aey", "api\\u212Aey"]) {
-    assert.equal(OneRPCJson.Words.read(`{"id":"a","${key}":"b"}`).apiKey, undefined);
+    assert.equal(OneRPCJson.Words.read(`{"id":"a","${key}":"b"}`, "the text").apiKey, undefined);
   }
-  assert.equal(OneRPCJson.Words.read('{"id":"a","apiKey":"b"}').apiKey, "b");
+  assert.equal(OneRPCJson.Words.read('{"id":"a","apiKey":"b"}', "the text").apiKey, "b");
 });
 
 test("eachErrorIsPrintedByItsName", () => {
   const response = { status: 200, body: "" };
   const errors = [
-    new OneRPCWireError("", "w"),
+    new OneRPCWireError("", "w", "the stored note"),
     new OneRPCUnwritableInput("Ping", "w"),
     new OneRPCRefused("Ping", 400, { code: "", message: "", retryAfter: 0 }),
     new OneRPCUnreadableAnswer("Ping", response, "w"),
   ];
   assert.deepEqual(errors.map(String), [
-    "OneRPCWireError: the body: w",
-    "OneRPCUnwritableInput: Ping's input is not written: w",
+    "OneRPCWireError: the stored note: w",
+    "OneRPCUnwritableInput: Ping's input is not written as JSON: w",
     "OneRPCRefused: Ping was answered 400",
     "OneRPCUnreadableAnswer: Ping's answer of status 200 is not read: w",
   ]);

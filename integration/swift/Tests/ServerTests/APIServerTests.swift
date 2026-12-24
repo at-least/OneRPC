@@ -358,7 +358,7 @@ struct APIServerTests {
     let answer = await answerToPutNote(onShelf: "weighs no number")
     #expect(answer.response.status == 500)
     #expect(text(answer.response) == refused("unwritableOutput", message: "PutNote"))
-    let why = OneRPCMisfit(place: "shelf.weight", problem: noNumber)
+    let why = OneRPCMisfit(place: "shelf.weight", problem: noNumber, nameOfTheWhole: "the body")
     #expect(answer.outcome == .unanswered(.unwritableOutput(method: "PutNote", why: why)))
     #expect(answer.unwritableErrorBody == nil)
   }
@@ -482,16 +482,28 @@ struct APIServerTests {
   }
 
   @Test(arguments: [
-    ("{}", OneRPCMisfit(place: "attachment", problem: "\(oneAttachment), found none of them")),
+    (
+      "{}",
+      OneRPCMisfit(
+        place: "attachment", problem: "\(oneAttachment), found none of them",
+        nameOfTheWhole: "the body")
+    ),
     (
       #"{"slate":{"url":"u"}}"#,
-      OneRPCMisfit(place: "attachment", problem: "\(oneAttachment), found none of them")
+      OneRPCMisfit(
+        place: "attachment", problem: "\(oneAttachment), found none of them",
+        nameOfTheWhole: "the body")
     ),
     (
       #"{"link":{"url":"u"},"photo":{"width":1}}"#,
-      OneRPCMisfit(place: "attachment", problem: "\(oneAttachment), found more than one of them")
+      OneRPCMisfit(
+        place: "attachment", problem: "\(oneAttachment), found more than one of them",
+        nameOfTheWhole: "the body")
     ),
-    (#"{"link":{}}"#, OneRPCMisfit(place: "attachment.link.url", problem: "missing")),
+    (
+      #"{"link":{}}"#,
+      OneRPCMisfit(place: "attachment.link.url", problem: "missing", nameOfTheWhole: "the body")
+    ),
   ])
   func anEnumOfStructsWithNotOneCaseIsAnswered400WithItsPlace(
     attachment: String, why: OneRPCMisfit
@@ -521,8 +533,12 @@ struct APIServerTests {
   }
 
   @Test(arguments: [
-    ("{}", OneRPCMisfit(place: "id", problem: "missing")),
-    (#"{"id":null}"#, OneRPCMisfit(place: "id", problem: "expected a string, found null")),
+    ("{}", OneRPCMisfit(place: "id", problem: "missing", nameOfTheWhole: "the body")),
+    (
+      #"{"id":null}"#,
+      OneRPCMisfit(
+        place: "id", problem: "expected a string, found null", nameOfTheWhole: "the body")
+    ),
   ])
   func anInputWithoutAFieldThatIsNotOptionalIsAnswered400(body: String, why: OneRPCMisfit) async {
     let answer = await answered(to: .post(name: "DropNote", body: Data(body.utf8)))
@@ -683,7 +699,7 @@ struct APIServerTests {
     #expect(answer.outcome == .failed(method: "PutNote", .holdsNoNumber))
     #expect(
       answer.unwritableErrorBody
-        == OneRPCMisfit(place: "retryAfter", problem: noNumber))
+        == OneRPCMisfit(place: "retryAfter", problem: noNumber, nameOfTheWhole: "the body"))
   }
 
   @Test func aFailuresResponseIsTheOneItIsAnsweredWithWhenThrown() {
@@ -745,7 +761,8 @@ struct APIServerTests {
       signedIn: SignedIn(since: Date(timeIntervalSince1970: seconds)))
     #expect(answer.response.status == 500)
     #expect(text(answer.response) == refused("unwritableOutput", message: "WhoAmI"))
-    let why = OneRPCMisfit(place: "since", problem: "a time outside the years -9999 to 9999")
+    let why = OneRPCMisfit(
+      place: "since", problem: "a time outside the years -9999 to 9999", nameOfTheWhole: "the body")
     #expect(answer.outcome == .unanswered(.unwritableOutput(method: "WhoAmI", why: why)))
   }
 
@@ -755,7 +772,7 @@ struct APIServerTests {
     #expect(answer.outcome == .unanswered(.noSuchMethod(path: "/v1/HoldsNoNumber")))
     #expect(
       answer.unwritableErrorBody
-        == OneRPCMisfit(place: "retryAfter", problem: noNumber))
+        == OneRPCMisfit(place: "retryAfter", problem: noNumber, nameOfTheWhole: "the body"))
   }
 
   @Test func anInputWithALeadingByteOrderMarkIsRead() async {
@@ -785,7 +802,7 @@ struct APIServerTests {
     let (answer, time) = try await timed { await answered(to: .post(name: "Is", body: sent)) }
     #expect(time < bound)
     #expect(answer.response.status == 400)
-    let why = OneRPCMisfit(place: nil, problem: problem)
+    let why = OneRPCMisfit(place: nil, problem: problem, nameOfTheWhole: "the body")
     #expect(answer.outcome == .unanswered(.unreadableInput(method: "Is", why: why)))
     // neither says anything of the body
     #expect(text(answer.response) == refused("unreadableInput", message: "Is"))
@@ -800,7 +817,8 @@ struct APIServerTests {
     for taken in [marks(30), "a" + marks(30), marks(30) + "a" + marks(30), escaped(marks(30))] {
       #expect(await outcome(key: taken) == .output(method: "DropNote"))
     }
-    let why = OneRPCMisfit(place: nil, problem: problemOfAKeyOfTooManyMarks)
+    let why = OneRPCMisfit(
+      place: nil, problem: problemOfAKeyOfTooManyMarks, nameOfTheWhole: "the body")
     let halves = escaped(marks(16)) + marks(15)
     for refused in [marks(31), "a" + marks(31), marks(31) + "a", escaped(marks(31)), halves] {
       #expect(
@@ -832,7 +850,8 @@ struct APIServerTests {
     }
     #expect(await answer(before + marks(30)).outcome == .output(method: "PutDraft"))
     let why = OneRPCMisfit(
-      place: "note.origin.others[0]", problem: "more than 30 combining marks in a row")
+      place: "note.origin.others[0]", problem: "more than 30 combining marks in a row",
+      nameOfTheWhole: "the body")
     for long in [marks(31), worstRun(of: 500_000)] {
       let (answer, time) = try await timed { await answer(before + long) }
       #expect(time < bound)
@@ -878,7 +897,8 @@ struct APIServerTests {
     }
     let why = OneRPCMisfit(
       place: "note.marks[\(count - 1)]",
-      problem: "expected a whole number from -2^63 to 2^63 - 1, found a string")
+      problem: "expected a whole number from -2^63 to 2^63 - 1, found a string",
+      nameOfTheWhole: "the body")
     #expect(bad.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
     #expect(refusedTime < listBound)
   }
@@ -888,7 +908,7 @@ struct APIServerTests {
     let body = Data(#"{"id":"n1","x":"\uABC\","\#(marks(31))":1}"#.utf8)
     let answer = await answered(to: .post(name: "DropNote", body: body))
     #expect(answer.response.status == 400)
-    let why = OneRPCMisfit(place: nil, problem: notJSONProblem)
+    let why = OneRPCMisfit(place: nil, problem: notJSONProblem, nameOfTheWhole: "the body")
     #expect(answer.outcome == .unanswered(.unreadableInput(method: "DropNote", why: why)))
   }
 

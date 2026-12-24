@@ -3,11 +3,12 @@ import Foundation
 import Testing
 
 private let misfitOfTooManyMarks = OneRPCMisfit(
-  place: nil, problem: "more than 30 combining marks in a row")
+  place: nil, problem: "more than 30 combining marks in a row", nameOfTheWhole: "the body")
 private let misfitOfAKeyOfTooManyMarks = OneRPCMisfit(
-  place: nil, problem: "a key with more than 30 combining marks in a row")
+  place: nil, problem: "a key with more than 30 combining marks in a row",
+  nameOfTheWhole: "the body")
 private let misfitOfNoJSON = OneRPCMisfit(
-  place: nil, problem: "not JSON, or a number its field cannot hold")
+  place: nil, problem: "not JSON, or a number its field cannot hold", nameOfTheWhole: "the body")
 
 private func acute(_ count: Int) -> String { String(repeating: "\u{301}", count: count) }
 
@@ -62,9 +63,12 @@ struct CostlyTextTests {
       let code = String(scalar.value, radix: 16)
       let count = decomposed.count
       let rest = acute(30 - count)
-      #expect(OneRPCWire.whyCostly(text: rest + String(scalar)) == nil, "U+\(code) is \(count)")
       #expect(
-        OneRPCWire.whyCostly(text: rest + "\u{301}" + String(scalar)) == misfitOfTooManyMarks,
+        OneRPCWire.whyCostly(text: rest + String(scalar), nameOfTheWhole: "the body") == nil,
+        "U+\(code) is \(count)")
+      #expect(
+        OneRPCWire.whyCostly(text: rest + "\u{301}" + String(scalar), nameOfTheWhole: "the body")
+          == misfitOfTooManyMarks,
         "U+\(code) is \(count)")
       // a text of 30 bytes is not looked at
       #expect(count <= String(scalar).utf8.count, "U+\(code)")
@@ -73,31 +77,47 @@ struct CostlyTextTests {
     #expect(others.count > 1_100_000)
     for start in stride(from: 0, to: others.count, by: 10_000) {
       let some = Array(others[start..<min(start + 10_000, others.count)])
-      guard OneRPCWire.whyCostly(text: between(some)) != nil else { continue }
-      for scalar in some where OneRPCWire.whyCostly(text: between([scalar])) != nil {
+      guard OneRPCWire.whyCostly(text: between(some), nameOfTheWhole: "the body") != nil else {
+        continue
+      }
+      for scalar in some
+      where OneRPCWire.whyCostly(text: between([scalar]), nameOfTheWhole: "the body") != nil {
         Issue.record("U+\(String(scalar.value, radix: 16)) is no mark and ends no run")
       }
     }
   }
 
   @Test func aRunOf30MarksPassesAndOneOf31DoesNot() {
-    #expect(OneRPCWire.whyCostly(text: "") == nil)
-    #expect(OneRPCWire.whyCostly(text: acute(30)) == nil)
-    #expect(OneRPCWire.whyCostly(text: acute(30) + "a" + acute(30)) == nil)
-    #expect(OneRPCWire.whyCostly(text: acute(31)) == misfitOfTooManyMarks)
-    #expect(OneRPCWire.whyCostly(text: "a" + acute(31) + "a") == misfitOfTooManyMarks)
+    #expect(OneRPCWire.whyCostly(text: "", nameOfTheWhole: "the body") == nil)
+    #expect(OneRPCWire.whyCostly(text: acute(30), nameOfTheWhole: "the body") == nil)
+    #expect(
+      OneRPCWire.whyCostly(text: acute(30) + "a" + acute(30), nameOfTheWhole: "the body") == nil)
+    #expect(
+      OneRPCWire.whyCostly(text: acute(31), nameOfTheWhole: "the body") == misfitOfTooManyMarks)
+    #expect(
+      OneRPCWire.whyCostly(text: "a" + acute(31) + "a", nameOfTheWhole: "the body")
+        == misfitOfTooManyMarks)
   }
 
   /// U+1F82 is a letter and three marks, and U+0344, U+0F73, U+0F75 and U+0F81 are two marks each, though the class of the
   /// last three is 0.
   @Test func aLetterWithItsMarksEndsARunAndAScalarThatIsTwoMarksCountsAsTwo() {
-    #expect(OneRPCWire.whyCostly(text: acute(30) + "\u{1F82}" + acute(30)) == nil)
-    #expect(OneRPCWire.whyCostly(text: "\u{1F82}" + acute(31)) == misfitOfTooManyMarks)
+    #expect(
+      OneRPCWire.whyCostly(text: acute(30) + "\u{1F82}" + acute(30), nameOfTheWhole: "the body")
+        == nil)
+    #expect(
+      OneRPCWire.whyCostly(text: "\u{1F82}" + acute(31), nameOfTheWhole: "the body")
+        == misfitOfTooManyMarks)
     for two in ["\u{344}", "\u{F73}", "\u{F75}", "\u{F81}"] {
-      #expect(OneRPCWire.whyCostly(text: String(repeating: two, count: 15)) == nil)
-      #expect(OneRPCWire.whyCostly(text: String(repeating: two, count: 16)) == misfitOfTooManyMarks)
+      #expect(
+        OneRPCWire.whyCostly(text: String(repeating: two, count: 15), nameOfTheWhole: "the body")
+          == nil)
+      #expect(
+        OneRPCWire.whyCostly(text: String(repeating: two, count: 16), nameOfTheWhole: "the body")
+          == misfitOfTooManyMarks)
       let key = #"{"\#(String(repeating: two, count: 16))":1}"#
-      #expect(OneRPCWire.whyCostly(json: key) == misfitOfAKeyOfTooManyMarks)
+      #expect(
+        OneRPCWire.whyCostly(json: key, nameOfTheWhole: "the body") == misfitOfAKeyOfTooManyMarks)
     }
   }
 
@@ -120,14 +140,15 @@ struct CostlyTextTests {
       String(repeating: "\u{1E8D0}", count: 31), String(repeating: #"\uD83A\uDCD0"#, count: 31),
     ] {
       let written = json.replacing("KEY", with: run)
-      #expect(OneRPCWire.whyCostly(json: written) == why, "\(json)")
+      #expect(OneRPCWire.whyCostly(json: written, nameOfTheWhole: "the body") == why, "\(json)")
       // of a Data that does not begin at 0
       let slice = Data("  \(written)".utf8).dropFirst(2)
-      #expect(OneRPCWire.whyCostly(json: slice) == why, "\(json)")
+      #expect(OneRPCWire.whyCostly(json: slice, nameOfTheWhole: "the body") == why, "\(json)")
     }
     let taken = json.replacing("KEY", with: acute(30))
     #expect(
-      OneRPCWire.whyCostly(json: taken) == (why == misfitOfNoJSON ? misfitOfNoJSON : nil), "\(json)"
+      OneRPCWire.whyCostly(json: taken, nameOfTheWhole: "the body")
+        == (why == misfitOfNoJSON ? misfitOfNoJSON : nil), "\(json)"
     )
   }
 
@@ -150,7 +171,9 @@ struct CostlyTextTests {
           continue
         }
         found += 1
-        if OneRPCWire.whyCostly(json: json) == nil { hidden.append(text) }
+        if OneRPCWire.whyCostly(json: json, nameOfTheWhole: "the body") == nil {
+          hidden.append(text)
+        }
       }
       if length < most {
         texts = texts.flatMap { text in characters.unicodeScalars.map { text + String($0) } }
@@ -165,27 +188,36 @@ struct CostlyTextTests {
     let error = try #require(throws: EncodingError.self) {
       try OneRPCWire.json(of: [acute(31): 1])
     }
-    #expect(OneRPCWire.whyUnwritten(error) == misfitOfAKeyOfTooManyMarks)
+    #expect(
+      OneRPCWire.whyUnwritten(error, nameOfTheWhole: "the body") == misfitOfAKeyOfTooManyMarks)
     #expect(try OneRPCWire.json(of: ["a": 1]) == Data(#"{"a":1}"#.utf8))
   }
 
   /// Keys that may hold too many marks are read together, and the run of one does not go on in the next.
   @Test func theMarksOfTwoKeysAreNotCountedAsOneRun() {
-    #expect(OneRPCWire.whyCostly(json: #"{"\#(acute(30))":1,"\#(acute(30))a":1}"#) == nil)
+    #expect(
+      OneRPCWire.whyCostly(
+        json: #"{"\#(acute(30))":1,"\#(acute(30))a":1}"#, nameOfTheWhole: "the body") == nil)
   }
 
   @Test(arguments: [
     #"\u"#, #"\u12"#, #"\u123g"#, #"\u 123"#, #"\u12\n"#, #"\u+123"#, "\\u12\u{E9}",
   ])
   func aJSONWithAnEscapeOfNoFourHexDigitsIsNone(escape: String) {
-    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"\#(escape)"}"#) == misfitOfNoJSON)
-    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","\#(escape)":1}"#) == misfitOfNoJSON)
+    #expect(
+      OneRPCWire.whyCostly(json: #"{"id":"n1","x":"\#(escape)"}"#, nameOfTheWhole: "the body")
+        == misfitOfNoJSON)
+    #expect(
+      OneRPCWire.whyCostly(json: #"{"id":"n1","\#(escape)":1}"#, nameOfTheWhole: "the body")
+        == misfitOfNoJSON)
   }
 
   /// The decoder says of each what it is, where it is asked for: both step over the same bytes there.
   @Test(arguments: [#"\u12aF"#, #"\uD83D"#, #"\q"#, #"\\u12"#])
   func anotherEscapeIsLeftToTheDecoder(escape: String) {
-    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"\#(escape)"}"#) == nil)
+    #expect(
+      OneRPCWire.whyCostly(json: #"{"id":"n1","x":"\#(escape)"}"#, nameOfTheWhole: "the body")
+        == nil)
   }
 
   @Test func aValueIsNoKey() {
@@ -193,7 +225,7 @@ struct CostlyTextTests {
     for json in [
       #""\#(run)""#, #"["\#(run)",{"a":"\#(run)"}]"#, #"{"a":"\":\#(run)","b":"\#(run)\":"}"#,
     ] {
-      #expect(OneRPCWire.whyCostly(json: json) == nil)
+      #expect(OneRPCWire.whyCostly(json: json, nameOfTheWhole: "the body") == nil)
     }
   }
 
@@ -205,18 +237,22 @@ struct CostlyTextTests {
     for json in ["{}", #"{"id":"n1"}"#, #"{"\#(acute(31))":1}"#, #""筆記""#] {
       for mark in ["", "\u{FEFF}"] {
         let bytes = try #require((mark + json).data(using: encoding))
-        #expect(OneRPCWire.whyCostly(json: bytes) == misfitOfNoJSON)
+        #expect(OneRPCWire.whyCostly(json: bytes, nameOfTheWhole: "the body") == misfitOfNoJSON)
       }
       #expect(
-        OneRPCWire.whyCostly(json: Data(("\u{FEFF}" + json).utf8))?.problem
+        OneRPCWire.whyCostly(json: Data(("\u{FEFF}" + json).utf8), nameOfTheWhole: "the body")?
+          .problem
           != misfitOfNoJSON.problem)
     }
   }
 
   /// It is no JSON, wherever the byte stands, though Foundation reads one in a value that no type names.
   @Test func aJSONWithAZeroByteIsNone() {
-    #expect(OneRPCWire.whyCostly(json: "{\"id\":\"n1\",\"x\":\"a\u{0}b\"}") == misfitOfNoJSON)
-    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"a\u0000b"}"#) == nil)
+    #expect(
+      OneRPCWire.whyCostly(json: "{\"id\":\"n1\",\"x\":\"a\u{0}b\"}", nameOfTheWhole: "the body")
+        == misfitOfNoJSON)
+    #expect(
+      OneRPCWire.whyCostly(json: #"{"id":"n1","x":"a\u0000b"}"#, nameOfTheWhole: "the body") == nil)
   }
 
   /// The string before the colons is read once: read for each, it takes more than ten times the bound, and
@@ -224,7 +260,9 @@ struct CostlyTextTests {
   @Test func whatIsNoJSONIsLookedAtInATimeThatGrowsWithItsSizeAlone() throws {
     let string = "\"" + String(repeating: "я", count: 50_000) + "\""
     let json = string + String(repeating: ":", count: 10_000)
-    let time = try processorTime { #expect(OneRPCWire.whyCostly(json: json) == nil) }
+    let time = try processorTime {
+      #expect(OneRPCWire.whyCostly(json: json, nameOfTheWhole: "the body") == nil)
+    }
     #expect(time < .milliseconds(700))
   }
 
