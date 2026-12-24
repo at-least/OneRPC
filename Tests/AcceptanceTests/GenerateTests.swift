@@ -430,24 +430,24 @@ struct GenerateTests {
       """,
       """
           case "Drop":
-            return try await Failed.answer("Drop", .post, sent: verb, body, signedInCall) {
+            return try await Failed.answer("Drop", sent: verb, body, signedInCall) {
               (input: API.Drop.Input, caller: SignedIn.Identity) throws(SignedIn.Failure) -> OneRPCNoOutput in
               try await signedIn.drop(input, as: caller)
               return OneRPCNoOutput()
             }
           case "Next":
-            return try await Failed.answer("Next", .post, sent: verb, body, signedInCall) {
+            return try await Failed.answer("Next", sent: verb, body, signedInCall) {
               (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) -> API.Next.Output in
               try await signedIn.next(as: caller)
             }
           case "Ping":
-            return try await Failed.answer("Ping", .post, sent: verb, body) {
+            return try await Failed.answer("Ping", sent: verb, body) {
               (_: OneRPCWire.Nothing) throws(SignedOut.Failure) -> OneRPCNoOutput in
               try await signedOut.ping()
               return OneRPCNoOutput()
             }
           case "Wake":
-            return try await Failed.answer("Wake", .get, sent: verb) {
+            return try await Failed.answer("Wake", sent: verb) {
               () throws(SignedOut.Failure) -> OneRPCNoOutput in
               try await signedOut.wake()
               return OneRPCNoOutput()
@@ -481,7 +481,7 @@ struct GenerateTests {
       "  fileprivate init(response: OneRPCResponse, outcome: Outcome, unwritableErrorBody: OneRPCMisfit?) {\n",
       """
           case "Put":
-            return try await Failed.answer("Put", .post, sent: verb, body, signedInCall) {
+            return try await Failed.answer("Put", sent: verb, body, signedInCall) {
               (input: API.Put.Input, caller: SignedIn.Identity) throws(SignedIn.Failure) -> API.Put.Output in
               try await signedIn.put(input, as: caller)
             }

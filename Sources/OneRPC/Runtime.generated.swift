@@ -1084,10 +1084,10 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
 
   /// A Get's answer: what its handler gives.
   nonisolated(nonsending) static func answer<Output: Encodable & Sendable>(
-    _ method: String, _ allowed: OneRPCVerb, sent verb: String,
+    _ method: String, sent verb: String,
     handler: nonisolated(nonsending) () async throws(Failure) -> Output
   ) async throws(Self) -> OneRPCAnswer<Failure> {
-    try allow(allowed, sent: verb, to: method)
+    try allow(.get, sent: verb, to: method)
     return try await handled(method, by: handler)
   }
 
@@ -1095,10 +1095,10 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
   nonisolated(nonsending) static func answer<
     Input: Decodable & Sendable, Output: Encodable & Sendable
   >(
-    _ method: String, _ allowed: OneRPCVerb, sent verb: String, _ body: Data,
+    _ method: String, sent verb: String, _ body: Data,
     handler: nonisolated(nonsending) (Input) async throws(Failure) -> Output
   ) async throws(Self) -> OneRPCAnswer<Failure> {
-    try allow(allowed, sent: verb, to: method)
+    try allow(.post, sent: verb, to: method)
     let input: Input = try Self.input(body, of: method)
     return try await handled(method) { () throws(Failure) in try await handler(input) }
   }
@@ -1108,12 +1108,12 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
   nonisolated(nonsending) static func answer<
     Input: Decodable & Sendable, Output: Encodable & Sendable, Identity: Sendable
   >(
-    _ method: String, _ allowed: OneRPCVerb, sent verb: String, _ body: Data,
+    _ method: String, sent verb: String, _ body: Data,
     _ signedInCall: (_ call: @Sendable (Identity) async -> OneRPCAnswer<Failure>)
       async throws(Failure) -> OneRPCAnswer<Failure>,
     handler: @escaping @Sendable (Input, Identity) async throws(Failure) -> Output
   ) async throws(Self) -> OneRPCAnswer<Failure> {
-    try allow(allowed, sent: verb, to: method)
+    try allow(.post, sent: verb, to: method)
     do throws(Failure) {
       return try await signedInCall { caller in
         do throws(Self) {

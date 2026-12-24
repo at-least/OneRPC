@@ -34,13 +34,13 @@ func serverText(_ schema: Schema, module: String, schemaFolder: String, runtime:
     case .get:
       signedOut += comment + "  func \(function)() async throws(Failure)\(returned)\n"
       answers += answer(
-        arguments: ".get, sent: verb", closureParameters: "", handler: "SignedOut",
+        arguments: "sent: verb", closureParameters: "", handler: "SignedOut",
         handlerCall: "\(function)()")
     case .signedOut(let input):
       let parameter = input.map { "_ input: API.\($0.name)" } ?? ""
       signedOut += comment + "  func \(function)(\(parameter)) async throws(Failure)\(returned)\n"
       answers += answer(
-        arguments: ".post, sent: verb, body", closureParameters: bodyParameter(input),
+        arguments: "sent: verb, body", closureParameters: bodyParameter(input),
         handler: "SignedOut",
         handlerCall: "\(function)(\(input == nil ? "" : "input"))")
     case .signedIn(let input):
@@ -49,7 +49,7 @@ func serverText(_ schema: Schema, module: String, schemaFolder: String, runtime:
         comment
         + "  func \(function)(\(parameter)as identity: Identity) async throws(Failure)\(returned)\n"
       answers += answer(
-        arguments: ".post, sent: verb, body, signedInCall",
+        arguments: "sent: verb, body, signedInCall",
         closureParameters: bodyParameter(input) + ", caller: SignedIn.Identity",
         handler: "SignedIn",
         handlerCall: "\(function)(\(input == nil ? "" : "input, ")as: caller)")

@@ -58,7 +58,7 @@ struct WritersTests {
     #expect(
       server.contains(
         """
-              return try await Failed.answer("Next", .post, sent: verb, body) {
+              return try await Failed.answer("Next", sent: verb, body) {
                 (_: OneRPCWire.Nothing) throws(SignedOut.Failure) -> API.Next.Output in
 
         """),
