@@ -9,17 +9,22 @@ import Readme
 // README.md's schema: Tests/OneRPCTests/ReadmeTests.swift compares them. What a block takes from the app that has it is
 // declared here around it.
 
-private func showGoogle() {}
-private func showApple() {}
-private func showOther(_ rawValue: String) {}
 private func show(_ message: String) {}
 private func log(_ line: String) {}
 
-func showing(provider: API.Provider) {
-  switch provider {
-  case .google: showGoogle()
-  case .apple: showApple()
-  default: showOther(provider.rawValue)
+struct Screen {
+  private(set) var shown: [String] = []
+
+  private mutating func showGoogle() { shown.append("Google") }
+  private mutating func showApple() { shown.append("Apple") }
+  private mutating func showOther(_ rawValue: String) { shown.append(rawValue) }
+
+  mutating func show(provider: API.Provider) {
+    switch provider {
+    case .google: showGoogle()
+    case .apple: showApple()
+    default: showOther(provider.rawValue)
+    }
   }
 }
 

@@ -31,5 +31,8 @@ let package = Package(
       name: "ReadmeBlocks", dependencies: ["Readme", "ReadmeServer"], swiftSettings: strict),
     .testTarget(name: "AppTests", dependencies: ["App"], swiftSettings: strict),
     .testTarget(name: "ServerTests", dependencies: ["App", "AppServer"], swiftSettings: strict),
+    .testTarget(
+      name: "ReadmeBlocksTests", dependencies: ["Readme", "ReadmeServer", "ReadmeBlocks"],
+      swiftSettings: strict),
   ]
 )

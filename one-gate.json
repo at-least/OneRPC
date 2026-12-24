@@ -20,6 +20,21 @@
           "fix": "have both systems build the test; one that a system cannot hold asks for that by .enabled(if:), with the words to print where it is skipped; a schema's text that has an #if is written in one line, with \\n#if in it"
         },
         {
+          "check": "manifest-leaves-no-file-out",
+          "why": "a file the manifest leaves out, or a target an #if in it does, is compiled by nobody, a test or a block of README.md in it too, and the build and the run pass",
+          "refuse-lines": {
+            "pattern": "^\\s*#if\\b|\\b(exclude|sources)\\s*[:=]",
+            "among": [
+              "Package.swift",
+              "checks/Package.swift",
+              "integration/reduced/Package.swift",
+              "integration/swift/Package.swift"
+            ]
+          },
+          "only-on": "linux",
+          "fix": "take exclude, sources or the #if away, so that each target is there on both systems and has each file of its folder; a file that no target is to have stands in another folder"
+        },
+        {
           "check": "build",
           "run": ["swift", "build", "--build-tests"],
           "fix": "mend the build's errors above"
@@ -84,15 +99,10 @@
       "checks": [
         {
           "check": "swift-tests-run-on-both",
-          "why": "a test an #if or the manifest leaves out is in no list of that system's tests, and its run passes",
+          "why": "a test an #if leaves out is in no list of that system's tests, and its run passes",
           "refuse-lines": {
-            "pattern": "^\\s*#if\\b|\\bexclude:|\\bsources:",
-            "among": [
-              "integration/reduced/Package.swift",
-              "integration/reduced/Tests",
-              "integration/swift/Package.swift",
-              "integration/swift/Tests"
-            ]
+            "pattern": "^\\s*#if\\b",
+            "among": ["integration/reduced/Tests", "integration/swift/Tests"]
           },
           "fix": "have both systems build and run every test of the file"
         },
@@ -137,7 +147,7 @@
         },
         {
           "step": "swift",
-          "swift-test": { "package": "integration/swift", "targets": ["AppTests", "ServerTests"] },
+          "swift-test": { "package": "integration/swift", "targets": ["AppTests", "ServerTests", "ReadmeBlocksTests"] },
           "reads": ["integration/swift", "integration/wire.json"]
         },
         {

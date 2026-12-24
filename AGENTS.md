@@ -31,8 +31,9 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
   `Tests/OneRPCTests/WireFixture.swift`, and TypeScript's own in `TypeScriptWireTest.swift` beside it.
 - `Sources/ReadmeBlocks/` in `integration/swift`, `app/readme/` among `integration/kotlin`'s tests and `src/readme/` in
   `integration/typescript`: README.md's blocks, compiled with the API of README.md's own schema, which is generated beside
-  them (Swift's in `Sources/Readme/` and `Sources/ReadmeServer/`). The block of a program that generates two versions
-  needs the module itself, so it is in `Tests/AcceptanceTests/ReadmeVersions.swift`.
+  them (Swift's in `Sources/Readme/` and `Sources/ReadmeServer/`). Swift's are called by `Tests/ReadmeBlocksTests/`. The
+  block of a program that generates two versions needs the module itself, so it is in
+  `Tests/AcceptanceTests/ReadmeVersions.swift`.
 - `integration/reduced`: two APIs that lack a kind of method, the versions `v1` and `v2` of its `Schema/`. Its
   `TwoVersions`, written by hand, answers both side by side, as a server of two versions does.
 - `integration/refused`: what a compiler has to refuse of the files in `integration/swift`, a target for each kind of

@@ -6,19 +6,27 @@ import ReadmeServer
 
 struct UserID: Hashable, Sendable {}
 
-/// A request as a server's HTTP library gives it.
+/// A request as a server's HTTP library gives it, and who the server finds that its token is of.
 struct Received {
   let verb: String
   let path: String
   let body: Data
+  let user: UserID?
 }
 
-private struct Settings: Decodable {}
+struct Settings: Decodable {}
 
 private func keep(_ note: API.Note, of identity: UserID) async -> Bool { true }
-private func google(_ idToken: String) async throws(Refused) {}
-private func apple(_ idToken: String, _ authorizationCode: String) async throws(Refused) {}
-private func userID(of received: Received) async throws(Refused) -> UserID { throw .notSignedIn }
+private func google(_ idToken: String) async throws(Refused) {
+  guard idToken == "Google's token" else { throw .notSignedIn }
+}
+private func apple(_ idToken: String, _ authorizationCode: String) async throws(Refused) {
+  guard idToken == "Apple's token", authorizationCode == "code" else { throw .notSignedIn }
+}
+private func userID(of received: Received) async throws(Refused) -> UserID {
+  guard let user = received.user else { throw .notSignedIn }
+  return user
+}
 private func log(_ outcome: OneRPCAnswer<Refused>.Outcome, caller: UserID?) {}
 
 enum Refused: OneRPCFailure {
@@ -98,7 +106,7 @@ func answered(_ received: Received) async -> OneRPCResponse {
   return answer.response
 }
 
-private func limited(client: String, settings: String, limits: [String: Int]) throws -> (
+func limited(client: String, settings: String, limits: [String: Int]) throws -> (
   Int, Settings
 ) {
   /// The server's failure, with the one case that the block takes.
