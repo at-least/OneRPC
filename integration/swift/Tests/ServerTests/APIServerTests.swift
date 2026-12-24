@@ -884,8 +884,9 @@ struct APIServerTests {
   }
 
   /// A time's refusal names the path to it, which is walked for a time that is refused alone: walked for each, it takes
-  /// more than ten times the bound here. The body is some 480 levels deep, and the decoder reads it on a thread with a
-  /// stack of its own, as one of Swift's concurrency has 512 KB on macOS, which so deep a body overflows.
+  /// more than ten times the bound here. The body is some 480 levels deep, more than oneRPCAnswer takes, so that the walk
+  /// is long: the decoder reads it itself, on a thread with a stack of its own, as one of Swift's concurrency has 512 KB on
+  /// macOS, which so deep a body overflows.
   @Test func manyTimesDeepInABodyAreReadInATimeThatGrowsWithItsSizeAlone() async throws {
     func shelf(_ field: String) -> String {
       #"{"name":"","notes":[],"weight":0,"heights":[],"rows":[],"slots":[],\#(field)}"#

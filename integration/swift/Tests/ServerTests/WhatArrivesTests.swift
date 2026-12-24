@@ -1,0 +1,299 @@
+import App
+import AppServer
+import Foundation
+import Testing
+
+// A request to a server and an answer to an app, as deep and as large as a stranger makes them.
+
+/// Runs each piece of a task on a thread of its own with 512 KB of stack: what macOS gives the threads that Swift's
+/// concurrency runs on, and the least that a caller of the generated files has. Linux gives them 8 MB.
+private final class SmallStacks: TaskExecutor {
+  func enqueue(_ job: consuming ExecutorJob) {
+    let job = UnownedJob(job)
+    let thread = Thread { [self] in
+      unsafe job.runSynchronously(on: asUnownedTaskExecutor())
+    }
+    thread.stackSize = 512 << 10
+    thread.start()
+  }
+}
+
+private func onSmallStacks<Result: Sendable>(
+  _ work: @escaping @Sendable () async throws -> Result
+) async throws -> Result {
+  try await Task(executorPreference: SmallStacks(), operation: work).value
+}
+
+private enum Refused: OneRPCFailure {
+  case byOneRPC
+
+  var status: Int { 409 }
+  var body: API.ErrorBody { API.ErrorBody(code: "", message: "", retryAfter: 0) }
+  static func body(of unanswered: OneRPCUnanswered) -> API.ErrorBody { Self.byOneRPC.body }
+}
+
+private struct SignedOut: OneRPCSignedOutHandler {
+  /// The shelves that a listShelves answers.
+  var shelves: [API.Shelf] = []
+
+  func listShelves() async throws(Refused) -> API.ListShelves.Output {
+    API.ListShelves.Output(
+      shelves: shelves, urlPath: "", marker: API.Extra(), lastMarker: nil, markers: [])
+  }
+
+  func putDraft(_ input: API.PutDraft.Input) async throws(Refused) -> API.PutDraft.Output {
+    API.PutDraft.Output(shelf: shelf(notes: [input.note]))
+  }
+
+  func ping() async throws(Refused) {}
+
+  func wake() async throws(Refused) {}
+
+  func countShelves() async throws(Refused) -> API.CountShelves.Output {
+    API.CountShelves.Output(count: 0)
+  }
+
+  func `is`(_ input: API.Is.Input) async throws(Refused) {}
+}
+
+private struct SignedIn: OneRPCSignedInHandler {
+  func putNote(_ input: API.PutNote.Input, as identity: Int) async throws(Refused)
+    -> API.PutNote.Output
+  {
+    throw .byOneRPC
+  }
+
+  func dropNote(_ input: API.DropNote.Input, as identity: Int) async throws(Refused) {}
+
+  func whoAmI(as identity: Int) async throws(Refused) -> API.WhoAmI.Output { throw .byOneRPC }
+
+  func keep(as identity: Int) async throws(Refused) {}
+
+  func kEEP(as identity: Int) async throws(Refused) {}
+
+  func pOST(_ input: API.POST.Input, as identity: Int) async throws(Refused) -> API.POST.Output {
+    throw .byOneRPC
+  }
+}
+
+private func answered(to request: OneRPCRequest, by signedOut: SignedOut = SignedOut()) async
+  -> OneRPCAnswer<Refused>
+{
+  await oneRPCAnswer(
+    verb: request.verb.rawValue, path: "/" + request.path, body: request.body ?? Data(),
+    signedOut: signedOut, signedIn: SignedIn()
+  ) { call throws(Refused) in await call(1) }
+}
+
+private func answered(toPutDraft body: String) async -> OneRPCAnswer<Refused> {
+  await answered(to: .post(name: "PutDraft", body: Data(body.utf8)))
+}
+
+private struct Answering: OneRPCSignedOutTransport {
+  let answer: OneRPCResponse
+
+  init(_ body: String, status: Int = 200) {
+    answer = OneRPCResponse(status: status, body: Data(body.utf8))
+  }
+
+  func send(_ request: OneRPCRequest) async throws(Never) -> OneRPCResponse { answer }
+}
+
+private func noteJSON(words: String = "0") -> String {
+  #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":\#(words),"marks":[]}"#
+}
+
+private func shelfJSON(notes: String = "", rows: String = "", attachment: String? = nil) -> String {
+  #"{"name":"","notes":[\#(notes)],"weight":0,"heights":[],"rows":[\#(rows)],"slots":[]"#
+    + (attachment.map { #","attachment":\#($0)"# } ?? "") + "}"
+}
+
+/// Shelves inside shelves, four levels of JSON for each, around the innermost.
+private func shelvesJSON(_ count: Int, around innermost: String) -> String {
+  (0..<count).reduce(innermost) { inner, _ in
+    shelfJSON(attachment: #"{"shelves":{"shelves":[\#(inner)]}}"#)
+  }
+}
+
+private func shelf(notes: [API.Note] = [], rows: [[API.Note]] = []) -> API.Shelf {
+  API.Shelf(name: "", notes: notes, weight: 0, heights: [], rows: rows, slots: [])
+}
+
+private func shelves(_ count: Int, around innermost: API.Shelf) -> API.Shelf {
+  (0..<count).reduce(innermost) { inner, _ in
+    var outer = shelf()
+    outer.attachment = .shelves(API.Clipping(shelves: [inner]))
+    return outer
+  }
+}
+
+/// An answer to listShelves. A shelf in it stands under two levels, and holds one more, its empty lists.
+private func output(_ shelf: String) -> String {
+  #"{"shelves":[\#(shelf)],"url_path":"","marker":{},"markers":[]}"#
+}
+
+/// A putDraft's input. A shelf in it stands under four levels.
+private func input(_ shelf: String, note: String = noteJSON()) -> String {
+  #"{"note":\#(note),"weight":0,"attachment":{"shelves":{"shelves":[\#(shelf)]}}}"#
+}
+
+/// 480 levels, which overflow 512 KB where they are decoded.
+private let shelvesOf480Levels = shelvesJSON(120, around: shelfJSON())
+private let aMegabyteOfBrackets = String(repeating: "[", count: 1 << 20)
+
+private let misfit = OneRPCMisfit(place: nil, problem: "nested deeper than 64")
+
+/// Of the processor's time on the thread this is called on, as a clock on the wall measures how busy the machine is too.
+/// What is timed waits for nothing, so it ends on the thread it began on.
+private func timed<Result>(_ work: () async throws -> Result) async throws -> (Result, Duration) {
+  func now() throws -> (spent: Duration, thread: Thread) {
+    var time = timespec()
+    try #require(unsafe clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
+    return (.seconds(time.tv_sec) + .nanoseconds(time.tv_nsec), Thread.current)
+  }
+  let start = try now()
+  let result = try await work()
+  let end = try now()
+  try #require(end.thread === start.thread, "the work went on on another thread")
+  return (result, end.spent - start.spent)
+}
+
+struct WhatArrivesTests {
+  @Test func anAnswerAtTheBoundOfDepthIsReadOnTheSmallestStackAndADeeperOneIsRefused() async throws
+  {
+    let atTheBound = output(shelvesJSON(15, around: shelfJSON()))
+    let read = try await onSmallStacks { try await Answering(atTheBound).listShelves() }
+    #expect(read.shelves == [shelves(15, around: shelf())])
+    let aLevelDeeper = output(shelvesJSON(15, around: shelfJSON(rows: "[]")))
+    for body in [aLevelDeeper, output(shelvesOf480Levels), aMegabyteOfBrackets] {
+      for status in [200, 409] {
+        let why = try await onSmallStacks { () -> OneRPCMisfit? in
+          do throws(OneRPCCallError<Never>) {
+            _ = try await Answering(body, status: status).listShelves()
+          } catch .unreadableAnswer(_, _, let why) {
+            return why
+          } catch {}
+          return nil
+        }
+        #expect(why == misfit, "\(body.count) bytes, \(status)")
+      }
+    }
+    #expect(misfit.description == "the body: nested deeper than 64")
+  }
+
+  @Test func aRequestAtTheBoundOfDepthIsReadOnTheSmallestStackAndADeeperOneIsRefused() async throws
+  {
+    let atTheBound = input(shelvesJSON(14, around: shelfJSON(notes: noteJSON())))
+    let read = try await onSmallStacks { await answered(toPutDraft: atTheBound) }
+    #expect(read.outcome == .output(method: "PutDraft"))
+    let aLevelDeeper = input(shelvesJSON(14, around: shelfJSON(rows: "[\(noteJSON())]")))
+    for bad in [aLevelDeeper, input(shelvesOf480Levels), aMegabyteOfBrackets] {
+      let answer = try await onSmallStacks { await answered(toPutDraft: bad) }
+      #expect(answer.response.status == 400)
+      #expect(answer.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: misfit)))
+    }
+  }
+
+  /// What the other side would refuse is told where it is made.
+  @Test func aValueAtTheBoundOfDepthIsWrittenOnTheSmallestStackAndADeeperOneIsRefused()
+    async throws
+  {
+    let (good, bad) = (
+      shelves(15, around: shelf()), shelves(15, around: shelf(rows: [[]] as [[API.Note]]))
+    )
+    let list = OneRPCRequest.get(name: "ListShelves")
+    let written = try await onSmallStacks {
+      await answered(to: list, by: SignedOut(shelves: [good]))
+    }
+    #expect(written.response.status == 200)
+    let output = try JSONDecoder().decode(API.ListShelves.Output.self, from: written.response.body)
+    #expect(output.shelves == [good])
+    let refused = try await onSmallStacks {
+      await answered(to: list, by: SignedOut(shelves: [bad]))
+    }
+    #expect(refused.response.status == 500)
+    #expect(
+      refused.outcome == .unanswered(.unwritableOutput(method: "ListShelves", why: misfit)))
+
+    let held = API.Note(
+      id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [],
+      words: 0, marks: [])
+    func input(_ innermost: API.Shelf) -> API.PutDraft.Input {
+      API.PutDraft.Input(
+        note: held, weight: 0,
+        attachment: .shelves(API.Clipping(shelves: [shelves(14, around: innermost)])))
+    }
+    let transport = Answering(#"{"shelf":\#(shelfJSON())}"#)
+    let (sent, unsent) = (input(shelf(notes: [held])), input(shelf(rows: [[held]])))
+    _ = try await onSmallStacks { try await transport.putDraft(sent) }
+    await #expect(
+      throws: OneRPCCallError<Never>.unwritableInput(method: "PutDraft", why: misfit)
+    ) {
+      try await transport.putDraft(unsent)
+    }
+
+    func board(_ innermost: API.Shelf) -> API.Board {
+      API.Board(
+        first: .shelves(API.Clipping(shelves: [shelves(14, around: innermost)])), all: [],
+        slots: [])
+    }
+    _ = try board(shelf(notes: [held])).json()
+    let error = try #require(throws: EncodingError.self) {
+      try board(shelf(rows: [[held]])).json()
+    }
+    #expect(OneRPCWire.whyUnwritten(error) == misfit)
+  }
+
+  /// What stands beside another is no deeper, and a bracket in a string opens nothing.
+  @Test func onlyWhatIsOpenAtOnceCountsAsDepth() {
+    let lists = String(repeating: "[", count: 64) + String(repeating: "]", count: 64)
+    #expect(OneRPCWire.whyCostly(json: lists) == nil)
+    #expect(OneRPCWire.whyCostly(json: "[\(lists)]") == misfit)
+    let objects = String(repeating: #"{"a":"#, count: 64) + "1" + String(repeating: "}", count: 64)
+    #expect(OneRPCWire.whyCostly(json: objects) == nil)
+    #expect(OneRPCWire.whyCostly(json: #"{"a":\#(objects)}"#) == misfit)
+    #expect(OneRPCWire.whyCostly(json: "[\(String(repeating: "[],{},", count: 1000))1]") == nil)
+    let brackets = String(repeating: "[{", count: 1000)
+    #expect(OneRPCWire.whyCostly(json: #"{"\#(brackets)":"\"\#(brackets)\\","a":[]}"#) == nil)
+  }
+
+  /// Each takes less than a tenth of the bound.
+  @Test func anAnswerAndARequestOf100_000StructsAreRead() async throws {
+    let notes = Array(repeating: noteJSON(), count: 100_000).joined(separator: ",")
+    let answer = output(shelfJSON(notes: notes))
+    let (read, time) = try await timed { try await Answering(answer).listShelves() }
+    #expect(read.shelves[0].notes.count == 100_000)
+    #expect(time < .seconds(60))
+    let request = input(shelfJSON(notes: notes))
+    let (answered, timeOfARequest) = try await timed { await answered(toPutDraft: request) }
+    #expect(answered.outcome == .output(method: "PutDraft"))
+    #expect(timeOfARequest < .seconds(60))
+  }
+
+  /// Each takes less than a tenth of the bound, and digits taken at the square of their number ten times it.
+  @Test func aNumberOfAMillionDigitsWhereAnIntGoesIsRefusedInATimeThatGrowsWithItsSizeAlone()
+    async throws
+  {
+    let digits = String(repeating: "9", count: 1_000_000)
+    let why = OneRPCMisfit(place: nil, problem: "not JSON, or a number its field cannot hold")
+    for number in [digits, "1.5" + digits, "0.5" + digits, "1e" + digits] {
+      let answer = output(shelfJSON(notes: noteJSON(words: number)))
+      let (refused, time) = try await timed { () -> OneRPCMisfit? in
+        do throws(OneRPCCallError<Never>) {
+          _ = try await Answering(answer).listShelves()
+        } catch .unreadableAnswer(_, _, let why) {
+          return why
+        } catch {}
+        return nil
+      }
+      #expect(refused == why, "\(number.prefix(4))")
+      #expect(time < .seconds(3), "\(number.prefix(4))")
+      let request = input(shelfJSON(), note: noteJSON(words: number))
+      let (answered, timeOfARequest) = try await timed { await answered(toPutDraft: request) }
+      #expect(
+        answered.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)),
+        "\(number.prefix(4))")
+      #expect(timeOfARequest < .seconds(3), "\(number.prefix(4))")
+    }
+  }
+}

@@ -69,8 +69,8 @@ extension OneRPCMisfit: CustomStringConvertible {
 
 /// Everything a method's client function throws.
 public enum OneRPCCallError<Failure: Error>: Error {
-  /// The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999); nothing was
-  /// sent.
+  /// The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999) or one that
+  /// OneRPCWire.json(of:) refuses as nested too deep; nothing was sent.
   case unwritableInput(method: String, why: OneRPCMisfit)
   /// What send threw. The server may have run the method: a timeout is thrown after the request reached it.
   case sendFailed(method: String, failure: Failure)
@@ -139,7 +139,7 @@ extension OneRPCCallError {
   ) async throws(Self) -> Output {
     let body: Data
     do {
-      body = try OneRPCWire.encoder.encode(input)
+      body = try OneRPCWire.json(of: input)
     } catch {
       throw .unwritableInput(method: method, why: OneRPCWire.whyUnwritten(error))
     }
@@ -170,6 +170,30 @@ public enum OneRPCWire: Sendable {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     return encoder
+  }
+
+  /// The most objects and arrays that stand open at once in a JSON that is read. The decoder recurses, on the stack of the
+  /// thread it is called on, and a type that holds itself through a list lets the body say how deep. The least stack that
+  /// Swift's concurrency runs on is 512 KB, on Apple's systems, and half of it holds so many of a release build, of an enum
+  /// of twenty structs with twenty fields each too, and of a debug build those of a type half as wide. Kotlin and
+  /// TypeScript have the same bound.
+  private static let mostNested = 64
+
+  /// What encoder writes of a value. An EncodingError is thrown for one that JSON cannot hold, and for one whose JSON
+  /// whyCostly(json:) refuses, as it is nested too deep: who it is for would refuse it. whyUnwritten tells why.
+  ///
+  /// The encoder recurses too, and has written the value before its JSON is counted: one nested several times as deep as
+  /// is read overflows the stack. Bound a tree that others make deeper, as answers to answers, where it grows.
+  public static func json(of value: some Encodable) throws -> Data {
+    let json = try encoder.encode(value)
+    if let why = whyCostly(json: json) {
+      throw EncodingError.invalidValue(
+        value,
+        .init(
+          codingPath: [], debugDescription: why.problem,
+          underlyingError: ValueNotWritten(problem: why.problem)))
+    }
+    return json
   }
 
   /// What the body of a method with no field is read as: any JSON object. The init(from:) Swift writes for an
@@ -207,6 +231,9 @@ public enum OneRPCWire: Sendable {
   /// decoder puts the keys of each object into a Dictionary, those too that no type names, so a key is refused as
   /// whyCostly(text:) refuses a text, written with escapes or without.
   ///
+  /// Refused as nested too deep is one with more than mostNested objects and arrays open at once, under a key that no type
+  /// names too: the decoder's stack grows with them until the process ends.
+  ///
   /// Refused as no JSON is what this and the decoder could read apart, where a key would stand that this does not see:
   /// - a zero byte: JSON in UTF-8 holds none, and in UTF-16 or UTF-32, which the decoder would read, always one;
   /// - a \u in a string with no four hex digits after it: the decoder steps over any four bytes there but a quote,
@@ -216,7 +243,7 @@ public enum OneRPCWire: Sendable {
   /// allowsJSON5 is false, as it is unless set: one that has it true reads keys in spellings JSON does not have, which this
   /// does not see.
   ///
-  /// It looks at keys alone, as a value costs the decoder nothing: one that is compared once it is decoded is asked of
+  /// It looks at no value, as one costs the decoder nothing: one that is compared once it is decoded is asked of
   /// whyCostly(text:). It takes a time that grows with the size of the JSON.
   public static func whyCostly(json: Data) -> OneRPCMisfit? {
     // of the string being read: its first quote, and whether it holds an escape or what is not ASCII, as a mark does
@@ -227,6 +254,8 @@ public enum OneRPCWire: Sendable {
     // the last string read, which is a key where a colon follows, if it may hold too many marks
     var last: Range<Data.Index>?
     var keys: [Range<Data.Index>] = []
+    // a closing bracket too many takes it below 0, and no decoder reads past that
+    var nested = 0
     for (index, byte) in zip(json.indices, json) {
       if byte == 0 { return misfitOfNoJSON }
       if let first = start {
@@ -249,6 +278,13 @@ public enum OneRPCWire: Sendable {
       } else if byte == UInt8(ascii: "\"") {
         start = index
         mayHoldMarks = false
+      } else if byte == UInt8(ascii: "{") || byte == UInt8(ascii: "[") {
+        nested += 1
+        if nested > mostNested {
+          return OneRPCMisfit(place: nil, problem: "nested deeper than \(mostNested)")
+        }
+      } else if byte == UInt8(ascii: "}") || byte == UInt8(ascii: "]") {
+        nested -= 1
       } else if byte == UInt8(ascii: ":"), let key = last {
         // taken once, however many colons follow in what is no JSON
         last = nil
@@ -427,6 +463,11 @@ public enum OneRPCWire: Sendable {
     }
   }
 
+  /// What the EncodingError of json(of:) carries: whyUnwritten takes its words.
+  private struct ValueNotWritten: Error {
+    let problem: String
+  }
+
   /// What is said of a field's Date that milliseconds(of:) gives nil for.
   fileprivate static let timeOutside = "a time outside the years -9999 to 9999"
 
@@ -436,9 +477,13 @@ public enum OneRPCWire: Sendable {
       return OneRPCMisfit(place: nil, problem: "not written, by \(unprinted(error))")
     }
     let problem =
-      // a schema's time is always a field's, so an error with no path is of none: PropertyListEncoder gives one for any
-      // Date that is the whole value, whatever its year
-      if !context.codingPath.isEmpty, let time = value as? Date, milliseconds(of: time) == nil {
+      if let ours = context.underlyingError as? ValueNotWritten {
+        ours.problem
+        // a schema's time is always a field's, so an error with no path is of none: PropertyListEncoder gives one for any
+        // Date that is the whole value, whatever its year
+      } else if !context.codingPath.isEmpty, let time = value as? Date,
+        milliseconds(of: time) == nil
+      {
         timeOutside
       } else if let number = value as? Double, !number.isFinite {
         "expected a number JSON can hold, found NaN or an infinity"

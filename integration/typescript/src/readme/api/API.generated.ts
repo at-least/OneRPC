@@ -79,7 +79,10 @@ export abstract class OneRPCCallError extends Error {
   }
 }
 
-/** The input holds a value JSON cannot hold, or one of another kind than goes there, and nothing was sent. */
+/**
+ * The input holds a value JSON cannot hold, or one of another kind than goes there, or is nested deeper than is read, and
+ * nothing was sent.
+ */
 export class OneRPCUnwritableInput extends OneRPCCallError {
   /** Where, and what: note.due: a time outside the years -9999 to 9999. */
   readonly why: string;
@@ -140,13 +143,47 @@ export interface OneRPCType<T> {
 }
 
 function oneRPCType<T>(from: (json: unknown) => T, to: (value: T) => string): OneRPCType<T> {
-  return { read: (text) => from(parsed(text)), write: to };
+  return { read: (text) => from(parsed(text)), write: (value) => bounded(to(value)) };
+}
+
+/**
+ * The most objects and arrays that stand open at once in a JSON that is read, as in Swift, whose smallest stack sets it.
+ * The reader recurses, and a type that holds itself through a list lets the text say how deep: past the stack it throws
+ * a RangeError.
+ */
+const mostNested = 64;
+
+/** The same text, refused where it is nested past mostNested. A bracket in a string opens nothing. */
+function bounded(text: string): string {
+  let nested = 0;
+  let isInString = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (isInString) {
+      if (character === "\\") {
+        index += 1;
+      } else if (character === '"') {
+        isInString = false;
+      }
+    } else if (character === '"') {
+      isInString = true;
+    } else if (character === "{" || character === "[") {
+      nested += 1;
+      if (nested > mostNested) {
+        throw new OneRPCWireError("", `nested deeper than ${String(mostNested)}`);
+      }
+    } else if (character === "}" || character === "]") {
+      nested -= 1;
+    }
+  }
+  return text;
 }
 
 function parsed(text: string): unknown {
   if (text === "") {
     throw new OneRPCWireError("", "empty, where a JSON object goes");
   }
+  bounded(text);
   try {
     return JSON.parse(text);
   } catch {
@@ -391,7 +428,7 @@ const client = {
   ): Promise<O> => {
     let body: string;
     try {
-      body = to(input);
+      body = bounded(to(input));
     } catch (error) {
       throw error instanceof OneRPCWireError ? new OneRPCUnwritableInput(method, error.message) : error;
     }

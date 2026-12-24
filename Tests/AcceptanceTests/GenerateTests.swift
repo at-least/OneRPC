@@ -1741,9 +1741,9 @@ struct GenerateTests {
       extension API.Catalog {
         /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
         /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
-        /// the years -9999 to 9999.
+        /// the years -9999 to 9999, and for one that OneRPCWire.json(of:) refuses as nested too deep.
         public func json() throws -> Foundation.Data {
-          try OneRPCWire.encoder.encode(self)
+          try OneRPCWire.json(of: self)
         }
       }
 
@@ -2070,7 +2070,7 @@ struct GenerateTests {
     #expect(swift.contains("outputFormatting = [.sortedKeys, .withoutEscapingSlashes]\n"))
     let server = try #require(written[serverFile])
     #expect(!server.contains("JSONEncoder"), "\(serverFile) is\n\(server)")
-    #expect(server.contains("try OneRPCWire.encoder.encode(output)"), "\(serverFile) is\n\(server)")
+    #expect(server.contains("try OneRPCWire.json(of: output)"), "\(serverFile) is\n\(server)")
   }
 
   @Test func theGeneratedFilesHoldTheVersionAsEveryPathsPrefix() throws {

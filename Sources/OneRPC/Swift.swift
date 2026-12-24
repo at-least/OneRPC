@@ -90,9 +90,9 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
       extension API.\(document) {
         /// The document as JSON, its keys sorted: the same bytes for the same value each time. It throws an
         /// EncodingError for a value JSON cannot hold, a Double that is no number or a time outside
-        /// the years -9999 to 9999.
+        /// the years -9999 to 9999, and for one that OneRPCWire.json(of:) refuses as nested too deep.
         public func json() throws -> Foundation.Data {
-          try OneRPCWire.encoder.encode(self)
+          try OneRPCWire.json(of: self)
         }
       }
 

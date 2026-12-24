@@ -104,8 +104,9 @@ private func inOneLine(_ text: some StringProtocol) -> String {
 }
 
 /// The texts of the string literals in code, each cut at what is interpolated into it, whose own literals are among
-/// them. It reads Swift, Kotlin and TypeScript as the runtimes are written: a comment is left out, and a regular
-/// expression with a quote in it would be taken for a string.
+/// them. It reads Swift, Kotlin and TypeScript as the runtimes are written: a comment is left out, and so is what stands
+/// between two ', a character that a text is looked at for. A regular expression with a quote in it would be taken for a
+/// string.
 private func literals(in code: String) -> [String] {
   var rest = Substring(code)
   var found: [String] = []
@@ -121,6 +122,7 @@ private func literals(in code: String) -> [String] {
         rest.removeFirst()
         switch first {
         case "\"", "`": readString(until: first)
+        case "'": rest = rest.drop { $0 != "'" }.dropFirst()
         case "(", "{": depth += 1
         case ")", "}":
           if depth == 0, first == end { return }
@@ -142,7 +144,7 @@ private func literals(in code: String) -> [String] {
       } else if first == "$", rest.first?.isLetter == true {
         found.append(piece)
         piece = ""
-        rest = rest.drop { $0.isLetter || $0.isNumber }
+        rest = rest.drop { $0.isLetter || $0.isNumber || $0 == "_" }
       } else if first == "\\", let escaped = rest.popFirst() {
         piece += [first, escaped]
       } else {
@@ -165,7 +167,7 @@ private let noDifferences: [String: Set<String>] = [
     // the names of the file's own types, and what an error or a request prints
     "OneRPCTime", "OneRPCLong", "OneRPCDouble", "OneRPCBoolean", "OneRPCRequest(",
     "OneRPCResponse(", "characters)",
-    "'s input is not written as JSON: a Double in it is no number, or a time is outside the years -9999 to 9999",
+    "'s input is not written as JSON: a Double in it is no number, a time is outside the years -9999 to 9999, or it is",
     // thrown where a value is written, and taken for OneRPCUnwritableInput
     "a time is outside the years -9999 to 9999",
     // what the library's messages, a number and the compiler are read or told by
@@ -326,14 +328,32 @@ struct ReadmeTests {
     }
   }
 
+  @Test func howDeepABodyNestsIsOneNumberInEachRuntimeAndInTheReadme() throws {
+    let bounds = try [
+      "Sources/Runtime/API/Runtime.swift", kotlinRuntimeFile, typeScriptRuntimeFile,
+    ]
+    .map { file in
+      let bound = /(?:mostNested|ONERPC_MOST_NESTED) = ([0-9]+)/
+      return try String(
+        #require(try text(of: file).firstMatch(of: bound), "\(file) has no bound").output.1)
+    }
+    #expect(Set(bounds).count == 1, "\(bounds)")
+    let readme = inOneLine(try text(of: "README.md"))
+    let told = readme.matches(
+      of: /(?:nested deeper|no more) than ([0-9]+)(?:`| objects and arrays)/)
+    #expect(told.count > 1)
+    #expect(Set(told.map { String($0.output.1) }) == Set(bounds))
+  }
+
   @Test func theLiteralsOfCodeAreItsTextsCutAtWhatIsInterpolated() {
     let code = #"""
       let a = "one" // "no"
       /* "nor this" */ let b = "two \(c ? "three" : f("}")) four" + `five ${g({ h: "six" })} $seven` + "$i.j \" \\"
+      if (d === '"' || d == '\\') "$NINE_NINE ten"
       """#
     #expect(
       literals(in: code) == [
-        "one", "two ", "three", "}", " four", "five ", "six", " ", "", "", #".j \" \\"#,
+        "one", "two ", "three", "}", " four", "five ", "six", " ", "", "", #".j \" \\"#, "", " ten",
       ])
   }
 }

@@ -270,11 +270,11 @@ internal sealed class OneRPCCallException(message: String) : Exception(message)
 
 /**
  * The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to
- * 9999); nothing was sent.
+ * 9999) or one nested deeper than is read; nothing was sent.
  */
 internal class OneRPCUnwritableInput(public val method: String) :
     OneRPCCallException(
-        "$method's input is not written as JSON: a Double in it is no number, or a time is outside the years -9999 to 9999",
+        "$method's input is not written as JSON: a Double in it is no number, a time is outside the years -9999 to 9999, or it is $ONERPC_NESTED_TOO_DEEP",
     )
 
 /**
@@ -312,14 +312,49 @@ private fun <O> answer(response: OneRPCResponse, method: String, serializer: KSe
     return read(response, method, serializer)
 }
 
-private fun <T> read(response: OneRPCResponse, method: String, serializer: KSerializer<T>): T =
-    try {
+/**
+ * The most objects and arrays that stand open at once in a JSON that is read, as in Swift, whose
+ * smallest stack sets it. The library recurses, and a type that holds itself through a list lets
+ * the body say how deep: past the stack it throws a StackOverflowError, which is no Exception.
+ */
+private const val ONERPC_MOST_NESTED = 64
+
+private const val ONERPC_NESTED_TOO_DEEP = "nested deeper than $ONERPC_MOST_NESTED"
+
+/** Whether [json] is nested past [ONERPC_MOST_NESTED]. A bracket in a string opens nothing. */
+private fun isNestedTooDeep(json: String): Boolean {
+    var nested = 0
+    var isInString = false
+    var isEscaped = false
+    for (character in json) {
+        when {
+            isEscaped -> isEscaped = false
+            isInString -> {
+                isEscaped = character == '\\'
+                isInString = character != '"'
+            }
+            character == '"' -> isInString = true
+            character == '{' || character == '[' -> nested += 1
+            character == '}' || character == ']' -> nested -= 1
+        }
+        if (nested > ONERPC_MOST_NESTED) return true
+    }
+    return false
+}
+
+private fun <T> read(response: OneRPCResponse, method: String, serializer: KSerializer<T>): T {
+    if (isNestedTooDeep(response.body)) {
+        val why = OneRPCMisfit(null, ONERPC_NESTED_TOO_DEEP)
+        throw OneRPCUnreadableAnswer(method, response, why)
+    }
+    return try {
         OneRPCJson.decodeFromString(serializer, response.body)
     } catch (e: IllegalArgumentException) {
         // no cause: the library's message quotes the body
         val why = oneRPCWhyUnread(e, response.body, serializer)
         throw OneRPCUnreadableAnswer(method, response, why)
     }
+}
 
 /**
  * Why [body] was not read, of the [error] that OneRPCJson.decodeFromString threw for it with
@@ -512,13 +547,17 @@ private fun SerialDescriptor.reached(path: String, json: JsonElement?): List<One
     return further.ifEmpty { listOf(OneRPCReached("", this, json, null)) }
 }
 
-private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String =
-    try {
-        OneRPCJson.encodeToString(serializer, input)
-    } catch (expected: IllegalArgumentException) {
-        // no cause: an older kotlinx.serialization quotes the input in its message
-        throw OneRPCUnwritableInput(method)
-    }
+private fun <I> body(input: I, method: String, serializer: KSerializer<I>): String {
+    val json =
+        try {
+            OneRPCJson.encodeToString(serializer, input)
+        } catch (expected: IllegalArgumentException) {
+            // no cause: an older kotlinx.serialization quotes the input in its message
+            throw OneRPCUnwritableInput(method)
+        }
+    if (isNestedTooDeep(json)) throw OneRPCUnwritableInput(method)
+    return json
+}
 
 /** What the answer of a method with no output is read as: a JSON object, whatever its keys. */
 @Serializable private data object OneRPCNothing

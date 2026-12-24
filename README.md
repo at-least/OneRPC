@@ -236,6 +236,20 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 - A body is UTF-8. Swift refuses one in UTF-16 or UTF-32 as no JSON, though Foundation's decoder would read it, and so
   one that holds a zero byte anywhere, which no JSON does. So too one with a `\u` in a string and no four hex digits
   after it, under a key the schema does not name as well, where Foundation's decoder does not look.
+- A body has no more than 64 objects and arrays open at once, those under a key the schema does not name too. One that
+  nests deeper is not read, in each language, whatever its status: `the body: nested deeper than 64`. A type that holds
+  itself through a list lets a body nest as deep as its sender likes, and each language's reader recurses, on a stack of
+  512 KB where Swift's concurrency runs on Apple's systems. A struct with a list of itself takes two levels, so some
+  thirty stand in one another, and an enum of structs whose struct has a list of the enum takes three.
+  - An input, an output, an error body and a document that nest deeper are refused where they are written, in the same
+    words, as one JSON cannot hold is.
+  - The writer recurses too, and is done before what it wrote is counted: a value several times as deep overflows the
+    stack. A tree that callers make deeper one request at a time, as answers to answers, is bounded by the handler that
+    adds to it.
+  - A JSON that a project reads itself is counted by TypeScript's `OneRPCJson`, and in Swift by
+    `OneRPCWire.whyCostly(json:)` ([Texts a stranger sent](#texts-a-stranger-sent)). `OneRPCJson.decodeFromString` in
+    Kotlin counts nothing: a text nested past the thread's stack is a `StackOverflowError` there, which is no
+    `Exception`.
 - Swift reads no body with a key of more than 30 combining marks in a row, those written as escapes too, whether or not
   the schema names it: `the body: a key with more than 30 combining marks in a row`. No writing has more, and Foundation
   takes the square of their number to look such a key up. A value may hold any number of them, but a known value
@@ -424,8 +438,8 @@ struct Album {
 
 Its Swift type alone has `json()`, in `API.generated.swift`, so a job that links no handler writes it. It gives the
 same bytes for the same value each time, the keys sorted and `/` as it is, and throws an `EncodingError` for a value
-JSON cannot hold, a `Double` that is no number or a time outside the years -9999 to 9999. The name the document is
-stored under and its md5 are the server's business. No field of a document is named `json`: the function has the name.
+JSON cannot hold, a `Double` that is no number or a time outside the years -9999 to 9999, and for one that nests too
+deep ([Required](#required)). The name the document is stored under and its md5 are the server's business. No field of a document is named `json`: the function has the name.
 
 ```swift
 let bytes = try API.Catalog(albums: albums).json()
@@ -688,7 +702,7 @@ name. In Kotlin each is a `OneRPCCallException`, but what `send` threw, which is
 
 | Swift | Kotlin | When |
 | --- | --- | --- |
-| `.unwritableInput` | `OneRPCUnwritableInput` | the input is one JSON cannot hold; nothing is sent |
+| `.unwritableInput` | `OneRPCUnwritableInput` | the input is one JSON cannot hold, or nests too deep ([Required](#required)); nothing is sent |
 | `.sendFailed` | what `send` threw | `send` threw; the server may have run the method, as a timeout comes after the request reached it too |
 | `.refused` | `OneRPCRefused` | the server answered another status than 200: the error has the status and the schema's error body |
 | `.unreadableAnswer` | `OneRPCUnreadableAnswer` | the body is not JSON of what its status says it holds |
@@ -774,7 +788,8 @@ value the field cannot hold`, as:
   is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, so the place is
   wrong, as above, and the kind is that of what stands at the wrong place
 
-The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, what makes a `OneRPCMisfit`
+The Swift file also declares `OneRPCWire`, which the server's file uses too: the encoder, `json(of:)`, which gives what
+the encoder writes of a value and throws an `EncodingError` for one that nests too deep, what makes a `OneRPCMisfit`
 of an error of reading or writing a body (`whyUnread(error, of: body)`, `whyUnwritten(error)`), what tells a text or a
 JSON that is not to be compared or decoded (`whyCostly`, under [Texts a stranger sent](#texts-a-stranger-sent)), and
 `Nothing`, what a body with no field is read as. `whyUnread` reads the kind of what was found from `body` itself, at
@@ -977,10 +992,11 @@ rule:
   as it was sent. A generated struct is `Hashable`, so `==` of two inputs, and a `Set` or a `Dictionary` of them,
   compares or hashes each `String` in them: ask of each of those first.
 - `OneRPCWire.whyCostly(json:)`, before a JSON besides a method's body is decoded, one in a `String` of an input or in a
-  header. It looks at the keys alone: a value that is compared once it is decoded is asked of `whyCostly(text:)`.
+  header. It looks at the keys and at how deep the JSON nests, and at no value: one that is compared once it is decoded
+  is asked of `whyCostly(text:)`.
 
 Each gives nil where the work may go on, and else a `OneRPCMisfit` whose `problem` says why: of a text `more than 30
-combining marks in a row`, and of a JSON `a key with more than 30 combining marks in a row` or, where it holds a
+combining marks in a row`, and of a JSON `a key with more than 30 combining marks in a row`, `nested deeper than 64` or, where it holds a
 zero byte or a `\u` with no four hex digits after it, `not JSON, or a number its field cannot hold`. Its `place` is nil,
 as the server knows where the text stood. Nil does not say that a text is JSON, which the decoder says. Nil is an
 answer only for a `JSONDecoder` whose `allowsJSON5` is false, as it is unless set: one that has it true reads keys in
@@ -1008,8 +1024,8 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 | `.failed(method:_:)` | the handler or the closure threw | the failure's `status`; 500 for one that gives 200, which is an output's alone | the failure's `body` |
 | `.unanswered(.noSuchMethod)` | the path is not `/`, `API.pathPrefix` and a method's name letter for letter, whatever its verb | 404 | `Failure.body(of:)` |
 | `.unanswered(.wrongVerb)` | a method is sent with any verb but its own, a `HEAD` and an `OPTIONS` too | 405 | `Failure.body(of:)` |
-| `.unanswered(.unreadableInput)` | the body is not the method's input, or for a method with no input no JSON object; or it has a key or a known value with more than 30 combining marks in a row | 400 | `Failure.body(of:)` |
-| `.unanswered(.unwritableOutput)` | the output is one JSON cannot hold: a `Double` that is no number, or a time outside the years -9999 to 9999 | 500 | `Failure.body(of:)` |
+| `.unanswered(.unreadableInput)` | the body is not the method's input, or for a method with no input no JSON object; or it has a key or a known value with more than 30 combining marks in a row, or nests too deep ([Required](#required)) | 400 | `Failure.body(of:)` |
+| `.unanswered(.unwritableOutput)` | the output is one JSON cannot hold: a `Double` that is no number, or a time outside the years -9999 to 9999; or it nests too deep | 500 | `Failure.body(of:)` |
 
 - A method's path is `API.PutNote.path`, `v1/PutNote`, for a server that treats one method apart before it reads the
   body (a larger bound, a compressed body): it compares the bytes of the request's path,
@@ -1018,7 +1034,7 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 - An output's keys are sorted and `/` is written as it is, the same bytes each time.
 - `allowedVerb` is what the server sends as the `Allow` header of a 405, and nil for every other answer.
 - The `why` of `.unreadableInput` and `.unwritableOutput` is a `OneRPCMisfit`.
-- An error body JSON cannot hold is answered 500 with `{}`, under the outcome it was the body of, and
+- An error body JSON cannot hold, or that nests too deep, is answered 500 with `{}`, under the outcome it was the body of, and
   `unwritableErrorBody` is its `OneRPCMisfit`, nil for every other answer.
 
 ## Why a body does not fit
@@ -1029,10 +1045,11 @@ of the body. Printed, it is both: `note.title: expected a string, found a number
 - `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
   names the field fills it with `why.place`. It is nil, and printed `the body`, for a fault of the body itself (`the
   body: expected an object, found an array`), for a key with too many combining marks, where the decoder gives no place,
-  and of what `whyCostly` was asked.
+  for a body that nests too deep, and of what `whyCostly` was asked.
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number found
-  where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`.
+  where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`,
+  and one that nests too deep `nested deeper than 64`.
   Swift alone says `the body: a key with more than 30 combining marks in a row`, and of a known value, at its place,
   `provider: more than 30 combining marks in a row`.
 

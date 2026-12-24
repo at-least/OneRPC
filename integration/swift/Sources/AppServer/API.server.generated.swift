@@ -143,8 +143,8 @@ public enum OneRPCUnanswered: Hashable, Sendable {
   case wrongVerb(method: String, allowed: OneRPCVerb)
   /// The body is not the method's input as JSON: why.place is the field, nil when there is none to name.
   case unreadableInput(method: String, why: OneRPCMisfit)
-  /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999): the
-  /// server's fault.
+  /// The handler's output is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to 9999) or
+  /// one that OneRPCWire.json(of:) refuses as nested too deep: the server's fault.
   case unwritableOutput(method: String, why: OneRPCMisfit)
 
   /// The status oneRPCAnswer answers it with.
@@ -181,7 +181,7 @@ private func writtenError(_ body: OneRPCErrorBody, status: Int) -> (
   response: OneRPCResponse, unwritableErrorBody: OneRPCMisfit?
 ) {
   do {
-    return (OneRPCResponse(status: status, body: try OneRPCWire.encoder.encode(body)), nil)
+    return (OneRPCResponse(status: status, body: try OneRPCWire.json(of: body)), nil)
   } catch {
     return (OneRPCResponse(status: 500, body: Data("{}".utf8)), OneRPCWire.whyUnwritten(error))
   }
@@ -337,7 +337,7 @@ private enum OneRPCAnswerError<Failure: OneRPCFailure>: Error {
     -> Data
   {
     do {
-      return try OneRPCWire.encoder.encode(output)
+      return try OneRPCWire.json(of: output)
     } catch {
       throw .unanswered(.unwritableOutput(method: method, why: OneRPCWire.whyUnwritten(error)))
     }
