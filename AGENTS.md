@@ -51,8 +51,7 @@ what is new about its case is put to the owner.
 
 - What one project alone needs waits until a second one needs it: one project's need is no design. Waiting so: a public
   function from a `Date` to the milliseconds the wire has; one type for Swift's signed-in and signed-out transports; a
-  client call that blocks; words for a type of a project's own that takes two shapes, a string or a list, which
-  `OneRPCWire.read` tells as `expected an array`.
+  client call that blocks.
 - A schema declares shapes and no rules of values, which are the server's and change more often than a released API may.
   Refused for that: formats (a UUID, a calendar date, a phone number, base64, an integer of 32 bits).
 - Swift's `why` gives a fraction in an integer field no place. Foundation's decoder refuses one with an error of no path
