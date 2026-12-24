@@ -1013,10 +1013,14 @@ private const val ONERPC_TRUE_OR_FALSE = "true or false"
 /** A number as JSON spells it: toDouble takes 1f and toBigDecimal +1. */
 private val ONERPC_NUMBER = "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?".toRegex()
 
+/** The most characters of a whole number from 2^53 on: Int64's ends have 20 as digits alone. */
+private const val ONERPC_LONGEST_WHOLE = 100
+
 /**
  * 5, and 5.0 and 5e0, which are the same JSON number and which Swift reads as 5 too. Swift reads a
  * number as a Double first, so 5.0000000000000001 is 5; from 2^53 on, where a Double skips whole
- * numbers, it reads the digits.
+ * numbers, it reads the digits. A BigDecimal takes the square of a text's length to make, so none
+ * is made of a number that no Long holds, nor of a text longer than [ONERPC_LONGEST_WHOLE].
  */
 private fun whole(text: String): Long? {
     val near = text.takeIf(ONERPC_NUMBER::matches)?.toDouble() ?: return null
@@ -1024,8 +1028,11 @@ private fun whole(text: String): Long? {
     if (near > -twoTo53 && near < twoTo53) {
         return near.toLong().takeIf { it.toDouble() == near }
     }
+    // the Double nearest to 2^63 - 1 is 2^63
+    val twoTo63 = 9223372036854775808.0
+    val isShort = text.length <= ONERPC_LONGEST_WHOLE && near >= -twoTo63 && near <= twoTo63
     return try {
-        text.toBigDecimalOrNull()?.longValueExact()
+        text.takeIf { isShort }?.toBigDecimalOrNull()?.longValueExact()
     } catch (expected: ArithmeticException) {
         null
     }

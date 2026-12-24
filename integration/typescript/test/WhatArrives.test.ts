@@ -138,7 +138,7 @@ test("anAnswerOf100000StructsIsRead", async () => {
   const body = output(shelfJSON({ notes: Array.from({ length: 100_000 }, () => noteJSON()).join(",") }));
   const [read, seconds] = await timed(async () => listShelves(body));
   assert.equal(read.shelves[0]?.notes.length, 100_000);
-  assert.ok(seconds < 20, String(seconds));
+  assert.ok(seconds < 5, String(seconds));
 });
 
 // The engine reads it as a number near it, or as Infinity. It takes less than a tenth of the bound.

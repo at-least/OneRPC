@@ -5,6 +5,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import org.junit.Assert.assertEquals
@@ -146,12 +147,59 @@ class WhatArrivesTest {
         }
     }
 
+    private fun words(number: String) =
+        listShelves(output(shelfJson(noteJson(number)))).shelves[0].notes[0].words
+
+    /**
+     * A BigDecimal of a million digits takes more than ten times the bound, and each here a tenth.
+     */
+    @Test
+    fun aNumberOfAMillionDigitsWhereAnIntGoesIsRefusedInATimeThatGrowsWithItsSizeAlone() {
+        val (nines, zeros) = "9".repeat(1_000_000) to "0".repeat(1_000_000)
+        val past = listOf(nines, "-$nines", "1e$nines")
+        // whole numbers that a Long holds, each spelled at length
+        val held = listOf("9007199254740993.$zeros", "9007199254740993${zeros}e-1000000")
+        for (number in past + held + "9007199254740993.$nines") {
+            val (thrown, time) =
+                timed {
+                    assertThrows(OneRPCUnreadableAnswer::class.java) { words(number) }
+                }
+            assertEquals(
+                OneRPCMisfit(
+                    "shelves[0].notes[0].words",
+                    "expected a whole number from -2^63 to 2^63 - 1, found another number",
+                ),
+                thrown.why,
+            )
+            assertTrue("${number.take(20)} took $time", time < 500.milliseconds)
+        }
+    }
+
+    @Test
+    fun aWholeNumberFrom2To53OnIsReadExactlyInEachSpellingOfNoMoreThan100Characters() {
+        val longest = "9007199254740993.".padEnd(100, '0')
+        for ((number, read) in
+            listOf(
+                longest to 9007199254740993,
+                "9007199254740993e0" to 9007199254740993,
+                "9223372036854775807.0" to Long.MAX_VALUE,
+                "92233720368547758.07e2" to Long.MAX_VALUE,
+                "-9223372036854775808e0" to Long.MIN_VALUE,
+            )) {
+            assertEquals(read, words(number))
+        }
+        for (number in
+            listOf("${longest}0", "9223372036854775808", "-9223372036854775809", "1e19")) {
+            assertThrows(number, OneRPCUnreadableAnswer::class.java) { words(number) }
+        }
+    }
+
     /** It takes less than a tenth of the bound. */
     @Test
     fun anAnswerOf100000StructsIsRead() {
         val body = output(shelfJson(notes = List(100_000) { noteJson() }.joinToString(",")))
         val (read, time) = timed { listShelves(body) }
         assertEquals(100_000, read.shelves[0].notes.size)
-        assertTrue("$time", time < 30.seconds)
+        assertTrue("$time", time < 5.seconds)
     }
 }

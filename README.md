@@ -230,9 +230,10 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 - A number, `true` or `false` in quotes is a string, and a body with one where a number or a `Bool` goes is not read. A
   number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`. Both read it as
   Foundation does, by way of a `Double`, so one nearer to 5 than a `Double` can tell is 5, and a `Double` takes no
-  `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling, and Foundation
-  (Swift 6.4) only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
-  `Int64` and drops some fractions. Neither app writes such a spelling.
+  `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling of no more than
+  100 characters and refuses a longer one, and Foundation (Swift 6.4) reads exactly only one written as digits alone:
+  with a fraction or an exponent it refuses some near the ends of `Int64` and drops some fractions. Neither app writes
+  such a spelling.
 - A body is UTF-8. Swift refuses one in UTF-16 or UTF-32 as no JSON, though Foundation's decoder would read it, and so
   one that holds a zero byte anywhere, which no JSON does. So too one with a `\u` in a string and no four hex digits
   after it, under a key the schema does not name as well, where Foundation's decoder does not look.

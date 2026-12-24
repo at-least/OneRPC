@@ -345,6 +345,13 @@ struct ReadmeTests {
     #expect(Set(told.map { String($0.output.1) }) == Set(bounds))
   }
 
+  @Test func howLongANumberKotlinReadsExactlyIsAsTheReadmeSays() throws {
+    let kotlin = try text(of: kotlinRuntimeFile)
+    let bound = try #require(kotlin.firstMatch(of: /ONERPC_LONGEST_WHOLE = ([0-9]+)/)).output.1
+    let readme = inOneLine(try text(of: "README.md"))
+    #expect(readme.contains("in each spelling of no more than \(bound) characters"))
+  }
+
   @Test func theLiteralsOfCodeAreItsTextsCutAtWhatIsInterpolated() {
     let code = #"""
       let a = "one" // "no"
