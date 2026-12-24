@@ -167,13 +167,13 @@ struct APIClientTests {
         .unreadableAnswer(
           method: "Ping", response: answered,
           why: OneRPCMisfit(place: "code", problem: "missing", nameOfTheWhole: "the body")),
-        "Ping's answer of status 200 is not read: code: missing"
+        "Ping's answer of status 200 is not read: the body: code: missing"
       ),
       (
         .unwritableInput(
           method: "Ping",
           why: OneRPCMisfit(place: "at", problem: "no number", nameOfTheWhole: "the body")),
-        "Ping's input is not written as JSON: at: no number"
+        "Ping's input is not written as JSON: the body: at: no number"
       ),
       (.sendFailed(method: "Ping", failure: Offline()), "Ping's send failed: Offline()"),
     ]
@@ -257,29 +257,31 @@ struct APIClientTests {
   @Test(arguments: [
     ("912345678, a proxy's page", "the body: not JSON"),
     ("", "the body: empty, where a JSON object goes"),
-    (#"{"url_path":"912345678""#, "the body: not JSON"),
+    (#"{"url_path":"912345678""#, "the body: not JSON: it ends too early"),
     (
       output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": "912345678.5"]))]"]))]"),
       "the body: a number its field cannot hold"
     ),
     (#"["912345678"]"#, "the body: expected an object, found an array"),
-    (output(urlPath: #"{"912345678":1}"#), "url_path: expected a string, found an object"),
+    (
+      output(urlPath: #"{"912345678":1}"#), "the body: url_path: expected a string, found an object"
+    ),
     (
       output(
         shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": #""912345678""#]))]"]))]"),
-      "shelves[0].notes[0].words: expected a whole number from -2^63 to 2^63 - 1, found a string"
+      "the body: shelves[0].notes[0].words: expected a whole number from -2^63 to 2^63 - 1, found a string"
     ),
     (
       output(shelves: "[\(shelfJSON(["opened": #""912345678""#]))]"),
-      "shelves[0].opened: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string"
+      "the body: shelves[0].opened: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string"
     ),
     (
       output(shelves: "[\(shelfJSON(["attachment": #"{"912345678":{"url":"912345678"}}"#]))]"),
-      "shelves[0].attachment: \(oneAttachment), found none of them"
+      "the body: shelves[0].attachment: \(oneAttachment), found none of them"
     ),
     (
       output(shelves: "[\(shelfJSON(["attachment": #"{"link":{"url":912345678}}"#]))]"),
-      "shelves[0].attachment.link.url: expected a string, found a number"
+      "the body: shelves[0].attachment.link.url: expected a string, found a number"
     ),
   ])
   func a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndTheErrorPrintsNothingOfIt(
@@ -427,11 +429,11 @@ struct APIClientTests {
         .description
       }
     }
-    #expect(refusals(API.Link.self) == ["url: expected a string, found a number"])
+    #expect(refusals(API.Link.self) == ["the body: url: expected a string, found a number"])
     // the decoder reads a dictionary of a project's own in another way than an object's fields
     #expect(
       refusals([String: Int].self)
-        == ["url: expected a whole number from -2^63 to 2^63 - 1, found a string"])
+        == ["the body: url: expected a whole number from -2^63 to 2^63 - 1, found a string"])
   }
 
   /// A type's refusal may be a typeMismatch of something else than the kind, as of two keys in an enum whose Codable
@@ -552,7 +554,7 @@ struct APIClientTests {
       refusal { () throws(OneRPCMisfit) in
         _ = try OneRPCWire.json(
           of: ["due": Date(timeIntervalSince1970: seconds)], nameOfTheWhole: "the body")
-      }?.description == "due: expected a number JSON can hold, found NaN or an infinity")
+      }?.description == "the body: due: expected a number JSON can hold, found NaN or an infinity")
     for strategy in strategies {
       let encoder = JSONEncoder()
       encoder.dateEncodingStrategy = strategy
@@ -590,7 +592,7 @@ struct APIClientTests {
   /// The init(from:) or the encode(to:) of a type of a project's own may throw an error that quotes the value.
   @Test func anErrorOfATypesOwnIsToldWithoutItsWords() {
     struct Quoting: Error { let body = "912345678" }
-    let unprinted = "by an error of type Quoting, not printed as it may quote the body"
+    let unprinted = "by an error of type Quoting, not printed as it may quote a value"
     #expect(
       refusal(of: "912345678", whoseTypeThrows: Quoting())
         == OneRPCMisfit(place: nil, problem: "not read, \(unprinted)", nameOfTheWhole: "the body"))
@@ -618,7 +620,7 @@ struct APIClientTests {
     #expect(try whyNotRead("[]").description == "the catalog: expected an object, found an array")
     #expect(try whyNotRead("").description == "the catalog: empty, where a JSON object goes")
     let missing = try whyNotRead("{}")
-    #expect(missing.description == "updated: missing")
+    #expect(missing.description == "the catalog: updated: missing")
     #expect(missing.nameOfTheWhole == "the catalog")
     let marked = try #require(throws: OneRPCMisfit.self) {
       try OneRPCWire.json(of: [marks: 1], nameOfTheWhole: "the settings")
@@ -630,7 +632,7 @@ struct APIClientTests {
     }
     #expect(
       unwritten.description
-        == "the settings: not written, by an error of type Offline, not printed as it may quote the settings"
+        == "the settings: not written, by an error of type Offline, not printed as it may quote a value"
     )
   }
 
@@ -698,7 +700,7 @@ struct APIClientTests {
         "putNote sent a time of infinity and read \(output), and is to throw unwritableInput")
     } catch .unwritableInput(let method, let why) {
       #expect(method == "PutNote")
-      #expect(why.description == "note.due: a time outside the years -9999 to 9999")
+      #expect(why.description == "the body: note.due: a time outside the years -9999 to 9999")
     } catch {
       Issue.record(
         "putNote with a time of infinity threw \(error), and is to throw unwritableInput")

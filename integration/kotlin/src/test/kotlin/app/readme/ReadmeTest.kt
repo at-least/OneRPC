@@ -79,7 +79,7 @@ class ReadmeTest {
             try {
                 oneRPCRead(text, serializer<Catalog>(), "the file catalog.json")
             } catch (error: OneRPCUnreadableJson) {
-                log("the catalog is not read: ${error.why}")
+                log("not read: ${error.why}")
                 null
             }
         return catalog
@@ -91,7 +91,8 @@ class ReadmeTest {
         assertEquals(Catalog(albums = listOf(Album(title = "a"))), read)
         assertEquals(emptyList<String>(), shown)
         assertEquals(null, catalog("""{"albums":[{"title":5}]}"""))
-        val line = "the catalog is not read: albums[0].title: expected a string, found a number"
+        val line =
+            "not read: the file catalog.json: albums[0].title: expected a string, found a number"
         assertEquals(listOf(line), shown)
     }
 
@@ -108,7 +109,7 @@ class ReadmeTest {
                 oneRPCRead(bad, serializer<StoredNotes>(), "the stored notes")
             }
         assertEquals(
-            "notes[0].due: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string",
+            "the stored notes: notes[0].due: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string",
             thrown.message,
         )
         val endless = StoredNotes(listOf(StoredNote(1, "a", Instant.DISTANT_FUTURE)))

@@ -25,6 +25,7 @@ import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A JSON that an app reads besides a method's body. */
@@ -191,7 +192,7 @@ class ReadTest {
         // of a text that is no JSON no value is known, on either way
         assertEquals(
             OneRPCMisfit(place, "not JSON of what goes there", "the file"),
-            refusal(open, serializer<Twig>()).why,
+            refusal(open + "}".repeat(41) + "]", serializer<Twig>()).why,
         )
     }
 
@@ -237,7 +238,7 @@ class ReadTest {
         // of a text that is no JSON no value is known, so its path alone is followed
         assertEquals(
             OneRPCMisfit(place, "not JSON of what goes there", "the file"),
-            refusal(open, serializer<Folder>()).why,
+            refusal(open + "]}".repeat(32) + "]", serializer<Folder>()).why,
         )
         val supplied = ".shops[0]".repeat(32)
         val places = mapOf(supplied to supplied.drop(1), "$supplied.shops[0]" to null)
@@ -318,14 +319,14 @@ class ReadTest {
         val whys =
             mapOf(
                 "[]" to "the stored notes: expected an object, found an array",
-                """{"notes":[{"id":1}]}""" to "notes[0].title: missing",
+                """{"notes":[{"id":1}]}""" to "the stored notes: notes[0].title: missing",
             )
         for ((text, printed) in whys) {
             val thrown = refusal(text, serializer<StoredNotes>(), "the stored notes")
             assertEquals(printed, thrown.message)
             assertEquals("the stored notes", thrown.why.nameOfTheWhole)
         }
-        val noJson = refusal("""["912345678",""", JsonElement.serializer(), "the stored notes")
+        val noJson = refusal("""["912345678",]""", JsonElement.serializer(), "the stored notes")
         assertEquals("the stored notes: not JSON of what goes there", noJson.message)
     }
 
@@ -365,10 +366,140 @@ class ReadTest {
                 assertThrows(own.javaClass) { oneRPCRead("\"a\"", Throwing(own), "the file") }
             assertEquals(own, passed)
         }
-        // of a text that is none, the library's own error is one of these
-        val ofNoJson = Throwing(StringIndexOutOfBoundsException("own"))
-        val noJson = refusal("[\"a\"", ListSerializer(ofNoJson))
-        assertEquals("the file: not JSON of what goes there", noJson.message)
+        // nor is the serializer's error of a text that is none taken for the library's own
+        val own = StringIndexOutOfBoundsException("own")
+        val passed =
+            assertThrows(own.javaClass) {
+                oneRPCRead("[\"a\" 1]", ListSerializer(Throwing(own)), "the file")
+            }
+        assertEquals(own, passed)
+    }
+
+    /** A class of the app's own that holds a JSON in a string. */
+    private object InAString : KSerializer<StoredNotes> {
+        override val descriptor = PrimitiveSerialDescriptor("InAString", PrimitiveKind.STRING)
+
+        override fun serialize(encoder: Encoder, value: StoredNotes) = error("not written")
+
+        override fun deserialize(decoder: Decoder): StoredNotes =
+            oneRPCRead(decoder.decodeString(), serializer<StoredNotes>(), "the row's notes")
+    }
+
+    /** The library does not tell where in the outer JSON the string stands. */
+    @Test
+    fun whatIsWrongWithAJsonInAStringIsToldAsOfThatJson() {
+        val rows =
+            mapOf(
+                """{\"notes\":[{\"id\":1}]}""" to "the row's notes: notes[0].title: missing",
+                "[]" to "the row's notes: expected an object, found an array",
+                """{\"notes\":[""" to "the row's notes: not JSON: it ends too early",
+            )
+        for ((row, problem) in rows) {
+            val thrown =
+                refusal("""["{\"notes\":[]}","$row"]""", ListSerializer(InAString), "the table")
+            assertEquals(OneRPCMisfit(null, problem, "the table"), thrown.why)
+            assertEquals("the table: $problem", thrown.message)
+        }
+    }
+
+    @Test
+    fun aMisfitIsPrintedWithTheNameOfTheWholeThenThePlaceWhereOneIsKnownThenTheProblem() {
+        val inner = OneRPCMisfit("notes[0].id", "missing", "the row's notes")
+        assertEquals("the row's notes: notes[0].id: missing", "$inner")
+        assertEquals("the body: missing", "${OneRPCMisfit(null, "missing", "the body")}")
+        val outer = OneRPCMisfit("rows[1]", "$inner", "the table")
+        assertEquals("the table: rows[1]: the row's notes: notes[0].id: missing", "$outer")
+    }
+
+    /** README.md says it: neither its message nor its trace quotes the text. */
+    @Test
+    fun anUnreadableJsonIsTheCauseOfAnExceptionOfTheAppsOwnWithNothingOfTheText() {
+        val cause = refusal("""{"notes":[{"id":"912345678",""", serializer<StoredNotes>())
+        val printed = IllegalStateException("no notes", cause).stackTraceToString()
+        assertTrue(printed, "the file: not JSON: it ends too early" in printed)
+        assertFalse(printed, "912345678" in printed)
+        assertEquals(null, cause.cause)
+    }
+
+    @Test
+    fun aTextThatEndsWithSomethingOpenIsToldAsEndingTooEarly() {
+        val texts =
+            mapOf(
+                "an object" to """{"notes":[{"id":1,"title":"a"}]""",
+                "an object, after a key" to """{"notes"""" + ":",
+                "a list" to """{"notes":[{"id":1,"title":"a"},""",
+                "a value" to """{"notes":[{"id":1,"title":"a""",
+                "a value, in an escape" to """{"notes":[{"id":1,"title":"a\""",
+                "a key" to """{"notes":[{"id":1,"tit""",
+                "a key that no class names" to """{"notes":[],"x":{"a":[1""",
+                "a number in quotes at a Long" to """{"notes":[{"id":"1""",
+                "a word" to """{"notes":[{"id":1,"title":nul""",
+            )
+        for ((open, text) in texts) {
+            for (serializer in listOf(serializer<StoredNotes>(), JsonElement.serializer())) {
+                val thrown = refusal(text, serializer)
+                assertEquals(open, "the file: not JSON: it ends too early", thrown.message)
+            }
+        }
+        val others =
+            listOf(
+                """{"notes":[]}}""",
+                """{"notes":[]]""",
+                """{"notes":[}""",
+                """{"notes":nope}""",
+                "nope",
+                "",
+            )
+        for (text in others) {
+            val thrown = refusal(text, serializer<StoredNotes>())
+            assertFalse(text, "too early" in thrown.why.problem)
+        }
+    }
+
+    /** Holds a value of each kind that the library reads in a way of its own. */
+    @Serializable
+    private data class Kinds(
+        val l: List<Long> = emptyList(),
+        val s: String = "",
+        val b: Boolean = false,
+        val c: Char = 'c',
+    )
+
+    /**
+     * Of each text of these pieces: none that the decoder reads is told as ending too early, and no
+     * error but a OneRPCUnreadableJson leaves oneRPCRead, though the decoder alone throws another
+     * at some that end inside a number in quotes.
+     */
+    @Test
+    fun noTextThatIsReadIsToldAsEndingTooEarlyAndEachThatIsNotIsToldAsAMisfit() {
+        val pieces =
+            """{ } [ ] , : " \ "a" "l": "s": "b": "c": "x": 1 - "1 true nul \u""".split(" ")
+        val serializers = listOf(serializer<Kinds>(), serializer<Long>(), JsonElement.serializer())
+        var texts = listOf("")
+        var read = 0
+        var early = 0
+        repeat(3) {
+            texts = texts.flatMap { text -> pieces.map { piece -> text + piece } }
+            for (text in texts + texts.map { value -> "{\"l\":$value}" }) {
+                for (serializer in serializers) {
+                    val problem =
+                        try {
+                            oneRPCRead(text, serializer, "the file")
+                            null
+                        } catch (error: OneRPCUnreadableJson) {
+                            error.why.problem
+                        }
+                    if (problem == null) read += 1
+                    if (problem != "not JSON: it ends too early") continue
+                    early += 1
+                    assertThrows(text, RuntimeException::class.java) {
+                        OneRPCJson.decodeFromString(serializer, text)
+                    }
+                }
+            }
+        }
+        assertTrue("$read", read > 100)
+        assertTrue("$early", early > 1000)
     }
 
     /** README.md says both, of what oneRPCRead does not give. */

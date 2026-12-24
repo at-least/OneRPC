@@ -449,23 +449,24 @@ struct APIServerTests {
       "the body: a number its field cannot hold"
     ),
     ("[]", "the body: expected an object, found an array"),
-    (input(note: "7"), "note: expected an object, found a number"),
+    (input(note: "7"), "the body: note: expected an object, found a number"),
     (
       input(note: noteJSON(["marks": #"[1,"two"]"#])),
-      "note.marks[1]: expected a whole number from -2^63 to 2^63 - 1, found a string"
+      "the body: note.marks[1]: expected a whole number from -2^63 to 2^63 - 1, found a string"
     ),
     (
-      input(note: noteJSON(["tags": #"["a",null]"#])), "note.tags[1]: expected a string, found null"
+      input(note: noteJSON(["tags": #"["a",null]"#])),
+      "the body: note.tags[1]: expected a string, found null"
     ),
     (
       input(note: noteJSON(["origin": #"{"app":7}"#])),
-      "note.origin.app: expected a string, found a number"
+      "the body: note.origin.app: expected a string, found a number"
     ),
     (
       input(note: noteJSON(["origin": #"{"app":"notes","others":[null]}"#])),
-      "note.origin.others[0]: expected a string, found null"
+      "the body: note.origin.others[0]: expected a string, found null"
     ),
-    (input(note: noteJSON(["origin": "{}"])), "note.origin.app: missing"),
+    (input(note: noteJSON(["origin": "{}"])), "the body: note.origin.app: missing"),
   ])
   func aBodyThatIsNotTheInputIsAnswered400WithItsPlaceAndReachesNoHandler(
     body: String, why expected: String
@@ -758,7 +759,7 @@ struct APIServerTests {
       )
       return
     }
-    #expect(why.description == "shelves[0].weight: \(noNumber)")
+    #expect(why.description == "the body: shelves[0].weight: \(noNumber)")
     #expect(answer.unwritableErrorBody == nil)
   }
 

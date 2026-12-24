@@ -246,7 +246,7 @@ class ApiClientTest {
             assertEquals(OneRPCResponse(200, answer), thrown.response)
             assertEquals("shelves[0].opened", thrown.why.place)
             assertEquals(
-                "ListShelves's answer of status 200 is not read: shelves[0].opened: " +
+                "ListShelves's answer of status 200 is not read: the body: shelves[0].opened: " +
                     "expected a time as the milliseconds since 1970, in the years -9999 to 9999, " +
                     "found $found",
                 thrown.message,
@@ -264,7 +264,7 @@ class ApiClientTest {
             listOf(
                 "912345678, a proxy's page" to null,
                 """["912345678"]""" to null,
-                """{"url_path":"912345678",""" to "url_path",
+                """{"url_path":"912345678",""" to null,
                 """{"shelves":[{"weight":"at path: ${'$'}912345678\nJSON input:"}]}""" to
                     "shelves[0].weight",
                 """{"shelves":[{"weight":"912345678\nJSON input:"}]}""" to "shelves[0].weight",
@@ -504,7 +504,7 @@ class ApiClientTest {
         }
         for ((text, why) in whys) {
             val thrown = refusalOfAnAnswer(text)
-            assertEquals(text, "shelves[0].$why", "${thrown.why}")
+            assertEquals(text, "the body: shelves[0].$why", "${thrown.why}")
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }
@@ -523,7 +523,7 @@ class ApiClientTest {
             )
         for ((shelf, found) in whys) {
             val thrown = refusalOfAnAnswer(shelf)
-            assertEquals(shelf, "shelves[0].$wanted $found", "${thrown.why}")
+            assertEquals(shelf, "the body: shelves[0].$wanted $found", "${thrown.why}")
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }
@@ -551,9 +551,9 @@ class ApiClientTest {
                 """{"shelves":[{"attachment":{"link":{"912345678":1}}}]}""" to
                     misfit("shelves[0].attachment.link.url", "missing"),
                 "912345678, a proxy's page" to misfit(null, "not JSON of what goes there"),
-                """{"url_path":"912345678",""" to misfit("url_path", "not JSON of what goes there"),
+                """{"url_path":"912345678",""" to misfit(null, "not JSON: it ends too early"),
                 """{"url_path":"912345678","shelves":[{"weight":""" to
-                    misfit("shelves[0].weight", "not JSON of what goes there"),
+                    misfit(null, "not JSON: it ends too early"),
                 "" to misfit(null, "empty, where a JSON object goes"),
                 // refused by the runtime
                 """{"shelves":[{"weight":"912345678"}]}""" to
@@ -603,7 +603,7 @@ class ApiClientTest {
                 "[]" to "the catalog: expected an object, found an array",
                 "" to "the catalog: empty, where a JSON object goes",
                 "no JSON" to "the catalog: not JSON of what goes there",
-                "{}" to "updated: missing",
+                "{}" to "the catalog: updated: missing",
             )
         for ((text, printed) in texts) {
             val thrown =
@@ -732,7 +732,7 @@ class ApiClientTest {
             )
         for ((shelf, why) in whys) {
             val thrown = refusalOfAnAnswer(shelf)
-            assertEquals(shelf, "shelves[0].$why", "${thrown.why}")
+            assertEquals(shelf, "the body: shelves[0].$why", "${thrown.why}")
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }
@@ -757,7 +757,7 @@ class ApiClientTest {
             val thrown = refusalOfAnAnswer(shelf)
             assertEquals(
                 shelf,
-                "shelves[0].$place: a value the field cannot hold",
+                "the body: shelves[0].$place: a value the field cannot hold",
                 "${thrown.why}",
             )
             assertFalse(printed(thrown), printed(thrown).contains("912345678"))
@@ -785,7 +785,7 @@ class ApiClientTest {
                 """{"weight":1.5,"weight":2.5,"notes":[{"title":"a","title":"b","id":912345678}]}""",
             )
         assertEquals(
-            "shelves[0].notes[0].id: expected a string, found a number",
+            "the body: shelves[0].notes[0].id: expected a string, found a number",
             "${thrown.why}",
         )
         assertFalse(printed(thrown), printed(thrown).contains("912345678"))
@@ -979,11 +979,11 @@ class ApiClientTest {
 
     /**
      * The library's own reader of a number in quotes looks past the end of the text, with an error
-     * that is no IllegalArgumentException. One that no longer does fails the first of each, and the
-     * catch in oneRPCRead goes.
+     * that is no IllegalArgumentException. Where it no longer does, the first assertion of each
+     * fails: it goes then, with what the comment of oneRPCRead says of that error.
      */
     @Test
-    fun aTextThatEndsInsideANumberInQuotesIsToldAsNoJsonAtAClassOfTheAppsOwnAndAtASchemasType() {
+    fun aTextThatEndsInsideANumberInQuotesIsToldAsEndingTooEarlyAtAClassOfTheAppsOwnAndAtASchemasType() {
         val cutOff =
             mapOf(
                 """{"notes":[{"id":"1""" to serializer<StoredNotes>(),
@@ -993,11 +993,11 @@ class ApiClientTest {
             assertThrows(text, StringIndexOutOfBoundsException::class.java) {
                 OneRPCJson.decodeFromString(serializer, text)
             }
-            val why = misfit(null, "not JSON of what goes there")
+            val why = misfit(null, "not JSON: it ends too early")
             assertEquals(text, why, whyUnread(text, serializer))
         }
         assertEquals(
-            misfit("notes[0].length", "not JSON of what goes there"),
+            misfit(null, "not JSON: it ends too early"),
             whyUnread("""{"notes":[{"length":"1""", serializer<Shelf>()),
         )
     }

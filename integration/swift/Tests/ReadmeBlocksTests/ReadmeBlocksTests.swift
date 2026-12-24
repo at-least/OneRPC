@@ -110,10 +110,10 @@ struct ReadmeBlocksTests {
     #expect(try stories("[\(good)]").map(\.text) == [["en": "b"]])
     let marks = String(repeating: "\u{301}", count: 31)
     for (bad, why) in [
-      (#"{"tag":"a","text":{"de":"b"}}"#, "[1]: has no text in en"),
+      (#"{"tag":"a","text":{"de":"b"}}"#, "the stories: [1]: has no text in en"),
       (
         #"{"tag":"\#(marks)","text":{"en":"b"}}"#,
-        "[1].tag: more than 30 combining marks in a row"
+        "the stories: [1].tag: more than 30 combining marks in a row"
       ),
     ] {
       let misfit = #expect(throws: OneRPCMisfit.self) { try stories("[\(good),\(bad)]") }

@@ -38,7 +38,7 @@ func read(bytes: Data) -> API.Catalog? {
     return try OneRPCWire.read(
       API.Catalog.self, from: bytes, nameOfTheWhole: "the file catalog.json")
   } catch {
-    log("the catalog is not read: \(error)")
+    log("not read: \(error)")
     return nil
   }
 }
@@ -56,13 +56,13 @@ func release(from json: Data) -> Release? {
   do throws(OneRPCMisfit) {
     _ = try OneRPCWire.read(AnyJSON.self, from: json, nameOfTheWhole: "the file release.json")
   } catch {
-    log("the release is not read: \(error)")
+    log("not read: \(error)")
     return nil
   }
   let decoder = JSONDecoder()
   decoder.dateDecodingStrategy = .iso8601
   do { return try decoder.decode(Release.self, from: json) } catch {
-    log("the release is not read, by an error of type \(type(of: error))")
+    log("not read: the file release.json, by an error of type \(type(of: error))")
     return nil
   }
 }

@@ -44,9 +44,9 @@ export interface OneRPCUnknown {
 
 /**
  * A text that is not read as a type of the schema, or a value to write that JSON cannot hold or that is of another kind
- * than goes there. The message says where and what goes there, shelves[0].name: expected a string, found a number, and
- * quotes nothing of the value, which may hold a token. Where no place in it is known, the message has nameOfTheWhole,
- * what the caller calls the whole text or value: the stored note: not JSON.
+ * than goes there. The message begins with nameOfTheWhole, what the caller calls the whole text or value, and says where
+ * and what goes there: the stored shelf: notes[0].title: expected a string, found a number, or where no place in it is
+ * known, the stored note: not JSON. It quotes nothing of the value, which may hold a token.
  */
 export class OneRPCWireError extends Error {
   readonly #path: string;
@@ -54,7 +54,8 @@ export class OneRPCWireError extends Error {
   readonly #nameOfTheWhole: string;
 
   constructor(path: string, why: string, nameOfTheWhole: string) {
-    super(`${path.replace(/^\./, "") || nameOfTheWhole}: ${why}`);
+    const place = path.replace(/^\./, "");
+    super(`${nameOfTheWhole}: ${place === "" ? "" : `${place}: `}${why}`);
     this.name = "OneRPCWireError";
     this.#path = path;
     this.#why = why;
@@ -96,7 +97,7 @@ export abstract class OneRPCCallError extends Error {
  * nothing was sent.
  */
 export class OneRPCUnwritableInput extends OneRPCCallError {
-  /** Where, and what: note.due: a time outside the years -9999 to 9999. */
+  /** Where, and what: the body: note.due: a time outside the years -9999 to 9999. */
   readonly why: string;
 
   constructor(method: string, why: string) {
@@ -133,7 +134,7 @@ export class OneRPCRefused extends OneRPCCallError {
  * Printed, it shows nothing of the response, whose body may hold a token.
  */
 export class OneRPCUnreadableAnswer extends OneRPCCallError {
-  /** Where reading stopped, and what goes there: shelves[0].name: expected a string, found a number. */
+  /** Where reading stopped, and what goes there: the body: shelves[0].name: expected a string, found a number. */
   readonly why: string;
   readonly #response: OneRPCResponse;
 
@@ -150,8 +151,8 @@ export class OneRPCUnreadableAnswer extends OneRPCCallError {
 }
 
 /**
- * A type of the schema as JSON text. Both throw OneRPCWireError, whose message has nameOfTheWhole where the fault is of no
- * field: "the stored note", of a text that is not JSON or of a value that nests too deep.
+ * A type of the schema as JSON text. Both throw OneRPCWireError, whose message begins with nameOfTheWhole, what the caller
+ * calls the text or the value: "the stored note".
  */
 export interface OneRPCType<T> {
   readonly read: (text: string, nameOfTheWhole: string) => T;
@@ -161,7 +162,7 @@ export interface OneRPCType<T> {
 function oneRPCType<T>(from: (json: unknown) => T, to: (value: T) => string): OneRPCType<T> {
   return {
     read: (text, nameOfTheWhole) => inWhole(nameOfTheWhole, () => from(parsed(text))),
-    write: (value, nameOfTheWhole) => inWhole(nameOfTheWhole, () => bounded(to(value))),
+    write: (value, nameOfTheWhole) => inWhole(nameOfTheWhole, () => closedAndBounded(to(value))),
   };
 }
 
@@ -172,9 +173,15 @@ function oneRPCType<T>(from: (json: unknown) => T, to: (value: T) => string): On
  */
 const mostNested = 64;
 
-/** The same text, refused where it is nested past mostNested. A bracket in a string opens nothing. */
-function bounded(text: string): string {
-  let nested = 0;
+const notJSON = "not JSON";
+
+/**
+ * The same text, refused where it is nested past mostNested, ends with an object, an array or a string still open, or
+ * closes another than is open, which is no JSON. A bracket in a string opens nothing.
+ */
+function closedAndBounded(text: string): string {
+  // what closes each object and array that is open, the innermost last
+  const closing: string[] = [];
   let isInString = false;
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
@@ -187,13 +194,16 @@ function bounded(text: string): string {
     } else if (character === '"') {
       isInString = true;
     } else if (character === "{" || character === "[") {
-      nested += 1;
-      if (nested > mostNested) {
+      closing.push(character === "{" ? "}" : "]");
+      if (closing.length > mostNested) {
         throw fault("", `nested deeper than ${String(mostNested)}`);
       }
-    } else if (character === "}" || character === "]") {
-      nested -= 1;
+    } else if ((character === "}" || character === "]") && closing.pop() !== character) {
+      throw fault("", notJSON);
     }
+  }
+  if (isInString || closing.length > 0) {
+    throw fault("", "not JSON: it ends too early");
   }
   return text;
 }
@@ -202,12 +212,12 @@ function parsed(text: string): unknown {
   if (text === "") {
     throw fault("", "empty, where a JSON object goes");
   }
-  bounded(text);
+  closedAndBounded(text);
   try {
     return JSON.parse(text);
   } catch {
     // no cause: the engine's message quotes the text
-    throw fault("", "not JSON");
+    throw fault("", notJSON);
   }
 }
 
@@ -489,7 +499,7 @@ const client = {
   ): Promise<O> => {
     let body: string;
     try {
-      body = bounded(to(input));
+      body = closedAndBounded(to(input));
     } catch (error) {
       throw error instanceof OneRPCWireError ? new OneRPCUnwritableInput(method, error.message) : error;
     }

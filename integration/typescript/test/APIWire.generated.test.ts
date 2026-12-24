@@ -141,18 +141,18 @@ test("aWholeNumberPastWhatANumberHoldsIsRefusedReadAndWritten", () => {
     const json = OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: largest, marks: [] }, "the value");
     assert.equal(OneRPCJson.Note.read(json, "the text").words, largest);
   }
-  const why = { message: "words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number" };
+  const why = "words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number";
   for (const json of ["{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740993,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740993.0,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9.007199254740993e15,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9007199254740992,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":-9007199254740992,\"marks\":[]}", "{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":9223372036854775807,\"marks\":[]}"]) {
-    assert.throws(() => OneRPCJson.Note.read(json, "the text"), why, json);
+    assert.throws(() => OneRPCJson.Note.read(json, "the text"), { message: `the text: ${why}` }, json);
   }
   // a whole number has one zero, which JSON may write -0
   assert.ok(Object.is(OneRPCJson.Note.read("{\"id\":\"\",\"body\":\"\",\"pinned\":false,\"tags\":[],\"length\":0,\"revision\":0,\"edits\":[],\"flags\":[],\"words\":-0,\"marks\":[]}", "the text").words, 0));
   for (const past of [Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, 5.5]) {
-    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: past, marks: [] }, "the value"), why, String(past));
+    assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: past, marks: [] }, "the value"), { message: `the value: ${why}` }, String(past));
   }
   for (const none of [NaN, Infinity]) {
     assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: none, marks: [] }, "the value"), {
-      message: "words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found NaN or an infinity",
+      message: "the value: words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found NaN or an infinity",
     });
   }
 });
@@ -160,7 +160,7 @@ test("aWholeNumberPastWhatANumberHoldsIsRefusedReadAndWritten", () => {
 test("aDoubleThatIsNoNumberIsNotWritten", () => {
   for (const none of [NaN, Infinity, -Infinity]) {
     assert.throws(() => OneRPCJson.Shelf.write({ name: "", notes: [], weight: none, heights: [], rows: [], slots: [] }, "the value"), {
-      message: "weight: expected a number JSON can hold, found NaN or an infinity",
+      message: "the value: weight: expected a number JSON can hold, found NaN or an infinity",
     });
   }
 });
@@ -183,7 +183,7 @@ test("aTimeIsReadAndWrittenAsTheMillisecondsSince1970", () => {
   }
   for (const milliseconds of [-377705116800001, 253402300800000, 8.64e15, NaN]) {
     assert.throws(() => OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [], due: new Date(milliseconds) }, "the value"), {
-      message: "due: a time outside the years -9999 to 9999",
+      message: "the value: due: a time outside the years -9999 to 9999",
     });
   }
   assert.ok(!OneRPCJson.Note.write({ id: "", body: "", pinned: false, tags: [], length: 0, revision: 0, edits: [], flags: [], words: 0, marks: [] }, "the value").includes("due"));
@@ -207,7 +207,7 @@ test("aDocumentIsReadFromTheBytesSwiftWrites", () => {
     ["1796976001456.5", "another number"],
   ] as const) {
     assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`, "the text"), {
-      message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found ${found}`,
+      message: `the text: updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found ${found}`,
     });
   }
 });
@@ -259,7 +259,7 @@ test("aListIsWrittenItemByItem", () => {
   assert.deepEqual(OneRPCJson.Board.read(json, "the text").slots, [undefined, undefined]);
   const photo: Attachment = { kind: "photo", value: { width: 0.5 } };
   assert.throws(() => OneRPCJson.Board.write({ ...board, slots: [undefined, photo] }, "the value"), {
-    message: /^slots\[1\]\.photo\.width: expected a whole number/,
+    message: /^the value: slots\[1\]\.photo\.width: expected a whole number/,
   });
   const shelf = { name: "", notes: [], weight: 0, heights: [], rows: [], slots: [] };
   const origin = { app: "web", others: [], reason: { word: "val" } } as const;
@@ -269,7 +269,7 @@ test("aListIsWrittenItemByItem", () => {
     ["labels", (): string => OneRPCJson.Shelf.write({ ...shelf, labels: new Array<string>(1) }, "the value")],
     ["others", (): string => OneRPCJson.Origin.write({ ...origin, others: new Array<NoteApp>(1) }, "the value")],
   ] as const) {
-    assert.throws(unset, { message: `${place}[0]: an item never set` });
+    assert.throws(unset, { message: `the value: ${place}[0]: an item never set` });
   }
 });
 
@@ -291,7 +291,7 @@ test("aKeyEveryObjectHasIsReadWhereTheBodyHoldsIt", () => {
     held: { kind: "valueOf", value: {} },
     reserved: undefined,
   });
-  assert.throws(() => OneRPCJson.Inherited.read("{\"held\":{\"valueOf\":{}}}", "the text"), { message: "toString: missing" });
+  assert.throws(() => OneRPCJson.Inherited.read("{\"held\":{\"valueOf\":{}}}", "the text"), { message: "the text: toString: missing" });
 });
 
 // A value this build does not know is kept and written back as it came.

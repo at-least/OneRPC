@@ -166,18 +166,18 @@ extension WireFixture {
           const json = OneRPCJson.\#(keyed.name).write(\#(try aWhole("largest")), "the value");
           assert.equal(OneRPCJson.\#(keyed.name).read(json, "the text").\#(int.name), largest);
         }
-        const why = { message: "\#(int.jsonName): \#(refusedWhole) another number" };
+        const why = "\#(int.jsonName): \#(refusedWhole) another number";
         for (const json of [\#(try (Self.spellingsOfOddLarge + ["9007199254740992", "-9007199254740992", "9223372036854775807"]).map(whole).joined(separator: ", "))]) {
-          assert.throws(() => OneRPCJson.\#(keyed.name).read(json, "the text"), why, json);
+          assert.throws(() => OneRPCJson.\#(keyed.name).read(json, "the text"), { message: `the text: ${why}` }, json);
         }
         // a whole number has one zero, which JSON may write -0
         assert.ok(Object.is(OneRPCJson.\#(keyed.name).read(\#(try whole("-0")), "the text").\#(int.name), 0));
         for (const past of [Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, 5.5]) {
-          assert.throws(() => OneRPCJson.\#(keyed.name).write(\#(try aWhole("past")), "the value"), why, String(past));
+          assert.throws(() => OneRPCJson.\#(keyed.name).write(\#(try aWhole("past")), "the value"), { message: `the value: ${why}` }, String(past));
         }
         for (const none of [NaN, Infinity]) {
           assert.throws(() => OneRPCJson.\#(keyed.name).write(\#(try aWhole("none")), "the value"), {
-            message: "\#(int.jsonName): \#(refusedWhole) NaN or an infinity",
+            message: "the value: \#(int.jsonName): \#(refusedWhole) NaN or an infinity",
           });
         }
       });
@@ -185,7 +185,7 @@ extension WireFixture {
       test("aDoubleThatIsNoNumberIsNotWritten", () => {
         for (const none of [NaN, Infinity, -Infinity]) {
           assert.throws(() => OneRPCJson.\#(weighed.name).write(\#(try typeScriptBuilt(weighed, setting: [double.name: "none"])), "the value"), {
-            message: "\#(double.jsonName): expected a number JSON can hold, found NaN or an infinity",
+            message: "the value: \#(double.jsonName): expected a number JSON can hold, found NaN or an infinity",
           });
         }
       });
@@ -208,7 +208,7 @@ extension WireFixture {
         }
         for (const milliseconds of [-377705116800001, 253402300800000, 8.64e15, NaN]) {
           assert.throws(() => OneRPCJson.\#(timed.name).write(\#(try typeScriptBuilt(timed, setting: [time.name: "new Date(milliseconds)"])), "the value"), {
-            message: "\#(time.jsonName): a time outside the years -9999 to 9999",
+            message: "the value: \#(time.jsonName): a time outside the years -9999 to 9999",
           });
         }
         assert.ok(!OneRPCJson.\#(timed.name).write(\#(try typeScriptBuilt(timed)), "the value").includes("\#(time.jsonName)"));
@@ -232,7 +232,7 @@ extension WireFixture {
           ["1796976001456.5", "another number"],
         ] as const) {
           assert.throws(() => OneRPCJson.Catalog.read(`{"updated":${time},"title":"","albums":[]}`, "the text"), {
-            message: `updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found ${found}`,
+            message: `the text: updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found ${found}`,
           });
         }
       });
@@ -284,7 +284,7 @@ extension WireFixture {
         assert.deepEqual(OneRPCJson.Board.read(json, "the text").slots, [undefined, undefined]);
         const photo: Attachment = { kind: "photo", value: { width: 0.5 } };
         assert.throws(() => OneRPCJson.Board.write({ ...board, slots: [undefined, photo] }, "the value"), {
-          message: /^slots\[1\]\.photo\.width: expected a whole number/,
+          message: /^the value: slots\[1\]\.photo\.width: expected a whole number/,
         });
         const shelf = { name: "", notes: [], weight: 0, heights: [], rows: [], slots: [] };
         const origin = { app: "web", others: [], reason: { word: "val" } } as const;
@@ -294,7 +294,7 @@ extension WireFixture {
           ["labels", (): string => OneRPCJson.Shelf.write({ ...shelf, labels: new Array<string>(1) }, "the value")],
           ["others", (): string => OneRPCJson.Origin.write({ ...origin, others: new Array<NoteApp>(1) }, "the value")],
         ] as const) {
-          assert.throws(unset, { message: `${place}[0]: an item never set` });
+          assert.throws(unset, { message: `the value: ${place}[0]: an item never set` });
         }
       });
 
@@ -316,7 +316,7 @@ extension WireFixture {
           held: { kind: "valueOf", value: {} },
           reserved: undefined,
         });
-        assert.throws(() => OneRPCJson.Inherited.read("{\"held\":{\"valueOf\":{}}}", "the text"), { message: "toString: missing" });
+        assert.throws(() => OneRPCJson.Inherited.read("{\"held\":{\"valueOf\":{}}}", "the text"), { message: "the text: toString: missing" });
       });
 
       // A value this build does not know is kept and written back as it came.

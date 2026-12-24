@@ -386,10 +386,10 @@ struct ReadmeTests {
   @Test func whatTheReadmeSaysOfItsKotlinBlocksTextsIsWhatTheirTestsExpect() throws {
     let readme = inOneLine(try text(of: "README.md"))
     let stored =
-      #/Of `([^`]+)`, `oneRPCRead` with `serializer<StoredNotes>\(\)` then says `([^`]+): ([^`:]+)`/#
+      #/Of `([^`]+)`, `oneRPCRead` with `serializer<StoredNotes>\(\)` then says `[^`:]+: ([^`:]+): ([^`:]+)`/#
     let told = try #require(
       readme.firstMatch(of: stored),
-      "README.md has no sentence \"Of `<text>`, `oneRPCRead` with `serializer<StoredNotes>()` then says `<place>: <problem>`\" after the block of StoredNotes: write it so, or change this test with it"
+      "README.md has no sentence \"Of `<text>`, `oneRPCRead` with `serializer<StoredNotes>()` then says `<name>: <place>: <problem>`\" after the block of StoredNotes: write it so, or change this test with it"
     ).output
     let expected = #""""\#(told.1)""" to misfit("\#(told.2)", "\#(told.3)")"#
     #expect(

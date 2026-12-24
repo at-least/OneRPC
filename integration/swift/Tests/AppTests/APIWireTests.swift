@@ -355,7 +355,7 @@ struct APIWireTests {
         let unread = #expect(throws: OneRPCMisfit.self) {
             try OneRPCWire.read(API.Catalog.self, from: Data(noTime.utf8), nameOfTheWhole: "the catalog")
         }
-        #expect(unread?.description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
+        #expect(unread?.description == "the catalog: updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
         catalog.albums[0].rating = .nan
         #expect(throws: OneRPCMisfit(place: "albums[0].rating", problem: "expected a number JSON can hold, found NaN or an infinity", nameOfTheWhole: "the document Catalog")) { try catalog.json() }
         catalog = API.Catalog(updated: Date(timeIntervalSince1970: .nan), title: "", albums: [])

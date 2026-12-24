@@ -59,8 +59,10 @@ struct OwnWordsTests {
       misfit
         == OneRPCMisfit(
           place: "collections[0].stories[3]", problem: noEnglish, nameOfTheWhole: "the library"))
-    #expect(misfit?.description == "collections[0].stories[3]: has no text in en")
-    #expect(refusal([Story].self, of: "[\(good),\(bad)]")?.description == "[1]: \(noEnglish)")
+    #expect(misfit?.description == "the library: collections[0].stories[3]: has no text in en")
+    #expect(
+      refusal([Story].self, of: "[\(good),\(bad)]")?.description == "the library: [1]: \(noEnglish)"
+    )
     #expect(refusal(Library.self, of: library(stories: good)) == nil)
   }
 
@@ -78,13 +80,13 @@ struct OwnWordsTests {
     #expect(
       refusal(
         Library.self, of: library(stories: #"\#(good),{"tag":"\#(marks)","text":{"en":"a"}}"#))?
-        .description == "collections[0].stories[1].tag: \(tooManyMarks)")
+        .description == "the library: collections[0].stories[1].tag: \(tooManyMarks)")
     #expect(
       refusal(
         Library.self,
         of: library(
           stories: good, origin: #"{"app":"\#(marks)","others":[],"reason":{"word":"in"}}"#))?
-        .description == "origin.app: \(tooManyMarks)")
+        .description == "the library: origin.app: \(tooManyMarks)")
   }
 
   @Test func toAnotherDecoderItIsADecodingErrorWithTheWordsAndThePath() throws {

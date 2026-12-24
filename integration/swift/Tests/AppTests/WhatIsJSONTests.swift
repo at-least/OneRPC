@@ -49,6 +49,7 @@ private func misfit(_ problem: String) -> OneRPCMisfit {
 }
 
 private let notJSON = misfit("not JSON")
+private let endsTooEarly = misfit("not JSON: it ends too early")
 private let halfOfACharacter = misfit("a string with half of a character")
 private let numberNotHeld = misfit("a number its field cannot hold")
 
@@ -114,7 +115,8 @@ struct WhatIsJSONTests {
 
   /// As TypeScript says it, which parses a text before it looks at its strings.
   @Test(arguments: [
-    #"{"x":"\uD83D""#, #"["\uD83Dx\q"]"#, #"["\uD83D","\q"]"#, #"["\uD83D",01]"#, #"nope "\uD83D""#,
+    #"{"x":"\uD83D"]"#, #"["\uD83Dx\q"]"#, #"["\uD83D","\q"]"#, #"["\uD83D",01]"#,
+    #"nope "\uD83D""#,
     #"["\uD83D\u12"]"#,
   ])
   func aTextWithHalfOfACharacterThatIsNoJSONForSomethingElseIsToldAsNone(json: String) {
@@ -158,20 +160,43 @@ struct WhatIsJSONTests {
   }
 
   @Test func whatIsNoJSONIsToldSoBesideANumberThatItsFieldCannotHoldToo() {
-    for json in [#"{"x":3.5"#, #"{"x":3.5,"y":"\q"}"#, #"{"x":3.5,"y":01}"#, #"{"x":3.5,"y":tru}"#]
-    {
+    for json in [
+      #"{"x":3.5]"#, #"{"x":3.5,"y":"\q"}"#, #"{"x":3.5,"y":01}"#, #"{"x":3.5,"y":tru}"#,
+    ] {
       #expect(refusal(Field<Int>.self, of: json) == notJSON, "\(json)")
     }
   }
 
   @Test(arguments: [
-    "{", "[", "}", "[}", "{]", #"{"x""#, #"{"x":"#, #"{"x":1"#, #"{"x":"a"#, #"{"x":"a\"}"#,
-    #""\uABC\""#, "tru", "nul", "NaN", "a", "'a'", "{x:1}", "{1:1}", "[1 1]", "[1,,1]", "[,1]",
+    "}", "]", "[}", "{]", "[1]]", #"{"x":1}}"#, #"{"x":[1}"#, #"{"x":[1}]"#, "[[1}", "[1]]]{",
+    "tru", "nul", "NaN", "a", "'a'", "{x:1}", "{1:1}", "[1 1]", "[1,,1]", "[,1]",
     #"{"x":1 "y":1}"#, "{} {}", "1 1", " ", "/**/1", "[1\u{B}]", "[1\u{A0}]", "+1", ".5",
   ])
   func aTextThatIsNoJSONIsToldSoWhateverIsAskedOfIt(json: String) {
     #expect(refusal(AnyJSON.self, of: json) == notJSON)
     #expect(refusal(Field<Int>.self, of: json) == notJSON)
+  }
+
+  /// Cut inside an object, an array, a value, an escape or a character of one, a key, a word and a number. What was read of
+  /// each before the cut is no matter: a half of a character, a number that does not fit.
+  @Test(arguments: [
+    "{", "[", #"{"x""#, #"{"x":"#, #"{"x":1"#, #"{"x":1,"#, #"{"y":[1,{"z":[]}"#, #"{"x":[1,2"#,
+    #"{"x":"a"#, #"{"x":"1"#, #"{"x":"a\"}"#, #"{"x":"a\"#, #"{"x":"\u12"#, #"{"x":"\uD83D"#,
+    #"{"x":"\uD83D""#, #"{"x"#, #"{"x":tru"#, #"{"x":3.5"#, #"{"x":3."#, #"{"x":-"#,
+    #"["\uABC\"]"#, #"""#,
+  ])
+  func aTextThatEndsWithSomethingOpenIsToldAsEndingTooEarly(json: String) {
+    #expect(refusal(AnyJSON.self, of: json) == endsTooEarly)
+    #expect(refusal(Field<Int>.self, of: json) == endsTooEarly)
+    #expect(endsTooEarly.description == "the body: not JSON: it ends too early")
+  }
+
+  @Test func aTextThatIsCutInACharacterIsToldAsEndingTooEarly() {
+    let whole = Data(#"{"id":"筆記"}"#.utf8)
+    for length in 1..<whole.count {
+      #expect(refusal(Named.self, of: whole.prefix(length)) == endsTooEarly, "\(length) bytes")
+    }
+    #expect(refusal(Named.self, of: whole) == nil)
   }
 
   /// README.md says it: the decoder takes this for every type, and so does read.
@@ -189,7 +214,7 @@ struct WhatIsJSONTests {
     #expect(refusal(Word.self, of: #""b""#) == valueNotHeld)
     let error = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "no code"))
     #expect(refusal(of: #"{"x":3.5}"#, whoseTypeThrows: error) == valueNotHeld)
-    #expect(refusal(of: "{", whoseTypeThrows: error) == notJSON)
+    #expect(refusal(of: "}", whoseTypeThrows: error) == notJSON)
   }
 
   /// Of each text made of these pieces: read with a type that asks for nothing takes it where the decoder reads each key and
@@ -236,7 +261,7 @@ struct WhatIsJSONTests {
       ("characters in two halves", #"["\#(many(#"\uD83D\uDE00"#))"]"#, nil),
       ("half of a character last", #"["\#(many(#"\uD83D\uDE00"#))\uD83D"]"#, halfOfACharacter),
       ("a wrong escape last", #"["\#(many("a"))\q"]"#, notJSON),
-      ("a string with no end", #"["\#(many(#"\""#))"#, notJSON),
+      ("a string with no end", #"["\#(many(#"\""#))"#, endsTooEarly),
       ("strings of an escape", #"[\#(many(#""\n","#))1]"#, nil),
       ("letters that are not ASCII", #"["\#(many("é"))"]"#, nil),
       ("strings that are not ASCII", #"[\#(many(#""é","#))1]"#, nil),

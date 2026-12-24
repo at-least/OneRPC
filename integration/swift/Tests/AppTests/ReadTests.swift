@@ -83,8 +83,11 @@ struct ReadTests {
   }
 
   @Test(arguments: [
-    (#"{"limit":"3"}"#, "limit: expected a whole number from -2^63 to 2^63 - 1, found a string"),
-    (#"{"name":"a"}"#, "limit: missing"),
+    (
+      #"{"limit":"3"}"#,
+      "the field settings: limit: expected a whole number from -2^63 to 2^63 - 1, found a string"
+    ),
+    (#"{"name":"a"}"#, "the field settings: limit: missing"),
     (#"{"limit":3.5}"#, "the field settings: a number its field cannot hold"),
     ("[]", "the field settings: expected an object, found an array"),
     ("", "the field settings: empty, where a JSON object goes"),
@@ -122,7 +125,7 @@ struct ReadTests {
   @Test func theMisfitOfAJSONThatATypeHoldsInAStringIsToldAsOneOfThatJSON() {
     let kind = "expected a whole number from -2^63 to 2^63 - 1, found true or false"
     for (row, problem) in [
-      (#"{\"a\":[true]}"#, "a[0] of the row's settings: \(kind)"),
+      (#"{\"a\":[true]}"#, "the row's settings: a[0]: \(kind)"),
       ("[]", "the row's settings: expected an object, found an array"),
       (
         #"{\"\#(marks)\":[]}"#,
@@ -142,7 +145,7 @@ struct ReadTests {
     for (settings, problem) in [
       (
         ["b": [1, .nan]],
-        "b of the row's settings: expected a number JSON can hold, found NaN or an infinity"
+        "the row's settings: b: expected a number JSON can hold, found NaN or an infinity"
       ),
       ([marks: []], "the row's settings: a key with more than 30 combining marks in a row"),
     ] as [([String: [Double]], String)] {
@@ -151,6 +154,48 @@ struct ReadTests {
         try OneRPCWire.json(of: table, nameOfTheWhole: "the table")
       }
     }
+  }
+
+  /// The type may give the misfit of the JSON that it holds to decodingError(at:problemQuotingNoValue:): the place of each
+  /// of the two wholes is then told, each after the name of its own.
+  @Test func theMisfitOfAJSONInAStringIsToldWithThePlaceOfTheStringWhereItsTypeGivesThat() {
+    struct Placed: Decodable {
+      init(from decoder: any Decoder) throws {
+        do throws(OneRPCMisfit) {
+          let text = (try? decoder.singleValueContainer().decode(String.self)) ?? ""
+          _ = try OneRPCWire.read(
+            Settings.self, from: Data(text.utf8), nameOfTheWhole: "the row's settings")
+        } catch {
+          throw OneRPCWire.decodingError(
+            at: decoder.codingPath, problemQuotingNoValue: "\(error)")
+        }
+      }
+    }
+    func refused<Value: Decodable>(_: Value.Type, _ json: String) -> OneRPCMisfit? {
+      refusal { () throws(OneRPCMisfit) in
+        _ = try OneRPCWire.read(Value.self, from: Data(json.utf8), nameOfTheWhole: "the table")
+      }
+    }
+    let missing = "the row's settings: limit: missing"
+    let placed = refused([String: [Placed]].self, #"{"rows":["{\"limit\":1}","{}"]}"#)
+    #expect(
+      placed == OneRPCMisfit(place: "rows[1]", problem: missing, nameOfTheWhole: "the table"))
+    #expect(placed?.description == "the table: rows[1]: the row's settings: limit: missing")
+    let ofTheWhole = refused(Placed.self, #""{}""#)
+    #expect(ofTheWhole?.description == "the table: the row's settings: limit: missing")
+    let ofNoPlaceInIt = refused([Placed].self, #"["[]"]"#)
+    #expect(
+      ofNoPlaceInIt?.description
+        == "the table: [0]: the row's settings: expected an object, found an array")
+  }
+
+  @Test func aMisfitIsPrintedWithTheNameOfTheWholeThenThePlaceWhereOneIsKnownThenTheProblem() {
+    #expect(
+      "\(OneRPCMisfit(place: "notes[0].id", problem: "missing", nameOfTheWhole: "the body"))"
+        == "the body: notes[0].id: missing")
+    #expect(
+      "\(OneRPCMisfit(place: nil, problem: "not JSON", nameOfTheWhole: "the file a.json"))"
+        == "the file a.json: not JSON")
   }
 
   /// README.md and the comment of read give the two calls for a JSON that a project decodes by a JSONDecoder of its own.

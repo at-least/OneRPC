@@ -177,38 +177,38 @@ test("anAnswerThatIsNotItsStatussIsThrownAsUnreadableWithItsPlaceAndPrintsNothin
   const oneAttachment = `expected an object with one of the keys (${attachments})`;
   const answers: readonly (readonly [status: number, body: string, why: string])[] = [
     [502, "912345678, a proxy's page", "the body: not JSON"],
-    [401, '{"message":"912345678"}', "code: missing"],
+    [401, '{"message":"912345678"}', "the body: code: missing"],
     [200, "", "the body: empty, where a JSON object goes"],
-    [200, '{"name":"912345678"', "the body: not JSON"],
+    [200, '{"name":"912345678"', "the body: not JSON: it ends too early"],
     [200, '["912345678"]', "the body: expected an object, found an array"],
     [200, "null", "the body: expected an object, found null"],
-    [200, '{"shelves":{"912345678":1}}', "shelves: expected an array, found an object"],
-    [200, '{"shelves":[null]}', "shelves[0]: expected an object, found null"],
-    [200, '{"shelves":[{"name":912345678}]}', "shelves[0].name: expected a string, found a number"],
+    [200, '{"shelves":{"912345678":1}}', "the body: shelves: expected an array, found an object"],
+    [200, '{"shelves":[null]}', "the body: shelves[0]: expected an object, found null"],
+    [200, '{"shelves":[{"name":912345678}]}', "the body: shelves[0].name: expected a string, found a number"],
     [
       200,
       `{"shelves":[${JSON.stringify({ ...shelf, opened: "912345678" })}]}`,
-      `shelves[0].opened: ${opened}, found a string`,
+      `the body: shelves[0].opened: ${opened}, found a string`,
     ],
     [
       200,
       `{"shelves":[${JSON.stringify({ ...shelf, opened: 912345678.5 })}]}`,
-      `shelves[0].opened: ${opened}, found another number`,
+      `the body: shelves[0].opened: ${opened}, found another number`,
     ],
     [
       200,
       `{"shelves":[${JSON.stringify({ ...shelf, rows: [[{ ...note, words: 912345678.5 }]] })}]}`,
-      "shelves[0].rows[0][0].words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number",
+      "the body: shelves[0].rows[0][0].words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number",
     ],
     [
       200,
       `{"shelves":[${JSON.stringify({ ...shelf, attachment: { 912345678: {} } })}]}`,
-      `shelves[0].attachment: ${oneAttachment}, found none of them`,
+      `the body: shelves[0].attachment: ${oneAttachment}, found none of them`,
     ],
     [
       200,
       `{"shelves":[${JSON.stringify({ ...shelf, attachment: { link: { url: "912345678" }, photo: { width: 1 } } })}]}`,
-      `shelves[0].attachment: ${oneAttachment}, found more than one of them`,
+      `the body: shelves[0].attachment: ${oneAttachment}, found more than one of them`,
     ],
   ];
   for (const [status, body, why] of answers) {
@@ -249,13 +249,13 @@ test("aRefusalSaysWhatGoesThereAndTheKindFoundInItsPlace", () => {
     for (const [value, found] of kinds.filter((kind) => !taken.includes(kind[1]))) {
       const given = inNote === undefined ? { [String(field)]: value } : { notes: [{ ...note, [inNote]: value }] };
       assert.throws(() => OneRPCJson.Shelf.read(JSON.stringify({ ...shelf, ...given }), "the text"), {
-        message: `${place}: expected ${wanted}, found ${found}`,
+        message: `the text: ${place}: expected ${wanted}, found ${found}`,
       });
     }
   }
   const tooLarge = `{"name":"","notes":[],"weight":912345678e400,"heights":[],"rows":[],"slots":[]}`;
   assert.throws(() => OneRPCJson.Shelf.read(tooLarge, "the text"), {
-    message: "weight: expected a number a Double holds, found another number",
+    message: "the text: weight: expected a number a Double holds, found another number",
   });
 });
 
@@ -276,18 +276,18 @@ test("aValueThatIsNotWrittenIsToldWithTheKindFound", () => {
   for (const [value, found] of values) {
     const untyped: Record<string, unknown> = { ...shelf, weight: value };
     assert.throws(() => Reflect.apply(OneRPCJson.Shelf.write, undefined, [untyped, "the value"]), {
-      message: `weight: expected a number JSON can hold, found ${found}`,
+      message: `the value: weight: expected a number JSON can hold, found ${found}`,
     });
     const inAList: Record<string, unknown> = { ...shelf, heights: [1, value] };
     assert.throws(() => Reflect.apply(OneRPCJson.Shelf.write, undefined, [inAList, "the value"]), {
-      message: `heights[1]: expected a number JSON can hold, found ${found}`,
+      message: `the value: heights[1]: expected a number JSON can hold, found ${found}`,
     });
     assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [{ ...note, words: value }, "the value"]), {
-      message: `words: expected ${whole}, found ${found}`,
+      message: `the value: words: expected ${whole}, found ${found}`,
     });
   }
   assert.throws(() => OneRPCJson.Note.write({ ...note, words: 1.5 }, "the value"), {
-    message: `words: expected ${whole}, found another number`,
+    message: `the value: words: expected ${whole}, found another number`,
   });
 });
 
@@ -337,22 +337,24 @@ test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
       }
       const untyped = { ...note, ...given(value) };
       const why = `${place}: expected ${wanted}, found ${found}`;
-      assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [untyped, "the value"]), { message: why });
+      assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [untyped, "the value"]), {
+        message: `the value: ${why}`,
+      });
       const error = await thrown(OneRPCUnwritableInput, put(untyped));
-      assert.equal(error.why, `note.${why}`);
+      assert.equal(error.why, `the body: note.${why}`);
       assert.ok(!printed(error).includes("912345678"), printed(error));
     }
   }
   // what stands where a value of a later server holds its string
   for (const [value, found] of values.filter((kind) => kind[1] !== "a string")) {
     const untyped = { ...origin, app: { unknown: value } };
-    const why = `app: expected a string, found ${found}`;
+    const why = `the value: app: expected a string, found ${found}`;
     assert.throws(() => Reflect.apply(OneRPCJson.Origin.write, undefined, [untyped, "the value"]), { message: why });
   }
   // Catalog.updated is a Date and no Date?, so undefined is refused there; a note's due is a Date?, which may have no value
   for (const [value, found] of values) {
     assert.throws(() => Reflect.apply(OneRPCJson.Catalog.write, undefined, [{ updated: value }, "the catalog"]), {
-      message: `updated: expected a Date, found ${found}`,
+      message: `the catalog: updated: expected a Date, found ${found}`,
     });
   }
   const signedOut = new OneRPCSignedOutClient(answering(200, "{}", sent));
@@ -363,10 +365,10 @@ test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
     const untyped = { note, weight: 1, attachment };
     const why = `attachment: expected an object with one of the kinds (${attachments}), found none of them`;
     assert.throws(() => Reflect.apply(OneRPCJson.PutDraft.Input.write, undefined, [untyped, "the value"]), {
-      message: why,
+      message: `the value: ${why}`,
     });
     const error = await thrown(OneRPCUnwritableInput, putDraft(untyped));
-    assert.equal(error.why, why);
+    assert.equal(error.why, `the body: ${why}`);
     assert.ok(!printed(error).includes("912345678"), printed(error));
   }
   const board = { first: { kind: "in", value: {} }, all: [], slots: [] };
@@ -377,7 +379,7 @@ test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
       ["first.in", { first: { kind: "in", value } }],
       ["all[0]", { all: [value] }],
     ] as const) {
-      const why = `${place}: expected an object, found ${found}`;
+      const why = `the board: ${place}: expected an object, found ${found}`;
       const untyped = { ...board, ...given };
       assert.throws(() => Reflect.apply(OneRPCJson.Board.write, undefined, [untyped, "the board"]), { message: why });
     }
@@ -390,7 +392,7 @@ test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
     assert.equal(input.why, `the body: ${whole}`);
     if (value !== undefined) {
       const error = await thrown(OneRPCUnwritableInput, putDraft({ note, weight: 1, attachment: value }));
-      assert.equal(error.why, `attachment: ${whole}`);
+      assert.equal(error.why, `the body: attachment: ${whole}`);
     }
   }
   assert.deepEqual(sent, []);
@@ -419,7 +421,46 @@ test("whatNoPlaceIsKnownOfIsPrintedByTheNameItsCallerGives", () => {
   ] as const) {
     assert.throws(() => OneRPCJson.Catalog.read(text, "the stored catalog"), { message: `the stored catalog: ${why}` });
   }
-  assert.throws(() => OneRPCJson.Catalog.read("{}", "the stored catalog"), { message: "updated: missing" });
+  assert.throws(() => OneRPCJson.Catalog.read("{}", "the stored catalog"), {
+    message: "the stored catalog: updated: missing",
+  });
+});
+
+// No type of the app's own is read here, so a misfit of another whole is one that the app makes.
+test("aMisfitIsPrintedWithTheNameOfTheWholeThenThePlaceWhereOneIsKnownThenTheProblem", () => {
+  const inner = new OneRPCWireError(".limit", "missing", "the row's settings");
+  assert.equal(inner.message, "the row's settings: limit: missing");
+  assert.equal(inner.under(".rows[1]").message, "the row's settings: rows[1].limit: missing");
+  assert.equal(inner.withNameOfTheWhole("the settings").message, "the settings: limit: missing");
+  const outer = new OneRPCWireError("", inner.message, "the table");
+  assert.equal(outer.message, "the table: the row's settings: limit: missing");
+  assert.equal(outer.under(".rows[1]").message, "the table: rows[1]: the row's settings: limit: missing");
+});
+
+test("aTextThatEndsWithSomethingOpenIsToldAsEndingTooEarly", async () => {
+  const early = "not JSON: it ends too early";
+  for (const text of [
+    '{"id":"a"',
+    '{"id":',
+    '{"tags":["a",',
+    '{"tags":["a"',
+    '{"x":[{"y":[]}',
+    '{"id":"a',
+    '{"id":"a\\',
+    '{"id":"a\\"}',
+    '{"id":"\\u12',
+    '{"tit',
+    '{"length":"1',
+    '{"pinned":tru',
+    '"',
+  ]) {
+    assert.throws(() => OneRPCJson.Note.read(text, "the stored note"), { message: `the stored note: ${early}` });
+    const error = await thrown(OneRPCUnreadableAnswer, new OneRPCSignedOutClient(answering(200, text)).listShelves());
+    assert.equal(error.why, `the body: ${early}`);
+  }
+  for (const text of ['{"id":"a"}}', '{"id":"a"]', '{"tags":["a"}', '{"tags":[}', '{"id":nope}', "nope", " "]) {
+    assert.throws(() => OneRPCJson.Note.read(text, "the stored note"), { message: "the stored note: not JSON" });
+  }
 });
 
 test("anInputJSONCannotHoldIsThrownAndNothingIsSent", async () => {
@@ -431,7 +472,7 @@ test("anInputJSONCannotHoldIsThrownAndNothingIsSent", async () => {
       shelf: "912345678",
     }),
   );
-  assert.equal(error.why, "note.due: a time outside the years -9999 to 9999");
+  assert.equal(error.why, "the body: note.due: a time outside the years -9999 to 9999");
   assert.equal(error.method, "PutNote");
   assert.ok(!printed(error).includes("912345678"), printed(error));
   assert.deepEqual(sent, []);
@@ -449,11 +490,11 @@ test("aStringWithHalfOfACharacterIsNeitherSentNorRead", async () => {
   ] as const;
   for (const [cut, place] of unwritable) {
     const error = await thrown(OneRPCUnwritableInput, client.putNote({ note: cut, shelf: "" }));
-    assert.equal(error.why, `${place}: a string with half of a character`);
+    assert.equal(error.why, `the body: ${place}: a string with half of a character`);
   }
   assert.deepEqual(sent, []);
   const error = await thrown(OneRPCUnreadableAnswer, client.whoAmI());
-  assert.equal(error.why, "name: a string with half of a character");
+  assert.equal(error.why, "the body: name: a string with half of a character");
 });
 
 // README.md says of each that Kotlin reads it: a control character with no escape, and a missing comma

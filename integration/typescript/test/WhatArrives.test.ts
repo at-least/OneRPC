@@ -148,7 +148,7 @@ test("anAnswerOf100000StructsIsRead", async () => {
 test("aNumberOfAMillionDigitsWhereAnIntGoesIsRefusedInATimeThatGrowsWithItsSizeAlone", async () => {
   const digits = "9".repeat(1_000_000);
   const why =
-    "shelves[0].notes[0].words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number";
+    "the body: shelves[0].notes[0].words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number";
   for (const words of [digits, `1.5${digits}`, `1e${digits}`]) {
     const body = output(shelfJSON({ notes: noteJSON(words) }));
     const [error, seconds] = await timed(async () => listShelves(body).catch((refusal: unknown) => refusal));
