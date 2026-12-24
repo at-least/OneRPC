@@ -696,13 +696,13 @@ struct APIClientTests {
     do {
       let output = try await transport.putNote(endless)
       Issue.record(
-        "putNote sent a time that is no number and read \(output), and is to throw unwritableInput")
+        "putNote sent a time of infinity and read \(output), and is to throw unwritableInput")
     } catch .unwritableInput(let method, let why) {
       #expect(method == "PutNote")
       #expect(why.description == "note.due: a time outside the years -9999 to 9999")
     } catch {
       Issue.record(
-        "putNote with a time that is no number threw \(error), and is to throw unwritableInput")
+        "putNote with a time of infinity threw \(error), and is to throw unwritableInput")
     }
     #expect(await transport.sent.requests == [])
   }
