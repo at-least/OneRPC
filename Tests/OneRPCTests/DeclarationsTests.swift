@@ -88,7 +88,7 @@ struct DeclarationsTests {
     let declared = try #require(declarations(in: source, file: "A.swift").structs.first)
     #expect(declared.properties.map(\.name) == ["default"])
     #expect(declared.codingKeys?.map(\.name) == ["default"])
-    #expect(declared.codingKeys?.map(\.value) == ["d"])
+    #expect(declared.codingKeys?.map { try? $0.wireValue() } == ["d"])
   }
 
   @Test func aClassWrittenErrorIsRefusedAndCouldBeTheErrorBody() {
@@ -146,7 +146,7 @@ struct DeclarationsTests {
     }
     #expect(cases.map(\.name) == ["a", "in", "b"])
     #expect(cases.map(\.isEscaped) == [false, true, false])
-    #expect(cases.map(\.value) == ["a", "x y", nil])
+    #expect(cases.map { try? $0.wireValue() } == ["a", "x y", nil])
     #expect(cases.map(\.comment) == [[" Of both."], [" Of both."], []])
     #expect(cases.map(\.place.line) == [4, 4, 5])
   }
@@ -192,7 +192,7 @@ struct DeclarationsTests {
     let source =
       "struct A {\n  var a: Int\n  enum CodingKeys: String, CodingKey { case a = \(raw) }\n}"
     let declared = try #require(declarations(in: source, file: "A.swift").structs.first)
-    #expect(declared.codingKeys?.map(\.value) == [nil])
+    #expect(declared.codingKeys?.map { try? $0.wireValue() } == [nil])
     #expect(declared.codingKeys?.map(\.rawValue) == [.other(written: raw)])
   }
 

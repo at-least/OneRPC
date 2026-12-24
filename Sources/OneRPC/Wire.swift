@@ -843,7 +843,7 @@ private struct Walk {
       && read.lacks(.member(of: "\(name)"))
     {
       // its JSON name, where a schema can hold it
-      let kept = key.value.flatMap { wireFault(of: $0) == nil ? "\"\($0)\"" : nil }
+      let kept = (try? key.wireValue()).flatMap { wireFault(of: $0) == nil ? "\"\($0)\"" : nil }
       // as it is written, but a value written over some lines, which would end the refusal's line, as its JSON name
       let written = key.rawValue.written.flatMap { $0.contains(where: \.isNewline) ? kept : $0 }
       refuse(
@@ -1124,7 +1124,7 @@ private struct Walk {
   /// The case to write in place of one whose name is refused, which keeps its wire value; "" for a raw value that is no
   /// wire value, which is refused beside this.
   private func wireValueToWrite(of written: EnumCase, as new: String) -> String {
-    guard let value = written.value, wireFault(of: value) == nil else { return "" }
+    guard let value = try? written.wireValue(), wireFault(of: value) == nil else { return "" }
     let comma = isConstantName(written.name) ? "" : ","
     return "\(comma) and write its wire value beside it (case \(writtenName(new)) = \"\(value)\")"
   }

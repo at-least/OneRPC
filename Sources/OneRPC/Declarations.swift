@@ -96,7 +96,8 @@ struct StructDeclaration {
   /// The field's name on the wire: the raw value of its case in CodingKeys, or its own name. nil for a raw value that is
   /// no plain string.
   func jsonName(of property: Property) -> String? {
-    codingKey(of: property).map(\.value) ?? property.name
+    guard let key = codingKey(of: property) else { return property.name }
+    return try? key.wireValue()
   }
 }
 
@@ -176,9 +177,6 @@ struct EnumCase {
       )
     }
   }
-
-  /// The wire value, or nil for a raw value that is no plain string.
-  var value: String? { try? wireValue() }
 
   /// What stands between a case's parentheses; isPlain for a type alone, with no label and no default.
   struct Held {
