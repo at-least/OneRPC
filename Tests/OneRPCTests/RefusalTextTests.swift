@@ -1119,23 +1119,23 @@ private let ofANameGivenBesideOneNearlyIt: [Told] = [
     ],
     "struct Other { var a: Int }\nstruct ⟦0⟧ { var b: Int }" + holding("Other", "⟦0⟧"),
     wire: ["Note: struct", "Note.b: Int", "Other: struct", "Other.a: Int"]),
-  Told(
-    "struct `Note` { var a: Int }\nstruct NOTE { var b: Int }" + holding("`Note`", "NOTE"),
-    [
-      "a schema struct is named `Note`, and Note is no word Swift reserves and differs from NOTE in capitals alone; give it another name, with no backticks\n"
-    ],
-    "struct Other { var a: Int }\nstruct NOTE { var b: Int }" + holding("Other", "NOTE"),
-    wire: ["NOTE: struct", "NOTE.b: Int", "Other: struct", "Other.a: Int"]),
+  // it keeps its path: the next run names the struct that differs from it in capitals alone
   Told(
     "enum `Note`: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }"
       + holding("NOTE"),
-    [
-      "give it another name, with no backticks; its name is its path, so the path changes with it\n"
-    ],
-    "enum Other: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }"
+    ["write it with no backticks, ⟦Note⟧, wherever the schema names it\n"],
+    "enum ⟦0⟧: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }"
       + holding("NOTE"),
-    wire: ["NOTE: struct", "NOTE.b: Int", "Note: Get", "Note.Output.a: Int"],
-    changed: ["Note: Get": "Other: Get", "Note.Output.a: Int": "Other.Output.a: Int"]),
+    then: [
+      Run(
+        refusals: [
+          "a schema struct is named NOTE, which differs in capitals alone from Note at Schema/v1/A.swift:1: "
+        ],
+        followed:
+          "enum Note: Get { struct Output { var a: Int } }\nstruct Other { var b: Int }"
+          + holding("Other"))
+    ],
+    wire: ["Other: struct", "Other.b: Int", "Note: Get", "Note.Output.a: Int"]),
   // of the two, the one between backticks that Swift needs none of is written with none
   Told(
     "struct note { var a: Int }\nstruct `NOTE` { var b: Int }" + holding("note", "`NOTE`"),
@@ -1574,6 +1574,8 @@ struct RefusalTextTests {
 private let givesNoText: Set<String> = [
   ", but first write …: generate then says how to write it and its …",
   "; no name is given here, as what another refusal says is not read may have it",
+  // of a schema beside a release's record, which ReleaseTests follows
+  "; the name differs from …, as it is released, in capitals alone; write … if it is that one, else another name",
   "a method is named …; its function would be …, which …, so give it another name…",
   "a method is named …; write it in ASCII letters, digits and _…",
   "has the wire value \"…\", which …; take the case out…",
@@ -1581,7 +1583,6 @@ private let givesNoText: Set<String> = [
   "; its name is its JSON key, so the key on the wire changes with it",
   "… is a method here and … at …; the generated files hold both under one name, so give the … another name, as the method's is its path",
   "… is named `…`, a word Swift reserves; give it another name…",
-  "… is named `…`, and … is no word Swift reserves and differs from … in capitals alone; give it another name, with no backticks…",
   "… is named …, a name the generated files use; give it another name…",
   "… is named …; the generated files' own names begin with OneRPC, so begin its name with another word…",
   "…'s JSON name \"…\" …, and no schema can keep it; write another, and the key on the wire changes with it",

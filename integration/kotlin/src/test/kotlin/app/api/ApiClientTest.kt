@@ -1227,6 +1227,7 @@ class ApiClientTest {
         val folder = File(Note::class.java.protectionDomain.codeSource.location.toURI())
         val files = folder.walk().filter(File::isFile).map { it.relativeTo(folder).path }.toList()
         val functions = files.filter { "generatedkt\$keep\$" in it.lowercase() }
+        // of keep and of kEEP, in app.api and in app.library, whose file has the same functions
         assertEquals("$functions", 4, functions.size)
         assertEquals(
             emptyList<List<String>>(),

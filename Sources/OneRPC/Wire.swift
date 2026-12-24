@@ -639,20 +639,14 @@ private struct Walk {
       .filter { $0 != name && $0 != own && nameOnAMac($0) == nameOnAMac(name) }
   }
 
-  /// The released name to put back in the place of a declaration's own, which is given here with no backticks: one of its
-  /// kind that differs from it in capitals alone and is declared no more. Several declarations may be like it, and one alone
-  /// is given it: the one that a capital first letter makes it of, else the first. One that keeps its name takes it from
-  /// none.
-  private func releasedName(inPlaceOf name: String, _ kind: Named) -> String? {
-    let declared: [(name: String, kind: Named)] =
-      read.methods.map { ($0.name, .method) } + read.firsts.map { ($0.name.own, $0.named) }
-    let renamed = declared.filter {
-      $0.kind == kind && nameOnAMac(withoutBackticks($0.name)) == nameOnAMac(name)
-        && !released.contains($0.name) && !beginsWithACapitalLetter($0.name)
-    }.map { withoutBackticks($0.name) }
-    return releasedNames(like: name, among: [kind]).first { back in
-      (renamed.first { uppercasingFirst($0) == back } ?? renamed.first) == name
-    }
+  /// Of a declaration whose own name differs in capitals alone from what is released and to be put back, of any kind: it
+  /// may be that one misspelt or another beside it, which the reader knows and this does not. nil where nothing is.
+  private func releasedExample(of name: String) -> String? {
+    let back = releasedNames(like: name, among: [.method, .structure, .anEnum])
+      .joined(separator: " or ")
+    return back.isEmpty
+      ? nil
+      : "; the name differs from \(back), as it is released, in capitals alone; write \(back) if it is that one, else another name"
   }
 
   /// The names of what is released, of these kinds, and to be put back, that differ from this one in capitals alone; none
@@ -683,7 +677,7 @@ private struct Walk {
     } else if takenNames.contains(name) {
       "\(kind.words) is named \(name), a name the generated files use; give it another name\(kind.changes)"
     } else if !beginsWithACapitalLetter(name) {
-      "\(kind.words) is named \(name); begin its name with a capital letter A to Z\(releasedName(inPlaceOf: name, kind).map { ", \($0), as it is released" } ?? capitalExample(of: name, kind) + kind.changes)"
+      "\(kind.words) is named \(name); begin its name with a capital letter A to Z\(releasedExample(of: name) ?? capitalExample(of: name, kind))\(kind.changes)"
     } else if kind == .method,
       !name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") })
     {
@@ -718,17 +712,8 @@ private struct Walk {
         "\(kind.words) is named `\(name)`, a word Swift reserves; give it another name\(kind.changes)"
     }
     if let fault = nameFault(of: name, kind) { return fault }
-    let back = releasedName(inPlaceOf: name, kind)
-    // one with a small first letter is given another name, and this one keeps its own
-    if back == nil,
-      let other = twins(of: name, kind, inPlaceOf: name).first(where: beginsWithACapitalLetter)
-    {
-      return
-        "\(kind.words) is named `\(name)`, and \(name) is no word Swift reserves and differs from \(other) in capitals alone; give it another name, with no backticks\(kind.changes)"
-    }
-    let toWrite = back.map { "\($0), as it is released" } ?? name
     return
-      "\(kind.words) is named `\(name)`, and \(name) is no word Swift reserves; write it with no backticks, \(toWrite), wherever the schema names it"
+      "\(kind.words) is named `\(name)`, and \(name) is no word Swift reserves; write it with no backticks, \(name), wherever the schema names it"
   }
 
   /// The name with a capital letter where it is free, as a name a refusal gives is written as it is, and why none is given
@@ -742,9 +727,7 @@ private struct Walk {
     }
     let capital = uppercasingFirst(name)
     guard beginsWithACapitalLetter(capital) else { return "" }
-    if nameFault(of: capital, kind) != nil || namesDeclared.contains(capital)
-      || undeclared.contains(where: { $0.name == capital })
-    {
+    if nameFault(of: capital, kind) != nil || namesDeclared.contains(capital) {
       return ", and not \(capital), which is taken"
     }
     if let other = twins(of: capital, kind, inPlaceOf: name).first {
@@ -1096,11 +1079,6 @@ private struct Walk {
       kinds.contains($0.named) && nameOnAMac(withoutBackticks($0.name.own)) == nameOnAMac(type)
     }
     if let back = releasedNames(like: type, among: kinds).first {
-      // what is told to take that name is held by it, so no refusal says to take it out
-      for found in nearly
-      where releasedName(inPlaceOf: withoutBackticks(found.name.own), found.named) == back {
-        visit(found)
-      }
       return "hold \(back), as it is released, \(toHold(back))"
     }
     let free = nearly.first { nameFault(of: $0.name.own, $0.named) == nil }
