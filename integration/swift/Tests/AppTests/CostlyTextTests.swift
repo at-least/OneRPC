@@ -2,14 +2,28 @@ import App
 import Foundation
 import Testing
 
-private let tooManyMarks = OneRPCMisfit(
+private let misfitOfTooManyMarks = OneRPCMisfit(
   place: nil, problem: "more than 30 combining marks in a row")
-private let keyOfTooManyMarks = OneRPCMisfit(
+private let misfitOfAKeyOfTooManyMarks = OneRPCMisfit(
   place: nil, problem: "a key with more than 30 combining marks in a row")
-private let noJSON = OneRPCMisfit(
+private let misfitOfNoJSON = OneRPCMisfit(
   place: nil, problem: "not JSON, or a number its field cannot hold")
 
 private func acute(_ count: Int) -> String { String(repeating: "\u{301}", count: count) }
+
+/// The processor's time that work takes. A bound of time is held against it, as a clock on the wall measures how busy the
+/// machine is too: beside other work it told ten times and more of what the same test had taken alone. The time is that
+/// of the thread this is called on, which the work does not leave, as it is not async.
+private func processorTime(of work: () -> Void) throws -> Duration {
+  func spent() throws -> Duration {
+    var time = timespec()
+    try #require(unsafe clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
+    return .seconds(time.tv_sec) + .nanoseconds(time.tv_nsec)
+  }
+  let start = try spent()
+  work()
+  return try spent() - start
+}
 
 private struct Answering: OneRPCSignedOutTransport, OneRPCSignedInTransport {
   let answer: OneRPCResponse
@@ -50,7 +64,7 @@ struct CostlyTextTests {
       let rest = acute(30 - count)
       #expect(OneRPCWire.whyCostly(text: rest + String(scalar)) == nil, "U+\(code) is \(count)")
       #expect(
-        OneRPCWire.whyCostly(text: rest + "\u{301}" + String(scalar)) == tooManyMarks,
+        OneRPCWire.whyCostly(text: rest + "\u{301}" + String(scalar)) == misfitOfTooManyMarks,
         "U+\(code) is \(count)")
       // a text of 30 bytes is not looked at
       #expect(count <= String(scalar).utf8.count, "U+\(code)")
@@ -70,34 +84,34 @@ struct CostlyTextTests {
     #expect(OneRPCWire.whyCostly(text: "") == nil)
     #expect(OneRPCWire.whyCostly(text: acute(30)) == nil)
     #expect(OneRPCWire.whyCostly(text: acute(30) + "a" + acute(30)) == nil)
-    #expect(OneRPCWire.whyCostly(text: acute(31)) == tooManyMarks)
-    #expect(OneRPCWire.whyCostly(text: "a" + acute(31) + "a") == tooManyMarks)
+    #expect(OneRPCWire.whyCostly(text: acute(31)) == misfitOfTooManyMarks)
+    #expect(OneRPCWire.whyCostly(text: "a" + acute(31) + "a") == misfitOfTooManyMarks)
   }
 
   /// U+1F82 is a letter and three marks, and U+0344, U+0F73, U+0F75 and U+0F81 are two marks each, though the class of the
   /// last three is 0.
   @Test func aLetterWithItsMarksEndsARunAndAScalarThatIsTwoMarksCountsAsTwo() {
     #expect(OneRPCWire.whyCostly(text: acute(30) + "\u{1F82}" + acute(30)) == nil)
-    #expect(OneRPCWire.whyCostly(text: "\u{1F82}" + acute(31)) == tooManyMarks)
+    #expect(OneRPCWire.whyCostly(text: "\u{1F82}" + acute(31)) == misfitOfTooManyMarks)
     for two in ["\u{344}", "\u{F73}", "\u{F75}", "\u{F81}"] {
       #expect(OneRPCWire.whyCostly(text: String(repeating: two, count: 15)) == nil)
-      #expect(OneRPCWire.whyCostly(text: String(repeating: two, count: 16)) == tooManyMarks)
+      #expect(OneRPCWire.whyCostly(text: String(repeating: two, count: 16)) == misfitOfTooManyMarks)
       let key = #"{"\#(String(repeating: two, count: 16))":1}"#
-      #expect(OneRPCWire.whyCostly(json: key) == keyOfTooManyMarks)
+      #expect(OneRPCWire.whyCostly(json: key) == misfitOfAKeyOfTooManyMarks)
     }
   }
 
   /// The decoder does not read the key with \q, which is in an object no type names, and reads those beside it. In the
   /// last the decoder steps over ABC\ after the \u, so the quote after them ends the string and KEY is a key.
   @Test(arguments: [
-    (#"{"KEY":1}"#, keyOfTooManyMarks),
-    (#" [ {"a":"\\","b":{"a":[],"KEY" : 1}} ] "#, keyOfTooManyMarks),
-    (#"{"a":"\\\"","KEY":1}"#, keyOfTooManyMarks),
-    ("{\"a\":1,\"KEY\"\t\r\n:1}", keyOfTooManyMarks),
-    (#"{"KEY":1,"KEY":2}"#, keyOfTooManyMarks),
-    (#"{"a":{"é":1},"aKEYb":1}"#, keyOfTooManyMarks),
-    (#"{"a":{"\qabcdefghijklmnopqrstuvwxyz01234":1},"KEY":1}"#, keyOfTooManyMarks),
-    (#"{"id":"n1","x":"\uABC\","KEY":1}"#, noJSON),
+    (#"{"KEY":1}"#, misfitOfAKeyOfTooManyMarks),
+    (#" [ {"a":"\\","b":{"a":[],"KEY" : 1}} ] "#, misfitOfAKeyOfTooManyMarks),
+    (#"{"a":"\\\"","KEY":1}"#, misfitOfAKeyOfTooManyMarks),
+    ("{\"a\":1,\"KEY\"\t\r\n:1}", misfitOfAKeyOfTooManyMarks),
+    (#"{"KEY":1,"KEY":2}"#, misfitOfAKeyOfTooManyMarks),
+    (#"{"a":{"é":1},"aKEYb":1}"#, misfitOfAKeyOfTooManyMarks),
+    (#"{"a":{"\qabcdefghijklmnopqrstuvwxyz01234":1},"KEY":1}"#, misfitOfAKeyOfTooManyMarks),
+    (#"{"id":"n1","x":"\uABC\","KEY":1}"#, misfitOfNoJSON),
   ])
   func aKeyIsFoundWhereverItStands(json: String, why: OneRPCMisfit) {
     for run in [
@@ -112,17 +126,23 @@ struct CostlyTextTests {
       #expect(OneRPCWire.whyCostly(json: slice) == why, "\(json)")
     }
     let taken = json.replacing("KEY", with: acute(30))
-    #expect(OneRPCWire.whyCostly(json: taken) == (why == noJSON ? noJSON : nil), "\(json)")
+    #expect(
+      OneRPCWire.whyCostly(json: taken) == (why == misfitOfNoJSON ? misfitOfNoJSON : nil), "\(json)"
+    )
   }
 
-  /// The pass and the decoder have to end each string at the same quote. Each text of these characters stands before a key
-  /// of 31 marks, and wherever the decoder finds that key, the pass has refused the JSON.
-  @Test(arguments: [(#"\"ua"#, 7), ("\\\"u1,:{}\n", 5)])
-  func noStringBeforeAKeyHidesItFromThePass(characters: String, most: Int) {
+  /// The pass and the decoder have to end each string at the same quote. Each text of these characters, after its
+  /// beginning, stands before a key of 31 marks, and wherever the decoder finds that key, the pass has refused the JSON.
+  /// The shortest that hides it from a pass with no look at the four after \u is six long, which the second row does not
+  /// reach and the third does.
+  @Test(arguments: [
+    ("", #"\"ua"#, 7), ("", "\\\"u1,:{}\n", 5), (#"\u"#, "\\\"u1,:{}\n", 4),
+  ])
+  func noStringBeforeAKeyHidesItFromThePass(beginning: String, characters: String, most: Int) {
     let decoder = JSONDecoder()
     var found = 0
     var hidden: [String] = []
-    var texts = [""]
+    var texts = [beginning]
     for length in 0...most {
       for text in texts {
         let json = Data(#"{"x":"\#(text)","\#(acute(31))":1}"#.utf8)
@@ -149,8 +169,8 @@ struct CostlyTextTests {
     #"\u"#, #"\u12"#, #"\u123g"#, #"\u 123"#, #"\u12\n"#, #"\u+123"#, "\\u12\u{E9}",
   ])
   func aJSONWithAnEscapeOfNoFourHexDigitsIsNone(escape: String) {
-    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"\#(escape)"}"#) == noJSON)
-    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","\#(escape)":1}"#) == noJSON)
+    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"\#(escape)"}"#) == misfitOfNoJSON)
+    #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","\#(escape)":1}"#) == misfitOfNoJSON)
   }
 
   /// The decoder says of each what it is, where it is asked for: both step over the same bytes there.
@@ -176,33 +196,35 @@ struct CostlyTextTests {
     for json in ["{}", #"{"id":"n1"}"#, #"{"\#(acute(31))":1}"#, #""筆記""#] {
       for mark in ["", "\u{FEFF}"] {
         let bytes = try #require((mark + json).data(using: encoding))
-        #expect(OneRPCWire.whyCostly(json: bytes) == noJSON)
+        #expect(OneRPCWire.whyCostly(json: bytes) == misfitOfNoJSON)
       }
-      #expect(OneRPCWire.whyCostly(json: Data(("\u{FEFF}" + json).utf8))?.problem != noJSON.problem)
+      #expect(
+        OneRPCWire.whyCostly(json: Data(("\u{FEFF}" + json).utf8))?.problem
+          != misfitOfNoJSON.problem)
     }
   }
 
   /// It is no JSON, wherever the byte stands, though Foundation reads one in a value that no type names.
   @Test func aJSONWithAZeroByteIsNone() {
-    #expect(OneRPCWire.whyCostly(json: "{\"id\":\"n1\",\"x\":\"a\u{0}b\"}") == noJSON)
+    #expect(OneRPCWire.whyCostly(json: "{\"id\":\"n1\",\"x\":\"a\u{0}b\"}") == misfitOfNoJSON)
     #expect(OneRPCWire.whyCostly(json: #"{"id":"n1","x":"a\u0000b"}"#) == nil)
   }
 
-  /// The string before the colons is read once.
-  @Test func whatIsNoJSONIsLookedAtInATimeThatGrowsWithItsSizeAlone() {
-    let halves = "\"" + String(repeating: "é", count: 250_000) + "\""
-    let time = ContinuousClock().measure {
-      #expect(OneRPCWire.whyCostly(json: halves + String(repeating: ":", count: 500_000)) == nil)
-    }
-    #expect(time < .seconds(10))
+  /// The string before the colons is read once: read for each, it takes more than ten times the bound, and
+  /// 1 GB of memory. What it takes now is less than a tenth of the bound.
+  @Test func whatIsNoJSONIsLookedAtInATimeThatGrowsWithItsSizeAlone() throws {
+    let string = "\"" + String(repeating: "я", count: 50_000) + "\""
+    let json = string + String(repeating: ":", count: 10_000)
+    let time = try processorTime { #expect(OneRPCWire.whyCostly(json: json) == nil) }
+    #expect(time < .milliseconds(700))
   }
 
   @Test(arguments: [200, 409])
   func anAnswerWithSuchAKeyOrInAnotherEncodingIsNotRead(status: Int) async throws {
     let body = #"{"name":"n","since":0,"code":"","message":"","retryAfter":0,"\#(acute(31))":1}"#
     for (bytes, why) in [
-      (Data(body.utf8), keyOfTooManyMarks),
-      (try #require(body.data(using: .utf16LittleEndian)), noJSON),
+      (Data(body.utf8), misfitOfAKeyOfTooManyMarks),
+      (try #require(body.data(using: .utf16LittleEndian)), misfitOfNoJSON),
     ] {
       let answer = OneRPCResponse(status: status, body: bytes)
       await #expect(

@@ -754,23 +754,24 @@ struct APIServerTests {
 
   /// The worst found: its decoding takes the square of its size where it is not refused before.
   @Test(arguments: [
-    ("itself", keyOfTooManyMarks), ("escapes", keyOfTooManyMarks), ("UTF-16", noJSON),
+    ("itself", problemOfAKeyOfTooManyMarks), ("escapes", problemOfAKeyOfTooManyMarks),
+    ("UTF-16", notJSONProblem),
   ])
   func aBodyWhoseKeyIsALongRunOfMarksIsAnswered400InATimeThatGrowsWithItsSizeAlone(
     written: String, problem: String
   ) async throws {
-    let size = 1_000_000
+    let run = worstRun(of: 500_000)
     func body(_ key: String) -> String {
       #"{"default":"d","val":"v","class":"c","secret\#(key)":1}"#
     }
     let sent =
       switch written {
-      case "escapes": Data(body(escaped(worstRun(of: size / 6))).utf8)
-      case "UTF-16": try #require(body(worstRun(of: size / 2)).data(using: .utf16LittleEndian))
-      default: Data(body(worstRun(of: size / 2)).utf8)
+      case "escapes": Data(body(escaped(run)).utf8)
+      case "UTF-16": try #require(body(run).data(using: .utf16LittleEndian))
+      default: Data(body(run).utf8)
       }
-    #expect(sent.count > size * 9 / 10)
-    let (answer, time) = await timed { await answered(to: .post(name: "Is", body: sent)) }
+    #expect(sent.count > 900_000)
+    let (answer, time) = try await timed { await answered(to: .post(name: "Is", body: sent)) }
     #expect(time < bound)
     #expect(answer.response.status == 400)
     let why = OneRPCMisfit(place: nil, problem: problem)
@@ -788,7 +789,7 @@ struct APIServerTests {
     for taken in [marks(30), "a" + marks(30), marks(30) + "a" + marks(30), escaped(marks(30))] {
       #expect(await outcome(key: taken) == .output(method: "DropNote"))
     }
-    let why = OneRPCMisfit(place: nil, problem: keyOfTooManyMarks)
+    let why = OneRPCMisfit(place: nil, problem: problemOfAKeyOfTooManyMarks)
     let halves = escaped(marks(16)) + marks(15)
     for refused in [marks(31), "a" + marks(31), marks(31) + "a", escaped(marks(31)), halves] {
       #expect(
@@ -812,7 +813,7 @@ struct APIServerTests {
 
   /// A handler compares it with the constants, which costs the square of a long run's length.
   @Test(arguments: ["", "notes", "\u{E9}"])
-  func aKnownValueWithALongRunOfMarksIsAnswered400WithItsPlace(before: String) async {
+  func aKnownValueWithALongRunOfMarksIsAnswered400WithItsPlace(before: String) async throws {
     func answer(_ value: String) async -> OneRPCAnswer<Failure> {
       let origin = #"{"app":"slate","others":["\#(value)"],"reason":{"word":"in"}}"#
       let body = Data(input(note: noteJSON(["origin": origin])).utf8)
@@ -822,15 +823,17 @@ struct APIServerTests {
     let why = OneRPCMisfit(
       place: "note.origin.others[0]", problem: "more than 30 combining marks in a row")
     for long in [marks(31), worstRun(of: 500_000)] {
-      let (answer, time) = await timed { await answer(before + long) }
+      let (answer, time) = try await timed { await answer(before + long) }
       #expect(time < bound)
       #expect(answer.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
     }
   }
 
-  @Test func aVerbAndAPathOfALongRunOfMarksAreRefusedInATimeThatGrowsWithTheirSizeAlone() async {
+  @Test func aVerbAndAPathOfALongRunOfMarksAreRefusedInATimeThatGrowsWithTheirSizeAlone()
+    async throws
+  {
     let run = worstRun(of: 500_000)
-    let (answers, time) = await timed {
+    let (answers, time) = try await timed {
       [
         await answered(verb: run, path: "/v1/PutNote"),
         await answered(verb: "POST" + run, path: "/v1/PutNote"),
@@ -842,19 +845,22 @@ struct APIServerTests {
     #expect(answers.map(\.response.status) == [405, 405, 404, 404, 404])
   }
 
-  @Test func aListOf1MBIsReadAndAFaultInItsLastItemIsToldInATimeThatGrowsWithItsSizeAlone() async {
-    let count = 500_000
+  @Test func aListOf3MBIsReadAndAFaultInItsLastItemIsToldInATimeThatGrowsWithItsSizeAlone()
+    async throws
+  {
+    let count = 1_500_000
     func body(last: String) -> Data {
       let marks = String(repeating: "1,", count: count - 1) + last
       return Data(input(note: noteJSON(["marks": "[\(marks)]"])).utf8)
     }
-    let (good, readTime) = await timed {
-      await answered(to: .post(name: "PutDraft", body: body(last: "1")))
+    let (whole, atFault) = (body(last: "1"), body(last: #""two""#))
+    let (good, readTime) = try await timed {
+      await answered(to: .post(name: "PutDraft", body: whole))
     }
     #expect(good.outcome == .output(method: "PutDraft"))
     #expect(readTime < bound)
-    let (bad, refusedTime) = await timed {
-      await answered(to: .post(name: "PutDraft", body: body(last: #""two""#)))
+    let (bad, refusedTime) = try await timed {
+      await answered(to: .post(name: "PutDraft", body: atFault))
     }
     let why = OneRPCMisfit(
       place: "note.marks[\(count - 1)]",
@@ -868,7 +874,7 @@ struct APIServerTests {
     let body = Data(#"{"id":"n1","x":"\uABC\","\#(marks(31))":1}"#.utf8)
     let answer = await answered(to: .post(name: "DropNote", body: body))
     #expect(answer.response.status == 400)
-    let why = OneRPCMisfit(place: nil, problem: noJSON)
+    let why = OneRPCMisfit(place: nil, problem: notJSONProblem)
     #expect(answer.outcome == .unanswered(.unreadableInput(method: "DropNote", why: why)))
   }
 
@@ -889,29 +895,45 @@ struct APIServerTests {
       let thread = Thread {
         reading.resume(
           with: Result {
-            try ContinuousClock().measure {
-              _ = try JSONDecoder().decode(API.PutDraft.Input.self, from: body)
-            }
+            let start = try processorTime().spent
+            _ = try JSONDecoder().decode(API.PutDraft.Input.self, from: body)
+            return try processorTime().spent - start
           })
       }
       thread.stackSize = 8 << 20
       thread.start()
     }
-    #expect(time < .seconds(2))
+    #expect(time < .seconds(3))
   }
 }
 
-private let keyOfTooManyMarks = "a key with more than 30 combining marks in a row"
-private let noJSON = "not JSON, or a number its field cannot hold"
+private let problemOfAKeyOfTooManyMarks = "a key with more than 30 combining marks in a row"
+private let notJSONProblem = "not JSON, or a number its field cannot hold"
 
-/// Far above what is needed, some milliseconds, and far below what the square of 1 MB takes, minutes.
+/// Of the processor's time: more than ten times what each work takes, alone on the machine, and less than a tenth of what
+/// the square of its size takes. Beside tests on every core a work takes some three times what it takes alone.
 private let bound = Duration.seconds(10)
 
-private func timed<Result>(_ work: () async -> Result) async -> (Result, Duration) {
-  let clock = ContinuousClock()
-  let start = clock.now
+/// What the processor has spent so far on the thread this is called on, and which thread that is. A bound of time is held
+/// against it, as a clock on the wall measures how busy the machine is too: beside other work it told ten times and more
+/// of what the same test had taken alone. Two readings tell a time only where they are of one thread.
+private func processorTime() throws -> (spent: Duration, thread: ObjectIdentifier) {
+  var time = timespec()
+  try #require(unsafe clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
+  return (
+    .seconds(time.tv_sec) + .nanoseconds(time.tv_nsec), ObjectIdentifier(Thread.current)
+  )
+}
+
+/// What work gives, and the processor's time it took. oneRPCAnswer waits for nothing here, so it ends on the thread it
+/// began on.
+private func timed<Result>(_ work: () async -> Result) async throws -> (Result, Duration) {
+  let start = try processorTime()
   let result = await work()
-  return (result, clock.now - start)
+  let end = try processorTime()
+  try #require(
+    end.thread == start.thread, "the work went on on another thread, so its time is not known")
+  return (result, end.spent - start.spent)
 }
 
 /// Marks of two classes by turns, each of which takes two bytes.
