@@ -12,7 +12,7 @@ private let readmeKotlinFile = "integration/kotlin/src/test/kotlin/app/readme/Re
 private let readmeTypeScriptAPIFile = "integration/typescript/src/readme/api/API.generated.ts"
 private let readmeTypeScriptFile = "integration/typescript/src/readme/client.ts"
 /// The files that hold README.md's blocks of a language, each compiled by the gate: Swift's by integration/swift's build and
-/// the module's, Kotlin's by Gradle and TypeScript's by tsc.
+/// the module's, Kotlin's by Gradle and TypeScript's by tsc. This is the one list of them.
 private let filesOfBlocks = [
   (
     language: "swift",
@@ -110,6 +110,33 @@ private func blocks(of readme: String) -> (found: [Block], faults: [String]) {
     )
   }
   return (found, faults)
+}
+
+/// The lines of a file of code behind which a block of README.md is found all the same and compiled by nobody, each with
+/// its number and with what it opens or ends. A string of several lines opens on a line with an odd count of its marks,
+/// and a Swift regular expression of several lines by #/ at a line's end. An import that Linux alone has is the one #if
+/// that a file may hold.
+private func whatHidesABlock(in code: String) -> [String] {
+  code.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap {
+    index, line in
+    let hidden: String? =
+      if line.contains(/\/\*/.matchingSemantics(.unicodeScalar)) {
+        "a comment that may have several lines: write it with //"
+      } else if line.contains(/^\s*#(?:if|elseif|else)\b/),
+        line != "#if canImport(FoundationNetworking)"
+      {
+        "a condition of the build: take it away from around what it holds"
+      } else if [/"""/, /`/].contains(where: {
+        line.matches(of: $0.matchingSemantics(.unicodeScalar)).count % 2 == 1
+      }) {
+        "a string of several lines: write it in one line"
+      } else if line.contains(/#\/\s*$/) {
+        "a regular expression of several lines: write it in one line"
+      } else {
+        nil
+      }
+    return hidden.map { "\(index + 1): \(line): \($0)" }
+  }
 }
 
 /// The files of the API whose schema is README.md's own blocks of Schema/v1/, which its Swift, Kotlin and TypeScript
@@ -239,8 +266,14 @@ struct ReadmeTests {
       lines.map { $0.trimmingCharacters(in: .whitespaces) }
     }
     for (language, files) in filesOfBlocks {
-      let compiled = try files.map {
-        unindented(try text(of: $0).split(separator: "\n", omittingEmptySubsequences: false))
+      let compiled = try files.map { file in
+        let code = try text(of: file)
+        for line in whatHidesABlock(in: code) {
+          Issue.record(
+            "\(file):\(line), as a block of README.md that stands behind it is found by this test all the same, and compiled by nobody"
+          )
+        }
+        return unindented(code.split(separator: "\n", omittingEmptySubsequences: false))
       }
       let ofLanguage = found.filter { $0.language == language }
       #expect(!ofLanguage.isEmpty, "README.md has no block that begins ```\(language)")
@@ -255,6 +288,30 @@ struct ReadmeTests {
           """)
       }
     }
+  }
+
+  @Test(arguments: [
+    ("/*", "*/", "a comment"), ("/** Of it.", " */", "a comment"),
+    ("#if NEVER", "#endif", "a condition of the build"),
+    ("  #if os(macOS)", "  #endif", "a condition of the build"),
+    ("let text = \"\"\"", "  \"\"\"", "a string of several lines"),
+    ("let text = #\"\"\"", "  \"\"\"#", "a string of several lines"),
+    ("val text = \"\"\"a", "b\"\"\"", "a string of several lines"),
+    ("const text = `", "`;", "a string of several lines"),
+    ("let text = #/", "  /#", "a regular expression of several lines"),
+  ])
+  func aBlockInACommentBehindAnIfOrInAStringIsAFault(first: String, last: String, what: String) {
+    let found = whatHidesABlock(in: "a()\n\(first)\nb()\n\(last)\n")
+    #expect(found.first?.hasPrefix("2: \(first): \(what)") == true, "\(found)")
+  }
+
+  @Test func whatHidesNoBlockIsNoFault() {
+    let code = [
+      "#if canImport(FoundationNetworking)", "  import FoundationNetworking", "#endif",
+      "// a comment of one line", "let `in` = \"\"\"{\"a\":1}\"\"\"", "const path = `v1/${name}`;",
+      "#expect(a)",
+    ].joined(separator: "\n")
+    #expect(whatHidesABlock(in: code) == [])
   }
 
   @Test func everyFenceOfTheReadmeIsOneTheTestsRead() throws {

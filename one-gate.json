@@ -97,21 +97,6 @@
           "fix": "have both systems build and run every test of the file"
         },
         {
-          "check": "readme-blocks-compiled",
-          "why": "a block of README.md that stands in a comment, or behind an #if no build takes, is compared with it all the same and compiled by nobody",
-          "refuse-lines": {
-            "pattern": "/\\*|^\\s*#(?!if canImport\\(FoundationNetworking\\)$|endif$)",
-            "among": [
-              "Tests/AcceptanceTests/ReadmeVersions.swift",
-              "integration/kotlin/src/test/kotlin/app/readme/ReadmeTest.kt",
-              "integration/swift/Sources/ReadmeBlocks",
-              "integration/typescript/src/readme/client.ts"
-            ]
-          },
-          "only-on": "linux",
-          "fix": "have the build compile the line: take the comment or the #if away from around it, and write a comment with //"
-        },
-        {
           "check": "typescript-tests-run",
           "why": "node passes a run whose tests were skipped or are still to be written",
           "refuse-lines": { "pattern": "\\b(skip|todo)\\b", "among": ["integration/typescript/test"] },
