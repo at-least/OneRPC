@@ -851,7 +851,7 @@ struct APIServerTests {
     // a bound of its own: with a copy of what the look has passed made at each item, 1,500,000 items take only six times
     // the other bound, and more items would read too near to it. Here the work takes a tenth of the bound, and that
     // fault more than ten times it
-    let (count, bound) = (2_500_000, Duration.seconds(16))
+    let (count, listBound) = (2_500_000, Duration.seconds(16))
     func body(last: String) -> Data {
       let marks = String(repeating: "1,", count: count - 1) + last
       return Data(input(note: noteJSON(["marks": "[\(marks)]"])).utf8)
@@ -861,7 +861,7 @@ struct APIServerTests {
       await answered(to: .post(name: "PutDraft", body: whole))
     }
     #expect(good.outcome == .output(method: "PutDraft"))
-    #expect(readTime < bound)
+    #expect(readTime < listBound)
     let (bad, refusedTime) = try await timed {
       await answered(to: .post(name: "PutDraft", body: atFault))
     }
@@ -869,7 +869,7 @@ struct APIServerTests {
       place: "note.marks[\(count - 1)]",
       problem: "expected a whole number from -2^63 to 2^63 - 1, found a string")
     #expect(bad.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: why)))
-    #expect(refusedTime < bound)
+    #expect(refusedTime < listBound)
   }
 
   /// No type names x, so the decoder never sees that its escape is wrong.
