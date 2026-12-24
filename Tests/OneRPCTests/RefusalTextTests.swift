@@ -1627,7 +1627,7 @@ private let givesNoText: Set<String> = [
   "… is not UTF-8 text; restore the file as it was committed",
   "… cannot be followed, as … cannot be looked at, …; mend what the error names, as with chmod u+x … where this user may not enter that folder, and run the same command again",
   "… cannot be followed, as … is a link that leads to itself; take that link away and run the same command again, which makes a generated file and the folders above it itself",
-  "… cannot be followed, as … is a link after … others, the most that are followed; have the first of them name what the last leads to, and run the same command again",
+  "… cannot be followed, as … is a link after … others, the most that are followed; leave those on the way to … as they are and go by fewer of the rest: where a link names another link, have it name the file or the folder at the end of them instead, and where none does, put the file or the folder itself in the place of one; then run the same command again",
   "standard output does not take the line \"…\", …, and the run stopped there; mend what the error names, or send the output elsewhere, and run the same command again, which writes what is not written yet",
   "… cannot be read, …; what stands in it may be of the schema, so let this user read it, chmod u+rx …, or take it out",
   "which differs in capitals alone from …: Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name",

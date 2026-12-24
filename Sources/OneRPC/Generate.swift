@@ -371,14 +371,15 @@ func fileWritten(at path: String, root: URL) throws(Refusal) -> FollowedPath {
       found.append(step)
       continue
     }
-    guard !open.contains(where: { $0.link == here }) else {
+    // by bytes, as two names that are one String, é in its two spellings, may be two links
+    guard !open.contains(where: { $0.link.utf8.elementsEqual(here.utf8) }) else {
       throw Refusal(
         "\(path) cannot be followed, as \(here) is a link that leads to itself; take that link away and run the same command again, which makes a generated file and the folders above it itself"
       )
     }
     guard linksLeft > 0 else {
       throw Refusal(
-        "\(path) cannot be followed, as \(here) is a link after \(mostLinks) others, the most that are followed; have the first of them name what the last leads to, and run the same command again"
+        "\(path) cannot be followed, as \(here) is a link after \(mostLinks) others, the most that are followed; leave those on the way to \(root.absoluteURL.path) as they are and go by fewer of the rest: where a link names another link, have it name the file or the folder at the end of them instead, and where none does, put the file or the folder itself in the place of one; then run the same command again"
       )
     }
     linksLeft -= 1
@@ -404,11 +405,15 @@ private func namedByLink(at path: String) throws -> String? {
   }
 }
 
-/// A path as a command to run holds it: in quotes where a shell would read more in it than its letters.
+/// A path as a command to run holds it: in quotes where a shell would read more in it than its letters, and with ./ before
+/// a - it begins with, which the command would read as an option's. By bytes, as a quote and a combining mark behind it
+/// are one Character, and end the quoted word all the same.
 func shellWord(_ path: String) -> String {
   let plain = identifierCharacters + "/.-".unicodeScalars
-  guard !path.unicodeScalars.allSatisfy({ plain.contains($0) }) else { return path }
-  return "'" + path.replacing("'", with: "'\\''") + "'"
+  let word = path.utf8.first == UInt8(ascii: "-") ? "./" + path : path
+  guard !word.unicodeScalars.allSatisfy({ plain.contains($0) }) else { return word }
+  let parts = word.utf8.split(separator: UInt8(ascii: "'"), omittingEmptySubsequences: false)
+  return "'" + parts.map { String(Substring($0)) }.joined(separator: "'\\''") + "'"
 }
 
 func dataOfFile(_ path: String, at file: URL, mend: String) throws(Refusal) -> Data {

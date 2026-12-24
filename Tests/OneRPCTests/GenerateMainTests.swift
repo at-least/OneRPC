@@ -174,6 +174,12 @@ private func holdsBothSpellings() throws -> Bool {
   return try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2
 }
 
+/// What to do about a path of more links than are followed. The count begins at the root of the disk, so some may be on
+/// the way to the project, as a Mac's /var is, which are not the project's to change.
+private func wordsOfTooManyLinks(under root: URL) -> String {
+  ", the most that are followed; leave those on the way to \(root.path) as they are and go by fewer of the rest: where a link names another link, have it name the file or the folder at the end of them instead, and where none does, put the file or the folder itself in the place of one; then run the same command again"
+}
+
 private let schema = """
   enum Ping: SignedOut { struct Input {}; struct Output {} }
   struct E: Error { var code: String }
@@ -463,6 +469,11 @@ struct GenerateMainTests {
   @Test func aPathInACommandToRunIsQuotedWhereAShellWouldReadMoreInIt() {
     #expect(shellWord("/a/B-1_2/c.swift") == "/a/B-1_2/c.swift")
     #expect(shellWord("/My App/it's") == #"'/My App/it'\''s'"#)
+    // a quote and the combining mark behind it are one Character, and to a shell the quote ends the word
+    #expect(Array(shellWord("/it'\u{301}s").utf8) == Array("'/it'\\''\u{301}s'".utf8))
+    // a command reads a word that begins with - as an option
+    #expect(shellWord("-web/API.generated.ts") == "./-web/API.generated.ts")
+    #expect(shellWord("-my web/API.generated.ts") == "'./-my web/API.generated.ts'")
   }
 
   @Test(.enabled(if: geteuid() != 0, "the user root reads a file of any mode"))
@@ -910,6 +921,41 @@ struct GenerateMainTests {
     )
   }
 
+  /// To Swift the two names are one String, and on Linux each is a file's own.
+  @Test(
+    .enabled(
+      if: try holdsBothSpellings(), "this file system, as a Mac's, holds the two names as one file")
+  )
+  func aLinkToTheOtherSpellingOfItsNameIsFollowed() throws {
+    let project = try Project()
+    try project.link("cafe\u{301}", to: "caf\u{E9}")
+    try project.link("caf\u{E9}", to: "kept")
+    let file = try fileWritten(at: "cafe\u{301}/a", root: project.root).file.path
+    let kept = try fileWritten(at: "kept/a", root: project.root).file.path
+    #expect(file == kept)
+  }
+
+  /// None of these links names another, so what mends the path is the folder itself in the place of some.
+  @Test func linksOfMoreThanFortyStepsAreRefusedAndFollowedWithFoldersInThePlaceOfSome() throws {
+    let project = try Project()
+    for number in 1...45 {
+      try project.link("steps/\(number)/next", to: "../\(number + 1)")
+    }
+    let path = "steps/1" + String(repeating: "/next", count: 45) + "/a"
+    let refusal = #expect(throws: Refusal.self) { try fileWritten(at: path, root: project.root) }
+    let told = try #require(refusal).description
+    #expect(told.contains("/next is a link after 40 others, "), "\(told)")
+    #expect(told.hasSuffix(wordsOfTooManyLinks(under: project.root)), "\(told)")
+    for number in [1, 3, 5, 7, 9, 11] {
+      try FileManager.default.removeItem(
+        at: project.root.appending(path: "steps/\(number)/next"))
+      try project.link("steps/\(number)/next/next", to: "../../\(number + 2)")
+    }
+    let mended = try fileWritten(at: path, root: project.root).file.path
+    let last = try fileWritten(at: "steps/46/a", root: project.root).file.path
+    #expect(mended == last)
+  }
+
   /// A Mac's folder of temporary files is itself behind a link, and each of the root's counts too.
   @Test func aLinkIsFollowedAfterThirtyOthersAndRefusedAfterForty() throws {
     let project = try Project()
@@ -922,7 +968,9 @@ struct GenerateMainTests {
     let refusal = #expect(throws: Refusal.self) {
       try fileWritten(at: "links/50/a", root: project.root)
     }
-    #expect(refusal?.description.contains(" is a link after 40 others, ") == true)
+    let told = try #require(refusal).description
+    #expect(told.contains(" is a link after 40 others, "), "\(told)")
+    #expect(told.hasSuffix(wordsOfTooManyLinks(under: project.root)), "\(told)")
     try FileManager.default.removeItem(at: project.root.appending(path: "links/50"))
     try project.link("links/50", to: "../kept")
     let mended = try fileWritten(at: "links/50/a", root: project.root).file.path
