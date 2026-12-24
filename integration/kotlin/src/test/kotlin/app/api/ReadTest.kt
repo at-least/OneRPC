@@ -195,6 +195,58 @@ class ReadTest {
         )
     }
 
+    /** The path a.b.c is each of its fields': last alone, in first, and in a. */
+    @Serializable
+    private data class Page(
+        @SerialName("a.b") val first: Leaf? = null,
+        val a: Stem? = null,
+        @SerialName("a.b.c") val last: String = "",
+    ) {
+        @Serializable data class Leaf(val c: String = "")
+
+        @Serializable data class Stem(@SerialName("b.c") val both: String = "")
+    }
+
+    /** The refused value is in the first a; no way but that through a has a key written twice. */
+    @Test
+    fun ofAKeyWrittenTwiceOnOneOfSeveralWaysWithNoValueAtTheirEndNoKindIsTold() {
+        val text = """{"a":{"b.c":5},"a":{},"a.b":{},"a.b.c":true}"""
+        val why = OneRPCMisfit("a.b.c", "a value the field cannot hold", "the file")
+        assertEquals(why, refusal(text, serializer<Page>()).why)
+    }
+
+    /** A list's index as the library writes it has no zero before it. */
+    @Test
+    fun anIndexThatTheLibraryDoesNotWriteIsNoneOfThePlace() {
+        val why = OneRPCMisfit("shops", "a value the field cannot hold", "the file")
+        for (index in listOf("007", "00", "0".repeat(1_000_000), "", "-1", "+1")) {
+            val text = """{"sold":{"at path: $.shops[$index]":"x"}}"""
+            assertEquals(index.take(10), why, refusal(text, serializer<Shop>()).why)
+        }
+    }
+
+    /** 32 folders, each a field and an index: as many steps as a text nests levels. */
+    @Test
+    fun aPlaceOfAsManyStepsAsATextNestsIsToldAndOneOfOneMoreIsNot() {
+        val place = List(32) { "folders[0]" }.joinToString(".")
+        val open = """{"folders":[""".repeat(32) + "5"
+        assertEquals(
+            OneRPCMisfit(place, "expected an object, found a number", "the file"),
+            refusal(open + "]}".repeat(32), serializer<Folder>()).why,
+        )
+        // of a text that is no JSON no value is known, so its path alone is followed
+        assertEquals(
+            OneRPCMisfit(place, "not JSON of what goes there", "the file"),
+            refusal(open, serializer<Folder>()).why,
+        )
+        val supplied = ".shops[0]".repeat(32)
+        val places = mapOf(supplied to supplied.drop(1), "$supplied.shops[0]" to null)
+        for ((path, told) in places) {
+            val why = refusal("""{"sold":{"at path: $$path":"x"}}""", serializer<Shop>()).why
+            assertEquals(OneRPCMisfit(told, "a value the field cannot hold", "the file"), why)
+        }
+    }
+
     /** What [work] gives, which takes less than a tenth of the bound. */
     private fun <T> inTime(work: () -> T): T {
         val given = CompletableFuture.supplyAsync(work)
@@ -202,6 +254,11 @@ class ReadTest {
     }
 
     private data class Day(val text: String)
+
+    @Serializable private data class Hour(val of: Long)
+
+    /** Whose class has a serializer of its own, which the library takes where a Json names none. */
+    @Serializable private data class Shift(@Contextual val hour: Hour? = null)
 
     /** A class that OneRPCJson has no serializer for a field of. */
     @Serializable private data class Visit(@Contextual val day: Day? = null, val id: Long = 0)
@@ -212,6 +269,8 @@ class ReadTest {
         val text = """{"id":1,"day":"monday"}"""
         val why = OneRPCMisfit(null, "a value the field cannot hold", "the file")
         assertEquals(why, refusal(text, serializer<Visit>()).why)
+        val shift = """{"hour":{"of":9}}"""
+        assertEquals(Shift(Hour(9)), oneRPCRead(shift, serializer<Shift>(), "the file"))
         val days =
             object : KSerializer<Day> {
                 override val descriptor = PrimitiveSerialDescriptor("Day", PrimitiveKind.STRING)

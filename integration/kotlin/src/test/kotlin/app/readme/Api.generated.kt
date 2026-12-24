@@ -423,8 +423,8 @@ public class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
  * Where it is of a class that the app wrote itself, a part of the text may be quoted: a value in
  * it, or a key of a Map, that an error's message quotes and that is written like a path in
  * kotlinx.serialization's own ("at path: $.name") can be taken for the place. A kind told there is
- * that of a value which was not refused. One of more steps than [ONERPC_MOST_NESTED] is taken for
- * none: the catalog: a value the field cannot hold.
+ * that of a value which was not refused. A path of more fields and indices than
+ * [ONERPC_MOST_NESTED] is taken for no place: the catalog: a value the field cannot hold.
  *
  * Of an IllegalArgumentException that a serializer of the app's own throws, no word but such a path
  * is told: where no more is known the problem is a value the field cannot hold, or not JSON of what
@@ -435,8 +435,9 @@ public class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
  * What this does not give is had in two steps: call this with JsonElement.serializer(), which reads
  * any JSON that is not nested deeper, and then decodeFromString with the same text, that of
  * OneRPCJson to catch an IllegalArgumentException of such a serializer by its type, and that of a
- * Json of the app's own for a class that it alone reads, as one with a @Contextual field: at a
- * value for one, this tells no more than a value the field cannot hold.
+ * Json of the app's own for a class that it alone reads, as one with a @Contextual field whose
+ * class has no serializer of its own: at a value for such a field, this tells no more than a value
+ * the field cannot hold.
  *
  * A JSON nested deeper is read by decodeFromString alone, on a thread whose stack holds the depth
  * that the app lets in. A log takes the type of an error of decodeFromString and never its message,
@@ -525,7 +526,7 @@ private fun whyUnread(
     val place = path.take(length) + missing?.let { ".$it" }.orEmpty()
     val otherKind =
         reached
-            .firstNotNullOfOrNull { it.otherKind() }
+            .firstNotNullOfOrNull { it.otherKind }
             ?.takeIf { isWhole && !isAKeyTwice(reached.mapNotNull { stop -> stop.way }, body) }
     val problem =
         when {
@@ -539,47 +540,42 @@ private fun whyUnread(
 }
 
 /**
- * Where in a body reading stopped, after [length] characters of the path: the [type] that goes
- * there, and what the body has there, of a key written twice the last [value]. Its [way] there goes
- * as far as the body does.
+ * Where in a body reading stopped, after [length] characters of the path. [otherKind] says what
+ * goes there and the kind of what was found, where the two differ. Its [way] there goes as far as
+ * the body does.
  */
-private class OneRPCReached(
-    val length: Int,
-    val type: SerialDescriptor,
-    val value: JsonElement?,
-    val way: OneRPCStep?,
-) {
-    /**
-     * What goes here and the kind of what was found, where the two differ. It is null for a null
-     * that may stand here, where the body is not JSON or has no value here, where what goes here
-     * has no kind of JSON to name, and for the runtime's own types, whose refusal is a
-     * [OneRPCValueNotRead] that says both itself.
-     */
-    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-    fun otherKind(): String? {
-        if (type.nullable in ONERPC_OWN_TYPES) return null
-        val wanted =
-            when (type.kind) {
-                PrimitiveKind.STRING,
-                PrimitiveKind.CHAR,
-                kotlinx.serialization.descriptors.SerialKind.ENUM -> "a string"
-                // these are of a class the app wrote itself: a schema's are the runtime's own
-                PrimitiveKind.BOOLEAN -> ONERPC_TRUE_OR_FALSE
-                PrimitiveKind.BYTE,
-                PrimitiveKind.SHORT,
-                PrimitiveKind.INT,
-                PrimitiveKind.LONG,
-                PrimitiveKind.FLOAT,
-                PrimitiveKind.DOUBLE -> "a number"
-                kotlinx.serialization.descriptors.StructureKind.LIST -> "an array"
-                is kotlinx.serialization.descriptors.StructureKind -> "an object"
-                // a sealed, a polymorphic or a contextual type
-                else -> return null
-            }
-        if (type.isNullable && value is kotlinx.serialization.json.JsonNull) return null
-        val found = value?.let(::kindFound)
-        return if (found == null || found == wanted) null else "expected $wanted, found $found"
-    }
+private class OneRPCReached(val length: Int, val otherKind: String?, val way: OneRPCStep?)
+
+/**
+ * What goes where a [type] does and the kind of the [value] found, of a key written twice the last,
+ * where the two differ. It is null for a null that may stand there, where what goes there has no
+ * kind of JSON to name, and for the runtime's own types, whose refusal is a [OneRPCValueNotRead]
+ * that says both itself.
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private fun otherKind(type: SerialDescriptor, value: JsonElement): String? {
+    if (type.nullable in ONERPC_OWN_TYPES) return null
+    val wanted =
+        when (type.kind) {
+            PrimitiveKind.STRING,
+            PrimitiveKind.CHAR,
+            kotlinx.serialization.descriptors.SerialKind.ENUM -> "a string"
+            // these are of a class the app wrote itself: a schema's are the runtime's own
+            PrimitiveKind.BOOLEAN -> ONERPC_TRUE_OR_FALSE
+            PrimitiveKind.BYTE,
+            PrimitiveKind.SHORT,
+            PrimitiveKind.INT,
+            PrimitiveKind.LONG,
+            PrimitiveKind.FLOAT,
+            PrimitiveKind.DOUBLE -> "a number"
+            kotlinx.serialization.descriptors.StructureKind.LIST -> "an array"
+            is kotlinx.serialization.descriptors.StructureKind -> "an object"
+            // a sealed, a polymorphic or a contextual type
+            else -> return null
+        }
+    if (type.isNullable && value is kotlinx.serialization.json.JsonNull) return null
+    val found = kindFound(value)
+    return if (found == wanted) null else "expected $wanted, found $found"
 }
 
 /** A way into a body: to the field or item [element] of [type], and [further] from there. */
@@ -638,15 +634,24 @@ private val ONERPC_OWN_TYPES =
         )
         .map { it.descriptor.nullable }
 
-private val ONERPC_INDEX = "\\[([0-9]+)]".toRegex()
+/** The index of an item as the library writes it in a path. */
+private val ONERPC_INDEX = "\\[(0|[1-9][0-9]*)]".toRegex()
 
-/** A field or an item [element] that a path names up to [end], and its [value] in the body. */
-private class OneRPCNext(val element: Int, val end: Int, val value: JsonElement?)
+/**
+ * A field or an item [element] that a path names up to [end], of the type [there], and its [value]
+ * in the body.
+ */
+private class OneRPCNext(
+    val element: Int,
+    val end: Int,
+    val there: SerialDescriptor,
+    val value: JsonElement?,
+)
 
 /** The [path] of an error's message, which a value of the text may hold: ".shelves[0].name". */
 private class OneRPCPath(private val path: String) {
-    /** Of where a type was looked for with no value there, the fewest steps that led to it. */
-    private val fewestSteps = mutableMapOf<kotlin.Pair<Int, SerialDescriptor>, Int>()
+    /** What [furthest] gave, by its three arguments. */
+    private val furthestOf = mutableMapOf<kotlin.Triple<SerialDescriptor, Int, Int>, Int?>()
 
     /**
      * The starts of the path that are paths in [type], each as far as it goes, and what [json] has
@@ -661,45 +666,55 @@ private class OneRPCPath(private val path: String) {
      * is told then in place of a refused value of the kind that goes there, as a number too large,
      * wherever the two are declared.
      *
-     * The path is looked at from [from] on, after [steps] steps. A start of more than
-     * [ONERPC_MOST_NESTED] is left out, as no text that is decoded nests deeper: the path is not
-     * the library's own then. Fields that begin alike let one path be followed in more ways than
-     * can be counted, so where [json] has no value a type is followed from one place once: the ways
-     * there differ in nothing that is told. Those with a value are no more than the text has.
+     * The path is looked at from [from] on, after [steps] steps. Fields that begin alike let one
+     * path be followed in more ways than can be counted. Those on which [json] has a value are no
+     * more than the text has. Where it has none left, all the ways on from there are one stop, at
+     * the end of the longest: nothing but how far they go is told of them, and the way that led
+     * there is still the stop's own, with its keys.
      */
-    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     fun starts(
         type: SerialDescriptor,
         json: JsonElement?,
         from: Int = 0,
         steps: Int = 0,
     ): List<OneRPCReached> {
-        // a value class is written as what it holds: a known value is one, around its string
-        if (type.isInline) {
-            val held = type.getElementDescriptor(0)
-            return starts(if (type.isNullable) held.nullable else held, json, from, steps)
+        if (json == null) {
+            return listOfNotNull(furthest(type, from, steps)).map { OneRPCReached(it, null, null) }
         }
-        val isFollowed = json == null && isFollowedFrom(from, type, steps)
-        if (steps > ONERPC_MOST_NESTED || isFollowed) return emptyList()
-        val further = next(type, json, from)
-        if (further.isEmpty()) return listOf(OneRPCReached(from, type, json, null))
+        val written = asWritten(type)
+        val further = next(written, json, from)
+        if (further.isEmpty()) return listOf(OneRPCReached(from, otherKind(written, json), null))
         return further.flatMap { next ->
-            // a list's items are of one type, which a descriptor the app made may have at 0 alone
-            val isList = type.kind == kotlinx.serialization.descriptors.StructureKind.LIST
-            val there = type.getElementDescriptor(if (isList) 0 else next.element)
-            starts(there, next.value, next.end, steps + 1).map {
-                val way = next.value?.let { _ -> OneRPCStep(type, next.element, it.way) }
-                OneRPCReached(it.length, it.type, it.value, way)
+            starts(next.there, next.value, next.end, steps + 1).map {
+                val way = next.value?.let { _ -> OneRPCStep(written, next.element, it.way) }
+                OneRPCReached(it.length, it.otherKind, way)
             }
         }
     }
 
-    /** Whether [type] was followed from there in no more [steps]; it is from now on. */
-    private fun isFollowedFrom(from: Int, type: SerialDescriptor, steps: Int): Boolean {
-        val fewest = fewestSteps[from to type]
-        if (fewest != null && fewest <= steps) return true
-        fewestSteps[from to type] = steps
-        return false
+    /**
+     * Where the longest start of the path that is a path in [type] ends, looked for from [from] on,
+     * after [steps] steps. It is null where each has more than [ONERPC_MOST_NESTED], as no text
+     * that is decoded nests deeper: the path is not the library's own then.
+     */
+    private fun furthest(type: SerialDescriptor, from: Int, steps: Int): Int? {
+        if (steps > ONERPC_MOST_NESTED) return null
+        val asked = kotlin.Triple(type, from, steps)
+        // null is an answer too, so it is no sign that this was not asked
+        if (asked !in furthestOf) {
+            val further = next(asWritten(type), null, from)
+            val ends = further.mapNotNull { furthest(it.there, it.end, steps + 1) }
+            furthestOf[asked] = if (further.isEmpty()) from else ends.maxOrNull()
+        }
+        return furthestOf[asked]
+    }
+
+    /** What a value class is written as, what it holds: a known value is one, around its string. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    private fun asWritten(type: SerialDescriptor): SerialDescriptor {
+        if (!type.isInline) return type
+        val held = type.getElementDescriptor(0)
+        return asWritten(if (type.isNullable) held.nullable else held)
     }
 
     /** The fields of [type], or the item, that the path names next. */
@@ -713,7 +728,9 @@ private class OneRPCPath(private val path: String) {
             val step = ONERPC_INDEX.matchAt(path, from) ?: return emptyList()
             val index = step.groupValues[1].toIntOrNull() ?: return emptyList()
             val items = json as? kotlinx.serialization.json.JsonArray
-            return listOf(OneRPCNext(index, step.range.last + 1, items?.getOrNull(index)))
+            // the items are of one type, which a descriptor the app made may have at 0 alone
+            val there = type.getElementDescriptor(0)
+            return listOf(OneRPCNext(index, step.range.last + 1, there, items?.getOrNull(index)))
         }
         val fields = json as? kotlinx.serialization.json.JsonObject
         return (0 until type.elementsCount).mapNotNull {
@@ -721,7 +738,11 @@ private class OneRPCPath(private val path: String) {
             val end = from + 1 + name.length
             val isNamed = path.startsWith(".", from) && path.startsWith(name, from + 1)
             val isEnded = end >= path.length || path[end] in ".["
-            OneRPCNext(it, end, fields?.get(name)).takeIf { isNamed && isEnded }
+            if (isNamed && isEnded) {
+                OneRPCNext(it, end, type.getElementDescriptor(it), fields?.get(name))
+            } else {
+                null
+            }
         }
     }
 }

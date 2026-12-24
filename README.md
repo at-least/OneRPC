@@ -790,9 +790,9 @@ hand. What it does not give is had by `decodeFromString`, of whose error a log t
 - In two steps, `oneRPCRead` with `JsonElement.serializer()`, which refuses what nests too deep and reads any other JSON,
   and then `decodeFromString` of the same text:
   - `OneRPCJson`'s, for an `IllegalArgumentException` that a serializer of the app's own throws, to be caught by its type.
-  - That of a `Json` of the app's own, for a class that it alone reads, as one with a `@Contextual` field: `OneRPCJson`
-    has no serializer for the field, so `oneRPCRead` refuses each text with a value for it, as `a value the field cannot
-    hold`.
+  - That of a `Json` of the app's own, for a class that it alone reads, as one with a `@Contextual` field whose class has
+    no serializer of its own: `OneRPCJson` finds none for the field, so `oneRPCRead` refuses each text with a value for
+    it, as `a value the field cannot hold`.
 - A JSON that nests deeper than 64 objects and arrays, as a crash report's stack does: `decodeFromString` alone, on a
   thread whose stack holds the depth that the app lets in. Why one was not read is not told.
 
