@@ -125,15 +125,23 @@ struct Released {
 
   /// nil where nothing is released. A record that cannot be read whole is refused, as one that held nothing would
   /// let every change through. So is another version's, copied with its schema, before the schema is held to it.
-  init?(in schemaFolder: String, pathPrefix: String, root: URL) throws {
+  init?(in schemaFolder: String, pathPrefix: String, root: URL) throws(Refusal) {
     file = schemaFolder + releasedFileName
     let path = root.appending(path: file)
     guard FileManager.default.fileExists(atPath: path.path) else { return nil }
+    let data = try dataOfFile(
+      file, at: path,
+      orElse:
+        "the schema is held to what it says is released, so let this user read it, chmod u+r \(file), or restore the file as it was committed"
+    )
+    guard let text = String(data: data, encoding: .utf8) else {
+      throw Refusal("\(file) is not UTF-8 text; restore the file as it was committed")
+    }
     var lines: [WireLine] = []
     // at the line ends a release writes or a checkout makes of them, "\r\n" being one Character: isNewline is true of
     // U+2028, U+2029 and U+0085 too, which a JSON name and a known value may hold
-    let written = try String(contentsOf: path, encoding: .utf8)
-      .split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
+    let written = text.split(
+      omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
     for (index, text) in written.enumerated() where !text.isEmpty && !text.hasPrefix("//") {
       guard let line = WireLine(text) else {
         throw Refusal([

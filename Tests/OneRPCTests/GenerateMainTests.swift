@@ -97,6 +97,72 @@ private final class Project {
   }
 }
 
+/// A run of the whole program that fails, in a process of its own.
+private struct Failing: Sendable, CustomTestStringConvertible {
+  let testDescription: String
+  var words: [String] = []
+  /// The version and the module of each Config.
+  var configs = [["v1", "One"], ["v2", "Two"]]
+  var prepare: @Sendable (Project) throws -> Void = { _ in }
+  /// How the first line and the last name what was asked, and how the first names the versions.
+  var asked = "generate"
+  var versions = "v1, v2"
+  /// What each line of the refusal begins with.
+  let refused: [String]
+}
+
+private let failing = [
+  Failing(
+    testDescription: "a misspelt word", words: ["relase"], asked: "\"relase\"",
+    refused: ["OneRPC: the generate program does not take \"relase\", "]),
+  Failing(
+    testDescription: "words of several lines", words: ["re\nlase", "now"],
+    asked: "\"re lase now\"",
+    refused: ["OneRPC: the generate program does not take \"re lase now\", "]),
+  Failing(
+    testDescription: "no Config", configs: [], versions: "no version",
+    refused: ["OneRPC: generateMain is given no Config"]),
+  Failing(
+    testDescription: "faults of a Config",
+    configs: [["v1", "One"], ["v2/", "2wo"], ["", "One"]],
+    versions: "v1, v2/, \"\"",
+    refused: ["OneRPC: version \"v2/\" is no folder's name", "OneRPC: module \"2wo\" is not"]),
+  Failing(
+    testDescription: "a version of two lines", configs: [["v\n1", "One"]], versions: "v 1",
+    refused: ["OneRPC: version \"v 1\" is no folder's name"]),
+  Failing(
+    testDescription: "two versions in one folder of a Mac",
+    configs: [["v1", "One"], ["V1", "Two"]], versions: "v1, V1",
+    refused: ["OneRPC: two Configs have the versions v1 and V1"]),
+  Failing(
+    testDescription: "two Configs of one file", words: ["release"],
+    configs: [["v1", "One"], ["v2", "One"]], asked: "release",
+    refused: ["OneRPC: two Configs write "]),
+  Failing(
+    testDescription: "a schema with two faults",
+    prepare: {
+      try $0.put(
+        schema.replacing("var code: String", with: "var a: Float\n var b: Float"),
+        at: "Schema/v2/Ping.swift")
+    },
+    refused: ["OneRPC: Schema/v2/Ping.swift:2: ", "OneRPC: Schema/v2/Ping.swift:3: "]),
+  Failing(
+    testDescription: "a release of files that are not there", words: ["release"], asked: "release",
+    refused: paths.map { "OneRPC: \($0) is not what" } + ["OneRPC: release wrote nothing"]),
+  Failing(
+    testDescription: "a file that cannot be read",
+    prepare: { try $0.put("by hand", at: paths[0] + "/Kept.swift") },
+    refused: ["OneRPC: \(paths[0]) cannot be read, "]),
+  Failing(
+    testDescription: "a write that fails", prepare: { try $0.put("in the way", at: "Sources/Two") },
+    refused: ["OneRPC: \(paths[2]) cannot be written, "]),
+]
+
+private func lines(_ printed: [UInt8]) -> [String] {
+  String(decoding: printed, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+    .map(String.init)
+}
+
 /// Whether the file system of the tests' folders holds é in its two spellings as two names.
 private func holdsBothSpellings() throws -> Bool {
   let folder = FileManager.default.temporaryDirectory.appending(path: "OneRPC-\(UUID().uuidString)")
@@ -275,15 +341,138 @@ struct GenerateMainTests {
     #expect(written == Array(second))
   }
 
+  /// The process ends by itself in each, and a last line says how. The first is on standard output, and says of which
+  /// versions and under which root whatever is refused.
+  @Test(arguments: failing)
+  fileprivate func aRunThatFailsSaysWithWhatItBeganWhyItFailedAndHowItEnded(run: Failing)
+    async throws
+  {
+    let project = try Project()
+    try run.prepare(project)
+    let (words, configs, root) = (run.words, run.configs, project.root.path)
+    let result = await #expect(
+      processExitsWith: .exitCode(1),
+      observing: [\.standardOutputContent, \.standardErrorContent]
+    ) { [words = words as [String], configs = configs as [[String]], root = root as String] in
+      runGenerateProgram(
+        words, of: configs.map { config(version: $0[0], module: $0[1]) }, root: URL(filePath: root))
+    }
+    let ended = try #require(result)
+    let said = lines(ended.standardOutputContent)
+    #expect(
+      said.first == "OneRPC: \(run.asked) begins, of \(run.versions), under the root \(root)")
+    let told = lines(ended.standardErrorContent)
+    #expect(told.last == "", "the last line is ended: \(told)")
+    let refused = told.dropLast(2)
+    #expect(refused.count == run.refused.count, "\(refused)")
+    for (line, start) in zip(refused, run.refused) {
+      #expect(line.hasPrefix(start), "\(line)")
+    }
+    let last = try #require(told.dropLast().last)
+    #expect(
+      last.replacing(/after [0-9]+ ms/, with: "after 41 ms")
+        == "OneRPC: \(run.asked) failed after 41 ms, exit status 1")
+    for line in said.dropLast() + told.dropLast() {
+      #expect(line.hasPrefix("OneRPC: "), "\(line)")
+    }
+  }
+
+  @Test func aRunThatEndsWellSaysSoLastAndNothingOnStandardError() async throws {
+    let project = try Project()
+    let root = project.root.path
+    let result = await #expect(
+      processExitsWith: .exitCode(0),
+      observing: [\.standardOutputContent, \.standardErrorContent]
+    ) { [root = root as String] in
+      runGenerateProgram([], of: both, root: URL(filePath: root))
+    }
+    let ended = try #require(result)
+    let said = lines(ended.standardOutputContent)
+    #expect(said.first == "OneRPC: generate begins, of v1, v2, under the root \(root)")
+    #expect(
+      said.suffix(2).map { $0.replacing(/in [0-9]+ ms/, with: "in 41 ms") }
+        == ["OneRPC: generate is done in 41 ms: wrote 4, unchanged 0", ""])
+    #expect(ended.standardErrorContent == [])
+  }
+
+  /// As on a disk that is full. The output is a file open to be read alone.
+  @Test func aRunWhoseOutputCannotBeWrittenSaysSoAndHowItEnded() async throws {
+    let project = try Project()
+    let root = project.root.path
+    let result = await #expect(
+      processExitsWith: .exitCode(1), observing: [\.standardErrorContent]
+    ) { [root = root as String] in
+      let unwritable = try FileHandle(forReadingFrom: URL(filePath: "/dev/null"))
+      try #require(dup2(unwritable.fileDescriptor, STDOUT_FILENO) == STDOUT_FILENO)
+      runGenerateProgram([], of: both, root: URL(filePath: root))
+    }
+    let told = lines(try #require(result).standardErrorContent)
+    #expect(told.count == 3, "\(told)")
+    #expect(
+      told[0].hasPrefix(
+        "OneRPC: standard output does not take the line \"OneRPC: generate begins, "),
+      "\(told)")
+    #expect(told[1].hasPrefix("OneRPC: generate failed after "), "\(told)")
+  }
+
   /// Told by the read's error, as a file that is replaced unread gives the write's or none. A folder is in its place, as
   /// a file that no one may read is read by root all the same.
-  @Test func aFileThatIsThereAndCannotBeReadEndsTheProgramWithFoundationsErrorOfTheRead() throws {
+  @Test func aFileThatIsThereAndCannotBeReadIsRefusedWithWhatToDo() throws {
     let project = try Project()
     try project.put("by hand", at: paths[0] + "/Kept.swift")
-    let error = #expect(throws: CocoaError.self) { try project.says([], of: both) }
-    #expect(error?.code == .fileReadUnknown)
+    let refusal = try project.refusal([], of: both)
+    #expect(refusal.hasPrefix("OneRPC: \(paths[0]) cannot be read, "), "\(refusal)")
+    #expect(
+      refusal.hasSuffix(
+        "; a file is written where what stands there is not what is generated, so let this user read it, chmod u+r \(paths[0]), or move it away"
+      ), "\(refusal)")
     let file = try project.text(of: paths[0] + "/Kept.swift")
     #expect(file == "by hand")
+  }
+
+  @Test(.enabled(if: geteuid() != 0, "the user root reads a file of any mode"))
+  func eachSchemaFileThatCannotBeReadIsRefusedByItsPathWithWhatToDo() throws {
+    let project = try Project()
+    let closed = ["Schema/v1/A.swift", "Schema/v1/Inner/B.swift"]
+    for path in closed {
+      try project.put("struct Held {}", at: path)
+      try project.setMode(0, of: path)
+    }
+    let refusals = try project.refusal([], of: both).split(separator: "\n")
+    #expect(refusals.count == 2, "\(refusals)")
+    for (refusal, path) in zip(refusals, closed) {
+      #expect(refusal.hasPrefix("OneRPC: \(path) cannot be read, "), "\(refusal)")
+      #expect(
+        refusal.hasSuffix(
+          "; what stands in it is of the schema, so let this user read it, chmod u+r \(path), or take it out"
+        ), "\(refusal)")
+    }
+  }
+
+  @Test(.enabled(if: geteuid() != 0, "the user root reads a file of any mode"))
+  func aRecordThatCannotBeReadIsRefusedByItsPathWithWhatToDo() throws {
+    let project = try Project()
+    try project.put("", at: records[1])
+    try project.setMode(0, of: records[1])
+    let refusal = try project.refusal([], of: both)
+    #expect(refusal.hasPrefix("OneRPC: \(records[1]) cannot be read, "), "\(refusal)")
+    #expect(
+      refusal.hasSuffix(
+        "; the schema is held to what it says is released, so let this user read it, chmod u+r \(records[1]), or restore the file as it was committed"
+      ), "\(refusal)")
+  }
+
+  /// It is there, and to say that it is no folder would have it written anew.
+  @Test(.enabled(if: geteuid() != 0, "the user root looks into a folder of any mode"))
+  func aVersionsFolderInOneThatCannotBeLookedIntoIsRefusedAsSuch() throws {
+    let project = try Project()
+    try project.setMode(0, of: "Schema")
+    defer { try? project.setMode(0o755, of: "Schema") }
+    let refusal = project.refusalAlone(of: both)
+    #expect(
+      refusal.hasPrefix(
+        "OneRPC: Schema/v1/ cannot be followed, as \(project.root.path)/Schema/v1 cannot be looked at, "
+      ), "\(refusal)")
   }
 
   @Test func theKotlinFileIsWrittenUnderItsPackagesFolders() throws {
@@ -553,10 +742,11 @@ struct GenerateMainTests {
     var two = both
     two[0].typeScript = TypeScript(folder: "web/v1/")
     two[1].typeScript = TypeScript(folder: "web/v2/")
+    let file = try fileWritten(at: first, root: project.root).path
     let refusal = try project.refusal([], of: two)
     #expect(
       refusal
-        == "OneRPC: two Configs write \(first) and web/v2/API.generated.ts, which are one file, \(fileWritten(at: first, root: project.root).path), and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"
+        == "OneRPC: two Configs write \(first) and web/v2/API.generated.ts, which are one file, \(file), and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"
     )
   }
 
@@ -567,7 +757,7 @@ struct GenerateMainTests {
     var two = both
     two[0].typeScript = TypeScript(folder: "web/v1/")
     two[1].typeScript = TypeScript(folder: "web/v2/")
-    let web = fileWritten(at: "web", root: project.root).path
+    let web = try fileWritten(at: "web", root: project.root).path
     let refusal = try project.refusal([], of: two)
     #expect(
       refusal
@@ -606,13 +796,76 @@ struct GenerateMainTests {
     #expect(stale == [])
   }
 
-  /// A link that names itself names no file, and is replaced as any file that is not what is generated.
-  @Test func aFileThatIsALinkToItselfIsReplaced() throws {
+  /// The file's own link, and one of a folder on the way. Each is of the last file to be written, so one that the write
+  /// alone met would come after the others.
+  @Test(arguments: [("Sources/TwoServer", "TwoServer"), (paths[3], "API.server.generated.swift")])
+  func aLinkThatNamesItselfIsRefusedBeforeAFileIsWritten(link: String, named: String) throws {
     let project = try Project()
-    try project.link(paths[0], to: "API.generated.swift")
-    _ = try project.says([], of: [both[0]])
-    let file = try project.text(of: paths[0])
-    #expect(file.contains("public enum API"))
+    try project.link(link, to: named)
+    let place =
+      try fileWritten(at: "Sources", root: project.root).path
+      + link.dropFirst("Sources".count)
+    let refusal = try project.refusal([], of: both)
+    #expect(
+      refusal
+        == "OneRPC: \(paths[3]) cannot be followed, as \(place) is a link after 40 others, as one that names itself is; put a file or a folder in its place, or a link that leads to one"
+    )
+  }
+
+  /// A Mac's folder of temporary files is itself behind a link, and each of the root's counts too.
+  @Test func aLinkIsFollowedAfterThirtyOthersAndRefusedAfterForty() throws {
+    let project = try Project()
+    for number in 1...50 {
+      try project.link("links/\(number)", to: number == 1 ? "../kept" : "\(number - 1)")
+    }
+    let file = try fileWritten(at: "links/30/a", root: project.root).path
+    let kept = try fileWritten(at: "kept/a", root: project.root).path
+    #expect(file == kept)
+    let refusal = #expect(throws: Refusal.self) {
+      try fileWritten(at: "links/50/a", root: project.root)
+    }
+    #expect(refusal?.description.contains(" is a link after 40 others, ") == true)
+  }
+
+  /// A step that is not a link, or not there, is told from one that cannot be looked at: here as its name is longer than a
+  /// file system takes, whatever user asks.
+  @Test func aStepThatCannotBeLookedAtIsRefusedBeforeAFileIsWritten() throws {
+    let project = try Project()
+    let step = String(repeating: "a", count: 300)
+    // below a folder that is not there yet nothing is, whatever its name
+    try project.put("", at: "web/Kept.ts")
+    var two = both
+    two[1].typeScript = TypeScript(folder: "web/\(step)/")
+    let web = try fileWritten(at: "web", root: project.root).path
+    let refusal = try project.refusal([], of: two)
+    #expect(
+      refusal.hasPrefix(
+        "OneRPC: web/\(step)/API.generated.ts cannot be followed, as \(web)/\(step) cannot be looked at, "
+      ), "\(refusal)")
+    #expect(
+      refusal.hasSuffix(
+        "; mend what the error names, as with chmod u+x of a folder above it that this user may not enter, and run the same command again"
+      ), "\(refusal)")
+  }
+
+  /// What the folder holds may be a link to the other Config's file.
+  @Test(.enabled(if: geteuid() != 0, "the user root looks into a folder of any mode"))
+  func aFileInAFolderThatCannotBeLookedIntoIsRefusedBeforeAFileIsWritten() throws {
+    let project = try Project()
+    try project.link("web/shut/in", to: "../../Sources/One")
+    try project.setMode(0, of: "web/shut")
+    defer { try? project.setMode(0o755, of: "web/shut") }
+    var two = both
+    two[1].typeScript = TypeScript(folder: "web/shut/in/")
+    let refusal = project.refusalAlone(of: two)
+    let web = try fileWritten(at: "web", root: project.root).path
+    #expect(
+      refusal.hasPrefix(
+        "OneRPC: web/shut/in/API.generated.ts cannot be followed, as \(web)/shut/in cannot be looked at, "
+      ), "\(refusal)")
+    let isWritten = FileManager.default.fileExists(
+      atPath: project.root.appending(path: "Sources").path)
+    #expect(!isWritten)
   }
 
   /// A Mac's usual file system holds the two as one, and a project is generated on Linux too.

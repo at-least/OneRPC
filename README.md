@@ -111,15 +111,26 @@ generateMain([config()], root: root())
 ```
 
    `generateMain` is the whole program. With no word it writes the files; with the one word `release` it writes the
-   schema's wire down as released ([Versions](#versions)). Each line it prints begins with `OneRPC: `. It says what it
-   began with, `generate` or `release`, of which versions and under which root, as a whole path; of each version whether
-   a record of a release holds it; of each file `OneRPC: wrote <path>`, or `OneRPC: unchanged <path>` for one that holds
-   the same already, which is not written, so its date stays and a build does not take it for a change; and last how
-   many it wrote and in what time. A run without that last line did not end well. Any other word, and any fault of a
-   `Config` or a schema, is refused on standard error with exit status 1 before a file is written, so a misspelt
-   `release` does not pass for one. A write that fails is told there too, with exit status 1: each file that a line
-   `wrote` or `unchanged` names holds what is generated, the one it tells of and those after it are as they were, and
-   the same command, run again, writes the rest.
+   schema's wire down as released ([Versions](#versions)). Each line it prints begins with `OneRPC: `, those that quote
+   an error of the system too. The first says what it was asked, `generate` or `release`, of which versions and under
+   which root, as a whole path, and stands before every check: a word it does not take is there as it was given, in
+   quotes, and the versions as the `Config`s have them. Then it says of each version whether a record of a release holds
+   it; of each file `OneRPC: wrote <path>`, or `OneRPC: unchanged <path>` for one that holds the same already, which is
+   not written, so its date stays and a build does not take it for a change.
+
+   The last line says how the run ended:
+
+```text
+OneRPC: generate is done in 44 ms: wrote 4, unchanged 0
+OneRPC: generate failed after 41 ms, exit status 1
+```
+
+   The second is on standard error, behind the lines that say why, and so is every refusal. Only a run that was killed
+   has neither, as one is whose output goes to a program that stops reading it. Any other word than `release`, any fault
+   of a `Config` or a schema, and whatever cannot be read is refused before a file is written, so a misspelt `release`
+   does not pass for one. A write that fails is told there too: each file that a line `wrote` or `unchanged` names holds
+   what is generated, the one it tells of and those after it are as they were, and the same command, run again, writes
+   the rest.
 
 4. A test reads the same `config()` and `root()` and fails while a generated file differs from what the schema
    generates. It binds the paths first, so its failure prints them:
@@ -537,8 +548,8 @@ under the root given, the source roots the Kotlin file and the server's go under
 
 - `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is
   `Schema/v1/`, read with its subfolders, and every method's path starts with `v1/`, which the Swift file holds as
-  `API.pathPrefix`. A link in the folder is refused, as each version has files of its own, and so is a folder in it that
-  cannot be read.
+  `API.pathPrefix`. A link in the folder is refused, as each version has files of its own, and so is a folder or a file
+  in it that cannot be read.
 - `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
   reserves: `Sources/API/API.generated.swift` for `"API"`.
 - `server`: `Server(sourceRoot:)`, the folder of the server package's modules, which ends in `/` and may leave root;
@@ -564,18 +575,24 @@ under the root given, the source roots the Kotlin file and the server's go under
   looks at it.
 - Two `Config`s that would write one file are refused, by a link too, and on every system those whose paths differ in
   capitals alone (`API` and `Api`) or in the spelling of `é`, as a Mac's usual file system holds the two as one.
+- A link on the way to a generated file is followed, and the file it leads to is written. A path that cannot be followed
+  is refused before a file is written: one through a folder this user may not look into, or through more than 40 links,
+  as one that names itself is.
 
 ## Refusals
 
 What cannot be written is refused: `generateMain` prints why and ends with exit status 1, and `staleFiles` and
-`generate`, which gives the files' texts by their paths, throw a `Refusal`. Each has every fault on a line of its own (a
-file that cannot be read is told in Foundation's own error): the `Config`'s by its values' order, and with one the schema
-is not read; else the schema's by file path then line, each with the way to write it:
+`generate`, which gives the files' texts by their paths, throw a `Refusal`. Each has every fault on a line of its own: the
+`Config`'s by its values' order, and with one the schema is not read; else the schema's by file path then line, each with
+the way to write it:
 
 ```text
 OneRPC: Schema/v1/Notes.swift:6: Note.due has type Date??, an optional of an optional, which JSON cannot tell from an optional; write Date?
 OneRPC: Schema/v1/Notes.swift:11: Body is declared inside PutNote.Input; declare it at the top level
 ```
+
+A file that cannot be read is refused by its path, with the system's error and what to do. With one of the schema's, no
+other fault of the schema is told, as it may come of what was not read.
 
 ## Versions
 

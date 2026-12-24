@@ -69,10 +69,7 @@ public struct Refusal: Error, Equatable, CustomStringConvertible {
 
   /// One line, whatever it quotes: a type or a raw value may be written over several.
   init(_ what: String) {
-    description =
-      "OneRPC: "
-      + what.split(whereSeparator: { "\n\r\r\n".contains($0) })
-      .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+    description = "OneRPC: " + asOneLine(what)
   }
 
   init(_ faults: [Fault]) {
@@ -85,10 +82,24 @@ public struct Refusal: Error, Equatable, CustomStringConvertible {
     description = inOrder.map { Refusal($0.element.text).description }.joined(separator: "\n")
   }
 
+  /// A line or more of each, in their order.
+  init(_ refusals: [Refusal]) {
+    description = refusals.map(\.description).joined(separator: "\n")
+  }
+
   init(_ refusal: Refusal, after faults: [Fault]) {
     description = (faults.map { Refusal($0.text).description } + [refusal.description])
       .joined(separator: "\n")
   }
+}
+
+/// What stands over several lines in one, so that each line the program prints begins as its own do. A text of one line
+/// stays as it is.
+func asOneLine(_ text: String) -> String {
+  let isLineEnd = { (character: Character) in "\n\r\r\n".contains(character) }
+  guard text.contains(where: isLineEnd) else { return text }
+  return text.split(whereSeparator: isLineEnd)
+    .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
 }
 
 /// A line of a file in the schema's folder: one of the schema, or the record of what is released.

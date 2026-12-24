@@ -280,12 +280,15 @@ public func generate(_ config: Config, root: URL) throws -> [String: String] {
   return Dictionary(uniqueKeysWithValues: files.map { ($0.path, $0.text) })
 }
 
-func generate(_ config: CheckedConfig, root: URL, runtimes: Runtimes) throws -> [GeneratedFile] {
+func generate(_ config: CheckedConfig, root: URL, runtimes: Runtimes) throws(Refusal)
+  -> [GeneratedFile]
+{
   config.files(of: try readSchema(config, root: root).schema, runtimes: runtimes)
 }
 
 /// The schema, which changes nothing of what is released, and the record of that, nil where nothing is.
-func readSchema(_ config: CheckedConfig, root: URL) throws -> (schema: Schema, released: Released?)
+func readSchema(_ config: CheckedConfig, root: URL) throws(Refusal)
+  -> (schema: Schema, released: Released?)
 {
   let folder = config.schemaFolder
   let (paths, files, notUTF8) = try schemaSources(root: root, schemaFolder: folder)
@@ -303,8 +306,16 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> (schema: Schema, r
 }
 
 public func staleFiles(_ config: Config, root: URL) throws -> [String] {
-  try generate(try checked(config), root: root, runtimes: .built)
-    .filter { try !holds($0.text, at: $0.path, root: root) }.map(\.path)
+  try pathsOfStale(try generate(try checked(config), root: root, runtimes: .built), root: root)
+}
+
+/// The paths of the files that do not hold what is generated.
+func pathsOfStale(_ files: [GeneratedFile], root: URL) throws(Refusal) -> [String] {
+  var paths: [String] = []
+  for file in files where try !holds(file.text, at: file.path, root: root) {
+    paths.append(file.path)
+  }
+  return paths
 }
 
 /// A name as a Mac's usual file system compares it, which holds two that differ in capitals alone as one. The two
@@ -315,42 +326,82 @@ func nameOnAMac(_ name: String) -> String {
 
 /// The file that a path is of, which a write goes to: each link on the way is followed by what it says, and what it names
 /// need not be there yet. Foundation's resolvingSymlinksInPath does not say what it does with such a path, and on Linux
-/// follows none of its links. An atomic write puts a file in a link's place, so it is given this path.
-func fileWritten(at path: String, root: URL) -> URL {
+/// follows none of its links. An atomic write puts a file in a link's place, so it is given this path. A path that cannot
+/// be followed to its end is refused, as two that are one file would be taken for two.
+func fileWritten(at path: String, root: URL) throws(Refusal) -> URL {
   var left = Array(steps(of: root.appending(path: path).path).reversed())
   var found: [Substring] = []
-  var linksLeft = 40
+  let mostLinks = 40
+  var linksLeft = mostLinks
   while let step = left.popLast() {
     if step == ".." {
       _ = found.popLast()
       continue
     }
     let here = "/" + (found + [step]).joined(separator: "/")
-    // a step that cannot be looked at, and a link after so many others, as of one that names itself, stay as they are:
-    // the read or the write that meets them tells what is wrong
-    if linksLeft > 0, let named = try? FileManager.default.destinationOfSymbolicLink(atPath: here) {
-      linksLeft -= 1
-      found = named.utf8.first == UInt8(ascii: "/") ? [] : found
-      left += steps(of: named).reversed()
-    } else {
-      found.append(step)
+    let link: String?
+    do {
+      link = try namedByLink(at: here)
+    } catch {
+      throw Refusal(
+        "\(path) cannot be followed, as \(here) cannot be looked at, \(error); mend what the error names, as with chmod u+x of a folder above it that this user may not enter, and run the same command again"
+      )
     }
+    guard let link else {
+      found.append(step)
+      continue
+    }
+    guard linksLeft > 0 else {
+      throw Refusal(
+        "\(path) cannot be followed, as \(here) is a link after \(mostLinks) others, as one that names itself is; put a file or a folder in its place, or a link that leads to one"
+      )
+    }
+    linksLeft -= 1
+    found = link.utf8.first == UInt8(ascii: "/") ? [] : found
+    left += steps(of: link).reversed()
   }
   return URL(filePath: "/" + found.joined(separator: "/"), directoryHint: .notDirectory)
 }
 
+/// What the link at path names, and nil where no link stands there: something else, or nothing yet, as below a file too,
+/// which the write that needs a folder there tells of. Where that cannot be told it throws Foundation's error.
+private func namedByLink(at path: String) throws -> String? {
+  do {
+    return try FileManager.default.destinationOfSymbolicLink(atPath: path)
+  } catch let error as CocoaError {
+    guard let code = (error.underlying as? POSIXError)?.code,
+      [.EINVAL, .ENOENT, .ENOTDIR].contains(code)
+    else { throw error }
+    return nil
+  }
+}
+
+/// What stands in the file. what is what to do where it cannot be read.
+func dataOfFile(_ path: String, at file: URL, orElse what: String) throws(Refusal) -> Data {
+  do {
+    return try Data(contentsOf: file)
+  } catch {
+    throw Refusal("\(path) cannot be read, \(error); \(what)")
+  }
+}
+
 /// Whether the file at path, or what a link there names, holds text byte for byte: what staleFiles calls stale is what
-/// the generate program writes. One that is there and cannot be read throws Foundation's error.
-func holds(_ text: String, at path: String, root: URL) throws -> Bool {
-  let file = fileWritten(at: path, root: root)
-  return try FileManager.default.fileExists(atPath: file.path)
-    && Data(contentsOf: file) == Data(text.utf8)
+/// the generate program writes. One that is there and cannot be read is refused.
+func holds(_ text: String, at path: String, root: URL) throws(Refusal) -> Bool {
+  let file = try fileWritten(at: path, root: root)
+  guard FileManager.default.fileExists(atPath: file.path) else { return false }
+  let held = try dataOfFile(
+    path, at: file,
+    orElse:
+      "a file is written where what stands there is not what is generated, so let this user read it, chmod u+r \(path), or move it away"
+  )
+  return held == Data(text.utf8)
 }
 
 /// The files below a version's folder, by their paths from root, in no order. A link is refused, as the walk goes into no
 /// linked folder, whose declarations would be left out with no word. So is a folder whose names, or what each is, cannot
 /// be read: Foundation's own walk, subpathsOfDirectory, does not say that it passes over none.
-private func filesRead(in schemaFolder: String, root: URL) throws -> [String] {
+private func filesRead(in schemaFolder: String, root: URL) throws(Refusal) -> [String] {
   let manager = FileManager.default
   var files: [String] = []
   var folders: [String] = []
@@ -366,16 +417,22 @@ private func filesRead(in schemaFolder: String, root: URL) throws -> [String] {
       files.append(path)
     }
   }
-  try look(at: String(schemaFolder.dropLast()))
-  while let folder = folders.popLast() {
+  func reading(_ folder: String, _ look: () throws -> Void) throws(Refusal) {
     do {
-      for name in try manager.contentsOfDirectory(atPath: root.appending(path: folder).path) {
-        try look(at: "\(folder)/\(name)")
-      }
+      try look()
     } catch {
       throw Refusal(
         "\(folder) cannot be read, \(error); what stands in it may be of the schema, so let this user read it, chmod u+rx \(folder), or take it out"
       )
+    }
+  }
+  let top = String(schemaFolder.dropLast())
+  try reading(top) { try look(at: top) }
+  while let folder = folders.popLast() {
+    try reading(folder) {
+      for name in try manager.contentsOfDirectory(atPath: root.appending(path: folder).path) {
+        try look(at: "\(folder)/\(name)")
+      }
     }
   }
   guard links.isEmpty else {
@@ -391,9 +448,11 @@ private func filesRead(in schemaFolder: String, root: URL) throws -> [String] {
 
 /// The paths read, and the files among them that hold the schema, by their paths' order, and two whose paths are equal, é
 /// in its two spellings, by their bytes.
-private func schemaSources(root: URL, schemaFolder name: String) throws
+private func schemaSources(root: URL, schemaFolder name: String) throws(Refusal)
   -> (paths: [String], sources: [(file: String, text: String)], notUTF8: [String])
 {
+  // refuses a folder on the way that cannot be looked into, where fileExists would tell of no folder
+  _ = try fileWritten(at: name, root: root)
   let folder = root.appending(path: name)
   var isFolder: ObjCBool = false
   guard unsafe FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder),
@@ -406,13 +465,27 @@ private func schemaSources(root: URL, schemaFolder name: String) throws
   let paths = try filesRead(in: name, root: root)
   var sources: [(file: String, text: String)] = []
   var notUTF8: [String] = []
+  var unread: [(path: String, refusal: Refusal)] = []
   for path in paths where endsByBytes(path, in: ".swift") {
-    let data = try Data(contentsOf: root.appending(path: path))
+    let data: Data
+    do throws(Refusal) {
+      data = try dataOfFile(
+        path, at: root.appending(path: path),
+        orElse:
+          "what stands in it is of the schema, so let this user read it, chmod u+r \(path), or take it out"
+      )
+    } catch {
+      unread.append((path, error))
+      continue
+    }
     if let text = String(data: data, encoding: .utf8) {
       sources.append((path, text))
     } else {
       notUTF8.append(path)
     }
+  }
+  guard unread.isEmpty else {
+    throw Refusal(unread.sorted { $0.path < $1.path }.map(\.refusal))
   }
   let inOrder = sources.sorted {
     $0.file == $1.file

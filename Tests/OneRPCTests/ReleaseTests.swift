@@ -656,6 +656,24 @@ struct ReleaseTests {
     )
   }
 
+  /// A checkout never makes it so, and no line of it can be named.
+  @Test func aRecordThatIsNotUTF8IsRefused() throws {
+    let project = try Project(notes)
+    let file = project.root.appending(path: record)
+    try Data([0xFF, 0xFE, 0x41]).write(to: file)
+    #expect(
+      project.refusal()
+        == "OneRPC: \(record) is not UTF-8 text; restore the file as it was committed")
+  }
+
+  /// A folder is in its place, which no user reads as a file.
+  @Test func aRecordThatIsThereAndCannotBeReadIsNotTakenForNone() throws {
+    let project = try Project(notes)
+    try project.write("", to: record + "/Kept.txt")
+    let refusal = project.refusal()
+    #expect(refusal.hasPrefix("OneRPC: \(record) cannot be read, "), "\(refusal)")
+  }
+
   @Test func aJSONNameOfOtherBytesIsAnotherName() throws {
     let accented = notes.replacing("\"due: at\"", with: "\"\u{E9}\"")
     let project = try Project(accented)
