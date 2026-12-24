@@ -147,7 +147,8 @@ struct GenerateTests {
   @Test func aConfigWithNoKotlinWritesNoKotlinFile() throws {
     var config = withKotlin()
     config.kotlin = nil
-    #expect(try generate(config, root: fixtureRoot).keys.sorted() == [apiFile])
+    let files = try generate(config, root: fixtureRoot)
+    #expect(files.keys.sorted() == [apiFile])
   }
 
   @Test func aMissingKeyIsNilForAnOptionalFieldAndRefusedForAnyOther() throws {
@@ -258,8 +259,9 @@ struct GenerateTests {
         swift.contains("public protocol OneRPC\(empty)Transport: Sendable {\n"),
         "the Swift file of \(schema)")
       #expect(!swift.contains("extension OneRPC\(empty)Transport"), "the Swift file of \(schema)")
+      let kotlin = try #require(written[kotlinFile])
       #expect(
-        try #require(written[kotlinFile]).contains(
+        kotlin.contains(
           "public fun interface OneRPC\(empty)Transport {\n"),
         "the Kotlin file of \(schema)")
     }
@@ -1091,11 +1093,11 @@ struct GenerateTests {
     ),
     (
       "struct A { var a: String; typealias CodingKeys = Keys }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, \(keysWritten)"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey in its place, \(keysWritten)"
     ),
     (
       "struct A { var a: String; enum CodingKeys: Int, CodingKey { case a = 1 } }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, \(keysWritten)"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey in its place, \(keysWritten)"
     ),
     (
       "import Foundation\nstruct A { var at: Foundation.Date }",
@@ -1367,7 +1369,8 @@ struct GenerateTests {
       "A.swift": "enum PutNote: SignedIn \(heldTypes)\nenum ListShelves: SignedOut \(heldTypes)"
     ]
     var config = withKotlin()
-    #expect(try generate(config, schema: schema).keys.sorted() == [apiFile, kotlinFile])
+    let paths = try generate(config, schema: schema)
+    #expect(paths.keys.sorted() == [apiFile, kotlinFile])
     config.server = Server(sourceRoot: "Sources/")
     let files = try generate(config, schema: schema)
     #expect(files.keys.sorted() == [apiFile, serverFile, kotlinFile])
@@ -2072,11 +2075,13 @@ struct GenerateTests {
 
   @Test func theGeneratedFilesHoldTheVersionAsEveryPathsPrefix() throws {
     let written = try generate(withKotlin(), root: fixtureRoot)
+    let api = try #require(written[apiFile])
     #expect(
-      try #require(written[apiFile]).contains(
+      api.contains(
         "public static let pathPrefix = \"v1/\"\n"))
+    let kotlin = try #require(written[kotlinFile])
     #expect(
-      try #require(written[kotlinFile]).contains(
+      kotlin.contains(
         "\nprivate const val ONERPC_PATH_PREFIX = \"v1/\"\n"))
   }
 
@@ -2104,15 +2109,19 @@ struct GenerateTests {
     try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
     try Data(try fixture().utf8).write(to: sources.appending(path: "Wire.swift"))
     try Data("this is no Swift {".utf8).write(to: sources.appending(path: "notes.txt"))
-    #expect(try staleFiles(config, root: folder) == [apiFile, kotlinFile])
+    let missing = try staleFiles(config, root: folder)
+    #expect(missing == [apiFile, kotlinFile])
     try put(generate(config, root: folder), under: folder)
-    #expect(try staleFiles(config, root: folder) == [])
+    let none = try staleFiles(config, root: folder)
+    #expect(none == [])
     try Data("// edited by hand\n".utf8).write(to: folder.appending(path: kotlinFile))
-    #expect(try staleFiles(config, root: folder) == [kotlinFile])
+    let edited = try staleFiles(config, root: folder)
+    #expect(edited == [kotlinFile])
     var swift = try Data(contentsOf: folder.appending(path: apiFile))
     swift[swift.count - 2] = UInt8(ascii: "!")
     try swift.write(to: folder.appending(path: apiFile))
-    #expect(try staleFiles(config, root: folder) == [apiFile, kotlinFile])
+    let both = try staleFiles(config, root: folder)
+    #expect(both == [apiFile, kotlinFile])
   }
 
   @Test func staleFilesNamesEveryFileThatHoldsACommentTheSchemaChanged() throws {
@@ -2131,9 +2140,11 @@ struct GenerateTests {
     }
     try source("Puts it.").write(to: schema)
     try put(generate(config, root: folder), under: folder)
-    #expect(try staleFiles(config, root: folder) == [])
+    let stale = try staleFiles(config, root: folder)
+    #expect(stale == [])
     try source("Puts it twice.").write(to: schema)
-    #expect(try staleFiles(config, root: folder) == [apiFile, serverFile, kotlinFile])
+    let staleAfter = try staleFiles(config, root: folder)
+    #expect(staleAfter == [apiFile, serverFile, kotlinFile])
   }
 
   @Test func aSchemasCommentIsOnEachDeclarationAnAgentReadsForWhatItIsOn() throws {
@@ -2399,11 +2410,13 @@ struct GenerateTests {
     for path in outside {
       #expect(FileManager.default.fileExists(atPath: folder.appending(path: path).path), "\(path)")
     }
-    #expect(try staleFiles(config, root: packageRoot) == [])
+    let stale = try staleFiles(config, root: packageRoot)
+    #expect(stale == [])
     for path in outside {
       try FileManager.default.removeItem(at: folder.appending(path: path))
     }
-    #expect(try staleFiles(config, root: packageRoot) == outside.map { "../" + $0 })
+    let staleAfter = try staleFiles(config, root: packageRoot)
+    #expect(staleAfter == outside.map { "../" + $0 })
   }
 
   private func fixture() throws -> String {

@@ -88,7 +88,8 @@ func readmeAPI() throws -> [String: String] {
     }
   }
   let schema = try schema(
-    declarations(sources: sources.sorted { $0.file < $1.file }, notUTF8: []), schemaFolder: folder)
+    declarations(sources: sources.sorted { $0.file < $1.file }, notUTF8: []), schemaFolder: folder,
+    released: [])
   let origin = "README.md's blocks of \(folder)"
   return [
     readmeKotlinAPIFile: kotlinText(
@@ -279,8 +280,9 @@ struct ReadmeTests {
       readme.firstMatch(of: #/It logs `([^`]+)`/#),
       "README.md has no sentence \"It logs `<line>`\" after the block that logs why the catalog is not read: write it so, or change this test with it"
     ).output.1
+    let kotlin = try text(of: readmeKotlinFile)
     #expect(
-      try text(of: readmeKotlinFile).contains("\"\(logged)\""),
+      kotlin.contains("\"\(logged)\""),
       "README.md says its block logs \(logged), and no test of \(readmeKotlinFile) expects it: write \"\(logged)\" there, or README.md's sentence as the test has it"
     )
   }

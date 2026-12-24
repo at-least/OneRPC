@@ -12,11 +12,16 @@ private struct WireLine {
     self.type = type
   }
 
-  /// A type holds no ": " and a JSON name may.
+  /// A type holds no ": " and a JSON name may. By bytes, as a letter such as U+0D4E at a name's end is one Character
+  /// with the : after it, and Foundation's range(of:) finds whole Characters on a Mac.
   init?(_ text: some StringProtocol) {
-    guard let colon = text.range(of: ": ", options: .backwards) else { return nil }
-    name = String(text[..<colon.lowerBound])
-    type = String(text[colon.upperBound...])
+    let bytes = Array(text.utf8)
+    guard
+      let colon = bytes.indices.dropLast()
+        .last(where: { bytes[$0] == UInt8(ascii: ":") && bytes[$0 + 1] == UInt8(ascii: " ") })
+    else { return nil }
+    name = String(decoding: bytes[..<colon], as: UTF8.self)
+    type = String(decoding: bytes[(colon + 2)...], as: UTF8.self)
   }
 
   var text: String { "\(name): \(type)" }
@@ -151,6 +156,9 @@ struct Released {
     }
     self.lines = lines.filter { $0.name != prefixName }
   }
+
+  /// Each method, struct and enum by its name, and what each holds, a case as Login.google.
+  var names: Set<String> { Set(lines.map(\.name)) }
 
   /// What the schema changed of what is released. A method, a document, a struct or an enum the record does not name is
   /// new, and no installed app calls or holds it; an app keeps a known value added later as one it does not know, and

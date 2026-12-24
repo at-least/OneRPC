@@ -114,11 +114,12 @@ generateMain([config()], root: root())
    schema's wire down as released ([Versions](#versions)). Each line it prints begins with `OneRPC: `. It says what it
    began with, `generate` or `release`, of which versions and under which root, as a whole path; of each version whether
    a record of a release holds it; of each file `OneRPC: wrote <path>`, or `OneRPC: unchanged <path>` for one that holds
-   the same already, which is not written, so its date stays and a build does not take it for a change; and last how many
-   it wrote and in what time. A run without that last line did not end well. Any other word, and any fault of a `Config`
-   or a schema, is refused on standard error with exit status 1 before a file is written, so a misspelt `release` does
-   not pass for one. A write that fails is told there too, with exit status 1: each file named above it is as its line
-   says, and the same command, run again, writes the rest.
+   the same already, which is not written, so its date stays and a build does not take it for a change; and last how
+   many it wrote and in what time. A run without that last line did not end well. Any other word, and any fault of a
+   `Config` or a schema, is refused on standard error with exit status 1 before a file is written, so a misspelt
+   `release` does not pass for one. A write that fails is told there too, with exit status 1: each file that a line
+   `wrote` or `unchanged` names holds what is generated, the one it tells of and those after it are as they were, and
+   the same command, run again, writes the rest.
 
 4. A test reads the same `config()` and `root()` and fails while a generated file differs from what the schema
    generates. It binds the paths first, so its failure prints them:
@@ -461,8 +462,12 @@ released name is never changed, and the language may be asked for later.
   types of the files' own do, used now or not, so that a later version of OneRPC adds one without meeting a schema's.
 - Refused as the name of a struct, an enum or a method: one that differs from another's in capitals alone, `Note` and
   `NOTE`, and so for the cases of one enum of structs, where `companion` and `oneRPCCases` are refused too. Kotlin's
-  compiler writes a file of each class by its name, and a Mac's usual file system holds the two as one, so a class would
-  be lost with no word. A method with no field has no class, and is free of this.
+  compiler writes each class into a file by its name, and a Mac's usual file system holds the two as one, so a class
+  would be lost with no word. A method with no field has no class of its own name, and the classes of two functions the
+  compiler numbers apart, so such a method is free of this. A name that a release's record holds ([Versions](#versions))
+  is never refused for this, as it can be changed no more; of a new name and a released one, the new one is refused,
+  wherever the two stand. The Kotlin of a pair that a record holds is built where the file system tells capitals apart,
+  as Linux's does.
 - Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the names every JavaScript
   object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read as
   JavaScript's function; a document's `json`, as its Swift type has `json()`; and each that begins with `_`, as
@@ -559,7 +564,7 @@ OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put i
   stays as it is and what is new joins it. With no such file nothing is released, and the schema changes freely.
 - `release` writes no record of any version while a generated file of any `Config` is not what its schema generates, as
   the app and the server are built of the files and the record would hold a wire that no build has. It names each such
-  file: `swift run generate`, commit what it wrote, then `swift run generate release`.
+  file on a line of its own: `swift run generate`, commit what it wrote, then `swift run generate release`.
 - It says of each version what is released now and was not before: each new method, document, struct and enum by its line
   of the record, and each other new line; or that nothing is. That cannot be taken back.
 - Released: each method, its kind, each document, the error body, every struct they hold with each field's JSON name

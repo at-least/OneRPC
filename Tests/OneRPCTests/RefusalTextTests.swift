@@ -300,7 +300,7 @@ private let ofANumberedKey: [(schema: String, refusals: [String])] = [
   (
     "struct A { var a: Int; typealias CodingKeys = Keys }\nenum Keys: Int, CodingKey { case a = 1 }",
     [
-      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, \(keysRuleOfNumbers)\n",
+      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧ in its place, \(keysRuleOfNumbers)\n",
       "Keys is written enum Keys: Int, CodingKey",
     ]
   ),
@@ -313,7 +313,7 @@ private let ofANumberedKey: [(schema: String, refusals: [String])] = [
   (
     "struct A { var a: Int; enum CodingKeys: Int, CodingKey { case a = 1 } }",
     [
-      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, \(keysRuleOfNumbers)\n"
+      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧ in its place, \(keysRuleOfNumbers)\n"
     ]
   ),
 ]
@@ -362,7 +362,7 @@ private let notReadWhole: [Told] =
     Told(
       "struct A { var a: Int?; enum CodingKeys: CodingKey { case a } }" + holding(),
       [
-        "write ⟦\(keys)⟧, \(keysRule)\n",
+        "write ⟦\(keys)⟧ in its place, \(keysRule)\n",
         "write it ⟦struct A: Document⟧ if it is a JSON document",
       ],
       "⟦1⟧ { var a: Int?; ⟦0⟧ { case a } }" + holding(),
@@ -631,7 +631,7 @@ private let twoFaults: [Told] = [
     wire: ["A: Document", "A.b: B", "B: Document", "B.json: Int"]),
   Told(
     "struct A: Document { var a: Int?; enum CodingKeys: CodingKey { case a } }" + holding(),
-    ["write ⟦\(keys)⟧, each case written"],
+    ["write ⟦\(keys)⟧ in its place, each case written"],
     "struct A: Document { var a: Int?; ⟦0⟧ { case a } }" + holding(),
     then: [
       Run(
@@ -653,7 +653,7 @@ private let codingKeys: [Told] = [
   Told(
     "struct A { var name: Int; enum CodingKeys: Int, CodingKey { case name = 1 } }" + holding("A"),
     [
-      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, each case written ⟦case name⟧, or"
+      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧ in its place, each case written ⟦case name⟧, or"
     ],
     "struct A { var name: Int; ⟦0⟧ { ⟦1⟧ } }" + holding("A"), wire: ["A: struct", "A.name: Int"]),
   Told(
@@ -985,11 +985,74 @@ private let ofANameGivenBesideOneNearlyIt: [Told] = [
   Told(
     "enum Either { case a(Note) }\nstruct NOTE { var b: Int }" + holding("Either", "NOTE"),
     [
-      "Either.a holds Note, and no schema struct Note is declared; declare ⟦struct Name { var field: Type }⟧, by a name of its own, and hold it, ⟦case a(Name)⟧\n"
+      "Either.a holds Note, and no schema struct Note is declared; hold NOTE, declared at Schema/v1/A.swift:2, case a(NOTE), or declare ⟦struct Name { var field: Type }⟧, by a name of its own, and hold it, ⟦case a(Name)⟧\n"
     ],
     "enum Either { ⟦1⟧ }\n⟦0⟧\nstruct NOTE { var b: Int }" + holding("Either", "NOTE"),
     wire: ["Either: enum", "Either.a: Name", "NOTE: struct", "NOTE.b: Int"],
     added: ["Name: struct", "Name.field: String"]),
+  // the likelier slip
+  Told(
+    "enum Either { case a(NOTE) }\nstruct Note { var b: Int }" + holding("Either", "Note"),
+    ["is declared; hold Note, declared at Schema/v1/A.swift:2, ⟦case a(Note)⟧, or declare struct"],
+    "enum Either { ⟦0⟧ }\nstruct Note { var b: Int }" + holding("Either", "Note"),
+    wire: ["Either: enum", "Either.a: Note", "Note: struct", "Note.b: Int"]),
+  // which holds the struct as nothing else does, so none says to take it out
+  Told(
+    "enum Either { case a(NOTE) }\nstruct Note { var b: Int }" + holding("Either"),
+    ["hold Note, declared at Schema/v1/A.swift:2, ⟦case a(Note)⟧, or declare struct"],
+    "enum Either { ⟦0⟧ }\nstruct Note { var b: Int }" + holding("Either"),
+    wire: ["Either: enum", "Either.a: Note", "Note: struct", "Note.b: Int"]),
+  // one whose name is refused stands behind another
+  Told(
+    "enum Either { case a(NOTE) }\nstruct note { var b: Int }\nstruct Note { var c: Int }"
+      + holding("Either", "note", "Note"),
+    [
+      "hold Note, declared at Schema/v1/A.swift:3, ⟦case a(Note)⟧, or declare struct",
+      "a schema struct is named note; begin its name with a capital letter A to Z, and not Note, which is taken\n",
+    ],
+    "enum Either { ⟦0⟧ }\nstruct Other { var b: Int }\nstruct Note { var c: Int }"
+      + holding("Either", "Other", "Note"),
+    wire: [
+      "Either: enum", "Either.a: Note", "Note: struct", "Note.c: Int", "Other: struct",
+      "Other.b: Int",
+    ]),
+  // the class of the Kotlin file's functions
+  Told(
+    "struct api_GeneratedKt { var a: Int }" + holding("api_GeneratedKt"),
+    [
+      "A to Z, and not Api_GeneratedKt, which differs from Api_generatedKt in capitals alone\n"
+    ],
+    "struct Held { var a: Int }" + holding("Held"), wire: ["Held: struct", "Held.a: Int"]),
+  // which has a new name to come
+  Told(
+    "enum Either { case a(Note) }\nstruct note { var b: Int }" + holding("Either", "note"),
+    [
+      "is declared; hold note, declared at Schema/v1/A.swift:2, by its new name, or declare struct",
+      "begin its name with a capital letter A to Z, ⟦Note⟧",
+    ],
+    "enum Either { case a(⟦0⟧) }\nstruct ⟦0⟧ { var b: Int }" + holding("Either", "⟦0⟧"),
+    wire: ["Either: enum", "Either.a: Note", "Note: struct", "Note.b: Int"]),
+  // a method with no field, whose function alone has a class
+  Told(
+    "enum note: Get { struct Output {} }\nstruct NOTE { var b: Int }" + holding("NOTE"),
+    ["a method is named note; begin its name with a capital letter A to Z, ⟦Note⟧; its name is"],
+    "enum ⟦0⟧: Get { struct Output {} }\nstruct NOTE { var b: Int }" + holding("NOTE"),
+    wire: ["NOTE: struct", "NOTE.b: Int", "note: Get"], changed: ["note: Get": "Note: Get"]),
+  Told(
+    "enum note: Get { struct Output {} }\nenum NOTE: Get { struct Output {} }" + holding(),
+    ["a method is named note; begin its name with a capital letter A to Z, ⟦Note⟧; its name is"],
+    "enum ⟦0⟧: Get { struct Output {} }\nenum NOTE: Get { struct Output {} }" + holding(),
+    wire: ["NOTE: Get", "note: Get"], changed: ["note: Get": "Note: Get"]),
+  // and one with a field, which has a class of its own
+  Told(
+    "enum note: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }" + holding("NOTE"),
+    [
+      "a capital letter A to Z, and not Note, which differs from NOTE in capitals alone; its name is"
+    ],
+    "enum Other: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }"
+      + holding("NOTE"),
+    wire: ["NOTE: struct", "NOTE.b: Int", "note: Get", "note.Output.a: Int"],
+    changed: ["note: Get": "Other: Get", "note.Output.a: Int": "Other.Output.a: Int"]),
   Told(
     "enum Either { case a(Type) }\nstruct NAME { var b: Int }" + holding("Either", "NAME"),
     [
@@ -1279,15 +1342,18 @@ struct RefusalTextTests {
       "these say that the wire changes: write into changed: which line of wire: becomes which")
     let kept = told.wire.map { told.changed[$0] ?? $0 }
     let last = try #require(told.runs.last).schemaThatFollows
-    #expect(try wire(of: last).sorted() == (kept + told.added).sorted(), "\(last)")
+    let wireOfTheLast = try wire(of: last)
+    #expect(wireOfTheLast.sorted() == (kept + told.added).sorted(), "\(last)")
   }
 
-  /// A method with no field has no class in Kotlin, and no type is lost.
-  @Test func aMethodWithNoFieldMayDifferFromATypeInCapitalsAlone() throws {
+  /// It has no class of its own name in Kotlin, and the compiler numbers those of the functions apart: no class is lost.
+  @Test func aMethodWithNoFieldMayDifferFromATypeOrAnotherMethodInCapitalsAlone() throws {
+    let empty = "SignedIn { struct Input {}; struct Output {} }"
     let wire = try wire(
-      of: "struct PUT { var a: Int }\nenum Put: SignedIn { struct Input {}; struct Output {} }"
+      of: "struct PUT { var a: Int }\nenum Put: \(empty)\nenum Ping: \(empty)\nenum PING: \(empty)"
         + holding("PUT"))
-    #expect(wire == ["PUT: struct", "PUT.a: Int", "Put: SignedIn"])
+    #expect(
+      wire == ["PING: SignedIn", "PUT: struct", "PUT.a: Int", "Ping: SignedIn", "Put: SignedIn"])
   }
 
   @Test func aCodingKeysBetweenBackticksIsReadAsOneWithNone() throws {
@@ -1337,13 +1403,15 @@ struct RefusalTextTests {
       let refused = refusals(of: "struct A { let `\(word)`: Int }" + holding("A"))
       let text = try #require(refused.first?.split(separator: "a field is written ").last)
       let schema = "struct A { \(text.replacing("Type", with: "Int")) }" + holding("A")
-      #expect(try wire(of: schema) == ["A: struct", "A.\(word): Int"])
+      let found = try wire(of: schema)
+      #expect(found == ["A: struct", "A.\(word): Int"])
     }
     let fields = words.map { "var `\($0)`: Int" }.joined(separator: "; ")
     let refused = refusals(of: "struct A { var URL: Int; \(fields) }" + holding("A"))
     let text = try #require(refused.first?.firstMatch(of: #/\((enum .*)\)/#)?.output.1)
+    let found = try wire(of: "struct A { var uRL: Int; \(fields); \(text) }" + holding("A"))
     #expect(
-      try wire(of: "struct A { var uRL: Int; \(fields); \(text) }" + holding("A"))
+      found
         == ["A: struct"] + (words + ["URL"]).map { "A.\($0): Int" }.sorted())
   }
 
@@ -1458,8 +1526,8 @@ private let givesNoText: Set<String> = [
   "and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own",
   "two Configs write … and …, … differ in capitals or in the spelling of an accent alone, so a Mac holds them as one file, …, whose name differs in more",
   "two Configs have the versions … and …, which differ in capitals alone, so a Mac holds … and … as one folder; give one another version",
-  "release wrote nothing, as … … not what the schema generates, and the apps and the server are built of the files as they are, not of what would be released; run the generate program with no word (swift run generate), commit what it wrote, then run it with the word release again (swift run generate release)",
-  "… cannot be written, …; the files named above it are new, or were so already, and it and those after it are as they were; mend what the error names and run the same command again, which writes the rest",
+  "release wrote nothing, as the apps and the server are built of the files as they are, and not of what would be released; run the generate program with no word (swift run generate), commit what it wrote, then run it with the word release again (swift run generate release)",
+  "… cannot be written, …; each file that a line wrote or unchanged names holds what is generated, and this one and those after it are as they were; mend what the error names and run the same command again, which writes the rest",
   "… cannot be read, …; what stands in it may be of the schema, so let this user read it, chmod u+rx …, or take it out",
   "which differs in capitals alone from …: Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name",
   "is … and is released as …; put it back",

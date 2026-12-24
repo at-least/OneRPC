@@ -1,19 +1,18 @@
 public import Foundation
 
-/// The whole of a project's generate program. With no word, as `swift run generate`, it writes each Config's files;
-/// with the one word release it writes each schema's wire down as released, before a build that ships, and nothing while
-/// a file of any Config is not what its schema generates. It says what it began with, of each version whether a record
-/// holds it, of each file whether it wrote it or left it unchanged, of a release what is released now and was not
-/// before, and how it ended. A file that holds the same already is not written, so its date stays and a build does not
-/// take it for a change. Any other word is refused, and so is a fault of any Config, before a file is written: a misspelt
-/// release that wrote the files alone would leave what ships free to change.
+/// The whole of a project's generate program, which ends the process and never returns. With no word, as
+/// `swift run generate`, it writes each Config's files; with the one word release it writes each schema's wire down as
+/// released, before a build that ships. Any other word is refused, and so is a fault of any Config, before a file is
+/// written: a misspelt release that wrote the files alone would leave what ships free to change.
 public func generateMain(_ configs: [Config], root: URL) -> Never {
   let start = ContinuousClock.now
   do {
     try carryOut(
       Array(CommandLine.arguments.dropFirst()), of: configs, root: root,
       elapsed: { ContinuousClock.now - start },
-      // written at once, as print would hold a line back until after a refusal, or for good where the run is killed
+      // written at once, as print would hold a line back until after a refusal, or for good where the run is killed. So
+      // one that reads the output and stops early ends the run at the next line, perhaps between two files, and the next
+      // run writes the rest
       say: { FileHandle.standardOutput.write(Data("\($0)\n".utf8)) })
     exit(0)
   } catch {
@@ -59,17 +58,16 @@ func carryOut(
   say(
     "OneRPC: \(asked) begins, of \(versions.map(\.version).joined(separator: ", ")), under the root \(root.absoluteURL.path)"
   )
-  let read = try checked.map { (config: $0, wire: try readSchema($0, root: root)) }
-  let ofVersions = versions.compactMap { version in
-    read.first { $0.config.version == version.version }
+  let read = try versions.map { (config: $0, wire: try readSchema($0, root: root)) }
+  let files = checked.flatMap { config in
+    read.filter { $0.config.version == config.version }.flatMap { config.files(of: $0.wire.schema) }
   }
-  let files = read.flatMap { $0.config.files(of: $0.wire.schema) }
   let toWrite: [(file: GeneratedFile, released: String?)]
   switch asked {
   case .generate: toWrite = files.map { ($0, nil) }
   case .release:
     try refuseStale(try files.filter { try !holds($0.text, at: $0.path, root: root) }.map(\.path))
-    toWrite = ofVersions.map { config, wire in
+    toWrite = read.map { config, wire in
       let new = newlyReleased(of: wire.schema, beside: wire.released)
       let what =
         new.isEmpty
@@ -79,7 +77,7 @@ func carryOut(
     }
   }
   let isHeld = try toWrite.map { try holds($0.file.text, at: $0.file.path, root: root) }
-  for (config, wire) in ofVersions {
+  for (config, wire) in read {
     say(
       wire.released == nil
         ? "OneRPC: \(config.version) has no record \(config.recordPath), so nothing of it was released before, and any change of it passes until the word release writes one"
@@ -109,7 +107,7 @@ private func write(_ generated: GeneratedFile, root: URL) throws(Refusal) {
     try Data(generated.text.utf8).write(to: file, options: .atomic)
   } catch {
     throw Refusal(
-      "\(generated.path) cannot be written, \(error); the files named above it are new, or were so already, and it and those after it are as they were; mend what the error names and run the same command again, which writes the rest"
+      "\(generated.path) cannot be written, \(error); each file that a line wrote or unchanged names holds what is generated, and this one and those after it are as they were; mend what the error names and run the same command again, which writes the rest"
     )
   }
 }
@@ -118,8 +116,11 @@ private func write(_ generated: GeneratedFile, root: URL) throws(Refusal) {
 private func refuseStale(_ paths: [String]) throws(Refusal) {
   guard !paths.isEmpty else { return }
   throw Refusal(
-    "release wrote nothing, as \(paths.joined(separator: " and ")) \(paths.count == 1 ? "is" : "are") not what the schema generates, and the apps and the server are built of the files as they are, not of what would be released; run the generate program with no word (swift run generate), commit what it wrote, then run it with the word release again (swift run generate release)"
-  )
+    paths.map { Fault("\($0) is not what the schema generates") } + [
+      Fault(
+        "release wrote nothing, as the apps and the server are built of the files as they are, and not of what would be released; run the generate program with no word (swift run generate), commit what it wrote, then run it with the word release again (swift run generate release)"
+      )
+    ])
 }
 
 /// Asked on every system, as is the next: a project is generated on Linux too, and built on a Mac.
@@ -135,7 +136,8 @@ private func refuseOneFolderOfTwo(_ versions: [CheckedConfig]) throws(Refusal) {
 }
 
 /// By the file each path is of: one that leaves the root and comes back, or goes through a link, names a file by another
-/// path.
+/// path. Paths that differ in capitals or an accent alone are told as such first, as a system may give their files as one
+/// path or as two.
 private func refuseOneFileOfTwo(_ configs: [CheckedConfig], root: URL) throws(Refusal) {
   var found: [String: (path: String, file: String)] = [:]
   for path in configs.flatMap({ $0.plannedFiles.map(\.path) }) {
@@ -146,13 +148,12 @@ private func refuseOneFileOfTwo(_ configs: [CheckedConfig], root: URL) throws(Re
     if first.path.utf8.elementsEqual(path.utf8) {
       throw Refusal("two Configs write \(path), \(own)")
     }
-    if first.file.utf8.elementsEqual(file.utf8) {
+    let areOnePathOnAMac = nameOnAMac(first.path) == nameOnAMac(path)
+    if !areOnePathOnAMac, first.file.utf8.elementsEqual(file.utf8) {
       throw Refusal(
         "two Configs write \(first.path) and \(path), which are one file, \(file), \(own)")
     }
-    let two =
-      nameOnAMac(first.path) == nameOnAMac(path)
-      ? "which" : "whose files, \(first.file) and \(file),"
+    let two = areOnePathOnAMac ? "which" : "whose files, \(first.file) and \(file),"
     throw Refusal(
       "two Configs write \(first.path) and \(path), \(two) differ in capitals or in the spelling of an accent alone, so a Mac holds them as one file, \(own), whose name differs in more"
     )

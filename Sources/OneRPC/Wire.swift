@@ -193,8 +193,11 @@ func declarations(sources: [(file: String, text: String)], notUTF8: [String]) ->
   return read
 }
 
-func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schema {
-  var walk = Walk(read)
+/// released has the names of what is released, Released.names.
+func schema(_ read: Declarations, schemaFolder: String, released: Set<String>) throws(Refusal)
+  -> Schema
+{
+  var walk = Walk(read, released: released)
   let firsts = read.firsts
   for first in firsts {
     let all = read.structs.filter { $0.name == first.name }
@@ -535,8 +538,11 @@ private func cycles(in structures: [Structure], choices: [Choice]) -> [[StructNa
   return found
 }
 
+private let kotlinFileClass = "Api_generatedKt"
+
 private struct Walk {
   let read: Declarations
+  let released: Set<String>
   var declared: [StructName: StructDeclaration]
   let methodNames: Set<String>
   /// The names that a refusal gives to no struct it says to declare, as nameOnAMac has them: each that is declared or
@@ -548,8 +554,9 @@ private struct Walk {
   var choices: [Choice] = []
   var faults: [Fault] = []
 
-  init(_ read: Declarations) {
+  init(_ read: Declarations, released: Set<String>) {
     self.read = read
+    self.released = released
     declared = Dictionary(read.firsts.map { ($0.name, $0) }) { first, _ in first }
     methodNames = Set(read.methods.map(\.name))
     let parts = read.methods.flatMap { [$0.input, $0.output].compactMap(\.self) }
@@ -562,31 +569,42 @@ private struct Walk {
   }
 
   /// Kotlin's compiler writes each class into a file by its name, and says nothing of one that a Mac puts in another's
-  /// place. The method keeps its name before the type, as its path has it.
+  /// place. What is released comes first and is not refused, as it can be renamed no more, and Kotlin is built on Linux
+  /// too; then the methods, as a method's path has its name. A method with no field has the class of its function alone,
+  /// and those of two functions that differ in capitals alone the compiler tells apart by a number, ping$1 and pING$2.
   mutating func refuseOneClassOfTwo() {
-    var found = [
-      nameOnAMac("Api_generatedKt"): "Api_generatedKt, the class of the Kotlin file's functions"
-    ]
-    let named =
-      read.methods.filter(\.hasAClass).map { ($0.name, Named.method, $0.place) }
+    let all: [(name: String, kind: Named, place: SchemaPlace)] =
+      read.methods.filter(\.hasAClass).map { ($0.name, .method, $0.place) }
       + read.firsts.map { ($0.name.own, $0.named, $0.place) }
+    var found = [
+      nameOnAMac(kotlinFileClass): "\(kotlinFileClass), the class of the Kotlin file's functions"
+    ]
     // two of one name have a refusal of their own
     var names: Set<String> = []
-    for (name, kind, place) in named
+    for (name, kind, place)
+      in all.filter({ released.contains($0.name) }) + all.filter({ !released.contains($0.name) })
     where nameFault(of: name, kind) == nil && names.insert(name).inserted {
       if let other = found[nameOnAMac(name)] {
-        refuse(
-          "\(kind.words) is named \(name), \(differsInCapitalsAlone(from: other))\(kind.changes)",
-          at: place)
+        if !released.contains(name) {
+          refuse(
+            "\(kind.words) is named \(name), \(differsInCapitalsAlone(from: other))\(kind.changes)",
+            at: place)
+        }
       } else {
         found[nameOnAMac(name)] = "\(name) at \(place)"
       }
     }
   }
 
-  /// The type or the method whose class a new type of this name would be one with on a Mac.
-  private func twin(of name: String, besides own: String? = nil) -> String? {
-    (read.firsts.map(\.name.own) + read.methods.filter(\.hasAClass).map(\.name))
+  /// The type or the method that a new name is refused beside, as refuseOneClassOfTwo does; own is the name it is given
+  /// in place of. nil where the name is released itself, which is not refused, and for a method with no field.
+  private func twin(of name: String, _ kind: Named, inPlaceOf own: String) -> String? {
+    guard !released.contains(name),
+      kind != .method || read.methods.contains(where: { $0.name == own && $0.hasAClass })
+    else { return nil }
+    return
+      ([kotlinFileClass] + read.firsts.map(\.name.own)
+      + read.methods.filter(\.hasAClass).map(\.name))
       .first { $0 != name && $0 != own && nameOnAMac($0) == nameOnAMac(name) }
   }
 
@@ -662,7 +680,7 @@ private struct Walk {
     {
       return ", and not \(capital), which is taken"
     }
-    if let other = twin(of: capital, besides: name) {
+    if let other = twin(of: capital, kind, inPlaceOf: name) {
       return ", and not \(capital), which differs from \(other) in capitals alone"
     }
     return read.lacks(.structure(capital))
@@ -885,14 +903,23 @@ private struct Walk {
       nameOnAMac("Companion"): "Companion, which Kotlin writes in each such enum",
       nameOnAMac("OneRPCCases"): "OneRPCCases, which the generated enum holds",
     ]
+    // what is released comes first and is not refused, as in refuseOneClassOfTwo
+    let releasedCases = cases.map(\.name).filter {
+      released.contains("\(declaration.name).\($0)")
+    }
+    for name in releasedCases where classes[nameOnAMac(name)] == nil {
+      classes[nameOnAMac(name)] = name
+    }
     for written in cases {
       do throws(Wrong) {
         let name = try choiceName(of: written)
-        if let other = classes[nameOnAMac(name)] {
-          throw Wrong(
-            text: "is a case \(differsInCapitalsAlone(from: other))\(changes(ofCase: name))")
+        if !releasedCases.contains(name) {
+          if let other = classes[nameOnAMac(name)] {
+            throw Wrong(
+              text: "is a case \(differsInCapitalsAlone(from: other))\(changes(ofCase: name))")
+          }
+          classes[nameOnAMac(name)] = name
         }
-        classes[nameOnAMac(name)] = name
         guard let structure = try heldStructure(of: written) else { continue }
         found.append(
           ChoiceCase(
@@ -972,16 +999,30 @@ private struct Walk {
     }
     if read.lacks(.structure(type)) {
       var (toDeclare, holding) = (type, "")
-      if nameFault(of: type, .structure) != nil || twin(of: type) != nil {
+      if nameFault(of: type, .structure) != nil
+        || twin(of: type, .structure, inPlaceOf: type) != nil
+      {
         toDeclare = freeName("Name") {
           namesTaken.contains(nameOnAMac($0)) || !read.lacks(.structure($0))
         }
         namesTaken.insert(nameOnAMac(toDeclare))
         holding = ", by a name of its own, and hold it, case \(own)(\(toDeclare))"
       }
+      // the likelier slip, a declared struct written in other capitals, unless a release's record holds the case's own
+      let nearly = read.firsts.filter {
+        $0.named == .structure && nameOnAMac($0.name.own) == nameOnAMac(type)
+      }
+      let free = nearly.first { nameFault(of: $0.name.own, .structure) == nil }
+      var another = ""
+      if let found = free ?? nearly.first, !released.contains(type) {
+        let held = free == nil ? "by its new name" : "case \(own)(\(found.name))"
+        another = "hold \(found.name), declared at \(found.place), \(held), or "
+        // the case is to hold it, so no refusal says to take it out
+        visit(found)
+      }
       throw Wrong(
         text:
-          "holds \(type), and no schema struct \(type) is declared; declare struct \(toDeclare) { var field: Type }\(holding)"
+          "holds \(type), and no schema struct \(type) is declared; \(another)declare struct \(toDeclare) { var field: Type }\(holding)"
       )
     }
     return nil

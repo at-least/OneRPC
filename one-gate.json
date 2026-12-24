@@ -17,7 +17,7 @@
           "why": "a test an #if leaves out is in no list of that system's tests, and its run passes",
           "refuse-lines": { "pattern": "^\\s*#if\\b", "among": ["Tests"] },
           "only-on": "linux",
-          "fix": "have both systems build the test; one that a system cannot hold asks for that by .enabled(if:), with the words to print where it is skipped"
+          "fix": "have both systems build the test; one that a system cannot hold asks for that by .enabled(if:), with the words to print where it is skipped; a schema's text that has an #if is written in one line, with \\n#if in it"
         },
         {
           "check": "build",

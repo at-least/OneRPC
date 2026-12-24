@@ -50,8 +50,9 @@ struct ConfigTests {
   @Test func noServerWritesNoServerFile() throws {
     var config = config()
     config.server = nil
+    let written = try paths(of: config)
     #expect(
-      try paths(of: config) == [
+      written == [
         "Sources/API/API.generated.swift", "android/app/api/Api.generated.kt",
         "web/src/api/API.generated.ts",
       ])
@@ -119,14 +120,15 @@ struct ConfigTests {
   @Test func aKotlinSourceRootMayLeaveTheRoot() throws {
     var config = config()
     config.kotlin?.sourceRoot = "../android/app/src/main/java/"
-    #expect(
-      try paths(of: config).contains("../android/app/src/main/java/app/api/Api.generated.kt"))
+    let written = try paths(of: config)
+    #expect(written.contains("../android/app/src/main/java/app/api/Api.generated.kt"))
   }
 
   @Test func aTypeScriptFolderMayLeaveTheRoot() throws {
     var config = config()
     config.typeScript = TypeScript(folder: "../web/src/")
-    #expect(try paths(of: config).contains("../web/src/API.generated.ts"))
+    let written = try paths(of: config)
+    #expect(written.contains("../web/src/API.generated.ts"))
   }
 
   @Test func aTypeScriptFolderThatDoesNotEndInASlashIsRefused() {
@@ -141,8 +143,9 @@ struct ConfigTests {
   @Test func theServersFileIsInAModuleOfThePackageItsSourceRootNames() throws {
     var config = config()
     config.server = Server(sourceRoot: "../../server/Sources/")
+    let written = try paths(of: config)
     #expect(
-      try paths(of: config)
+      written
         .contains("../../server/Sources/APIServer/API.server.generated.swift"))
   }
 

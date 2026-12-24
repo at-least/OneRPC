@@ -867,7 +867,7 @@ private struct Reader {
         inherited(keys.inheritanceClause).contains("String")
       else {
         fault(
-          "\(name)'s CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, \(keysRule)",
+          "\(name)'s CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey in its place, \(keysRule)",
           at: member)
         return
       }

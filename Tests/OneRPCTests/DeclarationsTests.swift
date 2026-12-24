@@ -180,7 +180,7 @@ struct DeclarationsTests {
     #expect(
       found.faults == [
         Fault(
-          "A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, each case written case name, or case name = \"json_name\" where its stringValue is another string than its name; a case with a number, case a = 1, is written case a, as its JSON name is a",
+          "A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey in its place, each case written case name, or case name = \"json_name\" where its stringValue is another string than its name; a case with a number, case a = 1, is written case a, as its JSON name is a",
           at: SchemaPlace(file: "A.swift", line: 3))
       ])
     let declared = try #require(found.structs.first)

@@ -70,6 +70,14 @@ private final class Project {
     return try run(["release"])
   }
 
+  func refusal(_ words: [String]) -> String {
+    do {
+      return "refused nothing: \(try run(words))"
+    } catch {
+      return "\(error)"
+    }
+  }
+
   func refusal(version: String = "v1") -> String {
     do {
       _ = try generate(config(version: version), root: root)
@@ -84,8 +92,9 @@ struct ReleaseTests {
   @Test func releaseWritesEachThingTheWireHolds() throws {
     let project = try Project(notes)
     try project.release()
+    let released = try project.text(of: record)
     #expect(
-      try project.text(of: record) == """
+      released == """
         // What the released apps send and read, written by OneRPC's generateMain for the word release. DO NOT EDIT.
         // generate refuses a schema that changes it; a new method or a new document is no change.
         Catalog: Document
@@ -266,9 +275,11 @@ struct ReleaseTests {
     try project.release()
     let more = notes + "\nenum Count: Get { struct Output { var all: Int } }"
     try project.write(more)
-    #expect(!(try project.text(of: record)).contains("Count"))
+    let before = try project.text(of: record)
+    #expect(!before.contains("Count"))
     try project.release()
-    #expect(try project.text(of: record).contains("\nCount: Get\nCount.Output.all: Int\n"))
+    let released = try project.text(of: record)
+    #expect(released.contains("\nCount: Get\nCount.Output.all: Int\n"))
     try project.write(more.replacing("var all: Int", with: "var all: Double"))
     #expect(
       project.refusal().contains("Count.Output.all is Double and is released as Int"))
@@ -315,8 +326,141 @@ struct ReleaseTests {
     try project.release()
     let before = try project.text(of: record)
     try project.write(notes.replacing("var id: String\n", with: "var id: Int\n"))
-    #expect(throws: Refusal.self) { try project.run(["release"]) }
-    #expect(try project.text(of: record) == before)
+    // the files are of the changed schema, as release refuses stale ones whatever the record holds
+    try FileManager.default.removeItem(at: project.root.appending(path: record))
+    try project.run([])
+    try project.write(before, to: record)
+    let refusal = project.refusal(["release"])
+    #expect(refusal.contains(": Note.id is Int and is released as String; "), "\(refusal)")
+    let after = try project.text(of: record)
+    #expect(after == before)
+  }
+
+  /// A release made before such a pair was refused: neither can be renamed, and Linux builds its Kotlin.
+  @Test(arguments: [
+    // two types, with a method that holds both
+    (
+      "struct Paper { var a: Int }\nstruct Note { var b: Int }\nenum Put: Get { struct Output { var a: Paper; var b: Note } }",
+      "Paper", "NOTE"
+    ),
+    // two methods, with a field and with none
+    (
+      "enum Paper: Get { struct Output { var a: Int } }\nenum Note: Get { struct Output { var a: Int } }",
+      "Paper", "NOTE"
+    ),
+    (
+      "enum Paper: Get { struct Output {} }\nenum Note: Get { struct Output {} }", "Paper", "NOTE"
+    ),
+    // a type and a method
+    (
+      "struct Paper { var a: Int }\nenum Note: Get { struct Output { var a: Paper } }", "Paper",
+      "NOTE"
+    ),
+    // two cases, and one of each name that the generated enum has
+    (either(of: "paper", "note"), "paper", "nOTE"),
+    (either(of: "paper", "note"), "paper", "companion"),
+    (either(of: "paper", "note"), "paper", "oneRPCCases"),
+  ])
+  func aPairThatDiffersInCapitalsAloneAndIsReleasedIsTaken(
+    schema: String, other: String, twin: String
+  ) throws {
+    let project = try Project(schema + "\nstruct Refused: Error { var code: String }")
+    try project.release()
+    for path in [record, "Schema/v1/Notes.swift"] {
+      try project.write(project.text(of: path).replacing(other, with: twin), to: path)
+    }
+    let released = try project.text(of: record).split(separator: "\n").sorted()
+    let refusal = project.refusal()
+    #expect(refusal == "generate refused nothing")
+    let said = try project.release()
+    #expect(said.contains("OneRPC: v1: nothing is released that was not before"), "\(said)")
+    let again = try project.text(of: record).split(separator: "\n").sorted()
+    #expect(again == released)
+  }
+
+  /// Both names are released, and one is written with a small letter by mistake: it is given back its own.
+  @Test func aReleasedNameIsGivenBesideAnotherItDiffersFromInCapitalsAlone() throws {
+    let schema = """
+      struct Note { var a: Int }
+      struct Paper { var b: Int }
+      enum Put: Get { struct Output { var a: Note; var b: Paper } }
+      struct Refused: Error { var code: String }
+      """
+    let project = try Project(schema)
+    try project.release()
+    let released = try project.text(of: record).replacing("Paper", with: "NOTE")
+    try project.write(released, to: record)
+    let respelt = schema.replacing("Note", with: "note").replacing("Paper", with: "NOTE")
+    try project.write(respelt)
+    let refusal = project.refusal()
+    #expect(
+      refusal.contains("struct is named note; begin its name with a capital letter A to Z, Note"),
+      "\(refusal)")
+  }
+
+  /// The struct is told to be put back, and no other is given to the case in its place.
+  @Test func aCaseOfAReleasedStructThatIsRespeltIsNotToldToHoldTheNewName() throws {
+    let schema = """
+      enum Either { case a(NOTE) }
+      struct NOTE { var b: Int }
+      enum Put: Get { struct Output { var a: Either; var b: [NOTE] } }
+      struct Refused: Error { var code: String }
+      """
+    let project = try Project(schema)
+    try project.release()
+    try project.write(
+      schema.replacing("struct NOTE", with: "struct Note").replacing("[NOTE]", with: "[Note]"))
+    let refusal = project.refusal()
+    #expect(refusal.contains("NOTE is gone and is released as struct"), "\(refusal)")
+    #expect(
+      refusal.contains("no schema struct NOTE is declared; declare struct NOTE {"), "\(refusal)")
+  }
+
+  /// The new one is refused, though it stands in a file before the released one's, or before it in the enum.
+  @Test(arguments: [
+    (
+      "struct Note { var a: Int }\nenum Put: Get { struct Output { var a: Note } }",
+      "struct NOTE { var b: Int }\nenum Other: Get { struct Output { var b: NOTE } }",
+      "Schema/v1/A.swift:1: a schema struct is named NOTE, which differs in capitals alone from Note at Schema/v1/Notes.swift:1: "
+    ),
+    (
+      "struct Note { var a: Int }\nenum Put: Get { struct Output { var a: Note } }",
+      "enum NOTE: Get { struct Output { var b: Int } }",
+      "Schema/v1/A.swift:1: a method is named NOTE, which differs in capitals alone from Note at Schema/v1/Notes.swift:1: "
+    ),
+    (
+      "enum Ping: Get { struct Output { var a: Int } }",
+      "enum PING: Get { struct Output { var b: Int } }",
+      "Schema/v1/A.swift:1: a method is named PING, which differs in capitals alone from Ping at Schema/v1/Notes.swift:1: "
+    ),
+  ])
+  func theNewOfTwoNamesThatDifferInCapitalsAloneIsRefusedWhereverItStands(
+    released: String, new: String, words: String
+  ) throws {
+    let project = try Project(released + "\nstruct Refused: Error { var code: String }")
+    try project.release()
+    try project.write(new, to: "Schema/v1/A.swift")
+    let refusal = project.refusal()
+    #expect(refusal.hasPrefix("OneRPC: " + words), "\(refusal)")
+    #expect(!refusal.contains("\n"), "\(refusal)")
+  }
+
+  @Test func theNewOfTwoCasesThatDifferInCapitalsAloneIsRefusedWhereverItStands() throws {
+    let released = """
+      enum Either { case ab(Held) }
+      struct Held { var a: Int }
+      enum Put: SignedIn { struct Input { var held: Either }; struct Output {} }
+      struct Refused: Error { var code: String }
+      """
+    let project = try Project(released)
+    try project.release()
+    try project.write(released.replacing("case ", with: "case aB(Held), "))
+    let refusal = project.refusal()
+    #expect(
+      refusal.hasPrefix(
+        "OneRPC: Schema/v1/Notes.swift:1: Either.aB is a case which differs in capitals alone from ab: "
+      ), "\(refusal)")
+    #expect(!refusal.contains("\n"), "\(refusal)")
   }
 
   /// The second copy lacks a released method and has a fault of its own: the record is not this version's, so neither is
@@ -470,7 +614,8 @@ struct ReleaseTests {
     // an app that calls Me is built with the case
     try project.write(phone(logins))
     try project.release()
-    #expect(try project.text(of: record).contains("\nLogin.phone: Phone\n"))
+    let released = try project.text(of: record)
+    #expect(released.contains("\nLogin.phone: Phone\n"))
     try project.write(
       phone(logins).replacing("phone(Phone)\n", with: "phone(Phone), mail(Phone)\n"))
     #expect(project.refusal().contains("Login.mail is added and Login is released; take it out"))
@@ -588,6 +733,11 @@ struct ReleaseTests {
     try project.release()
     #expect(project.refusal() == "generate refused nothing")
   }
+}
+
+/// A schema whose enum of structs has these two cases.
+private func either(of first: String, _ second: String) -> String {
+  "enum Either { case \(first)(Held), \(second)(Held) }\nstruct Held { var a: Int }\nenum Put: Get { struct Output { var held: Either } }"
 }
 
 private let logins = """

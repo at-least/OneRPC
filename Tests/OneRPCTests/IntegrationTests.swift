@@ -123,7 +123,8 @@ private func typeScriptRuntimeParts() throws -> (runtime: [Substring], comment: 
 func typeScriptRuntimeWithStub() throws -> String {
   let (runtime, comment) = try typeScriptRuntimeParts()
   let read = declarations(sources: [("Stub.swift", stubSchema)], notUTF8: [])
-  let part = typeScriptSchema(try schema(read, schemaFolder: "Schema/v1/"), pathPrefix: "v1/")
+  let part = typeScriptSchema(
+    try schema(read, schemaFolder: "Schema/v1/", released: []), pathPrefix: "v1/")
   return (runtime + [""] + comment).joined(separator: "\n") + "\n\n" + part
 }
 
@@ -150,8 +151,8 @@ func kotlinRuntimeWithStub() throws -> String {
   let comment = lines[end...].prefix { $0.hasPrefix("//") }
   let read = declarations(sources: [("Stub.swift", stubSchema)], notUTF8: [])
   let kotlin = kotlinText(
-    try schema(read, schemaFolder: "Schema/v1/"), package: "app.api", visibility: .public,
-    pathPrefix: "v1/", schemaFolder: "Schema/v1/")
+    try schema(read, schemaFolder: "Schema/v1/", released: []), package: "app.api",
+    visibility: .public, pathPrefix: "v1/", schemaFolder: "Schema/v1/")
   let part = try #require(kotlin.range(of: "\n/** What every method's path starts with"))
   return (lines[..<end] + comment).joined(separator: "\n") + "\n" + kotlin[part.lowerBound...]
 }
@@ -205,13 +206,15 @@ func integrationSources() throws -> [(file: String, text: String)] {
 
 func integrationSchema() throws -> Schema {
   try schema(
-    declarations(sources: try integrationSources(), notUTF8: []), schemaFolder: schemaFolder)
+    declarations(sources: try integrationSources(), notUTF8: []), schemaFolder: schemaFolder,
+    released: [])
 }
 
 private func probedField(_ probe: String) throws -> Field? {
   let method = "\nenum ProbeIt: SignedOut { struct Input { var probe: Probe }; struct Output {} }"
   let sources = try integrationSources() + [(schemaFolder + "Probe.swift", probe + method)]
-  let found = try schema(declarations(sources: sources, notUTF8: []), schemaFolder: schemaFolder)
+  let found = try schema(
+    declarations(sources: sources, notUTF8: []), schemaFolder: schemaFolder, released: [])
   return found.structures.first { $0.name == .shared("Probe") }?.fields.first
 }
 
@@ -527,11 +530,12 @@ struct IntegrationTests {
       shapes == ["input, output", "input, no output", "no input, output", "no input, no output"],
       "the integration posts do not hold each of the four shapes of a method")
     #expect(takesWhoCallsAlone, "no signed-in integration method takes an Input with no fields")
+    let schema = try integrationSchema()
     #expect(
-      try integrationSchema().errorBody == "ErrorBody",
+      schema.errorBody == "ErrorBody",
       "the integration schema's error body is not the struct named ErrorBody")
     #expect(
-      try integrationSchema().documents
+      schema.documents
         == ["Catalog", "Board", "Words", "Inherited"].map(StructName.shared),
       "the integration schema's documents are not the structs named Catalog, Board, Words and Inherited"
     )
