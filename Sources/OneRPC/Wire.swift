@@ -190,7 +190,6 @@ func declarations(sources: [(file: String, text: String)], notUTF8: [String]) ->
   for source in sources {
     read.append(declarations(in: source.text, file: source.file))
   }
-  read.refuseExtensions()
   return read
 }
 
@@ -299,9 +298,8 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
         at: first.place)
     }
   }
-  guard walk.faults.isEmpty, read.faults.isEmpty, let error = errors.first else {
-    throw Refusal(read.faults + walk.faults)
-  }
+  let faults = read.faults + read.extensionFaults + walk.faults
+  guard faults.isEmpty, let error = errors.first else { throw Refusal(faults) }
   return Schema(
     shared: walk.found, knownValues: walk.knownValues, choices: walk.choices, methods: methods,
     errorBody: error.name.own, documents: documents.map(\.name))
@@ -648,13 +646,17 @@ private struct Walk {
       ?? "\(kind.words) is named `\(name)`, and \(name) is no word Swift reserves; write it with no backticks, \(name), wherever the schema names it"
   }
 
-  /// The name with a capital letter where it is free, as a name a refusal gives is written as it is; none where its
-  /// other letters are no name's either, which the next refusal tells, or where what is not read may have that name.
+  /// The name with a capital letter where it is free, as a name a refusal gives is written as it is, and why none is given
+  /// where it is not; how to write the other letters where they are no name's either.
   private func capitalExample(of name: String, _ kind: Named) -> String {
+    let others = name.dropFirst()
+    guard isNameInBothLanguages("A\(others)"), kind != .method || others.allSatisfy(\.isASCII)
+    else {
+      return kind == .method
+        ? ", then ASCII letters, digits and _" : ", then letters, digits and _"
+    }
     let capital = uppercasingFirst(name)
-    guard capital.first.map({ $0.isASCII && $0.isUppercase }) == true,
-      isNameInBothLanguages(capital), kind != .method || capital.allSatisfy(\.isASCII)
-    else { return "" }
+    guard capital.first.map({ $0.isASCII && $0.isUppercase }) == true else { return "" }
     if nameFault(of: capital, kind) != nil || declared[.shared(capital)] != nil
       || methodNames.contains(capital)
     {
@@ -663,7 +665,9 @@ private struct Walk {
     if let other = twin(of: capital, besides: name) {
       return ", and not \(capital), which differs from \(other) in capitals alone"
     }
-    return read.lacks(.structure(capital)) ? ", \(capital)" : ""
+    return read.lacks(.structure(capital))
+      ? ", \(capital)"
+      : "; no name is given here, as what another refusal says is not read may have it"
   }
 
   mutating func visit(_ declaration: StructDeclaration) {
@@ -770,12 +774,12 @@ private struct Walk {
     where !declaration.properties.contains(where: { $0.name == key.name })
       && read.lacks(.member(of: "\(name)"))
     {
-      // between quotes where a schema can hold it so, as its own text may be of several lines
-      let raw =
-        key.value.flatMap { wireFault(of: $0) == nil ? "\"\($0)\"" : nil }
-        ?? key.rawValue.written ?? "\"\(key.name)\""
+      // its JSON name, where a schema can hold it
+      let kept = key.value.flatMap { wireFault(of: $0) == nil ? "\"\($0)\"" : nil }
+      // as it is written, but a value written over some lines, which would end the refusal's line, as its JSON name
+      let written = key.rawValue.written.flatMap { $0.contains(where: \.isNewline) ? kept : $0 }
       refuse(
-        "\(name)'s CodingKeys has a case \(key.name)\(key.rawValue == .none ? "" : " = \(raw)"), and \(name) has no field \(key.name); if a field was renamed from it, write case <the field's new name> = \(raw) in its place, else take the case out",
+        "\(name)'s CodingKeys has a case \(key.name)\(written.map { " = \($0)" } ?? ""), and \(name) has no field \(key.name); if a field was renamed from it, write case <the field's new name> = \(kept ?? "\"json_name\"") in its place, else take the case out",
         at: key.place)
     }
     return Structure(name: name, comment: declaration.comment, fields: fields)

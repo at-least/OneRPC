@@ -89,6 +89,6 @@ private func isCodingKeys(_ declaration: Syntax) -> Bool {
   let holders = sequence(first: declaration, next: \.parent).filter {
     $0.is(EnumDeclSyntax.self) || $0.is(StructDeclSyntax.self)
   }
-  return holders.first?.as(EnumDeclSyntax.self)?.name.text == "CodingKeys"
+  return (holders.first?.as(EnumDeclSyntax.self)?.name.text).map(withoutBackticks) == "CodingKeys"
     && holders.dropFirst().first?.is(StructDeclSyntax.self) == true
 }

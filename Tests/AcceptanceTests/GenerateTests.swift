@@ -29,7 +29,7 @@ private func reaching(_ held: [String]) -> [String: String] {
 }
 
 private let keysWritten =
-  "each case written case name, or case name = \"json_name\" where its JSON name now is another: the string its stringValue gives, which of a case with a number is the case's name"
+  "each case written case name, or case name = \"json_name\" where its stringValue is another string than its name; a case with a number, case a = 1, is written case a, as its JSON name is a"
 
 private let noFieldYet = ", with a field that is always there, var id: String,"
 private let emptyTypes = "{ struct Input {}; struct Output {} }"
@@ -672,19 +672,29 @@ struct GenerateTests {
   }
 
   @Test(arguments: [
-    ("enum Kind: String, Codable { case a, b }", "enum Kind: String, Codable"),
-    ("enum Kind { case a }", "enum Kind"),
-    ("enum Kind: Codable {}", "enum Kind: Codable"),
+    ("enum Kind: String, Codable { case a, b }", "enum Kind: String, Codable", wrongEnum("Kind")),
+    ("enum Kind { case a }", "enum Kind", wrongEnum("Kind")),
+    ("enum Kind: String, CodingKey {}", "enum Kind: String, CodingKey", wrongEnum("Kind")),
+    ("enum Kind: Codable {}", "enum Kind: Codable", wrongEnumOfNumbers("Kind")),
+    ("enum Kind: Int {}", "enum Kind: Int", wrongEnumOfNumbers("Kind")),
   ])
-  func anEnumThatIsNeitherAMethodNorOfStringsAloneIsRefused(source: String, written: String) {
+  func anEnumThatIsNeitherAMethodNorOfStringsAloneIsRefused(
+    source: String, written: String, want: String
+  ) {
     #expect(
       kotlin(held: ["A"], ["A.swift": "struct A { var kind: Kind }\n\(source)"])
-        == "OneRPC: \(fixtureFolder)A.swift:2: Kind is written \(written); \(Self.wrongEnum("Kind"))"
+        == "OneRPC: \(fixtureFolder)A.swift:2: Kind is written \(written); \(want)"
     )
   }
 
   private static func wrongEnum(_ name: String) -> String {
-    "an enum is a method, enum \(name): SignedIn (or : SignedOut, or : Get), a field's known values, enum \(name): String { case a, b }, : String alone, or an enum of structs, enum \(name) { case a(Struct), b(Other) }, which inherits nothing; a raw value that is a number becomes a string on the wire, and a field that is to stay a number is an Int or a Double"
+    "an enum is a method, enum \(name): SignedIn (or : SignedOut, or : Get), a field's known values, enum \(name): String { case a, b }, : String alone, or an enum of structs, enum \(name) { case a(Struct), b(Other) }, which inherits nothing"
+  }
+
+  /// Of one whose first inherited type is not String, where Swift takes the type of the raw values.
+  private static func wrongEnumOfNumbers(_ name: String) -> String {
+    wrongEnum(name)
+      + "; a raw value that is a number becomes a string on the wire, case low = \"1\" for case low = 1, and a field that is to stay a number is an Int or a Double"
   }
 
   private static let topRule =
@@ -1081,7 +1091,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var a: String; typealias CodingKeys = Keys }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct, \(keysWritten)"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, \(keysWritten)"
     ),
     (
       "struct A { var a: String; enum CodingKeys: Int, CodingKey { case a = 1 } }",
@@ -1935,7 +1945,7 @@ struct GenerateTests {
     ),
     (
       "enum Kind: Int { case a }",
-      "Kind is written enum Kind: Int; \(wrongEnum("Kind"))"
+      "Kind is written enum Kind: Int; \(wrongEnumOfNumbers("Kind"))"
     ),
     (
       "enum Kind: String { case a = \"\" }",
@@ -2266,6 +2276,11 @@ struct GenerateTests {
       "struct A {\n  var a: Int\n  enum CodingKeys: String, CodingKey {\n    /// x\n    case a\n  }\n}",
       4
     ),
+    ("struct A {\n  var a: Int\n  /// x\n  enum `CodingKeys`: String, CodingKey { case a }\n}", 3),
+    (
+      "struct A {\n  var a: Int\n  enum `CodingKeys`: String, CodingKey {\n    /// x\n    case a\n  }\n}",
+      4
+    ),
     ("struct A { var a: Int }\n/// x", 2),
     ("struct A { var k: K }\nenum K: String {\n  case a,\n  /// x\n  b\n}", 4),
     ("struct A { var k: K }\nenum K: String {\n  case a /// x\n}", 3),
@@ -2557,7 +2572,7 @@ struct GenerateTests {
     ("enum Either<T> { case a(A) }", structsWritten("<T>")),
     (
       "enum Either: Codable { case a(A) }",
-      "Either is written enum Either: Codable; \(wrongEnum("Either"))"
+      "Either is written enum Either: Codable; \(wrongEnumOfNumbers("Either"))"
     ),
     (
       "enum Either: Error { case a(A) }",
@@ -2782,6 +2797,7 @@ struct GenerateTests {
   @Test(arguments: [
     ("date", ", and not Date, which is taken"), ("list", ", and not List, which is taken"),
     ("put", ", and not Put, which is taken"), ("note", ", Note"), ("été", ""),
+    ("a😀", ", then letters, digits and _"),
   ])
   func aTypesNameIsRefusedWithTheCapitalOneWhereItIsFree(name: String, example: String) {
     let source = "struct \(name) { var a: Int }\n" + Self.holding(name)

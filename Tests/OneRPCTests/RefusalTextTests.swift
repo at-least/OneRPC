@@ -211,14 +211,17 @@ private let fieldNames: [Told] = [
 ]
 
 /// The first refusal of a field URL of a struct that was not read whole.
-private let keysFirst =
-  "A.URL begins with a capital letter, as the types the generated files name do; begin it with a small letter, but first write A's CodingKeys as another refusal says: generate then says how to write it and its JSON name\n"
+private let ownKeysFirst = keysFirst("A's CodingKeys as its own refusal says")
+private func keysFirst(_ toWrite: String) -> String {
+  "A.URL begins with a capital letter, as the types the generated files name do; begin it with a small letter, but first write \(toWrite): generate then says how to write it and its JSON name\n"
+}
 private let ifFirst =
   "begin it with a small letter, but first write what A holds with no #if: generate then says how to write it and its JSON name\n"
 
 /// How the cases of a CodingKeys are written, at each place that tells of one.
 private let keysRule =
-  "each case written case name, or case name = \"json_name\" where its JSON name now is another: the string its stringValue gives, which of a case with a number is the case's name"
+  "each case written case name, or case name = \"json_name\" where its stringValue is another string than its name; a case with a number, case a = 1, is written case a, as its JSON name is a"
+private let keysRuleOfNumbers = keysRule.replacing("written case a,", with: "written ⟦case a⟧,")
 
 private let ofURLInLink = Run(
   refusals: [
@@ -226,91 +229,106 @@ private let ofURLInLink = Run(
   ],
   followed: "struct A { ⟦0⟧: Int; \(keys) { ⟦1⟧ } }" + holding("A"))
 
+/// Schemas whose struct A has a CodingKeys, or an #if, that is not read whole, and their refusals.
+private let ofURLNotReadWhole: [(schema: String, refusals: [String])] = [
+  (
+    "struct A { var URL: Int }\nextension A { \(keys) { case URL = \"link\" } }",
+    [
+      keysFirst("A's CodingKeys as the refusal of the extension of A says"),
+      "take it out, and write enum CodingKeys: String, CodingKey inside A, in place of any there, \(keysRule)\n",
+    ]
+  ),
+  (
+    "struct A { var URL: Int }\nextension `A` { \(keys) { case URL = \"link\" } }",
+    [
+      keysFirst("A's CodingKeys as the refusal of the extension of `A` says"),
+      "the extension of `A`",
+    ]
+  ),
+  (
+    "struct A { var URL: Int }\n#if DEBUG\nextension A { \(keys) { case URL = \"link\" } }\n#endif",
+    [keysFirst("the extension of A with no #if"), "the code `#if DEBUG`"]
+  ),
+  (
+    "struct A { var URL: Int; \(keys) { case URL } }\nextension A.CodingKeys { var stringValue: String { \"link\" } }",
+    [
+      keysFirst("A's CodingKeys as the refusal of the extension of A.CodingKeys says"),
+      "take it out, and write enum CodingKeys: String, CodingKey inside A, in place of any there, \(keysRule)\n",
+    ]
+  ),
+  (
+    "struct A { var URL: Int; enum CodingKeys: Swift.String, CodingKey { case URL = \"link\" } }",
+    ["is not an enum of String raw values", ownKeysFirst]
+  ),
+  (
+    "struct A { var URL: Int; typealias CodingKeys = Keys }\nenum Keys: String, CodingKey { case URL = \"link\" }",
+    [
+      "A's CodingKeys is not an enum of String raw values", ownKeysFirst,
+      "Keys is written enum Keys: String, CodingKey",
+    ]
+  ),
+  (
+    "struct A { var URL: Int\n#if DEBUG\n\(keys) { case URL = \"link\" }\n#endif\n}",
+    [ifFirst, "A has members under #if"]
+  ),
+  (
+    "struct A { var URL: Int; \(keys) {\n#if DEBUG\ncase URL = \"link\"\n#endif\n} }",
+    [ifFirst, "A's CodingKeys has members under #if"]
+  ),
+  (
+    "struct A { var URL: Int; \(keys) { case URL; var stringValue: String { \"link\" } } }",
+    ["a CodingKeys enum holds cases alone, \(keysRule)\n", ownKeysFirst]
+  ),
+  (
+    "struct A { var URL: Int; \(keys) { case URL }; \(keys) { case URL = \"link\" } }",
+    ["A declares CodingKeys here and at", ownKeysFirst]
+  ),
+  (
+    "struct A { var URL: Int; struct CodingKeys: CodingKey { var stringValue = \"link\" } }",
+    ["A's CodingKeys is not an enum of String raw values", ownKeysFirst]
+  ),
+  (
+    "struct A { var URL: Int }\nextension `A`.`CodingKeys` { var stringValue: String { \"link\" } }",
+    [
+      keysFirst("A's CodingKeys as the refusal of the extension of `A`.`CodingKeys` says"),
+      "inside A, in place of any there, \(keysRule)\n",
+    ]
+  ),
+]
+
+private let ofANumberedKey: [(schema: String, refusals: [String])] = [
+  (
+    "struct A { var a: Int; typealias CodingKeys = Keys }\nenum Keys: Int, CodingKey { case a = 1 }",
+    [
+      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, \(keysRuleOfNumbers)\n",
+      "Keys is written enum Keys: Int, CodingKey",
+    ]
+  ),
+  (
+    "struct A { var a: Int }\nextension A { enum CodingKeys: Int, CodingKey { case a = 1 } }",
+    [
+      "take it out, and write ⟦\(keys)⟧ inside A, in place of any there, \(keysRuleOfNumbers)\n"
+    ]
+  ),
+  (
+    "struct A { var a: Int; enum CodingKeys: Int, CodingKey { case a = 1 } }",
+    [
+      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, \(keysRuleOfNumbers)\n"
+    ]
+  ),
+]
+
 private let notReadWhole: [Told] =
-  [
-    (
-      "struct A { var URL: Int }\nextension A { \(keys) { case URL = \"link\" } }",
-      [
-        keysFirst,
-        "take it out, and write enum CodingKeys: String, CodingKey inside A, in place of any there, \(keysRule)\n",
-      ]
-    ),
-    (
-      "struct A { var URL: Int }\nextension `A` { \(keys) { case URL = \"link\" } }",
-      [keysFirst, "the extension of `A`"]
-    ),
-    (
-      "struct A { var URL: Int }\n#if DEBUG\nextension A { \(keys) { case URL = \"link\" } }\n#endif",
-      [keysFirst, "the code `#if DEBUG`"]
-    ),
-    (
-      "struct A { var URL: Int; \(keys) { case URL } }\nextension A.CodingKeys { var stringValue: String { \"link\" } }",
-      [
-        keysFirst,
-        "take it out, and write enum CodingKeys: String, CodingKey inside A, in place of any there, \(keysRule)\n",
-      ]
-    ),
-    (
-      "struct A { var URL: Int; enum CodingKeys: Swift.String, CodingKey { case URL = \"link\" } }",
-      ["is not an enum of String raw values", keysFirst]
-    ),
-    (
-      "struct A { var URL: Int; typealias CodingKeys = Keys }\nenum Keys: String, CodingKey { case URL = \"link\" }",
-      [
-        "A names its CodingKeys by a typealias", keysFirst,
-        "Keys is written enum Keys: String, CodingKey",
-      ]
-    ),
-    (
-      "struct A { var URL: Int\n#if DEBUG\n\(keys) { case URL = \"link\" }\n#endif\n}",
-      [ifFirst, "A has members under #if"]
-    ),
-    (
-      "struct A { var URL: Int; \(keys) {\n#if DEBUG\ncase URL = \"link\"\n#endif\n} }",
-      [ifFirst, "A's CodingKeys has members under #if"]
-    ),
-    (
-      "struct A { var URL: Int; \(keys) { case URL; var stringValue: String { \"link\" } } }",
-      ["a CodingKeys enum holds cases alone, \(keysRule)\n", keysFirst]
-    ),
-    (
-      "struct A { var URL: Int; \(keys) { case URL }; \(keys) { case URL = \"link\" } }",
-      ["A declares CodingKeys here and at", keysFirst]
-    ),
-    (
-      "struct A { var URL: Int; struct CodingKeys: CodingKey { var stringValue = \"link\" } }",
-      ["A's CodingKeys is not an enum of String raw values", keysFirst]
-    ),
-    (
-      "struct A { var URL: Int }\nextension `A`.`CodingKeys` { var stringValue: String { \"link\" } }",
-      [keysFirst, "inside A, in place of any there, \(keysRule)\n"]
-    ),
-  ].map { schema, refusals in
+  ofURLNotReadWhole.map { schema, refusals in
     Told(
       schema + holding("A"), refusals,
       "struct A { var URL: Int; \(keys) { case URL = \"link\" } }" + holding("A"),
       then: [ofURLInLink], wire: ["A: struct", "A.link: Int"])
   }
   // the key of a case with a number is its name
-  + [
-    (
-      "struct A { var a: Int; typealias CodingKeys = Keys }\nenum Keys: Int, CodingKey { case a = 1 }",
-      [
-        "A names its CodingKeys by a typealias; declare ⟦\(keys)⟧ in the struct, \(keysRule)\n",
-        "Keys is written enum Keys: Int, CodingKey",
-      ]
-    ),
-    (
-      "struct A { var a: Int }\nextension A { enum CodingKeys: Int, CodingKey { case a = 1 } }",
-      ["take it out, and write ⟦\(keys)⟧ inside A, in place of any there, \(keysRule)\n"]
-    ),
-    (
-      "struct A { var a: Int; enum CodingKeys: Int, CodingKey { case a = 1 } }",
-      ["A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, \(keysRule)\n"]
-    ),
-  ].map { schema, refusals in
+  + ofANumberedKey.map { schema, refusals in
     Told(
-      schema + holding("A"), refusals, "struct A { var a: Int; ⟦0⟧ { case a } }" + holding("A"),
+      schema + holding("A"), refusals, "struct A { var a: Int; ⟦0⟧ { ⟦1⟧ } }" + holding("A"),
       wire: ["A: struct", "A.a: Int"])
   } + [
     Told(
@@ -393,7 +411,7 @@ private let notReadWhole: [Told] =
       "enum put: Get { struct Output {} }\n#if DEBUG\nenum Put: SignedIn { struct Input {}; struct Output {} }\n#endif"
         + holding(),
       [
-        "begin its name with a capital letter A to Z; its name is its path, so the path changes with it\n",
+        "begin its name with a capital letter A to Z; no name is given here, as what another refusal says is not read may have it; its name is its path, so the path changes with it\n",
         "the code `#if DEBUG`",
       ],
       "enum put: Get { struct Output {} }\nenum Put: SignedIn { struct Input {}; struct Output {} }"
@@ -433,10 +451,39 @@ private let notReadWhole: [Told] =
     Told(
       "struct A { var a: Int; \(keys) { case a, `a$b` } }" + holding("A"),
       [
-        "has a case a$b, and A has no field a$b; if a field was renamed from it, write case <the field's new name> = \"a$b\" in its place, else take the case out\n"
+        "has a case a$b, and A has no field a$b; if a field was renamed from it, write case <the field's new name> = \"json_name\" in its place, else take the case out\n"
       ],
       "struct A { var a: Int; \(keys) { case a } }" + holding("A"),
       wire: ["A: struct", "A.a: Int"]),
+    // no schema can keep a JSON name of two lines
+    Told(
+      "struct A { var uRL: Int; \(keys) {\n  case URL = \"\"\"\n    one\n    two\n    \"\"\"\n} }"
+        + holding("A"),
+      [
+        "A.uRL has no case in A's CodingKeys",
+        "has a case URL, and A has no field URL; if a field was renamed from it, write ⟦case <the field's new name> = \"json_name\"⟧ in its place, else take the case out\n",
+      ],
+      "struct A { var uRL: Int; \(keys) { ⟦0⟧ } }" + holding("A"),
+      wire: ["A: struct"], added: ["A.json_name: Int"]),
+    // nor one whose text the raw value's own does not say, which stands there as it is written
+    Told(
+      "struct A { var uRL: Int; \(keys) { case URL = \"a\\u{41}\" } }" + holding("A"),
+      [
+        "A.uRL has no case in A's CodingKeys",
+        "has a case URL = \"a\\u{41}\", and A has no field URL; if a field was renamed from it, write ⟦case <the field's new name> = \"json_name\"⟧ in its place, else take the case out\n",
+      ],
+      "struct A { var uRL: Int; \(keys) { ⟦0⟧ } }" + holding("A"),
+      wire: ["A: struct"], added: ["A.json_name: Int"]),
+    // the cases of an enum wait for no CodingKeys, whatever file it stands in
+    Told(
+      "extension Kind { \(keys) { case Known } }\nenum Kind: String { case Known }"
+        + holding("Kind"),
+      [
+        "the extension of Kind is at the schema's top level, where nothing reads it",
+        "Kind.Known is no name of a constant in both languages; begin it with a small letter a to z, then ASCII letters, digits and _, and write its wire value beside it (⟦case name = \"Known\"⟧)",
+      ],
+      "enum Kind: String { ⟦0⟧ }" + holding("Kind"),
+      wire: ["Kind: String", "Kind.Known: known value"]),
     // a refusal is one line, and what it gives is Swift
     Told(
       "struct A { var uRL: Int; \(keys) {\n  case URL = \"\"\"\n    link\n    \"\"\"\n} }"
@@ -466,7 +513,7 @@ private let namesThatChange: [Told] = [
     "struct A { var `a$b`: Int; enum CodingKeys: CodingKey { case `a$b` } }" + holding("A"),
     [
       "A's CodingKeys is not an enum of String raw values",
-      "then letters, digits and _, but first write A's CodingKeys as another refusal says: generate then says how to write it and its JSON name\n",
+      "then letters, digits and _, but first write A's CodingKeys as its own refusal says: generate then says how to write it and its JSON name\n",
     ],
     "struct A { var `a$b`: Int; \(keys) { case `a$b` } }" + holding("A"),
     then: [
@@ -617,7 +664,7 @@ private let codingKeys: [Told] = [
   Told(
     "struct A { var name: Int; \(keys) { case name = \"json_name\"; func f() {} } }" + holding("A"),
     [
-      "holds cases alone, each case written case name, or ⟦case name = \"json_name\"⟧ where its JSON name now is another"
+      "holds cases alone, each case written case name, or ⟦case name = \"json_name\"⟧ where its stringValue is another string than its name; a case with"
     ],
     "struct A { var name: Int; \(keys) { ⟦0⟧ } }" + holding("A"),
     wire: ["A: struct", "A.json_name: Int"]),
@@ -1104,10 +1151,10 @@ private let methods: [Told] = [
   Told(
     "enum Kind: Int { case low = 1 }" + holding("Kind"),
     [
-      "a field's known values, ⟦enum Kind: String { case a, b }⟧, : String alone, or an enum of structs, enum Kind { case a(Struct), b(Other) }, which inherits nothing; a raw value that is a number becomes a string on the wire, and a field that is to stay a number is an Int or a Double\n"
+      "a field's known values, enum Kind: String { case a, b }, : String alone, or an enum of structs, enum Kind { case a(Struct), b(Other) }, which inherits nothing; a raw value that is a number becomes a string on the wire, ⟦case low = \"1\"⟧ for case low = 1, and a field that is to stay a number is an Int or a Double\n"
     ],
-    "⟦0⟧" + holding("Kind"), wire: [],
-    added: ["Kind: String", "Kind.a: known value", "Kind.b: known value"]),
+    "enum Kind: String { ⟦0⟧ }" + holding("Kind"),
+    wire: ["Kind: Int", "Kind.1: known value"], changed: ["Kind: Int": "Kind: String"]),
   Told(
     "enum Kind: Int { case low = 1 }" + holding("Kind"),
     ["and a field that is to stay a number is an ⟦Int⟧ or a Double\n"], holding("⟦0⟧"), wire: []),
@@ -1197,6 +1244,7 @@ struct RefusalTextTests {
   @Test(arguments: all)
   private func whatARefusalSaysToWriteIsTakenAndLeavesTheWireAsItWas(told: Told) throws {
     var ofChange: [String] = []
+    var ofNumbers: [String] = []
     for (schema, run) in zip(told.schemas, told.runs) {
       for text in run.texts.indices {
         try #require(run.followed.contains("⟦\(text)⟧"), "nothing in it is written by ⟦\(text)⟧")
@@ -1208,21 +1256,24 @@ struct RefusalTextTests {
         #expect("\(refusal)\n".contains(unmarked(words)), "\(refusal)")
       }
       ofChange += refused.filter { $0.contains(#/(key on the wire|path) changes with it/#) }
+      ofNumbers += refused.filter { $0.contains("a number becomes a string on the wire") }
     }
-    var names: [Substring] = []
+    var names: [String] = []
     for (line, new) in told.changed {
       #expect(
         told.wire.contains(line), "changed: has a line that is none of wire:; write it as there")
       let name = try #require(
         zip(line.split(separator: #/[.:]/#), new.split(separator: #/[.:]/#)).first { $0 != $1 }?.0,
-        "changed: gives \(line) for itself; take it out")
+        "changed: gives \(line) for itself; take it out"
+      )
+      .trimmingCharacters(in: .whitespaces)
       names.append(name)
       #expect(
-        ofChange.contains { $0.contains(name) },
-        "\(name) goes off the wire, and no refusal has that name and says that its key or its path changes; where the refusals give a way to keep it, follow that and take the line out of changed:, else the refusal's words in Sources/OneRPC/ have to say it"
+        (ofChange + ofNumbers).contains { hasWord(name, in: $0) },
+        "\(name) goes off the wire, and no refusal has that name and says that its key or its path changes, or a number; where the refusals give a way to keep it, follow that and take the line out of changed:, else the refusal's words in Sources/OneRPC/ have to say it"
       )
     }
-    let ofNoLine = ofChange.filter { refusal in !names.contains { refusal.contains($0) } }
+    let ofNoLine = ofChange.filter { refusal in !names.contains { hasWord($0, in: refusal) } }
     #expect(
       ofNoLine == [],
       "these say that the wire changes: write into changed: which line of wire: becomes which")
@@ -1237,6 +1288,13 @@ struct RefusalTextTests {
       of: "struct PUT { var a: Int }\nenum Put: SignedIn { struct Input {}; struct Output {} }"
         + holding("PUT"))
     #expect(wire == ["PUT: struct", "PUT.a: Int", "Put: SignedIn"])
+  }
+
+  @Test func aCodingKeysBetweenBackticksIsReadAsOneWithNone() throws {
+    let wire = try wire(
+      of: "struct A { var a: Int; enum `CodingKeys`: String, CodingKey { case a = \"link\" } }"
+        + holding("A"))
+    #expect(wire == ["A: struct", "A.link: Int"])
   }
 
   @Test func theValueARefusalOfAConfigSaysToWriteIsTaken() throws {
@@ -1355,6 +1413,7 @@ struct RefusalTextTests {
 /// The word release that one of them gives is of the generate program's command line.
 private let givesNoText: Set<String> = [
   ", but first write …: generate then says how to write it and its …",
+  "; no name is given here, as what another refusal says is not read may have it",
   "a method is named …; its function would be …, which …, so give it another name…",
   "a method is named …; write it in ASCII letters, digits and _…",
   "has the wire value \"…\", which …; take the case out…",
@@ -1414,6 +1473,16 @@ private let givesNoText: Set<String> = [
   ", a list of times, which the apps cannot read; write a list of a schema struct that holds the Date",
   ", a method or a method's own Input or Output, which no field holds; declare what two methods hold as a schema struct at the top level",
 ]
+
+/// Whether a name stands in a refusal by itself: put stands in Output, which is another.
+private func hasWord(_ name: String, in refusal: String) -> Bool {
+  let isOfName = { (character: Character?) in
+    character.map { $0.isLetter || $0.isNumber || $0 == "_" } == true
+  }
+  return refusal.ranges(of: name).contains {
+    !isOfName(refusal[..<$0.lowerBound].last) && !isOfName(refusal[$0.upperBound...].first)
+  }
+}
 
 /// The text of each string literal, in the parts its interpolations leave.
 private func literals(in node: Syntax) -> [[String]] {

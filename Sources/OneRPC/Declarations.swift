@@ -309,9 +309,11 @@ struct Declarations {
   /// The methods, structs and enums that are not read whole, by their names with no backticks ("Put", "Put.Input"), each
   /// with what to write first, as a refusal says it: what is not read may hold a name, or what a name is on the wire.
   private var toWriteFirst: [String: String] = [:]
+  /// The same of each whose CodingKeys alone is not read whole. An extension's owner may turn out a method or an enum.
+  private var keysToWriteFirst: [String: String] = [:]
   /// The same of every declaration, where a file cannot be read: it may hold the CodingKeys of a struct of another file.
   fileprivate var toWriteBeforeAny: String?
-  /// Each extension, with the declaration whose CodingKeys it holds or extends, until every file is read.
+  /// Each extension, with the declaration whose CodingKeys it holds or extends.
   fileprivate var extensions: [(ofKeysOf: String?, fault: String, place: SchemaPlace)] = []
 
   fileprivate mutating func refuse(_ name: Unread.Name, could: Set<Unread.Could>, by fault: Fault) {
@@ -333,34 +335,45 @@ struct Declarations {
     }
   }
 
-  fileprivate mutating func leaveKeysUnread(of name: String) {
+  /// toWrite is what to write first, as a refusal says it.
+  fileprivate mutating func leaveKeysUnread(of name: String, toWrite: String) {
     let name = withoutBackticks(name)
-    toWriteFirst[name] = toWriteFirst[name] ?? "\(name)'s CodingKeys as another refusal says"
+    keysToWriteFirst[name] = keysToWriteFirst[name] ?? toWrite
   }
 
-  /// Those of each extension in a file, one under #if too.
-  fileprivate mutating func leaveKeysUnread(ofExtensionsIn node: Syntax) {
+  /// Those of each extension in a file, one under #if too, whose own refusal names no extension.
+  fileprivate mutating func leaveKeysUnread(ofExtensionsIn node: Syntax, isUnderIf: Bool = false) {
     if let found = node.as(ExtensionDeclSyntax.self), let owner = ownerOfKeys(in: found) {
-      leaveKeysUnread(of: owner)
+      let extended = "the extension of \(found.extendedType.trimmedDescription)"
+      leaveKeysUnread(
+        of: owner,
+        toWrite: isUnderIf
+          ? "\(extended) with no #if"
+          : "\(owner)'s CodingKeys as the refusal of \(extended) says")
     }
     for child in node.children(viewMode: .sourceAccurate) {
-      leaveKeysUnread(ofExtensionsIn: child)
+      leaveKeysUnread(
+        ofExtensionsIn: child, isUnderIf: isUnderIf || node.is(IfConfigDeclSyntax.self))
     }
   }
 
-  /// Tells of the extensions once every file is read, as a method or an enum, which has no CodingKeys, may stand in
-  /// another file.
-  mutating func refuseExtensions() {
-    let withNone =
-      methods.map(\.name)
-      + structs.compactMap { if case .structure = $0.kind { nil } else { "\($0.name)" } }
-    for (owner, fault, place) in extensions {
+  /// Whether it is a method or an enum, whose cases and names no CodingKeys changes.
+  private func hasNoCodingKeys(_ name: String) -> Bool {
+    methods.contains { withoutBackticks($0.name) == name }
+      || structs.contains {
+        if case .structure = $0.kind { false } else { withoutBackticks("\($0.name)") == name }
+      }
+  }
+
+  /// Of every file's extensions, as what one extends may stand in another file.
+  var extensionFaults: [Fault] {
+    extensions.map { owner, fault, place in
       let toWrite = owner.flatMap {
-        withNone.contains($0)
+        hasNoCodingKeys($0)
           ? nil
           : ", and write enum CodingKeys: String, CodingKey inside \($0), in place of any there, \(keysRule)"
       }
-      faults.append(Fault(fault + (toWrite ?? ""), at: place))
+      return Fault(fault + (toWrite ?? ""), at: place)
     }
   }
 
@@ -370,6 +383,7 @@ struct Declarations {
     faults += other.faults
     unread += other.unread
     toWriteFirst.merge(other.toWriteFirst) { first, _ in first }
+    keysToWriteFirst.merge(other.keysToWriteFirst) { first, _ in first }
     toWriteBeforeAny = toWriteBeforeAny ?? other.toWriteBeforeAny
     extensions += other.extensions
   }
@@ -408,7 +422,9 @@ struct Declarations {
   /// What a refusal of a name in the declaration of this name says to write before a new one is given; nil of one that is
   /// read whole.
   func whatToWriteFirst(in name: String) -> String? {
-    toWriteFirst[withoutBackticks(name)] ?? toWriteBeforeAny
+    let name = withoutBackticks(name)
+    let ofKeys = keysToWriteFirst[name].flatMap { hasNoCodingKeys(name) ? nil : $0 }
+    return toWriteFirst[name] ?? ofKeys ?? toWriteBeforeAny
   }
 }
 
@@ -459,9 +475,9 @@ private func ownerOfKeys(in node: ExtensionDeclSyntax) -> String? {
   return codingKeys(in: Syntax(node)).isEmpty ? nil : extended
 }
 
-/// How the cases of a CodingKeys are written. An enum of numbers has each case's name for its key.
+/// How the cases of a CodingKeys are written.
 private let keysRule =
-  "each case written case name, or case name = \"json_name\" where its JSON name now is another: the string its stringValue gives, which of a case with a number is the case's name"
+  "each case written case name, or case name = \"json_name\" where its stringValue is another string than its name; a case with a number, case a = 1, is written case a, as its JSON name is a"
 
 /// The name of a field or a case as the schema writes it: between backticks where Swift reserves it.
 func writtenName(_ name: String) -> String {
@@ -646,7 +662,7 @@ private struct Reader {
         $0.decl.is(EnumCaseDeclSyntax.self)
       } == true
     if !keys.isEmpty, !areReadWhole {
-      found.leaveKeysUnread(of: "\(name)")
+      found.leaveKeysUnread(of: "\(name)", toWrite: "\(name)'s CodingKeys as its own refusal says")
     }
     return declared
   }
@@ -660,7 +676,9 @@ private struct Reader {
     if let node = member.as(StructDeclSyntax.self) {
       (name, inherited) = (node.name.text, self.inherited(node.inheritanceClause))
       keyword = node.structKeyword
-    } else if let node = member.as(EnumDeclSyntax.self), node.name.text != "CodingKeys" {
+    } else if let node = member.as(EnumDeclSyntax.self),
+      withoutBackticks(node.name.text) != "CodingKeys"
+    {
       (name, inherited) = (node.name.text, self.inherited(node.inheritanceClause))
       keyword = node.enumKeyword
     } else {
@@ -736,9 +754,14 @@ private struct Reader {
             rule: "an enum of structs holds cases alone, each written case name(Struct)"
           ) { .choice($0) })
       } else {
+        // the type of the raw values is the first that Swift reads
+        let ofNumbers =
+          ["String", "CodingKey", nil].contains(inherited.first)
+          ? ""
+          : "; a raw value that is a number becomes a string on the wire, case low = \"1\" for case low = 1, and a field that is to stay a number is an Int or a Double"
         refuse(
           whole: name, could: firstHolding(node) == nil ? [] : [.holdFields],
-          "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), a field's known values, \(knownValuesWritten(for: name)), : String alone, or an enum of structs, \(choiceWritten(for: name)), which inherits nothing; a raw value that is a number becomes a string on the wire, and a field that is to stay a number is an Int or a Double",
+          "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), a field's known values, \(knownValuesWritten(for: name)), : String alone, or an enum of structs, \(choiceWritten(for: name)), which inherits nothing\(ofNumbers)",
           at: place)
         for member in members {
           refuseNested(member, inside: .shared(name))
@@ -832,10 +855,6 @@ private struct Reader {
     let name = declared.name
     if let variable = member.as(VariableDeclSyntax.self) {
       read(variable, into: &declared)
-    } else if let alias = member.as(TypeAliasDeclSyntax.self), alias.name.text == "CodingKeys" {
-      fault(
-        "\(name) names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct, \(keysRule)",
-        at: member)
     } else if codingKeys(in: Syntax(member)) == [Syntax(member)] {
       if let first = keysPlace {
         fault(
