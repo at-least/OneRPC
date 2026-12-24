@@ -6,11 +6,11 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
 
 - README.md says nothing of how OneRPC is built or tested, and this file nothing of how it is used. What a test or a
   step of the gate checks is said by its name and by its `why` in `one-gate.json`, in no document.
-- Each Swift, Kotlin and TypeScript block of README.md is compiled as it stands there. A Swift block whose first line is
-  `// <path>.swift` is that file of a consumer's package, which the step `readme` makes, and `consumerFiles` in
-  `checks/Sources/readme-package/ConsumerFiles.swift` finds the manifest and the commands. Any other block of the three
-  stands in one of the files that `filesOfBlocks` in `Tests/OneRPCTests/ReadmeTests.swift` names, where what it takes from
-  an app or a server is declared around it.
+- Each Swift, Kotlin and TypeScript block of README.md is compiled as it stands there, but those of `Schema/v1/`, which
+  `generate` reads and no compiler does. A Swift block whose first line is `// <path>.swift` is that file of a consumer's
+  package, which the step `readme` makes, and `consumerFiles` in `checks/Sources/readme-package/ConsumerFiles.swift` finds
+  the manifest and the commands. Any other block of the three stands in one of the files that `filesOfBlocks` in
+  `Tests/OneRPCTests/ReadmeTests.swift` names, where what it takes from an app or a server is declared around it.
 
 ## Where things are
 

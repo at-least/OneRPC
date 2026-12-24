@@ -30,8 +30,10 @@ private func text(of file: String) throws -> String {
   try String(contentsOf: root.appending(path: file), encoding: .utf8)
 }
 
-/// What a fence of README.md may name. A test below holds that each block of swift, kotlin and ts is compiled. The gate's
-/// step readme runs the sh block that generates, and looks at no other of sh. What is no code is text.
+/// What a fence of README.md may name. A test below holds that each block of swift, kotlin and ts stands in a file that is
+/// compiled, or is a file of the package that the gate's step readme makes: there `generate` reads those of Schema/v1/, which
+/// no compiler does, and the others are compiled. That step runs the sh block that generates, and looks at no other of sh.
+/// What is no code is text.
 private let languages = ["swift", "kotlin", "ts", "sh", "text"]
 
 /// The lines between two fences of README.md.
@@ -42,9 +44,9 @@ private struct Block {
   let line: Int
   let lines: [Substring]
 
-  /// Whether it is a file of the package that the gate's step readme builds and runs: one of the schema, of the generate
-  /// program's or of its test's by its first line, or the manifest by its second. A path that no target of the manifest
-  /// has would be written there and compiled by nobody.
+  /// Whether it is a file of the package that the gate's step readme makes: one of the schema, which `generate` reads there
+  /// and no compiler does, one of the generate program's or of its test's, which are compiled, each by its first line, or
+  /// the manifest by its second. A path that is in no target's folder would be written there and looked at by nobody.
   var isFileOfTheConsumers: Bool {
     lines.first?.contains(
       /^\/\/ (?:Schema\/v1|Sources\/generate|Tests\/GenerateTests)\/[A-Za-z0-9]+\.swift$/) == true
