@@ -9,13 +9,13 @@ private func structures(in source: String) throws(Refusal) -> [Structure] {
     "enum Probe: SignedOut { struct Input { var a: A }; struct Output {} }\nstruct ProbeError: Error { var code: String }"
   return try schema(
     declarations(sources: [(file, source), ("Schema/Probe.swift", probe)], notUTF8: []),
-    schemaFolder: "Schema/", released: []
+    schemaFolder: "Schema/", released: nil
   ).shared.filter { $0.name != .shared("ProbeError") }
 }
 
 private func schema(_ source: String) throws(Refusal) -> Schema {
   try schema(
-    declarations(sources: [(file, source)], notUTF8: []), schemaFolder: "Schema/", released: [])
+    declarations(sources: [(file, source)], notUTF8: []), schemaFolder: "Schema/", released: nil)
 }
 
 private let errorBody = "struct E: Error { var code: String }"

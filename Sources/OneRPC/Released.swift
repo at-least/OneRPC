@@ -160,6 +160,35 @@ struct Released {
   /// Each method, struct and enum by its name, and what each holds, a case as Login.google.
   var names: Set<String> { Set(lines.map(\.name)) }
 
+  /// A released method, struct or enum that the schema declares no more.
+  struct Undeclared {
+    let name: String
+    let kind: Named
+    /// Whether Kotlin's file had a class of its name: of a method with a field alone, which has a line of its own here.
+    let hasAClass: Bool
+    fileprivate let type: String
+  }
+
+  /// One written between backticks that Swift needs none of is declared, and has a refusal of its own. One that may stand
+  /// in what is not read is among these.
+  func undeclared(in read: Declarations) -> [Undeclared] {
+    let declared = read.namesWithoutBackticks
+    let withMembers = Set(lines.filter { !$0.isOwn }.map(\.owner))
+    return lines.filter { $0.isOwn && !declared.contains($0.name) }.map { line in
+      let kind: Named =
+        if Marker(rawValue: line.type) != nil {
+          .method
+        } else if line.type == enumOfStructs || line.type == "String" {
+          .anEnum
+        } else {
+          .structure
+        }
+      return Undeclared(
+        name: line.name, kind: kind,
+        hasAClass: kind != .method || withMembers.contains(line.name), type: line.type)
+    }
+  }
+
   /// What the schema changed of what is released. A method, a document, a struct or an enum the record does not name is
   /// new, and no installed app calls or holds it; an app keeps a known value added later as one it does not know, and
   /// never meets a case added to an enum it only sends.
@@ -224,10 +253,7 @@ struct Released {
   /// leaves behind (a struct no method reaches) is told these too. A refused declaration has its own fault and is not
   /// gone.
   func gone(from read: Declarations) -> [Fault] {
-    let places = places(in: read)
-    return lines.filter {
-      $0.isOwn && places.holders[$0.name] == nil && read.lacks(.structure($0.name))
-    }.map {
+    undeclared(in: read).filter { read.lacks(.structure($0.name)) }.map {
       Fault("\($0.name) is gone and is released as \($0.type) (\(file)); put it back")
     }
   }

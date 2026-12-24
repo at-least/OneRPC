@@ -1369,10 +1369,10 @@ struct GenerateTests {
       "A.swift": "enum PutNote: SignedIn \(heldTypes)\nenum ListShelves: SignedOut \(heldTypes)"
     ]
     var config = withKotlin()
-    let paths = try generate(config, schema: schema)
-    #expect(paths.keys.sorted() == [apiFile, kotlinFile])
+    var files = try generate(config, schema: schema)
+    #expect(files.keys.sorted() == [apiFile, kotlinFile])
     config.server = Server(sourceRoot: "Sources/")
-    let files = try generate(config, schema: schema)
+    files = try generate(config, schema: schema)
     #expect(files.keys.sorted() == [apiFile, serverFile, kotlinFile])
     let server = try #require(files[serverFile])
     #expect(server.contains("\npublic import App\n"), "the server's file is\n\(server)")

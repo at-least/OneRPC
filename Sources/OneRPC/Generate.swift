@@ -271,7 +271,7 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> (schema: Schema, r
   let read = declarations(sources: files, notUTF8: notUTF8)
   let found: Schema
   do throws(Refusal) {
-    found = try schema(read, schemaFolder: folder, released: released?.names ?? [])
+    found = try schema(read, schemaFolder: folder, released: released)
   } catch {
     throw Refusal(error, after: released?.gone(from: read) ?? [])
   }

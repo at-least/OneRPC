@@ -2,6 +2,7 @@ package app.api
 
 import app.readme.StoredNote
 import app.readme.StoredNotes
+import java.io.File
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -1215,5 +1216,21 @@ class ApiClientTest {
                 }
             assertEquals(body, place, thrown.why.place)
         }
+    }
+
+    /**
+     * A Mac's usual file system holds two such files as one, and a class would be lost with no
+     * word: the compiler has to tell the classes of keep's and kEEP's functions apart.
+     */
+    @Test
+    fun noTwoClassFilesHaveNamesThatDifferInCapitalsAlone() {
+        val folder = File(Note::class.java.protectionDomain.codeSource.location.toURI())
+        val files = folder.walk().filter(File::isFile).map { it.relativeTo(folder).path }.toList()
+        val functions = files.filter { "generatedkt\$keep\$" in it.lowercase() }
+        assertEquals("$functions", 4, functions.size)
+        assertEquals(
+            emptyList<List<String>>(),
+            files.groupBy(String::lowercase).values.filter { it.size > 1 },
+        )
     }
 }

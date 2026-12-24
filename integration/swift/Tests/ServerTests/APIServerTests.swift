@@ -130,6 +130,7 @@ private struct SignedIn: OneRPCSignedInHandler {
   }
 
   func keep(as identity: String) async throws(Failure) {}
+  func kEEP(as identity: String) async throws(Failure) {}
 
   func pOST(_ input: API.POST.Input, as identity: String) async throws(Failure) -> API.POST.Output {
     API.POST.Output(got: [input.get])
@@ -272,6 +273,7 @@ struct APIServerTests {
     try await client.is(API.Is.Input(default: "d", val: "v", class: "c"))
     try await client.dropNote(API.DropNote.Input(id: "n1"))
     try await client.keep()
+    try await client.kEEP()
     let get = API.GET(path: "notes")
     #expect(try await client.pOST(API.POST.Input(get: get)).got == [get])
     #expect(

@@ -393,6 +393,11 @@ struct Declarations {
     return structs.filter { names.insert($0.name).inserted }
   }
 
+  /// Of each method, struct and enum.
+  var namesWithoutBackticks: Set<String> {
+    Set((methods.map(\.name) + structs.map(\.name.own)).map(withoutBackticks))
+  }
+
   enum Sought {
     case method
     case errorBody

@@ -1760,6 +1760,10 @@ export class OneRPCSignedInClient {
     return client.post(this.#send, "Keep", undefined, write.nothing, read.nothing);
   }
 
+  async kEEP(): Promise<void> {
+    return client.post(this.#send, "KEEP", undefined, write.nothing, read.nothing);
+  }
+
   async pOST(input: POST.Input): Promise<POST.Output> {
     return client.post(this.#send, "POST", input, POST$Input$write, POST$Output$read);
   }

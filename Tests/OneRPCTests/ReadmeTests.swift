@@ -89,7 +89,7 @@ func readmeAPI() throws -> [String: String] {
   }
   let schema = try schema(
     declarations(sources: sources.sorted { $0.file < $1.file }, notUTF8: []), schemaFolder: folder,
-    released: [])
+    released: nil)
   let origin = "README.md's blocks of \(folder)"
   return [
     readmeKotlinAPIFile: kotlinText(

@@ -193,8 +193,8 @@ func declarations(sources: [(file: String, text: String)], notUTF8: [String]) ->
   return read
 }
 
-/// released has the names of what is released, Released.names.
-func schema(_ read: Declarations, schemaFolder: String, released: Set<String>) throws(Refusal)
+/// released is the record of what is released, nil where nothing is.
+func schema(_ read: Declarations, schemaFolder: String, released: Released?) throws(Refusal)
   -> Schema
 {
   var walk = Walk(read, released: released)
@@ -365,6 +365,11 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   }
 }
 
+/// A to Z.
+private func beginsWithACapitalLetter(_ name: String) -> Bool {
+  name.first.map { $0.isASCII && $0.isUppercase } == true
+}
+
 /// The first of name, name2, name3, … that is free, to write in a refusal.
 private func freeName(_ name: String = "name", isTaken: (String) -> Bool) -> String {
   isTaken(name) ? (2...).lazy.map { "\(name)\($0)" }.first { !isTaken($0) } ?? name : name
@@ -459,7 +464,7 @@ private func cannotStandBetweenQuotes(_ text: String) -> Bool {
   text.unicodeScalars.contains { "\"$\t".unicodeScalars.contains($0) }
 }
 
-private enum Named {
+enum Named {
   case method
   case structure
   case anEnum
@@ -538,15 +543,18 @@ private func cycles(in structures: [Structure], choices: [Choice]) -> [[StructNa
   return found
 }
 
-private let kotlinFileClass = "Api_generatedKt"
-
 private struct Walk {
   let read: Declarations
+  /// Released.names.
   let released: Set<String>
+  /// What is released and declared no more. Released.gone says to put back each that no part left unread may declare.
+  private let undeclared: [Released.Undeclared]
+  /// Of each method, struct and enum, with no backticks, as a refusal says to write it.
+  private let namesDeclared: Set<String>
   var declared: [StructName: StructDeclaration]
   let methodNames: Set<String>
   /// The names that a refusal gives to no struct it says to declare, as nameOnAMac has them: each that is declared or
-  /// that a field or a case names as its type, and each given before.
+  /// that a field or a case names as its type, what is released, and each given before.
   private var namesTaken: Set<String>
   var seen: Set<StructName> = []
   var found: [Structure] = []
@@ -554,38 +562,60 @@ private struct Walk {
   var choices: [Choice] = []
   var faults: [Fault] = []
 
-  init(_ read: Declarations, released: Set<String>) {
+  init(_ read: Declarations, released: Released?) {
     self.read = read
-    self.released = released
+    self.released = released?.names ?? []
+    undeclared = released?.undeclared(in: read) ?? []
+    namesDeclared = read.namesWithoutBackticks
     declared = Dictionary(read.firsts.map { ($0.name, $0) }) { first, _ in first }
     methodNames = Set(read.methods.map(\.name))
     let parts = read.methods.flatMap { [$0.input, $0.output].compactMap(\.self) }
     let names = (read.structs + parts).flatMap { [$0.name.own] + $0.typesHeld.flatMap(\.names) }
-    namesTaken = Set((methodNames + names.map(withoutBackticks)).map(nameOnAMac))
+    namesTaken = Set(
+      (namesDeclared + names.map(withoutBackticks) + undeclared.map(\.name)).map(nameOnAMac))
   }
 
   mutating func refuse(_ text: String, at place: SchemaPlace) {
     faults.append(Fault(text, at: place))
   }
 
+  /// A class that Kotlin's compiler names by its own name alone.
+  private struct OwnClass {
+    let name: String
+    /// nil of the class that the file's functions stand in.
+    let declaration: (kind: Named, place: SchemaPlace)?
+  }
+
+  /// Each such class of the file: its functions' own, and that of each type and of each method with a field. A method
+  /// with none has the class of its function alone, and those of two functions that differ in capitals alone the compiler
+  /// tells apart by a number, keep$1 and kEEP$2, which integration/kotlin's tests hold.
+  private var ownClasses: [OwnClass] {
+    [OwnClass(name: "Api_generatedKt", declaration: nil)]
+      + read.methods.filter(\.hasAClass).map {
+        OwnClass(name: $0.name, declaration: (.method, $0.place))
+      }
+      + read.firsts.map { OwnClass(name: $0.name.own, declaration: ($0.named, $0.place)) }
+  }
+
   /// Kotlin's compiler writes each class into a file by its name, and says nothing of one that a Mac puts in another's
   /// place. What is released comes first and is not refused, as it can be renamed no more, and Kotlin is built on Linux
-  /// too; then the methods, as a method's path has its name. A method with no field has the class of its function alone,
-  /// and those of two functions that differ in capitals alone the compiler tells apart by a number, ping$1 and pING$2.
+  /// too; then the methods, as a method's path has its name.
   mutating func refuseOneClassOfTwo() {
-    let all: [(name: String, kind: Named, place: SchemaPlace)] =
-      read.methods.filter(\.hasAClass).map { ($0.name, .method, $0.place) }
-      + read.firsts.map { ($0.name.own, $0.named, $0.place) }
-    var found = [
-      nameOnAMac(kotlinFileClass): "\(kotlinFileClass), the class of the Kotlin file's functions"
-    ]
+    var found: [String: String] = [:]
     // two of one name have a refusal of their own
     var names: Set<String> = []
-    for (name, kind, place)
-      in all.filter({ released.contains($0.name) }) + all.filter({ !released.contains($0.name) })
-    where nameFault(of: name, kind) == nil && names.insert(name).inserted {
+    let stays = { [released] (one: OwnClass) in
+      one.declaration == nil || released.contains(one.name)
+    }
+    for one in ownClasses.filter(stays) + ownClasses.filter({ !stays($0) }) {
+      let name = one.name
+      guard let (kind, place) = one.declaration else {
+        found[nameOnAMac(name)] = "\(name), the class of the Kotlin file's functions"
+        continue
+      }
+      guard nameFault(of: name, kind) == nil, names.insert(name).inserted else { continue }
       if let other = found[nameOnAMac(name)] {
-        if !released.contains(name) {
+        if !stays(one) {
           refuse(
             "\(kind.words) is named \(name), \(differsInCapitalsAlone(from: other))\(kind.changes)",
             at: place)
@@ -596,16 +626,43 @@ private struct Walk {
     }
   }
 
-  /// The type or the method that a new name is refused beside, as refuseOneClassOfTwo does; own is the name it is given
-  /// in place of. nil where the name is released itself, which is not refused, and for a method with no field.
-  private func twin(of name: String, _ kind: Named, inPlaceOf own: String) -> String? {
+  /// What a new name is refused beside, as refuseOneClassOfTwo does, now or once what is released is put back; own is the
+  /// name it is given in place of. Each is by its name with no backticks, as it is told to be written. None where the name
+  /// is released itself, which is not refused, and for a method with no field.
+  private func twins(of name: String, _ kind: Named, inPlaceOf own: String) -> [String] {
     guard !released.contains(name),
-      kind != .method || read.methods.contains(where: { $0.name == own && $0.hasAClass })
-    else { return nil }
+      kind != .method
+        || read.methods.contains(where: { withoutBackticks($0.name) == own && $0.hasAClass })
+    else { return [] }
     return
-      ([kotlinFileClass] + read.firsts.map(\.name.own)
-      + read.methods.filter(\.hasAClass).map(\.name))
-      .first { $0 != name && $0 != own && nameOnAMac($0) == nameOnAMac(name) }
+      (ownClasses.map { withoutBackticks($0.name) } + undeclared.filter(\.hasAClass).map(\.name))
+      .filter { $0 != name && $0 != own && nameOnAMac($0) == nameOnAMac(name) }
+  }
+
+  /// The released name to put back in the place of a declaration's own, which is given here with no backticks: one of its
+  /// kind that differs from it in capitals alone and is declared no more. Several declarations may be like it, and one alone
+  /// is given it: the one that a capital first letter makes it of, else the first. One that keeps its name takes it from
+  /// none.
+  private func releasedName(inPlaceOf name: String, _ kind: Named) -> String? {
+    let declared: [(name: String, kind: Named)] =
+      read.methods.map { ($0.name, .method) } + read.firsts.map { ($0.name.own, $0.named) }
+    let renamed = declared.filter {
+      $0.kind == kind && nameOnAMac(withoutBackticks($0.name)) == nameOnAMac(name)
+        && !released.contains($0.name) && !beginsWithACapitalLetter($0.name)
+    }.map { withoutBackticks($0.name) }
+    return releasedNames(like: name, among: [kind]).first { back in
+      (renamed.first { uppercasingFirst($0) == back } ?? renamed.first) == name
+    }
+  }
+
+  /// The names of what is released, of these kinds, and to be put back, that differ from this one in capitals alone; none
+  /// where this one is released itself.
+  private func releasedNames(like name: String, among kinds: Set<Named>) -> [String] {
+    guard !released.contains(name) else { return [] }
+    return undeclared.filter {
+      kinds.contains($0.kind) && nameOnAMac($0.name) == nameOnAMac(name)
+        && read.lacks(.structure($0.name))
+    }.map(\.name)
   }
 
   private func differsInCapitalsAlone(from other: String) -> String {
@@ -625,8 +682,8 @@ private struct Walk {
       "\(kind.words) is named \(name); the generated files' own names begin with OneRPC, so begin its name with another word\(kind.changes)"
     } else if takenNames.contains(name) {
       "\(kind.words) is named \(name), a name the generated files use; give it another name\(kind.changes)"
-    } else if name.first.map({ $0.isASCII && $0.isUppercase }) != true {
-      "\(kind.words) is named \(name); begin its name with a capital letter A to Z\(capitalExample(of: name, kind))\(kind.changes)"
+    } else if !beginsWithACapitalLetter(name) {
+      "\(kind.words) is named \(name); begin its name with a capital letter A to Z\(releasedName(inPlaceOf: name, kind).map { ", \($0), as it is released" } ?? capitalExample(of: name, kind) + kind.changes)"
     } else if kind == .method,
       !name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") })
     {
@@ -660,8 +717,18 @@ private struct Walk {
       return
         "\(kind.words) is named `\(name)`, a word Swift reserves; give it another name\(kind.changes)"
     }
-    return nameFault(of: name, kind)
-      ?? "\(kind.words) is named `\(name)`, and \(name) is no word Swift reserves; write it with no backticks, \(name), wherever the schema names it"
+    if let fault = nameFault(of: name, kind) { return fault }
+    let back = releasedName(inPlaceOf: name, kind)
+    // one with a small first letter is given another name, and this one keeps its own
+    if back == nil,
+      let other = twins(of: name, kind, inPlaceOf: name).first(where: beginsWithACapitalLetter)
+    {
+      return
+        "\(kind.words) is named `\(name)`, and \(name) is no word Swift reserves and differs from \(other) in capitals alone; give it another name, with no backticks\(kind.changes)"
+    }
+    let toWrite = back.map { "\($0), as it is released" } ?? name
+    return
+      "\(kind.words) is named `\(name)`, and \(name) is no word Swift reserves; write it with no backticks, \(toWrite), wherever the schema names it"
   }
 
   /// The name with a capital letter where it is free, as a name a refusal gives is written as it is, and why none is given
@@ -674,13 +741,13 @@ private struct Walk {
         ? ", then ASCII letters, digits and _" : ", then letters, digits and _"
     }
     let capital = uppercasingFirst(name)
-    guard capital.first.map({ $0.isASCII && $0.isUppercase }) == true else { return "" }
-    if nameFault(of: capital, kind) != nil || declared[.shared(capital)] != nil
-      || methodNames.contains(capital)
+    guard beginsWithACapitalLetter(capital) else { return "" }
+    if nameFault(of: capital, kind) != nil || namesDeclared.contains(capital)
+      || undeclared.contains(where: { $0.name == capital })
     {
       return ", and not \(capital), which is taken"
     }
-    if let other = twin(of: capital, kind, inPlaceOf: name) {
+    if let other = twins(of: capital, kind, inPlaceOf: name).first {
       return ", and not \(capital), which differs from \(other) in capitals alone"
     }
     return read.lacks(.structure(capital))
@@ -916,7 +983,7 @@ private struct Walk {
         if !releasedCases.contains(name) {
           if let other = classes[nameOnAMac(name)] {
             throw Wrong(
-              text: "is a case \(differsInCapitalsAlone(from: other))\(changes(ofCase: name))")
+              text: "is a case \(differsInCapitalsAlone(from: other))\(caseChanges)")
           }
           classes[nameOnAMac(name)] = name
         }
@@ -932,12 +999,11 @@ private struct Walk {
     return found
   }
 
-  private func changes(ofCase name: String) -> String {
-    "; its name is its JSON key, so the key on the wire changes with it, and no schema can keep \"\(name)\""
-  }
+  private let caseChanges =
+    "; its name is its JSON key, so the key on the wire changes with it"
 
   private func choiceName(of written: EnumCase) throws(Wrong) -> String {
-    let changes = changes(ofCase: written.name)
+    let changes = "\(caseChanges), and no schema can keep \"\(written.name)\""
     guard isConstantName(written.name) else {
       throw Wrong(
         text:
@@ -1000,7 +1066,7 @@ private struct Walk {
     if read.lacks(.structure(type)) {
       var (toDeclare, holding) = (type, "")
       if nameFault(of: type, .structure) != nil
-        || twin(of: type, .structure, inPlaceOf: type) != nil
+        || !twins(of: type, .structure, inPlaceOf: type).isEmpty
       {
         toDeclare = freeName("Name") {
           namesTaken.contains(nameOnAMac($0)) || !read.lacks(.structure($0))
@@ -1008,24 +1074,41 @@ private struct Walk {
         namesTaken.insert(nameOnAMac(toDeclare))
         holding = ", by a name of its own, and hold it, case \(own)(\(toDeclare))"
       }
-      // the likelier slip, a declared struct written in other capitals, unless a release's record holds the case's own
-      let nearly = read.firsts.filter {
-        $0.named == .structure && nameOnAMac($0.name.own) == nameOnAMac(type)
-      }
-      let free = nearly.first { nameFault(of: $0.name.own, .structure) == nil }
-      var another = ""
-      if let found = free ?? nearly.first, !released.contains(type) {
-        let held = free == nil ? "by its new name" : "case \(own)(\(found.name))"
-        another = "hold \(found.name), declared at \(found.place), \(held), or "
-        // the case is to hold it, so no refusal says to take it out
-        visit(found)
-      }
+      let another = toHoldInstead(of: type, among: [.structure]) { "case \(own)(\($0))" }
       throw Wrong(
         text:
-          "holds \(type), and no schema struct \(type) is declared; \(another)declare struct \(toDeclare) { var field: Type }\(holding)"
+          "holds \(type), and no schema struct \(type) is declared; \(another.map { "\($0), or " } ?? "")declare struct \(toDeclare) { var field: Type }\(holding)"
       )
     }
     return nil
+  }
+
+  /// What to hold in place of a type that nothing declares, in the words of a refusal: what differs from it in capitals
+  /// alone, the likelier slip, of these kinds, written as toHold says of its name. What is released and to be put back goes
+  /// before what is declared. nil where there is none, and where the type is released itself, as another refusal says to put
+  /// it back.
+  private mutating func toHoldInstead(
+    of type: String, among kinds: Set<Named>, toHold: (String) -> String
+  ) -> String? {
+    let type = withoutBackticks(type)
+    guard !released.contains(type) else { return nil }
+    let nearly = read.firsts.filter {
+      kinds.contains($0.named) && nameOnAMac(withoutBackticks($0.name.own)) == nameOnAMac(type)
+    }
+    if let back = releasedNames(like: type, among: kinds).first {
+      // what is told to take that name is held by it, so no refusal says to take it out
+      for found in nearly
+      where releasedName(inPlaceOf: withoutBackticks(found.name.own), found.named) == back {
+        visit(found)
+      }
+      return "hold \(back), as it is released, \(toHold(back))"
+    }
+    let free = nearly.first { nameFault(of: $0.name.own, $0.named) == nil }
+    guard let found = free ?? nearly.first else { return nil }
+    // it is to be held, so no refusal says to take it out
+    visit(found)
+    return
+      "hold \(found.name), declared at \(found.place), \(free == nil ? "by its new name" : toHold(found.name.own))"
   }
 
   /// Why a function of this name is not the method's alone: the language calls it with no one asking, or calls another
@@ -1131,48 +1214,51 @@ private struct Walk {
   private mutating func fieldType(of property: Property, in declaration: StructDeclaration)
     -> FieldType?
   {
-    let field = "\(declaration.name).\(property.name)"
-    func fault(_ text: String) -> Fault {
-      Fault(text, at: property.place)
-    }
-    // made for a refusal alone, as it is parsed
-    var ownVar: String {
-      "var \(nameToWrite(property.name, isOfDocument: declaration.inheritance == .document))"
-    }
+    let name = "\(declaration.name).\(property.name)"
     if let attribute = property.attributes.first {
-      faults.append(
-        fault(
-          "\(field) has the attribute \(attribute); a field is written \(ownVar): Type alone"
-        ))
+      refuse(
+        "\(name) has the attribute \(attribute); a field is written \(varToWrite(property, in: declaration)): Type alone",
+        at: property.place)
       return nil
     }
     guard let written = property.typeWithText else {
-      faults.append(
-        fault(
-          "\(field) has no type written after its own name; write it (\(ownVar): \(property.typeToWrite))"
-        ))
+      refuse(
+        "\(name) has no type written after its own name; write it (\(varToWrite(property, in: declaration)): \(property.typeToWrite))",
+        at: property.place)
       return nil
     }
     let (type, isOptional) = written.type.withoutOptional
     if type == .date {
       return FieldType(value: .time, isOptional: isOptional)
     }
-    return wire(
-      type, of: FieldWritten(place: property.place, name: field, typeText: written.text)
-    ).map { FieldType(value: .wire($0), isOptional: isOptional) }
+    let field = FieldWritten(property: property, declaration: declaration, typeText: written.text)
+    return wire(type, of: field).map { FieldType(value: .wire($0), isOptional: isOptional) }
+  }
+
+  /// A field to write, up to its type.
+  private func varToWrite(_ property: Property, in declaration: StructDeclaration) -> String {
+    "var \(nameToWrite(property.name, isOfDocument: declaration.inheritance == .document))"
   }
 
   /// A field as a refusal of its type names it.
   private struct FieldWritten {
-    let place: SchemaPlace
-    let name: String
+    let property: Property
+    let declaration: StructDeclaration
     let typeText: String
+
+    /// The type's text with another text in place of a part. By scalars: a letter such as U+0D4E is one Character with
+    /// the ? after it.
+    func typeText(with new: String, inPlaceOf old: String) -> String {
+      String(typeText.unicodeScalars.replacing(old.unicodeScalars, with: new.unicodeScalars))
+    }
   }
 
   /// The type with its ? taken off already, by withoutOptional: one that is still there is a second.
   private mutating func wire(_ type: WrittenType, of field: FieldWritten) -> Wire? {
     func fault(_ text: String) -> Fault {
-      Fault("\(field.name) has type \(field.typeText)\(text)", at: field.place)
+      Fault(
+        "\(field.declaration.name).\(field.property.name) has type \(field.typeText)\(text)",
+        at: field.property.place)
     }
     switch type {
     case .string: return .string
@@ -1197,7 +1283,14 @@ private struct Walk {
       } else if Part(rawValue: name) != nil || methodNames.contains(name) {
         faults.append(fault(methodsOwn))
       } else if read.lacks(.structure(name)) {
-        faults.append(fault(", and no schema struct or enum \(name) is declared; \(typeRule)"))
+        let toWrite = varToWrite(field.property, in: field.declaration)
+        let another = toHoldInstead(of: name, among: [.structure, .anEnum]) {
+          "\(toWrite): \(field.typeText(with: $0, inPlaceOf: name))"
+        }
+        faults.append(
+          fault(
+            ", and no schema struct or enum \(name) is declared; \(another.map { "\($0), or write another type; " } ?? "")\(typeRule)"
+          ))
       }
       return nil
     case .methodPart:

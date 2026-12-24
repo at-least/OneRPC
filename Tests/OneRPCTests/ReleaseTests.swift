@@ -398,6 +398,121 @@ struct ReleaseTests {
       "\(refusal)")
   }
 
+  /// The refusal that gives a name and the one that says what is gone name one thing to write: a schema that follows both
+  /// is taken.
+  @Test(arguments: [
+    (
+      "enum FAQ: Get { struct Output { var a: Int } }",
+      "enum faq: Get { struct Output { var a: Int } }",
+      "a method is named faq; begin its name with a capital letter A to Z, FAQ, as it is released",
+      "enum FAQ: Get { struct Output { var a: Int } }"
+    ),
+    (
+      "enum FAQ: Get { struct Output {} }",
+      "enum faq: Get { struct Output {} }",
+      "a method is named faq; begin its name with a capital letter A to Z, FAQ, as it is released",
+      "enum FAQ: Get { struct Output {} }"
+    ),
+    (
+      "enum FAQ: Get { struct Output { var a: Int } }",
+      "enum `Faq`: Get { struct Output { var a: Int } }",
+      "a method is named `Faq`, and Faq is no word Swift reserves; write it with no backticks, FAQ, as it is released, wherever the schema names it",
+      "enum FAQ: Get { struct Output { var a: Int } }"
+    ),
+    (
+      "struct NOTE { var a: Int }\nenum Put: Get { struct Output { var a: NOTE } }",
+      "struct note { var a: Int }\nenum Put: Get { struct Output { var a: note } }",
+      "a schema struct is named note; begin its name with a capital letter A to Z, NOTE, as it is released",
+      "struct NOTE { var a: Int }\nenum Put: Get { struct Output { var a: NOTE } }"
+    ),
+    (
+      "enum STATE: String { case on }\nenum Put: Get { struct Output { var a: STATE } }",
+      "enum state: String { case on }\nenum Put: Get { struct Output { var a: state } }",
+      "an enum is named state; begin its name with a capital letter A to Z, STATE, as it is released",
+      "enum STATE: String { case on }\nenum Put: Get { struct Output { var a: STATE } }"
+    ),
+    // each of a released pair has its own
+    (
+      "enum Faq: Get { struct Output {} }\nenum FAQ: Get { struct Output {} }",
+      "enum fAQ: Get { struct Output {} }\nenum faq: Get { struct Output {} }",
+      "a method is named faq; begin its name with a capital letter A to Z, Faq, as it is released",
+      "enum FAQ: Get { struct Output {} }\nenum Faq: Get { struct Output {} }"
+    ),
+    // one that needs no new name takes it from none, wherever it stands
+    (
+      "enum Faq: Get { struct Output {} }\nenum FAQ: Get { struct Output {} }",
+      "enum Faq: Get { struct Output {} }\nenum faq: Get { struct Output {} }",
+      "a method is named faq; begin its name with a capital letter A to Z, FAQ, as it is released",
+      "enum Faq: Get { struct Output {} }\nenum FAQ: Get { struct Output {} }"
+    ),
+    // of two methods one is put back
+    (
+      "enum FAQ: Get { struct Output { var a: Int } }",
+      "enum fAQ: Get { struct Output { var a: Int } }\nenum faq: Get { struct Output { var a: Int } }",
+      "a method is named faq; begin its name with a capital letter A to Z, and not Faq, which differs from fAQ in capitals alone; its name is its path, so the path changes with it",
+      "enum FAQ: Get { struct Output { var a: Int } }\nenum Other: Get { struct Output { var a: Int } }"
+    ),
+    // of another kind than the released one, which is put back beside it
+    (
+      "enum FAQ: Get { struct Output { var a: Int } }",
+      "struct faq { var a: Int }\nenum Put: Get { struct Output { var a: faq } }",
+      "a schema struct is named faq; begin its name with a capital letter A to Z, and not Faq, which differs from FAQ in capitals alone",
+      "enum FAQ: Get { struct Output { var a: Int } }\nstruct Other { var a: Int }\nenum Put: Get { struct Output { var a: Other } }"
+    ),
+    (
+      "enum FAQ: Get { struct Output { var a: Int } }",
+      "struct fAQ { var a: Int }\nenum Put: Get { struct Output { var a: fAQ } }",
+      "a schema struct is named fAQ; begin its name with a capital letter A to Z, and not FAQ, which is taken",
+      "enum FAQ: Get { struct Output { var a: Int } }\nstruct Other { var a: Int }\nenum Put: Get { struct Output { var a: Other } }"
+    ),
+    (
+      "enum FAQ: Get { struct Output { var a: Int } }",
+      "struct `Faq` { var a: Int }\nenum Put: Get { struct Output { var a: `Faq` } }",
+      "a schema struct is named `Faq`, and Faq is no word Swift reserves and differs from FAQ in capitals alone; give it another name, with no backticks",
+      "enum FAQ: Get { struct Output { var a: Int } }\nstruct Other { var a: Int }\nenum Put: Get { struct Output { var a: Other } }"
+    ),
+    // a type that a case or a field holds
+    (
+      "enum Either { case a(Note) }\nstruct Note { var b: Int }\nenum Put: Get { struct Output { var a: Either } }",
+      "enum Either { case a(NOTE) }\nenum Put: Get { struct Output { var a: Either } }",
+      "Either.a holds NOTE, and no schema struct NOTE is declared; hold Note, as it is released, case a(Note), or declare struct Name { var field: Type }, by a name of its own, and hold it, case a(Name)",
+      "enum Either { case a(Note) }\nstruct Note { var b: Int }\nenum Put: Get { struct Output { var a: Either } }"
+    ),
+    (
+      "struct FAQ { var b: Int }\nenum Put: Get { struct Output { var a: [FAQ] } }",
+      "struct Faq { var b: Int }\nenum Put: Get { struct Output { var a: [faq] } }",
+      "Put.Output.a has type [faq], and no schema struct or enum faq is declared; hold FAQ, as it is released, var a: [FAQ], or write another type; ",
+      "struct FAQ { var b: Int }\nenum Put: Get { struct Output { var a: [FAQ] } }"
+    ),
+    (
+      "struct FAQ { var b: Int }\nenum Put: Get { struct Output { var a: FAQ } }",
+      "struct faq { var b: Int }\nenum Put: Get { struct Output { var a: Faq } }",
+      "Put.Output.a has type Faq, and no schema struct or enum Faq is declared; hold FAQ, as it is released, var a: FAQ, or write another type; ",
+      "struct FAQ { var b: Int }\nenum Put: Get { struct Output { var a: FAQ } }"
+    ),
+    // a struct to declare is given no name beside it
+    (
+      "struct NAME { var b: Int }\nenum Put: Get { struct Output { var a: NAME } }",
+      "enum Either { case a(Type) }\nenum Other: Get { struct Output { var a: Either } }",
+      "declare struct Name2 { var field: Type }, by a name of its own, and hold it, case a(Name2)",
+      "struct NAME { var b: Int }\nenum Put: Get { struct Output { var a: NAME } }\nenum Either { case a(Name2) }\nstruct Name2 { var field: String }\nenum Other: Get { struct Output { var a: Either } }"
+    ),
+  ])
+  func aNameGivenBesideAReleasedOneInOtherCapitalsIsTakenWithIt(
+    released: String, now: String, words: String, followed: String
+  ) throws {
+    let end = "\nstruct Refused: Error { var code: String }"
+    let project = try Project(released + end)
+    try project.release()
+    try project.write(now + end)
+    let refusal = project.refusal()
+    #expect(refusal.contains("is gone and is released as"), "\(refusal)")
+    #expect(refusal.contains(words), "\(refusal)")
+    try project.write(followed + end)
+    let ofTheNext = project.refusal()
+    #expect(ofTheNext == "generate refused nothing")
+  }
+
   /// The struct is told to be put back, and no other is given to the case in its place.
   @Test func aCaseOfAReleasedStructThatIsRespeltIsNotToldToHoldTheNewName() throws {
     let schema = """
@@ -413,7 +528,9 @@ struct ReleaseTests {
     let refusal = project.refusal()
     #expect(refusal.contains("NOTE is gone and is released as struct"), "\(refusal)")
     #expect(
-      refusal.contains("no schema struct NOTE is declared; declare struct NOTE {"), "\(refusal)")
+      "\(refusal)\n".contains(
+        "no schema struct NOTE is declared; declare struct NOTE { var field: Type }\n"),
+      "\(refusal)")
   }
 
   /// The new one is refused, though it stands in a file before the released one's, or before it in the enum.
@@ -669,12 +786,16 @@ struct ReleaseTests {
     #expect(project.refusal().contains("Login is enum and is released as String; put it back"))
   }
 
-  @Test func aReleasedDeclarationThatIsRefusedIsNotToldAsGone() throws {
+  @Test(arguments: [
+    ("enum Login: Codable {", "Login is written enum Login: Codable"),
+    ("enum `Login` {", "write it with no backticks, Login, wherever the schema names it"),
+  ])
+  func aReleasedDeclarationThatIsRefusedIsNotToldAsGone(written: String, words: String) throws {
     let project = try Project(logins)
     try project.release()
-    try project.write(logins.replacing("enum Login {", with: "enum Login: Codable {"))
+    try project.write(logins.replacing("enum Login {", with: written))
     let refusal = project.refusal()
-    #expect(refusal.contains("Login is written enum Login: Codable"), "\(refusal)")
+    #expect(refusal.contains(words), "\(refusal)")
     #expect(!refusal.contains("is gone"), "\(refusal)")
   }
 

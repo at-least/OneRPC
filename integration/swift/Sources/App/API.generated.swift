@@ -1292,6 +1292,11 @@ public enum API: Sendable {
     public static let path = API.pathPrefix + "Keep"
   }
 
+  public enum KEEP: Sendable {
+    /// Relative to the server's base URL, as pathPrefix is.
+    public static let path = API.pathPrefix + "KEEP"
+  }
+
   public enum POST: Sendable {
     /// Relative to the server's base URL, as pathPrefix is.
     public static let path = API.pathPrefix + "POST"
@@ -1642,6 +1647,10 @@ extension OneRPCSignedInTransport {
 
   public func keep() async throws(OneRPCCallError<Failure>) {
     let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .post(name: "Keep", body: Data("{}".utf8)), send: send)
+  }
+
+  public func kEEP() async throws(OneRPCCallError<Failure>) {
+    let _: OneRPCWire.Nothing = try await OneRPCCallError.answer(to: .post(name: "KEEP", body: Data("{}".utf8)), send: send)
   }
 
   public func pOST(_ input: API.POST.Input) async throws(OneRPCCallError<Failure>) -> API.POST.Output {

@@ -39,6 +39,7 @@ public protocol OneRPCSignedInHandler: Sendable {
   func dropNote(_ input: API.DropNote.Input, as identity: Identity) async throws(Failure)
   func whoAmI(as identity: Identity) async throws(Failure) -> API.WhoAmI.Output
   func keep(as identity: Identity) async throws(Failure)
+  func kEEP(as identity: Identity) async throws(Failure)
   func pOST(_ input: API.POST.Input, as identity: Identity) async throws(Failure) -> API.POST.Output
 }
 
@@ -113,6 +114,12 @@ public func oneRPCAnswer<SignedOut: OneRPCSignedOutHandler, SignedIn: OneRPCSign
       return try await Failed.answer("Keep", .post, sent: verb, body, signedInCall) {
         (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) -> OneRPCNoOutput in
         try await signedIn.keep(as: caller)
+        return OneRPCNoOutput()
+      }
+    case "KEEP":
+      return try await Failed.answer("KEEP", .post, sent: verb, body, signedInCall) {
+        (_: OneRPCWire.Nothing, caller: SignedIn.Identity) throws(SignedIn.Failure) -> OneRPCNoOutput in
+        try await signedIn.kEEP(as: caller)
         return OneRPCNoOutput()
       }
     case "POST":

@@ -1258,6 +1258,14 @@ internal suspend fun OneRPCSignedInTransport.keep() {
     )
 }
 
+internal suspend fun OneRPCSignedInTransport.kEEP() {
+    answer(
+        send(OneRPCRequest(OneRPCVerb.POST, "KEEP", "{}")),
+        "KEEP",
+        serializer<OneRPCNothing>(),
+    )
+}
+
 internal suspend fun OneRPCSignedInTransport.pOST(input: POST.Input): POST.Output =
     answer(
         send(OneRPCRequest(OneRPCVerb.POST, "POST", body(input, "POST", serializer<POST.Input>()))),

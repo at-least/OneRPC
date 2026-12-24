@@ -217,6 +217,13 @@ enum Keep: SignedIn {
   struct Output {}
 }
 
+// Two methods with no field may differ in capitals alone, as Kotlin's compiler numbers the classes of their functions.
+enum KEEP: SignedIn {
+  struct Input {}
+
+  struct Output {}
+}
+
 // Named as the verbs are, which Kotlin's file has as constants of its own: neither name is the files' to take.
 struct GET {
   var path: String

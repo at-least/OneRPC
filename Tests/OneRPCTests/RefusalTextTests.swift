@@ -39,7 +39,7 @@ private struct Told: Sendable, CustomTestStringConvertible {
   /// What the first schema has on the wire, as a release records it: the names and the values its Swift gives. A type's
   /// own name is on no wire, and stands here as the schema that follows has it.
   let wire: [String]
-  /// The lines of that whose key or path no schema can keep, each with what it becomes: the refusals say that it changes.
+  /// The lines of that whose key or path changes, each with what it becomes: the refusals say that it does.
   let changed: [String: String]
   /// What the refusals say to add to that.
   let added: [String]
@@ -498,7 +498,7 @@ private let notReadWhole: [Told] =
 
 private let marks = "a" + String(repeating: "\u{301}", count: 31)
 
-/// Each has a name on the wire that no schema can keep.
+/// Each has a name on the wire that its schema cannot keep.
 private let namesThatChange: [Told] = [
   Told(
     "struct A { var `a$b`: Int; var URL: Int }" + holding("A"),
@@ -555,7 +555,7 @@ private let namesThatChange: [Told] = [
     "enum Either { case ab(Held), aB(Held), companion(Held), oneRPCCases(Held) }\nstruct Held {}"
       + holding("Either"),
     [
-      "Either.aB is a case which differs in capitals alone from ab: Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name; its name is its JSON key, so the key on the wire changes with it, and no schema can keep \"aB\"",
+      "Either.aB is a case which differs in capitals alone from ab: Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name; its name is its JSON key, so the key on the wire changes with it\n",
       "Either.companion is a case which differs in capitals alone from Companion, which Kotlin writes in each such enum: ",
       "Either.oneRPCCases is a case which differs in capitals alone from OneRPCCases, which the generated enum holds: ",
     ],
@@ -996,6 +996,47 @@ private let ofANameGivenBesideOneNearlyIt: [Told] = [
     ["is declared; hold Note, declared at Schema/v1/A.swift:2, ⟦case a(Note)⟧, or declare struct"],
     "enum Either { ⟦0⟧ }\nstruct Note { var b: Int }" + holding("Either", "Note"),
     wire: ["Either: enum", "Either.a: Note", "Note: struct", "Note.b: Int"]),
+  // and so for a field, which may hold an enum too
+  Told(
+    "struct A { var a: [NOTE?]? }\nstruct Note { var b: Int }" + holding("A"),
+    [
+      "A.a has type [NOTE?]?, and no schema struct or enum NOTE is declared; hold Note, declared at Schema/v1/A.swift:2, ⟦var a: [Note?]?⟧, or write another type; a field's type is String, "
+    ],
+    "struct A { ⟦0⟧ }\nstruct Note { var b: Int }" + holding("A"),
+    wire: ["A: struct", "A.a: [Note?]?", "Note: struct", "Note.b: Int"]),
+  Told(
+    "struct A { var `in`: STATE }\nenum State: String { case on }" + holding("A"),
+    ["is declared; hold State, declared at Schema/v1/A.swift:2, ⟦var `in`: State⟧, or write"],
+    "struct A { ⟦0⟧ }\nenum State: String { case on }" + holding("A"),
+    wire: ["A: struct", "A.in: State", "State: String", "State.on: known value"]),
+  Told(
+    "struct A { var a: EITHER }\nenum Either { case a(Held) }\nstruct Held {}" + holding("A"),
+    ["is declared; hold Either, declared at Schema/v1/A.swift:2, ⟦var a: Either⟧, or write"],
+    "struct A { ⟦0⟧ }\nenum Either { case a(Held) }\nstruct Held {}" + holding("A"),
+    wire: ["A: struct", "A.a: Either", "Either: enum", "Either.a: Held", "Held: struct"]),
+  Told(
+    "struct A { var a: NOTE }\nstruct note { var b: Int }" + holding("A"),
+    [
+      "is declared; hold note, declared at Schema/v1/A.swift:2, by its new name, or write another",
+      "begin its name with a capital letter A to Z, ⟦Note⟧",
+    ],
+    "struct A { var a: ⟦0⟧ }\nstruct ⟦0⟧ { var b: Int }" + holding("A"),
+    wire: ["A: struct", "A.a: Note", "Note: struct", "Note.b: Int"]),
+  Told(
+    "struct A { var a: [`NOTE`] }\nstruct Note { var b: Int }" + holding("A"),
+    ["is declared; hold Note, declared at Schema/v1/A.swift:2, ⟦var a: [Note]⟧, or write"],
+    "struct A { ⟦0⟧ }\nstruct Note { var b: Int }" + holding("A"),
+    wire: ["A: struct", "A.a: [Note]", "Note: struct", "Note.b: Int"]),
+  // a case holds no enum
+  Told(
+    "enum Either { case a(STATE) }\nenum State: String { case on }" + holding("Either", "State"),
+    [
+      "Either.a holds STATE, and no schema struct STATE is declared; declare ⟦struct Name { var field: Type }⟧, by a name of its own"
+    ],
+    "enum Either { case a(Name) }\n⟦0⟧\nenum State: String { case on }"
+      + holding("Either", "State"),
+    wire: ["Either: enum", "Either.a: Name", "State: String", "State.on: known value"],
+    added: ["Name: struct", "Name.field: String"]),
   // which holds the struct as nothing else does, so none says to take it out
   Told(
     "enum Either { case a(NOTE) }\nstruct Note { var b: Int }" + holding("Either"),
@@ -1053,6 +1094,57 @@ private let ofANameGivenBesideOneNearlyIt: [Told] = [
       + holding("NOTE"),
     wire: ["NOTE: struct", "NOTE.b: Int", "note: Get", "note.Output.a: Int"],
     changed: ["note: Get": "Other: Get", "note.Output.a: Int": "Other.Output.a: Int"]),
+  Told(
+    "enum `note`: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }"
+      + holding("NOTE"),
+    [
+      "a capital letter A to Z, and not Note, which differs from NOTE in capitals alone; its name is"
+    ],
+    "enum Other: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }"
+      + holding("NOTE"),
+    wire: ["NOTE: struct", "NOTE.b: Int", "note: Get", "note.Output.a: Int"],
+    changed: [
+      "note: Get": "Other: Get", "note.Output.a: Int": "Other.Output.a: Int",
+    ]),
+  Told(
+    "enum `note`: Get { struct Output {} }\nstruct NOTE { var b: Int }" + holding("NOTE"),
+    ["a method is named note; begin its name with a capital letter A to Z, ⟦Note⟧; its name is"],
+    "enum ⟦0⟧: Get { struct Output {} }\nstruct NOTE { var b: Int }" + holding("NOTE"),
+    wire: ["NOTE: struct", "NOTE.b: Int", "note: Get"], changed: ["note: Get": "Note: Get"]),
+  Told(
+    "struct note { var a: Int }\nstruct `Note` { var b: Int }" + holding("note", "`Note`"),
+    [
+      "a capital letter A to Z, and not Note, which is taken\n",
+      "write it with no backticks, ⟦Note⟧, wherever",
+    ],
+    "struct Other { var a: Int }\nstruct ⟦0⟧ { var b: Int }" + holding("Other", "⟦0⟧"),
+    wire: ["Note: struct", "Note.b: Int", "Other: struct", "Other.a: Int"]),
+  Told(
+    "struct `Note` { var a: Int }\nstruct NOTE { var b: Int }" + holding("`Note`", "NOTE"),
+    [
+      "a schema struct is named `Note`, and Note is no word Swift reserves and differs from NOTE in capitals alone; give it another name, with no backticks\n"
+    ],
+    "struct Other { var a: Int }\nstruct NOTE { var b: Int }" + holding("Other", "NOTE"),
+    wire: ["NOTE: struct", "NOTE.b: Int", "Other: struct", "Other.a: Int"]),
+  Told(
+    "enum `Note`: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }"
+      + holding("NOTE"),
+    [
+      "give it another name, with no backticks; its name is its path, so the path changes with it\n"
+    ],
+    "enum Other: Get { struct Output { var a: Int } }\nstruct NOTE { var b: Int }"
+      + holding("NOTE"),
+    wire: ["NOTE: struct", "NOTE.b: Int", "Note: Get", "Note.Output.a: Int"],
+    changed: ["Note: Get": "Other: Get", "Note.Output.a: Int": "Other.Output.a: Int"]),
+  // of the two, the one between backticks that Swift needs none of is written with none
+  Told(
+    "struct note { var a: Int }\nstruct `NOTE` { var b: Int }" + holding("note", "`NOTE`"),
+    [
+      "a capital letter A to Z, and not Note, which differs from NOTE in capitals alone\n",
+      "write it with no backticks, ⟦NOTE⟧, wherever",
+    ],
+    "struct Other { var a: Int }\nstruct ⟦0⟧ { var b: Int }" + holding("Other", "⟦0⟧"),
+    wire: ["NOTE: struct", "NOTE.b: Int", "Other: struct", "Other.a: Int"]),
   Told(
     "enum Either { case a(Type) }\nstruct NAME { var b: Int }" + holding("Either", "NAME"),
     [
@@ -1486,9 +1578,10 @@ private let givesNoText: Set<String> = [
   "a method is named …; write it in ASCII letters, digits and _…",
   "has the wire value \"…\", which …; take the case out…",
   "is no name of a case in both languages; begin it with a small letter a to z, then ASCII letters, digits and _…",
-  "; its name is its JSON key, so the key on the wire changes with it, and no schema can keep \"…\"",
+  "; its name is its JSON key, so the key on the wire changes with it",
   "… is a method here and … at …; the generated files hold both under one name, so give the … another name, as the method's is its path",
   "… is named `…`, a word Swift reserves; give it another name…",
+  "… is named `…`, and … is no word Swift reserves and differs from … in capitals alone; give it another name, with no backticks…",
   "… is named …, a name the generated files use; give it another name…",
   "… is named …; the generated files' own names begin with OneRPC, so begin its name with another word…",
   "…'s JSON name \"…\" …, and no schema can keep it; write another, and the key on the wire changes with it",
