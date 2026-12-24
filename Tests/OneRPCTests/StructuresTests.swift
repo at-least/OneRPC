@@ -128,7 +128,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "A.a's JSON name \"\(jsonName)\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them",
+          "A.a's JSON name \"\(jsonName)\" \(jsonName.isEmpty ? "is empty" : "holds a quote, a dollar sign or a tab"), and no schema can keep it; write another, and the key on the wire changes with it",
           at: SchemaPlace(file: file, line: 3))
       ])
     ) {
@@ -173,13 +173,14 @@ struct StructuresTests {
         """
     }
     _ = try schema(source(most))
+    let tooMany = before + String(repeating: mark, count: most + 1)
     #expect(
       throws: Refusal([
         Fault(
-          "A.b's JSON name has more than 30 combining marks in a row, and no body is read with such a key; write a name with fewer",
+          "A.b's JSON name \"\(tooMany)\" has more than 30 combining marks in a row, with which no body is read, and no schema can keep it; write another, and the key on the wire changes with it",
           at: SchemaPlace(file: file, line: 3)),
         Fault(
-          "Kind.a has a wire value with more than 30 combining marks in a row, which no body is read with; take the case out",
+          "Kind.a has the wire value \"a\(tooMany)\", which has more than 30 combining marks in a row, with which no body is read; take the case out",
           at: SchemaPlace(file: file, line: 4)),
       ])
     ) {
@@ -258,7 +259,7 @@ struct StructuresTests {
 
   @Test(arguments: [
     ("struct E: Error {}", "code"),
-    ("struct E: Error { var code: String?; var tries: [Int]? }", "name"),
+    ("struct E: Error { var code: String?; var tries: [Int]? }", "code2"),
   ])
   func anErrorBodyWithNoFieldThatIsAlwaysThereIsRefused(body: String, field: String) {
     #expect(
@@ -301,7 +302,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "a method is named API, a name the generated files use; give it another name",
+          "a method is named API, a name the generated files use; give it another name; its name is its path, so the path changes with it",
           at: SchemaPlace(file: file, line: 2))
       ])
     ) {
@@ -313,7 +314,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "a method is named Pé; its name is its path, so it is ASCII letters, digits and _",
+          "a method is named Pé; write it in ASCII letters, digits and _; its name is its path, so the path changes with it",
           at: SchemaPlace(file: file, line: 2))
       ])
     ) {
@@ -380,7 +381,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "P.Output's CodingKeys has a case b, and P.Output has no field b; take the case out or declare var b: Type",
+          "P.Output's CodingKeys has a case b, and P.Output has no field b; if a field was renamed from it, write case <the field\'s new name> = \"b\" in its place, else take the case out",
           at: SchemaPlace(file: file, line: 5))
       ])
     ) {
@@ -406,7 +407,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "P is a method here and a schema struct at \(file):2; the generated files hold both under one name, so give one another name",
+          "P is a method here and a schema struct at \(file):2; the generated files hold both under one name, so give the schema struct another name, as the method's is its path",
           at: SchemaPlace(file: file, line: 3))
       ])
     ) {
@@ -440,7 +441,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "P.Output.\(name) is no name in Kotlin; begin it with a small letter, then letters, digits and _, var name, and write its JSON name in CodingKeys (enum CodingKeys: String, CodingKey { case name = \"\(name)\" })",
+          "P.Output.\(name) is no name in Kotlin; begin it with a small letter, then letters, digits and _; write it var name, and its JSON name in CodingKeys (enum CodingKeys: String, CodingKey { case name = \"\(name)\" })",
           at: SchemaPlace(file: file, line: 2))
       ])
     ) {
@@ -473,7 +474,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "P.Output.Name begins with a capital letter, as the types the generated files name do; begin it with a small letter, var name, and write its JSON name in CodingKeys (enum CodingKeys: String, CodingKey { case name = \"Name\" })",
+          "P.Output.Name begins with a capital letter, as the types the generated files name do; begin it with a small letter; write it var name, and its JSON name in CodingKeys (enum CodingKeys: String, CodingKey { case name = \"Name\" })",
           at: SchemaPlace(file: file, line: 2))
       ])
     ) {

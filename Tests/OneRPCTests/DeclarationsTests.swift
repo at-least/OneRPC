@@ -25,7 +25,7 @@ struct DeclarationsTests {
     #expect(
       found.faults == [
         Fault(
-          "the extension of Scope.Note is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct",
+          "the extension of Scope.Note is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct, each case with the raw value it has now",
           at: SchemaPlace(file: "A.swift", line: 2))
       ])
     #expect(found.structs.map(\.name) == [])

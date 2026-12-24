@@ -85,6 +85,14 @@ struct StructDeclaration {
     codingKeys?.first { $0.name == property.name }
   }
 
+  /// The types of its fields or its cases, as they are written.
+  var typesHeld: [WrittenType] {
+    guard case .choice(let cases) = kind else {
+      return properties.compactMap(\.typeWithText?.type)
+    }
+    return cases.flatMap(\.held).map(\.typeWithText.type)
+  }
+
   /// The field's name on the wire: the raw value of its case in CodingKeys, or its own name. nil for a raw value that is
   /// no plain string.
   func jsonName(of property: Property) -> String? {
@@ -179,6 +187,13 @@ enum RawValue: Equatable {
   case string(String, written: String)
   /// Anything else than one plain string literal: a number, an interpolation, a backslash.
   case other(written: String)
+
+  var written: String? {
+    switch self {
+    case .none: nil
+    case .string(_, let written), .other(let written): written
+    }
+  }
 
   fileprivate init(_ expression: ExprSyntax?) {
     guard let expression else {
@@ -286,8 +301,8 @@ struct Declarations {
   private(set) var unread: [Unread] = []
   /// The methods, structs and enums with members under #if, by name: "Put", "Put.Input".
   private var partlyUnread: Set<String> = []
-  /// The structs with CodingKeys that are refused and not read, by name as above, with no backticks: what a field's JSON
-  /// name is stands there.
+  /// The structs with a CodingKeys that is not read whole, by name as above, with no backticks: a field's JSON name may
+  /// stand there.
   private var keysUnread: Set<String> = []
 
   fileprivate mutating func refuse(_ name: Unread.Name, could: Set<Unread.Could>, by fault: Fault) {
@@ -315,8 +330,7 @@ struct Declarations {
 
   /// Those of each extension in a file, one under #if or in a file that does not parse too.
   fileprivate mutating func leaveKeysUnread(ofExtensionsIn node: Syntax) {
-    if let found = node.as(ExtensionDeclSyntax.self), declaresCodingKeys(Syntax(found.memberBlock))
-    {
+    if let found = node.as(ExtensionDeclSyntax.self), !codingKeys(in: node).isEmpty {
       leaveKeysUnread(of: found.extendedType.trimmedDescription)
     }
     for child in node.children(viewMode: .sourceAccurate) {
@@ -345,7 +359,7 @@ struct Declarations {
     case structure(String)
     /// A field, a case, an Input or an Output that the declaration of this name does not show.
     case member(of: String)
-    /// CodingKeys of the struct of this name that are not read.
+    /// A CodingKeys of the struct of this name that is not read whole.
     case codingKeys(of: String)
   }
 
@@ -396,22 +410,16 @@ func declarations(in source: String, file: String) -> Declarations {
   return reader.found
 }
 
-/// Whether a declaration of CodingKeys, an enum or a typealias, stands anywhere in it.
-private func declaresCodingKeys(_ node: Syntax) -> Bool {
-  node.as(EnumDeclSyntax.self)?.name.text == "CodingKeys"
-    || node.as(TypeAliasDeclSyntax.self)?.name.text == "CodingKeys"
-    || node.children(viewMode: .sourceAccurate).contains(where: declaresCodingKeys)
-}
-
-/// Whether an enum of CodingKeys that is not of String gives a case another JSON name than its own: a string for a raw
-/// value, or a member beside its cases, as a stringValue is.
-private func mayRename(_ keys: EnumDeclSyntax) -> Bool {
-  keys.memberBlock.members.contains {
-    guard let written = $0.decl.as(EnumCaseDeclSyntax.self) else { return true }
-    return written.elements.contains {
-      $0.rawValue?.value.is(StringLiteralExprSyntax.self) == true
-    }
+/// Each declaration of CodingKeys in a struct's members or an extension, one under #if too, and none of a struct or an
+/// enum declared inside it.
+private func codingKeys(in node: Syntax) -> [Syntax] {
+  let name =
+    node.as(EnumDeclSyntax.self)?.name ?? node.as(StructDeclSyntax.self)?.name
+    ?? node.as(TypeAliasDeclSyntax.self)?.name
+  if let name {
+    return name.text == "CodingKeys" ? [node] : []
   }
+  return node.children(viewMode: .sourceAccurate).flatMap(codingKeys)
 }
 
 /// The name of a field or a case as the schema writes it: between backticks where Swift reserves it.
@@ -481,7 +489,7 @@ private struct Reader {
       let extended = node.extendedType.trimmedDescription
       fault(
         unread("the extension of \(extended)")
-          + ", and declare a CodingKeys enum inside its struct",
+          + ", and declare a CodingKeys enum inside its struct, each case with the raw value it has now",
         at: node)
     } else if let node = declaration.as(TypeAliasDeclSyntax.self) {
       refuse(
@@ -588,6 +596,15 @@ private struct Reader {
     var keysPlace: SchemaPlace?
     for member in node.memberBlock.members {
       read(member.decl, into: &declared, keysPlace: &keysPlace)
+    }
+    let keys = codingKeys(in: Syntax(node.memberBlock))
+    let areReadWhole =
+      declared.codingKeys != nil && keys.count == 1
+      && keys[0].as(EnumDeclSyntax.self)?.memberBlock.members.allSatisfy {
+        $0.decl.is(EnumCaseDeclSyntax.self)
+      } == true
+    if !keys.isEmpty, !areReadWhole {
+      found.leaveKeysUnread(of: "\(name)")
     }
     return declared
   }
@@ -780,23 +797,17 @@ private struct Reader {
       }
       keysPlace = place(of: member)
       found.readNothingUnderIf(of: keys.memberBlock.members.map(\.decl), in: "\(name)")
-      if keys.memberBlock.members.contains(where: { $0.decl.is(IfConfigDeclSyntax.self) }) {
-        found.leaveKeysUnread(of: "\(name)")
-      }
       let isOfStrings = keys.inheritanceClause?.inheritedTypes.contains {
         $0.type.trimmedDescription == "String"
       }
       guard isOfStrings == true else {
-        if mayRename(keys) {
-          found.leaveKeysUnread(of: "\(name)")
-        }
         fault(
           "\(name)'s CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, each case written case name or case name = \"json_name\"",
           at: member)
         return
       }
       let rule =
-        "a CodingKeys enum holds cases alone, each written case name or case name = \"json_name\""
+        "a CodingKeys enum holds cases alone, each written case name, or case name = \"json_name\" where its JSON name is another"
       let cases = cases(
         in: keys.memberBlock.members.map(\.decl), of: "\(name)'s CodingKeys", rule: rule)
       for holding in cases where !holding.held.isEmpty {
@@ -806,14 +817,10 @@ private struct Reader {
       }
       declared.codingKeys = cases
     } else if let alias = member.as(TypeAliasDeclSyntax.self), alias.name.text == "CodingKeys" {
-      found.leaveKeysUnread(of: "\(name)")
       fault(
-        "\(name) names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct",
+        "\(name) names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct, each case with the raw value it has now",
         at: member)
     } else if !refuseNested(member, inside: name) {
-      if declaresCodingKeys(Syntax(member)) {
-        found.leaveKeysUnread(of: "\(name)")
-      }
       fault(
         "\(name) has \(description(of: member)); \(memberRule); \(removal(of: member))", at: member)
     }

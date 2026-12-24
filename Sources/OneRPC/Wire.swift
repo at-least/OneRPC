@@ -240,7 +240,7 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
     read.lacks(.member(of: "\(errors[0].name)"))
   {
     walk.refuse(
-      "\(errors[0].name) is the schema's error body and has no field that is always there; give it one, \(fieldToAdd("code", to: errors[0])), so the {} of a proxy is not read as it",
+      "\(errors[0].name) is the schema's error body and has no field that is always there; give it one, \(walk.fieldToAdd("code", to: errors[0])), so the {} of a proxy is not read as it",
       at: errors[0].place)
   }
   if read.lacks(.errorBody) {
@@ -255,7 +255,7 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
     && read.lacks(.member(of: "\(document.name)"))
   {
     walk.refuse(
-      "\(document.name) is a document and has no field that is always there; give it one, \(fieldToAdd("id", to: document)), so {} is not read as it",
+      "\(document.name) is a document and has no field that is always there; give it one, \(walk.fieldToAdd("id", to: document)), so {} is not read as it",
       at: document.place)
   }
   for inheriting in firsts where inheriting.inheritance != .nothing {
@@ -263,17 +263,29 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
   }
   let unreached = firsts.filter { !walk.seen.contains($0.name) }
   let mayBeReached = read.methods.isEmpty || !read.lacks(.holder)
-  for declaration in unreached {
-    if mayBeReached {
-      walk.visit(declaration)
-    } else {
-      // what is said of it by a name it is not to keep would keep the name
-      if walk.refuseBackticks(of: declaration) { continue }
-      let document = declaration.named == .structure ? walk.asDocument(declaration) : ""
+  if !mayBeReached {
+    // each is read as the document it may become, so that a field no document has is told too
+    for declaration in unreached where declaration.named == .structure {
+      walk.declared[declaration.name]?.inheritance = .document
+    }
+  }
+  for declaration in unreached.compactMap({ walk.declared[$0.name] }) {
+    if !mayBeReached {
+      var document = ""
+      if declaration.named == .structure {
+        let name = "\(declaration.name)"
+        let isRefused = walk.nameFault(of: name, .structure) != nil
+        let field =
+          declaration.properties.allSatisfy(\.mayBeLeftOut)
+          ? ", with a field that is always there, \(walk.fieldToAdd("id", to: declaration))," : ""
+        document =
+          "write it \(isRefused ? "" : "struct \(name)"): Document\(field) if it is a JSON document of its own, "
+      }
       walk.refuse(
         "\(declaration.name) is declared and no method or document reaches it; hold it in a field of a method's Input or Output or of a document, \(document)or take it out",
         at: declaration.place)
     }
+    walk.visit(declaration)
   }
   for cycle in cycles(in: walk.found, choices: walk.choices) {
     if let first = walk.declared[cycle[0]] {
@@ -299,7 +311,7 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   walk.refuseName(name, of: .method, at: declared.place)
   if let twin = walk.declared[.shared(name)] {
     walk.refuse(
-      "\(name) is a method here and \(twin.named.words) at \(twin.place); the generated files hold both under one name, so give one another name",
+      "\(name) is a method here and \(twin.named.words) at \(twin.place); the generated files hold both under one name, so give the \(twin.named.noun) another name, as the method's is its path",
       at: declared.place)
   }
   let input = declared.input.map { walk.visit(methodPart: $0) }
@@ -347,10 +359,9 @@ private func method(_ declared: MethodDeclaration, walk: inout Walk) -> Method? 
   }
 }
 
-/// A name to write in a refusal, which none beside it has.
-private func freeName(beside names: Set<String>) -> String {
-  let others = (2...).lazy.map { "name\($0)" }
-  return names.contains("name") ? others.first { !names.contains($0) } ?? "name" : "name"
+/// The first of name, name2, name3, … that is free, to write in a refusal.
+private func freeName(_ name: String = "name", isTaken: (String) -> Bool) -> String {
+  isTaken(name) ? (2...).lazy.map { "\(name)\($0)" }.first { !isTaken($0) } ?? name : name
 }
 
 /// The names a refusal gives in place of those that have a fault: each with a small letter where that is free, and no
@@ -362,7 +373,7 @@ private func newNames(
   var found: [String: String] = [:]
   for name in names where found[name] == nil && isRefused(name) {
     let small = lowercasingFirst(name)
-    let new = taken.contains(small) || isRefused(small) ? freeName(beside: taken) : small
+    let new = taken.contains(small) || isRefused(small) ? freeName(isTaken: taken.contains) : small
     taken.insert(new)
     found[name] = new
   }
@@ -376,20 +387,7 @@ private func newNames(ofFieldsIn declaration: StructDeclaration) -> [String: Str
   ) { fieldNameFault(of: $0, isOfDocument: declaration.inheritance == .document) != nil }
 }
 
-/// A field to write in a struct that has none that is always there, by a name that no field, no JSON name and no new name
-/// there has. The struct has CodingKeys, or is told to write them, where a field gets a new name.
-private func fieldToAdd(_ name: String, to declaration: StructDeclaration) -> String {
-  let renamed = newNames(ofFieldsIn: declaration)
-  let taken = Set(
-    declaration.properties.flatMap { [$0.name, declaration.jsonName(of: $0)].compactMap(\.self) }
-      + (declaration.codingKeys ?? []).map(\.name) + renamed.values)
-  let free = taken.contains(name) ? freeName(beside: taken) : name
-  let key =
-    declaration.codingKeys == nil && renamed.isEmpty ? "" : ", with case \(free) in its CodingKeys"
-  return "var \(free): String\(key)"
-}
-
-/// Why no field may have this name, in the words that follow it; Walk.rename gives the name to write.
+/// Why no field may have this name, in the words that follow it; newNames(ofFieldsIn:) gives the name to write.
 private func fieldNameFault(of name: String, isOfDocument: Bool) -> String? {
   if name.first?.isUppercase == true {
     "begins with a capital letter, as the types the generated files name do; begin it with a small letter"
@@ -415,10 +413,44 @@ private func languagesOwn(_ field: String, isOfDocument: Bool) -> String? {
   }
 }
 
-/// A field as a refusal says to write it, up to its type: with … for a name that is refused too, whose own refusal gives
-/// the new one.
+/// A field as a refusal says to write it, up to its type.
 func fieldWritten(_ name: String, isOfDocument: Bool) -> String {
-  fieldNameFault(of: name, isOfDocument: isOfDocument) == nil ? "var \(writtenName(name))" : "var …"
+  let isRefused = fieldNameFault(of: name, isOfDocument: isOfDocument) != nil
+  return "var \(isRefused ? "<the new name its other refusal gives>" : writtenName(name))"
+}
+
+/// Why no schema may have this text for a JSON name or a known value, in the words that follow it.
+private func wireFault(of text: String) -> String? {
+  if text.isEmpty {
+    "is empty"
+  } else if cannotStandBetweenQuotes(text) {
+    "holds a quote, a dollar sign or a tab"
+  } else if hasTooManyMarks(text) {
+    "has more than 30 combining marks in a row, with which no body is read"
+  } else {
+    nil
+  }
+}
+
+/// Whether no body is read with a key or a known value of this text, by the rule of the runtime's
+/// OneRPCWire.whyCostly: a scalar counts as the marks it decomposes to, and one that becomes anything else ends a run.
+private func hasTooManyMarks(_ text: String) -> Bool {
+  var run = 0
+  return text.unicodeScalars.contains { scalar in
+    let decomposed = String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars
+    let isMarks = decomposed.allSatisfy {
+      $0.properties.canonicalCombiningClass != .notReordered
+    }
+    run = isMarks ? run + decomposed.count : 0
+    return run > 30
+  }
+}
+
+/// Whether a text between plain quotes is another text, in Swift or in Kotlin, or does not compile: Swift takes a tab
+/// between triple quotes alone. Every other control character its parser refuses in the schema. By scalars, as a
+/// compiler reads them: a quote with a combining mark after it is no Character of its own.
+private func cannotStandBetweenQuotes(_ text: String) -> Bool {
+  text.unicodeScalars.contains { "\"$\t".unicodeScalars.contains($0) }
 }
 
 private enum Named {
@@ -439,6 +471,11 @@ private enum Named {
     case .method, .structure: "a \(noun)"
     case .anEnum: "an \(noun)"
     }
+  }
+
+  /// What a new name changes beside itself: a type's is on no wire.
+  var changes: String {
+    self == .method ? "; its name is its path, so the path changes with it" : ""
   }
 }
 
@@ -497,8 +534,11 @@ private func cycles(in structures: [Structure], choices: [Choice]) -> [[StructNa
 
 private struct Walk {
   let read: Declarations
-  let declared: [StructName: StructDeclaration]
+  var declared: [StructName: StructDeclaration]
   let methodNames: Set<String>
+  /// The names that a refusal gives to no struct it says to declare: each that is declared or that a field or a case
+  /// names as its type, that one with a capital letter, which its own refusal may give, and each given before.
+  private var namesTaken: Set<String>
   var seen: Set<StructName> = []
   var found: [Structure] = []
   var knownValues: [KnownValues] = []
@@ -509,6 +549,10 @@ private struct Walk {
     self.read = read
     declared = Dictionary(read.firsts.map { ($0.name, $0) }) { first, _ in first }
     methodNames = Set(read.methods.map(\.name))
+    let parts = read.methods.flatMap { [$0.input, $0.output].compactMap(\.self) }
+    let names = (read.structs + parts).flatMap { [$0.name.own] + $0.typesHeld.flatMap(\.names) }
+    namesTaken = Set(
+      (methodNames + names.map(withoutBackticks)).flatMap { [$0, uppercasingFirst($0)] })
   }
 
   mutating func refuse(_ text: String, at place: SchemaPlace) {
@@ -521,33 +565,26 @@ private struct Walk {
     }
   }
 
-  private func nameFault(of name: String, _ kind: Named) -> String? {
+  func nameFault(of name: String, _ kind: Named) -> String? {
     if name.unicodeScalars.contains("`") {
       nameFault(betweenBackticks: withoutBackticks(name), kind)
     } else if isOwnName(name) {
-      "\(kind.words) is named \(name); the generated files' own names begin with OneRPC, so begin its name with another word"
+      "\(kind.words) is named \(name); the generated files' own names begin with OneRPC, so begin its name with another word\(kind.changes)"
     } else if takenNames.contains(name) {
-      "\(kind.words) is named \(name), a name the generated files use; give it another name"
+      "\(kind.words) is named \(name), a name the generated files use; give it another name\(kind.changes)"
     } else if name.first.map({ $0.isASCII && $0.isUppercase }) != true {
-      "\(kind.words) is named \(name); begin its name with a capital letter A to Z\(capitalExample(of: name, kind))"
+      "\(kind.words) is named \(name); begin its name with a capital letter A to Z\(capitalExample(of: name, kind))\(kind.changes)"
     } else if kind == .method,
       !name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") })
     {
-      "a method is named \(name); its name is its path, so it is ASCII letters, digits and _"
+      "a method is named \(name); write it in ASCII letters, digits and _\(kind.changes)"
     } else if kind == .method, let caller = languagesCaller(of: lowercasingFirst(name)) {
-      "a method is named \(name); its function would be \(lowercasingFirst(name)), which \(caller), so give it another name"
+      "a method is named \(name); its function would be \(lowercasingFirst(name)), which \(caller), so give it another name\(kind.changes)"
     } else if !isNameInBothLanguages(name) {
       "\(kind.words) is named \(name), which is no name in Kotlin; write it in letters, digits and _"
     } else {
       nil
     }
-  }
-
-  /// Whether the declaration's name stands between backticks, which is then refused.
-  mutating func refuseBackticks(of declaration: StructDeclaration) -> Bool {
-    guard declaration.name.own.unicodeScalars.contains("`") else { return false }
-    refuseName(declaration.name.own, of: declaration.named, at: declaration.place)
-    return true
   }
 
   /// The declaration of a name that differs from this one by its backticks alone, which are two names here.
@@ -556,18 +593,19 @@ private struct Walk {
     return declared[.shared(bare == name ? "`\(name)`" : bare)]
   }
 
-  /// What to write of a type that is written between backticks and declared without; "" of one declared between them,
+  /// What to write of a type that is written between backticks and declared without; nil of one declared between them,
   /// whose own refusal tells of that.
-  private func bareName(of type: String) -> String {
+  private func bareName(of type: String) -> String? {
     let bare = withoutBackticks(type)
     return bare == type
-      ? "" : ", and \(bare) is declared with no backticks; write it with none, \(bare)"
+      ? nil : ", and \(bare) is declared with no backticks; write it with none, \(bare)"
   }
 
   /// Of a name that Swift takes with no backticks, the fault it has without them, or that they stand there.
   private func nameFault(betweenBackticks name: String, _ kind: Named) -> String? {
     if isNameInBothLanguages(name), Parser.parse(source: "struct \(name) {}").hasError {
-      return "\(kind.words) is named `\(name)`, a word Swift reserves; give it another name"
+      return
+        "\(kind.words) is named `\(name)`, a word Swift reserves; give it another name\(kind.changes)"
     }
     return nameFault(of: name, kind)
       ?? "\(kind.words) is named `\(name)`, and \(name) is no word Swift reserves; write it with no backticks, \(name), wherever the schema names it"
@@ -576,7 +614,7 @@ private struct Walk {
   /// The name with a capital letter where it is free, as a name a refusal gives is written as it is; none where its
   /// other letters are no name's either, which the next refusal tells.
   private func capitalExample(of name: String, _ kind: Named) -> String {
-    let capital = name.prefix(1).uppercased() + name.dropFirst()
+    let capital = uppercasingFirst(name)
     guard capital.first.map({ $0.isASCII && $0.isUppercase }) == true,
       isNameInBothLanguages(capital), kind != .method || capital.allSatisfy(\.isASCII)
     else { return "" }
@@ -601,7 +639,7 @@ private struct Walk {
           values: values(of: cases, in: declaration)))
       return
     case .choice(let cases):
-      reach(cases.flatMap(\.held).map(\.typeWithText.type))
+      reach(from: declaration)
       choices.append(
         Choice(
           name: declaration.name.own, comment: declaration.comment,
@@ -616,11 +654,7 @@ private struct Walk {
   }
 
   mutating func reach(from declaration: StructDeclaration) {
-    reach(declaration.properties.compactMap(\.typeWithText?.type))
-  }
-
-  private mutating func reach(_ types: [WrittenType]) {
-    for held in types.flatMap(\.names) {
+    for held in declaration.typesHeld.flatMap(\.names) {
       if let held = declared[.shared(held)] ?? declaredWithOtherBackticks(held) {
         visit(held)
       }
@@ -666,9 +700,12 @@ private struct Walk {
           "\(name).\(property.name) is declared here and at \(others); take one out",
           at: property.place)
       }
-      if let fault = fieldNameFault(of: property.name, isOfDocument: isDocument) {
-        let mend = renamed[property.name].map { rename(property, to: $0, in: declaration, keys) }
-        refuse("\(name).\(property.name) \(fault)\(mend ?? "")", at: property.place)
+      if let fault = fieldNameFault(of: property.name, isOfDocument: isDocument),
+        let new = renamed[property.name]
+      {
+        refuse(
+          "\(name).\(property.name) \(fault); write it var \(writtenName(new))\(keepingJSONName(of: property, as: new, in: declaration, keys))",
+          at: property.place)
       }
       let type = fieldType(of: property, in: declaration)
       guard let jsonName = jsonName(of: property, in: declaration) else {
@@ -691,46 +728,50 @@ private struct Walk {
     where !declaration.properties.contains(where: { $0.name == key.name })
       && read.lacks(.member(of: "\(name)"))
     {
-      let mayBeDeclared = fieldNameFault(of: key.name, isOfDocument: isDocument) == nil
-      let declaring = mayBeDeclared ? " or declare var \(writtenName(key.name)): Type" : ""
+      let raw = key.rawValue.written
       refuse(
-        "\(name)'s CodingKeys has a case \(key.name), and \(name) has no field \(key.name); take the case out\(declaring)",
+        "\(name)'s CodingKeys has a case \(key.name)\(raw.map { " = \($0)" } ?? ""), and \(name) has no field \(key.name); if a field was renamed from it, write case <the field's new name> = \(raw ?? "\"\(key.name)\"") in its place, else take the case out",
         at: key.place)
     }
     return Structure(name: name, comment: declaration.comment, fields: fields)
   }
 
-  /// What a refused field is to be written as, under the JSON name it has; "" where that is not known or none a schema
-  /// may write, of which another refusal tells. keys is codingKeysToWrite's.
-  private func rename(
-    _ property: Property, to new: String, in declaration: StructDeclaration, _ keys: String?
-  ) -> String {
-    let old = declaration.codingKey(of: property)
-    guard old != nil || read.lacks(.codingKeys(of: "\(declaration.name)")),
-      let jsonName = declaration.jsonName(of: property), canBeWritten(jsonName)
-    else { return "" }
-    let written = keys ?? "case \(writtenName(new)) = \"\(jsonName)\""
-    return
-      ", var \(writtenName(new)), and write its JSON name in CodingKeys (\(written))\(old == nil ? "" : ", in place of its case there")"
+  /// A field to write in a struct that has none that is always there, by a name that no field, no JSON name and no new name
+  /// there has. The struct has a CodingKeys, or is told to write one where it is not read or a field gets a new name.
+  func fieldToAdd(_ name: String, to declaration: StructDeclaration) -> String {
+    let renamed = newNames(ofFieldsIn: declaration)
+    let taken = Set(
+      declaration.properties.flatMap { [$0.name, declaration.jsonName(of: $0)].compactMap(\.self) }
+        + (declaration.codingKeys ?? []).map(\.name) + renamed.values)
+    let free = freeName(name, isTaken: taken.contains)
+    let hasKeys =
+      declaration.codingKeys != nil || !renamed.isEmpty
+      || !read.lacks(.codingKeys(of: "\(declaration.name)"))
+    return "var \(free): String\(hasKeys ? ", with case \(free) in CodingKeys" : "")"
   }
 
-  /// What an unreached struct is told to write to be a document, whose fields may be named less freely.
-  func asDocument(_ declaration: StructDeclaration) -> String {
-    var document = declaration
-    document.inheritance = .document
-    var beside: [String] = []
-    if let json = declaration.properties.first(where: { $0.name == "json" }),
-      let new = newNames(ofFieldsIn: document)[json.name]
-    {
-      let keys = codingKeysToWrite(of: document, newNames(ofFieldsIn: document))
-      beside.append("its json under another name\(rename(json, to: new, in: document, keys))")
+  /// How a refused field keeps the JSON name it has under its new name. One that no schema may write is told by a refusal
+  /// of its own. keys is codingKeysToWrite's, nil where the struct has a CodingKeys.
+  private func keepingJSONName(
+    of property: Property, as new: String, in declaration: StructDeclaration, _ keys: String?
+  ) -> String {
+    let (name, old) = (property.name, declaration.codingKey(of: property))
+    let toWrite = "case \(writtenName(new))"
+    guard read.lacks(.codingKeys(of: "\(declaration.name)")) else {
+      let ofNone =
+        wireFault(of: name) == nil
+        ? ", or \"\(name)\" where it gives none"
+        : "; where it gives none, no schema can keep \"\(name)\", so write another, and the key on the wire changes with it"
+      return
+        ", and keep its JSON name: in an enum CodingKeys: String, CodingKey inside \(declaration.name) write \(toWrite) = \"…\", with the string that \(declaration.name)'s CodingKeys gives \(name) now\(ofNone)"
     }
-    if declaration.properties.allSatisfy(\.mayBeLeftOut) {
-      beside.append("a field that is always there, \(fieldToAdd("id", to: document))")
+    // with no case in the CodingKeys it is on no wire, which another refusal tells
+    if old == nil, keys == nil { return "" }
+    guard let jsonName = declaration.jsonName(of: property), wireFault(of: jsonName) == nil else {
+      return old == nil ? "" : ", and its case in CodingKeys by that name"
     }
-    let with = beside.isEmpty ? "" : ", with \(beside.joined(separator: ", and with ")),"
     return
-      "write it struct \(declaration.name): Document\(with) if it is a JSON document of its own, "
+      ", and its JSON name in CodingKeys (\(keys ?? "\(toWrite) = \"\(jsonName)\""))\(old == nil ? "" : ", in place of its case there")"
   }
 
   /// The whole enum of a struct that has none and a refused field, which keeps every field's JSON name: every field has a
@@ -741,16 +782,12 @@ private struct Walk {
     guard declaration.codingKeys == nil, !renamed.isEmpty else { return nil }
     var names: Set<String> = []
     let cases = declaration.properties.map(\.name).filter { names.insert($0).inserted }
-      .compactMap { name -> String? in
+      .map { name in
         guard let new = renamed[name] else { return writtenName(name) }
-        return canBeWritten(name) ? "\(writtenName(new)) = \"\(name)\"" : nil
+        return wireFault(of: name) == nil
+          ? "\(writtenName(new)) = \"\(name)\"" : writtenName(new)
       }
     return "enum CodingKeys: String, CodingKey { case \(cases.joined(separator: ", ")) }"
-  }
-
-  /// Whether generate takes a text as a JSON name or a known value.
-  private func canBeWritten(_ text: String) -> Bool {
-    !text.isEmpty && !cannotStandBetweenQuotes(text) && !hasTooManyMarks(text)
   }
 
   /// The cases with no fault.
@@ -812,25 +849,25 @@ private struct Walk {
   }
 
   private func choiceName(of written: EnumCase) throws(Wrong) -> String {
+    let changes =
+      "; its name is its JSON key, so the key on the wire changes with it, and no schema can keep \"\(written.name)\""
     guard isConstantName(written.name) else {
       throw Wrong(
         text:
-          "is no name of a case in both languages; begin it with a small letter a to z, then ASCII letters, digits and _"
+          "is no name of a case in both languages; begin it with a small letter a to z, then ASCII letters, digits and _\(changes)"
       )
     }
     if let own = swiftsOwnName(written.name) {
-      throw Wrong(text: "is a case; \(own), so give it another name")
+      throw Wrong(text: "is a case; \(own), so give it another name\(changes)")
     }
     return written.name
   }
 
   /// The struct's name as its declaration spells it; nil for one that a declaration with a fault of its own may declare.
-  private func heldStructure(of written: EnumCase) throws(Wrong) -> String? {
+  private mutating func heldStructure(of written: EnumCase) throws(Wrong) -> String? {
     let own = written.isEscaped ? "`\(written.name)`" : written.name
     let example = "case \(own)(Struct)"
-    switch written.rawValue {
-    case .none: break
-    case .string(_, written: let raw), .other(written: let raw):
+    if let raw = written.rawValue.written {
       throw Wrong(
         text: "has the raw value \(raw); its JSON key is its name, so take the raw value out")
     }
@@ -867,17 +904,19 @@ private struct Walk {
       return found.name.own
     }
     if declaredWithOtherBackticks(type) != nil {
-      let toWrite = bareName(of: type)
-      if toWrite.isEmpty { return nil }
+      guard let toWrite = bareName(of: type) else { return nil }
       throw Wrong(text: "holds \(type)\(toWrite)")
     }
     if Part(rawValue: type) != nil || methodNames.contains(type) {
       throw Wrong(text: "holds \(type)\(methodsOwn)")
     }
     if read.lacks(.structure(type)) {
-      let toDeclare = nameFault(of: type, .structure) == nil ? type : "Name"
-      let holding =
-        toDeclare == type ? "" : ", by a name of its own, and hold it, case \(own)(Name)"
+      var (toDeclare, holding) = (type, "")
+      if nameFault(of: type, .structure) != nil {
+        toDeclare = freeName("Name") { namesTaken.contains($0) || !read.lacks(.structure($0)) }
+        namesTaken.insert(toDeclare)
+        holding = ", by a name of its own, and hold it, case \(own)(\(toDeclare))"
+      }
       throw Wrong(
         text:
           "holds \(type), and no schema struct \(type) is declared; declare struct \(toDeclare) { var field: Type }\(holding)"
@@ -921,7 +960,7 @@ private struct Walk {
   /// The case to write in place of one whose name is refused, which keeps its wire value; "" for a raw value that is no
   /// wire value, which is refused beside this.
   private func wireValueToWrite(of written: EnumCase, as new: String) -> String {
-    guard let value = written.value, canBeWritten(value) else { return "" }
+    guard let value = written.value, wireFault(of: value) == nil else { return "" }
     let comma = isConstantName(written.name) ? "" : ","
     return "\(comma) and write its wire value beside it (case \(writtenName(new)) = \"\(value)\")"
   }
@@ -941,46 +980,17 @@ private struct Walk {
 
   private func checkedWireValue(of written: EnumCase, in name: String) throws(Wrong) -> String {
     let value = try written.wireValue()
-    if value.isEmpty {
-      throw Wrong(
-        text:
-          "has the wire value \"\", which is no value; take the case out, and write a field that may have none as \(name)?"
-      )
-    }
-    if cannotStandBetweenQuotes(value) {
-      throw Wrong(
-        text:
-          "has the wire value \"\(value)\", which holds a quote, a dollar sign or a tab; take the case out: a value with no case is read and kept all the same"
-      )
-    }
-    if hasTooManyMarks(value) {
-      throw Wrong(
-        text:
-          "has a wire value with more than 30 combining marks in a row, which no body is read with; take the case out"
-      )
-    }
-    return value
-  }
-
-  /// Whether no body is read with a key or a known value of this text, by the rule of the runtime's
-  /// OneRPCWire.whyCostly: a scalar counts as the marks it decomposes to, and one that becomes anything else ends a run.
-  private func hasTooManyMarks(_ text: String) -> Bool {
-    var run = 0
-    return text.unicodeScalars.contains { scalar in
-      let decomposed = String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars
-      let isMarks = decomposed.allSatisfy {
-        $0.properties.canonicalCombiningClass != .notReordered
+    guard let fault = wireFault(of: value) else { return value }
+    let instead =
+      if value.isEmpty {
+        ", and write a field that may have none as \(name)?"
+      } else if hasTooManyMarks(value) {
+        ""
+      } else {
+        ": a value with no case is read and kept all the same"
       }
-      run = isMarks ? run + decomposed.count : 0
-      return run > 30
-    }
-  }
-
-  /// Whether a text between plain quotes is another text, in Swift or in Kotlin, or does not compile: Swift takes a tab
-  /// between triple quotes alone. Every other control character its parser refuses in the schema. By scalars, as a
-  /// compiler reads them: a quote with a combining mark after it is no Character of its own.
-  private func cannotStandBetweenQuotes(_ text: String) -> Bool {
-    text.unicodeScalars.contains { "\"$\t".unicodeScalars.contains($0) }
+    throw Wrong(
+      text: "has the wire value \"\(value)\", which \(fault); take the case out\(instead)")
   }
 
   private func keyPlace(of property: Property, in declaration: StructDeclaration) -> SchemaPlace {
@@ -992,8 +1002,8 @@ private struct Walk {
   {
     let field = "\(declaration.name).\(property.name)"
     let place = keyPlace(of: property, in: declaration)
-    guard declaration.codingKeys != nil else { return property.name }
-    guard let key = declaration.codingKey(of: property) else {
+    let key = declaration.codingKey(of: property)
+    if key == nil, declaration.codingKeys != nil {
       if read.lacks(.member(of: "\(declaration.name)")) {
         refuse(
           "\(field) has no case in \(declaration.name)'s CodingKeys, so it is not on the wire; give it a case, or take it out of the schema struct",
@@ -1001,26 +1011,19 @@ private struct Walk {
       }
       return nil
     }
-    let jsonName: String
     do throws(Wrong) {
-      jsonName = try key.wireValue()
+      let jsonName = try key?.wireValue() ?? property.name
+      guard let fault = wireFault(of: jsonName) else { return jsonName }
+      // where its CodingKeys is not read whole, its own name may be none of the wire's
+      if key != nil || read.lacks(.codingKeys(of: "\(declaration.name)")) {
+        refuse(
+          "\(field)'s JSON name \"\(jsonName)\" \(fault), and no schema can keep it; write another, and the key on the wire changes with it",
+          at: place)
+      }
     } catch {
       refuse("\(field)'s case in CodingKeys \(error.text)", at: place)
-      return nil
     }
-    if jsonName.isEmpty || cannotStandBetweenQuotes(jsonName) {
-      refuse(
-        "\(field)'s JSON name \"\(jsonName)\" is empty or holds a quote, a dollar sign or a tab; write a name that is not empty and holds none of them",
-        at: place)
-      return nil
-    }
-    if hasTooManyMarks(jsonName) {
-      refuse(
-        "\(field)'s JSON name has more than 30 combining marks in a row, and no body is read with such a key; write a name with fewer",
-        at: place)
-      return nil
-    }
-    return jsonName
+    return nil
   }
 
   private mutating func fieldType(of property: Property, in declaration: StructDeclaration)
@@ -1088,8 +1091,7 @@ private struct Walk {
         }
       }
       if declaredWithOtherBackticks(name) != nil {
-        let toWrite = bareName(of: name)
-        if !toWrite.isEmpty { faults.append(fault(toWrite)) }
+        if let toWrite = bareName(of: name) { faults.append(fault(toWrite)) }
       } else if Part(rawValue: name) != nil || methodNames.contains(name) {
         faults.append(fault(methodsOwn))
       } else if read.lacks(.structure(name)) {

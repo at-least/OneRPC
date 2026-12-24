@@ -69,6 +69,10 @@ func lowercasingFirst(_ name: String) -> String {
   name.prefix(1).lowercased() + name.dropFirst()
 }
 
+func uppercasingFirst(_ name: String) -> String {
+  name.prefix(1).uppercased() + name.dropFirst()
+}
+
 /// What generate uses of a Config. Each value's first fault is told, in the order the Config declares them.
 func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
   var faults: [Fault] = []
