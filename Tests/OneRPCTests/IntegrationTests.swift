@@ -303,6 +303,13 @@ extension Wire {
   }
 }
 
+/// Writes the file at path whole or not at all, and one that holds text already not at all, as the generate program does:
+/// the other tests of the run read these files meanwhile.
+private func rewrite(_ path: String, with text: String, root: URL) throws {
+  guard try !holds(text, at: path, root: root) else { return }
+  try write(GeneratedFile(path: path, text: text), root: root)
+}
+
 struct IntegrationTests {
   @Test func theIntegrationProjectsHoldWhatTheModuleWritesNow() throws {
     let config = integration()
@@ -330,15 +337,33 @@ struct IntegrationTests {
       files.merge(written) { _, new in new }
     }
     for (path, content) in files.sorted(by: { $0.key < $1.key }) {
-      let file = root.appending(path: path)
       if ProcessInfo.processInfo.environment["ONERPC_UPDATE"] == "1" {
-        try FileManager.default.createDirectory(
-          at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(content.utf8).write(to: file)
+        try rewrite(path, with: content, root: root)
       }
-      let isHeld = (try? String(contentsOf: file, encoding: .utf8)) == content
+      let isHeld = try holds(content, at: path, root: root)
       #expect(isHeld, "\(path) is stale: ONERPC_UPDATE=1 swift test rewrites it")
     }
+  }
+
+  @Test func aRewrittenFileIsNeverSeenHalfWrittenAndOneThatHoldsItsTextIsLeftAsItIs() throws {
+    let files = FileManager.default
+    let folder = files.temporaryDirectory.appending(path: "OneRPC-\(UUID().uuidString)")
+    defer { try? files.removeItem(at: folder) }
+    let file = folder.appending(path: "a/Runtime.kt")
+    try rewrite("a/Runtime.kt", with: "old\n", root: folder)
+    // a test that has the file open while it is rewritten reads on in what it opened
+    let reader = try FileHandle(forReadingFrom: file)
+    defer { try? reader.close() }
+    try rewrite("a/Runtime.kt", with: "new\n", root: folder)
+    let read = try reader.readToEnd().map { String(decoding: $0, as: UTF8.self) }
+    #expect(read == "old\n", "the file was emptied and filled again below its reader")
+    #expect(try String(contentsOf: file, encoding: .utf8) == "new\n")
+
+    let before = Date(timeIntervalSince1970: 1_000_000)
+    try files.setAttributes([.modificationDate: before], ofItemAtPath: file.path)
+    try rewrite("a/Runtime.kt", with: "new\n", root: folder)
+    let written = try files.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+    #expect(written == before, "the file held its text already, and was written again")
   }
 
   /// What a project's generate writes holds the runtimes the module is built with.

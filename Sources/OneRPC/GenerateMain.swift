@@ -101,7 +101,8 @@ func carryOut(
   )
 }
 
-private func write(_ generated: GeneratedFile, root: URL) throws(Refusal) {
+/// Whole or not at all: who reads the file meanwhile has its text of before or this one.
+func write(_ generated: GeneratedFile, root: URL) throws(Refusal) {
   let file = fileWritten(at: generated.path, root: root)
   do {
     try FileManager.default.createDirectory(
