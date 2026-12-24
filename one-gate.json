@@ -131,7 +131,7 @@
         },
         {
           "check": "checks-test",
-          "swift-test": { "package": "checks", "targets": ["ReadmePackageTests"] },
+          "swift-test": { "package": "checks", "targets": ["PublicNamesTests", "ReadmePackageTests"] },
           "only-on": "linux"
         }
       ],
@@ -208,6 +208,15 @@
           "only-on": "linux",
           "always-runs": true,
           "fix": "mend what the last line above names"
+        },
+        {
+          "step": "public-names",
+          "why": "a project that moves up finds each public name of the last version's generated files, or is told by its compiler what to write in its place; what a project implements is not looked at, as a new function of a transport or a handler; and it runs always, as the last version is a tag, which no file names",
+          "run": ["swift", "run", "--skip-build", "--package-path", "checks", "public-names"],
+          "tested-by": ["checks-test"],
+          "only-on": "linux",
+          "always-runs": true,
+          "prints-its-fix": true
         },
         {
           "step": "kotlin",

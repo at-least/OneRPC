@@ -38,6 +38,7 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
   `TwoVersions`, written by hand, answers both side by side, as a server of two versions does.
 - `integration/refused`: what a compiler has to refuse of the files in `integration/swift`, a target for each kind of
   mistake. `integration/kotlin/src/removedNames` is the same of the Kotlin file, for the names that were taken out of it.
+- `integration/kotlin/src/publicNames`: the program that lists what a Kotlin file declares, for `public-names` in `checks/`.
 - `one-gate.json`: the gate, which [OneGate](https://github.com/at-least/one-gate)'s program `one-gate` runs, with the
   system that runs each step and the files it reads. `one-gate.Dockerfile` is what a whole run on Linux runs in.
 - `checks/`: what the gate runs of this repository's own that `one-gate.json` cannot say, a package of its own, so that a
@@ -124,6 +125,10 @@ mini, by its `one-gate test-main`.
   export declare const OneRPCSession: new (renamed: "write OneRPCSignedInClient") => never;
   export type OneRPCSession = "write OneRPCSignedInClient";
   ```
+
+  A function or a method of TypeScript's has the words as its `this`, before the parameters it had, as a call that gives no
+  argument is told them too: `keep(this: "write store()", id: string): never;`. An overload of TypeScript's stays as long
+  as another of its name does: tsc answers a call of it with what the other takes, and never prints the words.
 - The module's own is taken out by the next minor version. A runtime's is taken out by the first minor version after
   its own that changes that language's runtime for another reason, and by none before: to take it out alone changes
   each project's generated file, and runs each project's tests of it, for nothing the project uses.

@@ -14,12 +14,27 @@ let package = Package(
   name: "onerpc-checks",
   platforms: [.macOS(.v15)],
   dependencies: [
-    .package(url: "https://github.com/at-least/process-runner.git", exact: "0.10.0")
+    .package(url: "https://github.com/at-least/process-runner.git", exact: "0.10.0"),
+    .package(name: "OneRPC", path: ".."),
   ],
   targets: [
     .executableTarget(
+      name: "public-names",
+      dependencies: [
+        .product(name: "OneRPC", package: "OneRPC"),
+        .product(name: "ProcessRunner", package: "process-runner"),
+      ],
+      swiftSettings: strict),
+    .executableTarget(
       name: "readme-package",
       dependencies: [.product(name: "ProcessRunner", package: "process-runner")],
+      swiftSettings: strict),
+    .testTarget(
+      name: "PublicNamesTests",
+      dependencies: [
+        "public-names", .product(name: "OneRPC", package: "OneRPC"),
+        .product(name: "ProcessRunner", package: "process-runner"),
+      ],
       swiftSettings: strict),
     .testTarget(
       name: "ReadmePackageTests",
