@@ -3,20 +3,35 @@ import Testing
 
 @testable import OneRPC
 
+private let readmeSwiftAPIFile = "integration/swift/Sources/Readme/API.generated.swift"
+private let readmeSwiftServerFile =
+  "integration/swift/Sources/ReadmeServer/API.server.generated.swift"
 private let readmeKotlinAPIFile =
   "integration/kotlin/src/test/kotlin/app/readme/Api.generated.kt"
 private let readmeKotlinFile = "integration/kotlin/src/test/kotlin/app/readme/ReadmeTest.kt"
 private let readmeTypeScriptAPIFile = "integration/typescript/src/readme/api/API.generated.ts"
 private let readmeTypeScriptFile = "integration/typescript/src/readme/client.ts"
+/// The files that hold README.md's blocks of a language, each compiled by the gate: Swift's by integration/swift's build and
+/// the module's, Kotlin's by Gradle and TypeScript's by tsc.
+private let filesOfBlocks = [
+  (
+    language: "swift",
+    files: [
+      "integration/swift/Sources/ReadmeBlocks/Client.swift",
+      "integration/swift/Sources/ReadmeBlocks/Server.swift",
+      "Tests/AcceptanceTests/ReadmeVersions.swift",
+    ]
+  ), (language: "kotlin", files: [readmeKotlinFile]),
+  (language: "ts", files: [readmeTypeScriptFile]),
+]
 private let kotlinClientTests = "integration/kotlin/src/test/kotlin/app/api/ApiClientTest.kt"
 
 private func text(of file: String) throws -> String {
   try String(contentsOf: root.appending(path: file), encoding: .utf8)
 }
 
-/// What a fence of README.md may name. A test below holds that kotlin's and ts's blocks are compiled. The gate's step
-/// readme builds swift's whose first line is a path and the one whose second says that it is Package.swift, and runs
-/// the sh block that generates; it looks at no other of the two. What is no code is text.
+/// What a fence of README.md may name. A test below holds that each block of swift, kotlin and ts is compiled. The gate's
+/// step readme runs the sh block that generates, and looks at no other of sh. What is no code is text.
 private let languages = ["swift", "kotlin", "ts", "sh", "text"]
 
 /// The lines between two fences of README.md.
@@ -26,11 +41,21 @@ private struct Block {
   /// The line of README.md its first is on.
   let line: Int
   let lines: [Substring]
+
+  /// Whether it is a file of the package that the gate's step readme builds and runs: one of the schema, of the generate
+  /// program's or of its test's by its first line, or the manifest by its second. A path that no target of the manifest
+  /// has would be written there and compiled by nobody.
+  var isFileOfTheConsumers: Bool {
+    lines.first?.contains(
+      /^\/\/ (?:Schema\/v1|Sources\/generate|Tests\/GenerateTests)\/[A-Za-z0-9]+\.swift$/) == true
+      || lines.dropFirst().first?.hasPrefix("// Package.swift:") == true
+  }
 }
 
 /// The blocks between two fences, and a fault for each fence that is not ``` at the start of its line, that begins a
 /// block and names none of languages, or that begins one no fence ends: the tests would not look at what the block
-/// holds. In a block only a line that begins with ``` is a fence, so a comment may hold a sample with fences of its own.
+/// holds. In a block only a line of ``` with no more than three spaces before it is a fence, as in Markdown, so a comment
+/// may hold a sample with fences of its own.
 /// A block with no fence, made by its indent alone or by HTML's <pre>, is not looked for.
 private func blocks(of readme: String) -> (found: [Block], faults: [String]) {
   var found: [Block] = []
@@ -40,6 +65,17 @@ private func blocks(of readme: String) -> (found: [Block], faults: [String]) {
   for (index, line) in lines.enumerated() {
     let place = "README.md:\(index + 1): \(line)"
     guard line.hasPrefix("```") else {
+      if let above = open, line.contains(/^ {1,3}```+\s*$/) {
+        faults.append(
+          "\(place) ends the block of line \(above.start) in Markdown, whose readers take what follows for text: write it as ``` at the start of the line"
+        )
+        found.append(
+          Block(
+            language: above.language, line: above.start + 1,
+            lines: Array(lines[above.start..<index])))
+        open = nil
+        continue
+      }
       // before it an indent, the mark of a list's item or a quotation's
       if open == nil, line.contains(/^(?:[\s>*+\-]|[0-9]+[.)])*(?:```|~~~)/) {
         faults.append(
@@ -76,8 +112,8 @@ private func blocks(of readme: String) -> (found: [Block], faults: [String]) {
   return (found, faults)
 }
 
-/// The files of the API whose schema is README.md's own blocks of Schema/v1/, which its Kotlin and TypeScript blocks
-/// are compiled with.
+/// The files of the API whose schema is README.md's own blocks of Schema/v1/, which its Swift, Kotlin and TypeScript
+/// blocks are compiled with.
 func readmeAPI() throws -> [String: String] {
   let folder = "Schema/v1/"
   let sources = blocks(of: try text(of: "README.md")).found.compactMap { block in
@@ -93,6 +129,10 @@ func readmeAPI() throws -> [String: String] {
   let origin = "README.md's blocks of \(folder)"
   let runtimes = try runtimesRead()
   return [
+    readmeSwiftAPIFile: swiftText(
+      schema, pathPrefix: "v1/", schemaFolder: origin, runtime: runtimes.api),
+    readmeSwiftServerFile: serverText(
+      schema, module: "Readme", schemaFolder: origin, runtime: runtimes.server),
     readmeKotlinAPIFile: kotlinText(
       schema, package: "app.readme", visibility: .public, pathPrefix: "v1/", schemaFolder: origin,
       runtimes: runtimes),
@@ -193,24 +233,24 @@ private let noDifferences: [String: Set<String>] = [
 ]
 
 struct ReadmeTests {
-  /// Each is compiled there, by Gradle or by tsc, with the API of README.md's own schema.
-  @Test func everyKotlinAndTypeScriptBlockStandsInAFileThatIsCompiled() throws {
+  @Test func everyBlockOfCodeStandsInAFileThatIsCompiled() throws {
     let found = blocks(of: try text(of: "README.md")).found
-    for (language, file) in [("kotlin", readmeKotlinFile), ("ts", readmeTypeScriptFile)] {
-      func unindented(_ lines: [Substring]) -> [String] {
-        lines.map { $0.trimmingCharacters(in: .whitespaces) }
+    func unindented(_ lines: [Substring]) -> [String] {
+      lines.map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+    for (language, files) in filesOfBlocks {
+      let compiled = try files.map {
+        unindented(try text(of: $0).split(separator: "\n", omittingEmptySubsequences: false))
       }
-      let compiled = unindented(
-        try text(of: file).split(separator: "\n", omittingEmptySubsequences: false))
       let ofLanguage = found.filter { $0.language == language }
       #expect(!ofLanguage.isEmpty, "README.md has no block that begins ```\(language)")
-      for block in ofLanguage {
+      for block in ofLanguage where !block.isFileOfTheConsumers {
         #expect(
-          compiled.contains(unindented(block.lines)),
+          compiled.contains { $0.contains(unindented(block.lines)) },
           """
-          README.md's block at line \(block.line) does not stand in \(file), which compiles it: write these lines \
-          there, indented as that file is, in place of the block's older copy where it has one, or write \
-          README.md's as they are there:
+          README.md's block at line \(block.line) stands in no file that is compiled: write these lines in \
+          \(files.joined(separator: " or ")), indented as that file is, in place of the block's older copy where it has \
+          one, or write README.md's as they are there:
           \(block.lines.joined(separator: "\n"))
           """)
       }
@@ -238,6 +278,14 @@ struct ReadmeTests {
       #expect(found.count == 2, "\(first)")
       #expect(
         found.first?.hasPrefix("README.md:2: \(first) is a fence that no test looks for") == true)
+    }
+    for last in ["  ```", " ```` "] {
+      let found = blocks(of: "```kotlin\nval a = 1\n\(last)\n\n```ts\na\n```\n")
+      #expect(found.found.map(\.language) == ["kotlin", "ts"])
+      #expect(
+        found.faults == [
+          "README.md:3: \(last) ends the block of line 1 in Markdown, whose readers take what follows for text: write it as ``` at the start of the line"
+        ])
     }
     for (first, words) in [
       ("```", "names no language"), ("```kt", "names a language no test looks at"),
@@ -352,7 +400,8 @@ struct ReadmeTests {
     let kotlin = try text(of: kotlinRuntimeFile)
     let bound = try #require(kotlin.firstMatch(of: /ONERPC_LONGEST_WHOLE = ([0-9]+)/)).output.1
     let swift = try #require(
-      try runtimesRead().api.firstMatch(of: /longestWithExponent = ([0-9]+)/)).output.1
+      try runtimesRead().api.firstMatch(of: /longestWithExponent = ([0-9]+)/)
+    ).output.1
     let readme = inOneLine(try text(of: "README.md"))
     let ofKotlin = readme.matches(of: /in each spelling of no more than ([0-9]+) characters/)
     #expect(Set(ofKotlin.map(\.output.1)) == [bound])

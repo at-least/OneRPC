@@ -6,11 +6,11 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
 
 - README.md says nothing of how OneRPC is built or tested, and this file nothing of how it is used. What a test or a
   step of the gate checks is said by its name and by its `why` in `one-gate.json`, in no document.
-- README.md's code blocks are a package the gate builds and runs (the step `readme`): a block is a file of it when its
-  first line is `// <path>.swift`, and `consumerFiles` in `checks/Sources/readme-package/ConsumerFiles.swift` finds the
-  manifest and the commands. Each Kotlin and each TypeScript block stands in a file of `integration/` too, which the gate
-  compiles, and `Tests/OneRPCTests/ReadmeTests.swift` compares the two. What is left, the Swift blocks with no path, is
-  compiled by nobody: check them by hand against the runtime when a name in them changes.
+- Each Swift, Kotlin and TypeScript block of README.md is compiled as it stands there. A Swift block whose first line is
+  `// <path>.swift` is that file of a consumer's package, which the step `readme` makes, and `consumerFiles` in
+  `checks/Sources/readme-package/ConsumerFiles.swift` finds the manifest and the commands. Any other block of the three
+  stands in one of the files that `filesOfBlocks` in `Tests/OneRPCTests/ReadmeTests.swift` names, where what it takes from
+  an app or a server is declared around it.
 
 ## Where things are
 
@@ -31,8 +31,10 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
   time's sample is one a narrower reader changes (an odd `Int` or `Int64` above 2^53, a `Double` a third past an
   integer, a time off the whole second). TypeScript's wire tests hold samples of their own, whose whole numbers are as
   odd just below 2^53.
-- `app/readme/` among `integration/kotlin`'s tests and `src/readme/` in `integration/typescript`: README.md's Kotlin and
-  TypeScript blocks, and beside them the API they are compiled with, generated from README.md's own schema.
+- `Sources/ReadmeBlocks/` in `integration/swift`, `app/readme/` among `integration/kotlin`'s tests and `src/readme/` in
+  `integration/typescript`: README.md's blocks, compiled with the API of README.md's own schema, which is generated beside
+  them (Swift's in `Sources/Readme/` and `Sources/ReadmeServer/`). The block of a program that generates two versions
+  needs the module itself, so it is in `Tests/AcceptanceTests/ReadmeVersions.swift`.
 - `integration/reduced`: two APIs that lack a kind of method, the versions `v1` and `v2` of its `Schema/`. Its
   `TwoVersions`, written by hand, answers both side by side, as a server of two versions does.
 - `integration/refused`: what a compiler has to refuse of the files in `integration/swift`, a target for each kind of

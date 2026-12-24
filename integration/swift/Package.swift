@@ -24,6 +24,11 @@ let package = Package(
   targets: [
     .target(name: "App", swiftSettings: library),
     .target(name: "AppServer", dependencies: ["App"], swiftSettings: library),
+    // README.md's Swift blocks, and the API of its own schema that they are compiled with
+    .target(name: "Readme", swiftSettings: library),
+    .target(name: "ReadmeServer", dependencies: ["Readme"], swiftSettings: library),
+    .target(
+      name: "ReadmeBlocks", dependencies: ["Readme", "ReadmeServer"], swiftSettings: strict),
     .testTarget(name: "AppTests", dependencies: ["App"], swiftSettings: strict),
     .testTarget(name: "ServerTests", dependencies: ["App", "AppServer"], swiftSettings: strict),
   ]

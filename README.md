@@ -77,7 +77,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/at-least/one-rpc.git", .upToNextMinor(from: "0.23.0"))],
+  dependencies: [.package(url: "https://github.com/at-least/one-rpc.git", .upToNextMinor(from: "0.24.0"))],
   targets: [
     .target(name: "API"),
     .target(name: "APIServer", dependencies: ["API"]),
@@ -683,9 +683,14 @@ func http(_ request: OneRPCRequest, to server: URL, token: String?) async throws
   guard let answer = answer as? HTTPURLResponse else { throw URLError(.badServerResponse) }
   return OneRPCResponse(status: answer.statusCode, body: body)
 }
+```
 
+A call is then a function of the transport's:
+
+```swift
 let notes = try await Guest(server: server).listNotes()
-let output = try await Session(server: server, token: token).putNote(API.PutNote.Input(note: note))
+let output = try await Session(server: server, token: token).putNote(
+  API.PutNote.Input(note: note))
 ```
 
 - `send` reads the request's `verb`, `path` and `body`, and `name`, its method's, for a log.
@@ -933,7 +938,13 @@ enum Refused: OneRPCFailure {
     }
   }
 
-  var body: API.ErrorBody { … }
+  var body: API.ErrorBody {
+    switch self {
+    case .notSignedIn: API.ErrorBody(code: "notSignedIn", message: "")
+    case .noSuchNote(let id): API.ErrorBody(code: "noSuchNote", message: id)
+    case .bodyTooLarge: API.ErrorBody(code: "bodyTooLarge", message: "")
+    }
+  }
 
   static func body(of unanswered: OneRPCUnanswered) -> API.ErrorBody {
     switch unanswered {
@@ -957,8 +968,11 @@ one's functions also take who calls, a type the server chooses as `Identity`.
 
 ```swift
 struct SignedIn: OneRPCSignedInHandler {
-  func putNote(_ input: API.PutNote.Input, as identity: UserID) async throws(Refused) -> API.PutNote.Output {
-    …
+  func putNote(_ input: API.PutNote.Input, as identity: UserID) async throws(Refused)
+    -> API.PutNote.Output
+  {
+    guard await keep(input.note, of: identity) else { throw .noSuchNote(id: input.note.id) }
+    return API.PutNote.Output(note: input.note)
   }
 }
 ```
@@ -993,7 +1007,8 @@ enum Log {
 // received: the HTTP request the server read
 var caller: UserID?
 let answer = await oneRPCAnswer(
-  verb: received.verb, path: received.path, body: received.body, signedOut: SignedOut(), signedIn: SignedIn()
+  verb: received.verb, path: received.path, body: received.body, signedOut: SignedOut(),
+  signedIn: SignedIn()
 ) { call throws(Refused) in
   let id = try await userID(of: received)
   caller = id
