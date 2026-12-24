@@ -267,7 +267,10 @@ public enum OneRPCWire: Sendable {
       throw whyNotWritten(error, nameOfTheWhole: nameOfTheWhole)
     }
     if let problem = problemBeforeDecoding(json) {
-      throw OneRPCMisfit(place: nil, problem: problem, nameOfTheWhole: nameOfTheWhole)
+      // the one thing that the encoder writes and that is no JSON is the NaN of a Decimal
+      throw OneRPCMisfit(
+        place: nil, problem: problem == notJSONProblem ? noNumberProblem : problem,
+        nameOfTheWhole: nameOfTheWhole)
     }
     return json
   }
@@ -473,6 +476,9 @@ public enum OneRPCWire: Sendable {
         // taken once, however many colons follow in what is no JSON
         if let key = last { keys.append(key) }
         last = nil
+      case UInt8(ascii: "N"):
+        // no JSON has it here, and Foundation's encoder writes NaN for a Decimal that is no number
+        return notJSONProblem
       default:
         if number == nil, beginsANumber(byte) { number = index }
       }
@@ -752,7 +758,7 @@ public enum OneRPCWire: Sendable {
       {
         timeOutside
       } else if let number = value as? Double, !number.isFinite {
-        "expected a number JSON can hold, found NaN or an infinity"
+        noNumberProblem
       } else {
         valueNotHeldProblem
       }
@@ -760,6 +766,7 @@ public enum OneRPCWire: Sendable {
   }
 
   private static let notJSONProblem = "not JSON"
+  private static let noNumberProblem = "expected a number JSON can hold, found NaN or an infinity"
   private static let valueNotHeldProblem = "a value the field cannot hold"
 
   /// Reads any JSON and asks for no part of it.

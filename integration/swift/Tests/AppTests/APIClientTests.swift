@@ -484,6 +484,24 @@ struct APIClientTests {
     }
   }
 
+  /// Foundation's encoder writes NaN for it, which no decoder reads. No type of a schema has a Decimal, but one of a
+  /// project's own may.
+  @Test(arguments: [["price": Decimal.nan], ["NaN": 1, "price": .nan], ["a": -1.5, "b": .nan]])
+  func aDecimalThatIsNoNumberIsNotWritten(value: [String: Decimal]) {
+    let misfit = refusal { () throws(OneRPCMisfit) in
+      _ = try OneRPCWire.json(of: value, nameOfTheWhole: "the prices")
+    }
+    #expect(
+      misfit?.description
+        == "the prices: expected a number JSON can hold, found NaN or an infinity")
+  }
+
+  @Test func aTextThatSaysNaNIsWrittenAsAnyOther() throws {
+    #expect(
+      try OneRPCWire.json(of: ["NaN": "NaN"], nameOfTheWhole: "the prices")
+        == Data(#"{"NaN":"NaN"}"#.utf8))
+  }
+
   /// A type of the project's own may refuse a Double that JSON has a number for.
   @Test func onlyADoubleThatIsNoNumberIsToldAsNaNOrAnInfinity() {
     func why(_ value: Double) -> String? {
