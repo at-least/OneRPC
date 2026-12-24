@@ -5,6 +5,19 @@ import Testing
 
 // A request to a server and an answer to an app, as deep and as large as a stranger makes them.
 
+/// Reads any JSON and looks at no part of it.
+private struct AnyJSON: Decodable {}
+
+/// Why OneRPCWire.read gives no value of a JSON, or nil where it gives one.
+private func refusal(of json: String) -> OneRPCMisfit? {
+  do throws(OneRPCMisfit) {
+    _ = try OneRPCWire.read(AnyJSON.self, from: Data(json.utf8), nameOfTheWhole: "the body")
+    return nil
+  } catch {
+    return error
+  }
+}
+
 /// Runs each piece of a task on a thread of its own with 512 KB of stack: what macOS gives the threads that Swift's
 /// concurrency runs on, and the least that a caller of the generated files has. Linux gives them 8 MB.
 private final class SmallStacks: TaskExecutor {
@@ -225,27 +238,25 @@ struct WhatArrivesTests {
         slots: [])
     }
     _ = try board(shelf(notes: [held])).json()
-    let error = try #require(throws: EncodingError.self) {
+    let error = try #require(throws: OneRPCMisfit.self) {
       try board(shelf(rows: [[held]])).json()
     }
-    #expect(OneRPCWire.whyUnwritten(error, nameOfTheWhole: "the body") == misfit)
+    #expect(error.description == "the document Board: nested deeper than 64")
   }
 
   /// What stands beside another is no deeper, and a bracket in a string opens nothing.
   @Test func onlyWhatIsOpenAtOnceCountsAsDepth() {
     let lists = String(repeating: "[", count: 64) + String(repeating: "]", count: 64)
-    #expect(OneRPCWire.whyCostly(json: lists, nameOfTheWhole: "the body") == nil)
-    #expect(OneRPCWire.whyCostly(json: "[\(lists)]", nameOfTheWhole: "the body") == misfit)
+    #expect(refusal(of: lists) == nil)
+    #expect(refusal(of: "[\(lists)]") == misfit)
     let objects = String(repeating: #"{"a":"#, count: 64) + "1" + String(repeating: "}", count: 64)
-    #expect(OneRPCWire.whyCostly(json: objects, nameOfTheWhole: "the body") == nil)
-    #expect(OneRPCWire.whyCostly(json: #"{"a":\#(objects)}"#, nameOfTheWhole: "the body") == misfit)
+    #expect(refusal(of: objects) == nil)
+    #expect(refusal(of: #"{"a":\#(objects)}"#) == misfit)
     #expect(
-      OneRPCWire.whyCostly(
-        json: "[\(String(repeating: "[],{},", count: 1000))1]", nameOfTheWhole: "the body") == nil)
+      refusal(of: "[\(String(repeating: "[],{},", count: 1000))1]") == nil)
     let brackets = String(repeating: "[{", count: 1000)
     #expect(
-      OneRPCWire.whyCostly(
-        json: #"{"\#(brackets)":"\"\#(brackets)\\","a":[]}"#, nameOfTheWhole: "the body") == nil)
+      refusal(of: #"{"\#(brackets)":"\"\#(brackets)\\","a":[]}"#) == nil)
   }
 
   /// Each takes less than a tenth of the bound.
@@ -327,20 +338,19 @@ struct WhatArrivesTests {
     }
     // under a key that no type names, in what is JSON
     #expect(
-      OneRPCWire.whyCostly(json: #"{"extra":1\#(zeros(97))e1}"#, nameOfTheWhole: "the body") == nil)
+      refusal(of: #"{"extra":1\#(zeros(97))e1}"#) == nil)
     #expect(
-      OneRPCWire.whyCostly(json: #"{"extra":1\#(zeros(98))e1}"#, nameOfTheWhole: "the body") == why)
-    // a line of dashes after a word, as in a page of text, is no number
+      refusal(of: #"{"extra":1\#(zeros(98))e1}"#) == why)
+    // a line of dashes after a word, as in a page of text, is no number: the decoder refuses that as no JSON
     #expect(
-      OneRPCWire.whyCostly(
-        json: "three\(String(repeating: "-", count: 101))", nameOfTheWhole: "the body") == nil)
+      refusal(of: "three\(String(repeating: "-", count: 101))")?.problem
+        == "not JSON, or a number its field cannot hold")
     // what stands in a string or beside another number is no part of one
     let digits = String(repeating: "1e1", count: 100)
     #expect(
-      OneRPCWire.whyCostly(json: #"{"\#(digits)":"\#(digits)"}"#, nameOfTheWhole: "the body") == nil
+      refusal(of: #"{"\#(digits)":"\#(digits)"}"#) == nil
     )
     #expect(
-      OneRPCWire.whyCostly(
-        json: "[\(String(repeating: "1e1,", count: 100))1]", nameOfTheWhole: "the body") == nil)
+      refusal(of: "[\(String(repeating: "1e1,", count: 100))1]") == nil)
   }
 }

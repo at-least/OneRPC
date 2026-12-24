@@ -112,12 +112,16 @@ func limited(client: String, settings: String, limits: [String: Int]) throws -> 
   /// The server's failure, with the one case that the block takes.
   enum Refused: Error { case unreadable(OneRPCMisfit) }
   // client: a header's value; settings: a String of the input that holds a JSON
-  if let why = OneRPCWire.whyCostly(text: client, nameOfTheWhole: "the header client")
-    ?? OneRPCWire.whyCostly(json: settings, nameOfTheWhole: "the field settings")
-  {
+  if let why = OneRPCWire.whyCostly(text: client, nameOfTheWhole: "the header client") {
     throw Refused.unreadable(why)  // one case more of the server's own
   }
   let limit = limits[client] ?? 10
-  let read = try JSONDecoder().decode(Settings.self, from: Data(settings.utf8))
+  let read: Settings
+  do throws(OneRPCMisfit) {
+    read = try OneRPCWire.read(
+      Settings.self, from: Data(settings.utf8), nameOfTheWhole: "the field settings")
+  } catch {
+    throw Refused.unreadable(error)
+  }
   return (limit, read)
 }

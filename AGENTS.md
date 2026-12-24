@@ -51,13 +51,13 @@ what is new about its case is put to the owner.
 - What one project alone needs waits until a second one needs it: one project's need is no design. Waiting so: a public
   function from a `Date` to the milliseconds the wire has; one type for Swift's signed-in and signed-out transports; a
   client call that blocks; words for a type of a project's own that takes two shapes, a string or a list, which
-  `whyUnread` tells as `expected an array`.
+  `OneRPCWire.read` tells as `expected an array`.
 - A schema declares shapes and no rules of values, which are the server's and change more often than a released API may.
   Refused for that: formats (a UUID, a calendar date, a phone number, base64, an integer of 32 bits).
 - Swift's `why` gives a fraction in an integer field no place. Foundation's decoder refuses one with an error of no path
   and no type. The second read of a body, `ValueFound`, finds the kind of the value at the path that an error gives, so
   here it has nowhere to look: a body may hold other fractions that are right, as a `Double`'s, and which number stands
-  where an integer goes is said by the body's type alone, which `whyUnread` is not given.
+  where an integer goes is said by the types of the body's fields, which a `Decodable` type tells to a decoder alone.
 - The limit of a request's body and its timeout are the HTTP server's, and `oneRPCAnswer` has neither.
 - OneRPC gives no client for tests that is both transports. Both are protocols of one same `send`, so a project's test has
   one type that takes both on, as `Transport` in `integration/swift/Tests/AppTests/APIClientTests.swift`: a type of

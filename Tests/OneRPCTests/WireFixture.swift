@@ -574,16 +574,14 @@ struct WireFixture {
               #expect(try String(decoding: catalog.json(), as: UTF8.self) == json)
               #expect(try decoded(API.Catalog.self, json) == catalog)
               let noTime = #"{"updated":null,"title":"","albums":[]}"#
-              do {
-                  let read = try decoded(API.Catalog.self, noTime)
-                  Issue.record("\(noTime) was read, as \(read), and is to be refused")
-              } catch {
-                  #expect(OneRPCWire.whyUnread(error, of: Data(noTime.utf8), nameOfTheWhole: "the catalog").description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
+              let unread = #expect(throws: OneRPCMisfit.self) {
+                  try OneRPCWire.read(API.Catalog.self, from: Data(noTime.utf8), nameOfTheWhole: "the catalog")
               }
+              #expect(unread?.description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
               catalog.albums[0].rating = .nan
-              #expect(throws: EncodingError.self) { try catalog.json() }
+              #expect(throws: OneRPCMisfit(place: "albums[0].rating", problem: "expected a number JSON can hold, found NaN or an infinity", nameOfTheWhole: "the document Catalog")) { try catalog.json() }
               catalog = API.Catalog(updated: Date(timeIntervalSince1970: .nan), title: "", albums: [])
-              #expect(throws: EncodingError.self) { try catalog.json() }
+              #expect(throws: OneRPCMisfit(place: "updated", problem: "a time outside the years -9999 to 9999", nameOfTheWhole: "the document Catalog")) { try catalog.json() }
           }
 
           /// What Kotlin and TypeScript write is read as the value they wrote, and written
@@ -591,7 +589,7 @@ struct WireFixture {
           @Test func whatTheOthersWriteIsReadAsTheSameValue() throws {
               for (own, kotlins, typeScripts) in [\#(Self.writtenAlbums.map { "(\(Self.swiftRawString($0.swift)), \(Self.swiftRawString($0.kotlin)), \(Self.swiftRawString($0.typeScript)))" }.joined(separator: ", "))] {
                   for json in [own, kotlins, typeScripts] {
-                      #expect(try String(decoding: OneRPCWire.json(of: decoded(API.Album.self, json)), as: UTF8.self) == own, "\(json)")
+                      #expect(try String(decoding: OneRPCWire.json(of: decoded(API.Album.self, json), nameOfTheWhole: "the album"), as: UTF8.self) == own, "\(json)")
                   }
               }
           }

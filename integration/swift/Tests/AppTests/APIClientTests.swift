@@ -342,11 +342,11 @@ struct APIClientTests {
         noteField.map { ["notes": "[\(noteJSON([$0: value]))]"] } ?? [place: value]
       let body = Data(shelfJSON(given).utf8)
       do {
-        let read = try JSONDecoder().decode(API.Shelf.self, from: body)
+        let read = try OneRPCWire.read(API.Shelf.self, from: body, nameOfTheWhole: "the body")
         Issue.record("a shelf with \(found) at \(place) was read, as \(read), and is to be refused")
       } catch {
         #expect(
-          OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body")
+          error
             == OneRPCMisfit(
               place: place, problem: "expected \(wanted), found \(found)",
               nameOfTheWhole: "the body"))
@@ -377,7 +377,7 @@ struct APIClientTests {
         .init(codingPath: path, debugDescription: "Another type, a dictionary, was there.")
       )
       #expect(
-        OneRPCWire.whyUnread(error, of: Data(body.utf8), nameOfTheWhole: "the body")
+        refusal(of: body, whoseTypeThrows: error)
           == OneRPCMisfit(
             place: place,
             problem:
@@ -390,11 +390,11 @@ struct APIClientTests {
   @Test func aNumberPastWhatADoubleHoldsIsFoundAsANumber() {
     let body = Data(shelfJSON(["name": "1e999"]).utf8)
     do {
-      let read = try JSONDecoder().decode(API.Shelf.self, from: body)
+      let read = try OneRPCWire.read(API.Shelf.self, from: body, nameOfTheWhole: "the body")
       Issue.record("a shelf whose name is 1e999 was read, as \(read), and is to be refused")
     } catch {
       #expect(
-        OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body")
+        error
           == OneRPCMisfit(
             place: "name", problem: "expected a string, found a number", nameOfTheWhole: "the body")
       )
@@ -409,11 +409,11 @@ struct APIClientTests {
   func aStringOrAnObjectWithAWrongEscapeInItIsFoundAsWhatItIs(value: String, found: String) {
     let body = Data(shelfJSON(["weight": value]).utf8)
     do {
-      let read = try JSONDecoder().decode(API.Shelf.self, from: body)
+      let read = try OneRPCWire.read(API.Shelf.self, from: body, nameOfTheWhole: "the body")
       Issue.record("a shelf whose weight is \(value) was read, as \(read), and is to be refused")
     } catch {
       #expect(
-        OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body")
+        error
           == OneRPCMisfit(
             place: "weight", problem: "expected a number a Double holds, found \(found)",
             nameOfTheWhole: "the body"))
@@ -424,11 +424,11 @@ struct APIClientTests {
   @Test func theKindFoundUnderAKeyThatIsANumberIsTold() {
     let body = Data(#"{"7":true}"#.utf8)
     do {
-      let read = try JSONDecoder().decode([Int: String].self, from: body)
+      let read = try OneRPCWire.read([Int: String].self, from: body, nameOfTheWhole: "the body")
       Issue.record("true was read as a string, in \(read), and is to be refused")
     } catch {
       #expect(
-        OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body")
+        error
           == OneRPCMisfit(
             place: "[7]", problem: "expected a string, found true or false",
             nameOfTheWhole: "the body"))
@@ -440,10 +440,10 @@ struct APIClientTests {
     func refusals<Read: Decodable>(_: Read.Type) -> [String] {
       [#"{"url":"u","url":1}"#, #"{"url":1,"url":"u"}"#].compactMap { text in
         let body = Data(text.utf8)
-        do { _ = try JSONDecoder().decode(Read.self, from: body) } catch {
-          return OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body").description
-        }
-        return nil
+        return refusal { () throws(OneRPCMisfit) in
+          _ = try OneRPCWire.read(Read.self, from: body, nameOfTheWhole: "the body")
+        }?
+        .description
       }
     }
     #expect(refusals(API.Link.self) == ["url: expected a string, found a number"])
@@ -459,19 +459,18 @@ struct APIClientTests {
     let error = DecodingError.typeMismatch(
       API.Link.self, .init(codingPath: [], debugDescription: "One key goes there."))
     #expect(
-      OneRPCWire.whyUnread(error, of: Data("{}".utf8), nameOfTheWhole: "the body")
+      refusal(of: "{}", whoseTypeThrows: error)
         == OneRPCMisfit(
           place: nil, problem: "expected an object, found an object", nameOfTheWhole: "the body"))
   }
 
-  /// The body beside an error may be another than the one it was thrown for.
+  /// The init(from:) of a type may throw an error of another JSON than its own, as of one that it holds in a string.
   @Test(arguments: [
     ("{}", [Step.key("notes")]), (#"{"notes":[1]}"#, [.key("notes"), .index(1)]),
     (#"{"notes":[1]}"#, [.key("notes"), .index(-1)]),
     (#"{"notes":[1]}"#, [.key("notes"), .key("words")]),
     (#"{"notes":1}"#, [.key("notes"), .index(0)]),
     (#"{"notes":null}"#, [.key("notes"), .key("a")]),
-    ("no JSON", [.key("notes")]), ("no JSON", []),
   ])
   func aPlaceTheBodyHasNoValueAtIsToldWithNoKindFound(body: String, path: [Step]) {
     let error = DecodingError.typeMismatch(
@@ -480,7 +479,7 @@ struct APIClientTests {
         codingPath: path,
         debugDescription: "Expected to decode String but found a number instead."))
     #expect(
-      OneRPCWire.whyUnread(error, of: Data(body.utf8), nameOfTheWhole: "the body").problem
+      refusal(of: body, whoseTypeThrows: error)?.problem
         == "expected a string")
   }
 
@@ -491,12 +490,12 @@ struct APIClientTests {
     ] {
       let body = Data(body.utf8)
       do {
-        let read = try JSONDecoder().decode(API.Attachment.self, from: body)
+        let read = try OneRPCWire.read(API.Attachment.self, from: body, nameOfTheWhole: "the body")
         Issue.record(
           "an attachment with \(found) of its cases was read, as \(read), and is to be refused")
       } catch {
         #expect(
-          OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body")
+          error
             == OneRPCMisfit(
               place: nil, problem: "\(oneAttachment), found \(found) of them",
               nameOfTheWhole: "the body"))
@@ -506,26 +505,22 @@ struct APIClientTests {
 
   /// A type of the project's own may refuse a Double that JSON has a number for.
   @Test func onlyADoubleThatIsNoNumberIsToldAsNaNOrAnInfinity() {
-    func why(_ value: Double) -> String {
+    func why(_ value: Double) -> String? {
       let context = EncodingError.Context(codingPath: [], debugDescription: "")
-      return OneRPCWire.whyUnwritten(
-        EncodingError.invalidValue(value, context), nameOfTheWhole: "the body"
-      ).problem
+      return refusal(ofWhatThrows: EncodingError.invalidValue(value, context))?.problem
     }
     #expect(why(.nan) == "expected a number JSON can hold, found NaN or an infinity")
     #expect(why(-.infinity) == "expected a number JSON can hold, found NaN or an infinity")
     #expect(why(-5) == "a value the field cannot hold")
   }
 
-  /// A project may refuse a field's time of its own accord, in its own words, and give the error here.
+  /// A type of a project's own may refuse a field's time of its own accord, in its own words.
   @Test func aRefusedTimeIsToldByWhetherItIsOutsideTheYearsWhateverTheErrorSays() {
-    func problem(_ seconds: Double) -> String {
+    func problem(_ seconds: Double) -> String? {
       let context = EncodingError.Context(
         codingPath: [Step.key("due")], debugDescription: "not this one")
       let time = Date(timeIntervalSince1970: seconds)
-      return OneRPCWire.whyUnwritten(
-        EncodingError.invalidValue(time, context), nameOfTheWhole: "the body"
-      ).problem
+      return refusal(ofWhatThrows: EncodingError.invalidValue(time, context))?.problem
     }
     for seconds in timesOutsideTheYears {
       #expect(problem(seconds) == timeOutsideTheYears, "\(seconds)")
@@ -535,23 +530,30 @@ struct APIClientTests {
     }
   }
 
-  /// A property list is refused for being a Date alone, whatever the time, and that error names no field.
+  /// A property list is refused for being a Date alone, whatever the time, and that error names no field. A type that keeps
+  /// one in its JSON throws it.
   @Test func foundationsRefusalOfADateThatIsTheWholeValueIsNotToldAsATimeOutsideTheYears() {
     let error = #expect(throws: EncodingError.self) {
       try PropertyListEncoder().encode(Date(timeIntervalSince1970: 253_402_300_800))
     }
     #expect(
-      error.map { OneRPCWire.whyUnwritten($0, nameOfTheWhole: "the body") }
+      error.flatMap { refusal(ofWhatThrows: $0) }
         == OneRPCMisfit(
           place: nil, problem: "a value the field cannot hold", nameOfTheWhole: "the body"))
   }
 
-  /// Foundation's encoder writes a Date as a Double and refuses that, so its error holds no Date.
+  /// Foundation's encoder writes a Date as a Double and refuses that, so its error holds no Date. json(of:) sets no
+  /// strategy for one: a type that writes a Date by an encoder of its own throws the error of another.
   @Test(arguments: [Double.infinity, -.infinity, .nan])
   func aTimeFoundationsOwnEncoderRefusesIsToldAsTheNumberItIs(seconds: Double) {
     let strategies: [JSONEncoder.DateEncodingStrategy] = [
       .deferredToDate, .secondsSince1970, .millisecondsSince1970,
     ]
+    #expect(
+      refusal { () throws(OneRPCMisfit) in
+        _ = try OneRPCWire.json(
+          of: ["due": Date(timeIntervalSince1970: seconds)], nameOfTheWhole: "the body")
+      }?.description == "due: expected a number JSON can hold, found NaN or an infinity")
     for strategy in strategies {
       let encoder = JSONEncoder()
       encoder.dateEncodingStrategy = strategy
@@ -559,7 +561,7 @@ struct APIClientTests {
         try encoder.encode(["due": Date(timeIntervalSince1970: seconds)])
       }
       #expect(
-        error.map { OneRPCWire.whyUnwritten($0, nameOfTheWhole: "the body") }
+        error.flatMap { refusal(ofWhatThrows: $0) }
           == OneRPCMisfit(
             place: "due", problem: "expected a number JSON can hold, found NaN or an infinity",
             nameOfTheWhole: "the body"),
@@ -567,7 +569,7 @@ struct APIClientTests {
     }
   }
 
-  /// A project logs the error a document's json() throws.
+  /// A project that writes a type of the schema by an encoder of its own, as a cache on disk, may log the error.
   @Test(arguments: [Double.infinity, 253_402_300_800])
   func theErrorOfATimeOutsideTheYearsIsPrintedWithItsFieldAndItsWordsAlone(seconds: Double) {
     let time = Date(timeIntervalSince1970: seconds)
@@ -586,15 +588,15 @@ struct APIClientTests {
     #expect(thrown.map { String(describing: $0) } == String(describing: plain))
   }
 
-  /// A project gives these what its own reading or writing of a document threw, which may quote the document.
-  @Test func anErrorOfNoCoderIsNotPrinted() {
+  /// The init(from:) or the encode(to:) of a type of a project's own may throw an error that quotes the value.
+  @Test func anErrorOfATypesOwnIsToldWithoutItsWords() {
     struct Quoting: Error { let body = "912345678" }
     let unprinted = "by an error of type Quoting, not printed as it may quote the body"
     #expect(
-      OneRPCWire.whyUnread(Quoting(), of: Data("{}".utf8), nameOfTheWhole: "the body")
+      refusal(of: "912345678", whoseTypeThrows: Quoting())
         == OneRPCMisfit(place: nil, problem: "not read, \(unprinted)", nameOfTheWhole: "the body"))
     #expect(
-      OneRPCWire.whyUnwritten(Quoting(), nameOfTheWhole: "the body")
+      refusal(ofWhatThrows: Quoting())
         == OneRPCMisfit(
           place: nil, problem: "not written, \(unprinted)", nameOfTheWhole: "the body"))
   }
@@ -606,31 +608,29 @@ struct APIClientTests {
     #expect(header.description == "the header alg: more than 30 combining marks in a row")
     #expect(header.place == nil)
     #expect(header.nameOfTheWhole == "the header alg")
-    let zero = "{\u{0}}"
-    for claims in [
-      OneRPCWire.whyCostly(json: zero, nameOfTheWhole: "the claims"),
-      OneRPCWire.whyCostly(json: Data(zero.utf8), nameOfTheWhole: "the claims"),
-    ] {
-      #expect(claims?.description == "the claims: not JSON, or a number its field cannot hold")
-    }
     func whyNotRead(_ text: String) throws -> OneRPCMisfit {
-      let body = Data(text.utf8)
-      let error = try #require(throws: DecodingError.self) {
-        try JSONDecoder().decode(API.Catalog.self, from: body)
+      try #require(throws: OneRPCMisfit.self) {
+        try OneRPCWire.read(API.Catalog.self, from: Data(text.utf8), nameOfTheWhole: "the catalog")
       }
-      return OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the catalog")
     }
+    #expect(
+      try whyNotRead("{\u{0}}").description
+        == "the catalog: not JSON, or a number its field cannot hold")
     #expect(try whyNotRead("[]").description == "the catalog: expected an object, found an array")
     #expect(try whyNotRead("").description == "the catalog: empty, where a JSON object goes")
     let missing = try whyNotRead("{}")
     #expect(missing.description == "updated: missing")
     #expect(missing.nameOfTheWhole == "the catalog")
-    let marked = try #require(throws: EncodingError.self) { try OneRPCWire.json(of: [marks: 1]) }
+    let marked = try #require(throws: OneRPCMisfit.self) {
+      try OneRPCWire.json(of: [marks: 1], nameOfTheWhole: "the settings")
+    }
     #expect(
-      OneRPCWire.whyUnwritten(marked, nameOfTheWhole: "the settings").description
-        == "the settings: a key with more than 30 combining marks in a row")
+      marked.description == "the settings: a key with more than 30 combining marks in a row")
+    let unwritten = try #require(throws: OneRPCMisfit.self) {
+      try OneRPCWire.json(of: Throwing(error: Offline()), nameOfTheWhole: "the settings")
+    }
     #expect(
-      OneRPCWire.whyUnwritten(Offline(), nameOfTheWhole: "the settings").description
+      unwritten.description
         == "the settings: not written, by an error of type Offline, not printed as it may quote the settings"
     )
   }

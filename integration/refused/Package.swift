@@ -24,5 +24,8 @@ let package = Package(
         .product(name: "App", package: "App"), .product(name: "AppServer", package: "App"),
       ],
       swiftSettings: strict),
+    .target(
+      name: "RemovedNames", dependencies: [.product(name: "App", package: "App")],
+      swiftSettings: strict),
   ]
 )

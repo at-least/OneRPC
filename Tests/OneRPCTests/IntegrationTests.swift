@@ -630,7 +630,7 @@ struct IntegrationTests {
       "for seconds in [.infinity, -377705116800.001, 253402300800] {",
       "#expect(try String(decoding: catalog.json(), as: UTF8.self) == json)",
       "#expect(try decoded(API.Catalog.self, json) == catalog)",
-      "#expect(throws: EncodingError.self) { try catalog.json() }",
+      ##"#expect(throws: OneRPCMisfit(place: "updated", problem: "a time outside the years -9999 to 9999", nameOfTheWhole: "the document Catalog")) { try catalog.json() }"##,
       "#expect(try roundTripped(API.Origin.self, later) == later)",
     ] {
       #expect(swift.contains(line), "APIWireTests.swift has no \(line)")

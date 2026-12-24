@@ -178,6 +178,23 @@
           "fix": "a handler with no function for a method, or a failure with no body(of:), compiled, or the build failed of something else: mend what the writer writes, or the target"
         },
         {
+          "step": "removed-names",
+          "why": "a call of a name that was taken out of OneRPCWire is told what to write in its place",
+          "run": ["swift", "build", "--package-path", "integration/refused", "--target", "RemovedNames"],
+          "must-fail": true,
+          "prints": [
+            "'encoder' is unavailable: write try OneRPCWire.json(of: value, nameOfTheWhole: \"the catalog\")",
+            "'json(of:)' is unavailable: write try OneRPCWire.json(of: value, nameOfTheWhole: \"the catalog\")",
+            "'whyUnwritten(_:nameOfTheWhole:)' is unavailable: write try OneRPCWire.json(of: value, nameOfTheWhole: \"the catalog\")",
+            "'whyCostly(json:nameOfTheWhole:)' is unavailable: write try OneRPCWire.read(Settings.self, from: json, nameOfTheWhole: \"the field settings\")",
+            "'whyCostly(json:nameOfTheWhole:)' is unavailable: write try OneRPCWire.read(Settings.self, from: Data(json.utf8), nameOfTheWhole: \"the field settings\")",
+            "'whyUnread(_:of:nameOfTheWhole:)' is unavailable: write try OneRPCWire.read(Settings.self, from: json, nameOfTheWhole: \"the field settings\")"
+          ],
+          "only-on": "linux",
+          "reads": ["integration/refused", "integration/swift"],
+          "fix": "a name that was taken out compiled, is not found, or has a message that names another call than the one to write, or the build failed of something else: mend its declaration in Sources/Runtime/API/Runtime.swift, or the target"
+        },
+        {
           "step": "reduced",
           "why": "each API that lacks a kind of method builds with an empty handler and transport of it, and one module answers two versions",
           "swift-test": { "package": "integration/reduced", "targets": ["TwoVersionsTests"] },

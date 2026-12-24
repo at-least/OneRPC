@@ -87,7 +87,8 @@ struct ReadmeBlocksTests {
   @Test func aDocumentIsReadAsItWasWrittenAndOneThatNestsTooDeepIsNot() throws {
     let albums = [API.Album(title: "a")]
     #expect(try read(bytes: written(albums: albums)) == API.Catalog(albums: albums))
-    #expect(try read(bytes: Data(String(repeating: "[", count: 100_000).utf8)) == nil)
+    #expect(read(bytes: Data(String(repeating: "[", count: 100_000).utf8)) == nil)
+    #expect(read(bytes: Data("{}".utf8)) == nil)
   }
 
   @Test func aHeaderOfTooManyMarksIsRefusedBeforeItIsLookedUp() throws {

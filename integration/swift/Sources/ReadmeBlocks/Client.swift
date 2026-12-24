@@ -33,13 +33,14 @@ func written(albums: [API.Album]) throws -> Data {
   return bytes
 }
 
-func read(bytes: Data) throws -> API.Catalog? {
-  if let why = OneRPCWire.whyCostly(json: bytes, nameOfTheWhole: "the file catalog.json") {
-    log("the catalog is not read: \(why)")
+func read(bytes: Data) -> API.Catalog? {
+  do throws(OneRPCMisfit) {
+    return try OneRPCWire.read(
+      API.Catalog.self, from: bytes, nameOfTheWhole: "the file catalog.json")
+  } catch {
+    log("the catalog is not read: \(error)")
     return nil
   }
-  let catalog = try JSONDecoder().decode(API.Catalog.self, from: bytes)
-  return catalog
 }
 
 struct Guest: OneRPCSignedOutTransport {
