@@ -5,9 +5,9 @@ import Testing
 
 @testable import ReadmeBlocks
 
-/// README.md's Swift blocks, called. The client's calls are sent where nobody listens, as what answers them is an HTTP
-/// server, which the blocks leave to the project: so no test runs what the client does with an answer, and with a refusal
-/// of 409.
+/// README.md's Swift blocks, called. What answers the client's calls is an HTTP server, which the blocks leave to the
+/// project, so they are sent to a URL of a scheme that no URL loading has, and none leaves the process: no test runs what
+/// the client does with an answer, or with a refusal of 409.
 struct ReadmeBlocksTests {
   private let note = API.Note(id: "n1", due: nil)
 
@@ -60,8 +60,7 @@ struct ReadmeBlocksTests {
   }
 
   @Test func aCallThatReachesNoServerThrowsWhatItsSendThrew() async throws {
-    // no program listens on port 1
-    let server = try #require(URL(string: "http://127.0.0.1:1"))
+    let server = try #require(URL(string: "nowhere://server"))
     let listed = await #expect(throws: OneRPCCallError<any Error>.self) {
       try await called(server: server, token: "t", note: note)
     }
