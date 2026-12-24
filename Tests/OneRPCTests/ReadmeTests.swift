@@ -114,9 +114,10 @@ private func blocks(of readme: String) -> (found: [Block], faults: [String]) {
   return (found, faults)
 }
 
-/// The lines of a file of code behind which a block of README.md is found all the same and compiled by nobody, each with
-/// its number and with what it opens or ends. A string of several lines opens on a line with an odd count of its marks,
-/// and a Swift regular expression of several lines by #/ at a line's end. An import that Linux alone has is the one #if
+/// The lines of a file of code behind which a block of README.md is found all the same and no compiler refuses what is wrong
+/// in it, each with its number and with what stands there. A string of several lines opens on a line with an odd count of
+/// its marks, and a Swift regular expression of several lines by #/ at a line's end. Kotlin's Suppress lets a block call a
+/// name that is deprecated as an error, as one taken out of the runtime is. An import that Linux alone has is the one #if
 /// that a file may hold.
 private func whatHidesABlock(in code: String) -> [String] {
   code.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap {
@@ -134,6 +135,8 @@ private func whatHidesABlock(in code: String) -> [String] {
         "a string of several lines: write it in one line"
       } else if line.contains(/#\/\s*$/) {
         "a regular expression of several lines: write it in one line"
+      } else if line.contains(/Suppress/) {
+        "an annotation that silences the compiler: take it away, and mend what the compiler then says"
       } else {
         nil
       }
@@ -272,7 +275,7 @@ struct ReadmeTests {
         let code = try text(of: file)
         for line in whatHidesABlock(in: code) {
           Issue.record(
-            "\(file):\(line), as a block of README.md that stands behind it is found by this test all the same, and compiled by nobody"
+            "\(file):\(line), as a block of README.md that stands behind it is found by this test all the same, and no compiler refuses what is wrong in it"
           )
         }
         return unindented(code.split(separator: "\n", omittingEmptySubsequences: false))
@@ -296,13 +299,17 @@ struct ReadmeTests {
     ("/*", "*/", "a comment"), ("/** Of it.", " */", "a comment"),
     ("#if NEVER", "#endif", "a condition of the build"),
     ("  #if os(macOS)", "  #endif", "a condition of the build"),
+    ("#else", "#endif", "a condition of the build"),
+    ("#elseif os(macOS)", "#endif", "a condition of the build"),
     ("let text = \"\"\"", "  \"\"\"", "a string of several lines"),
     ("let text = #\"\"\"", "  \"\"\"#", "a string of several lines"),
     ("val text = \"\"\"a", "b\"\"\"", "a string of several lines"),
     ("const text = `", "`;", "a string of several lines"),
     ("let text = #/", "  /#", "a regular expression of several lines"),
+    ("@Suppress(\"DEPRECATION_ERROR\")", "", "an annotation that silences the compiler"),
+    ("@file:Suppress(\"DEPRECATION_ERROR\")", "", "an annotation that silences the compiler"),
   ])
-  func aBlockInACommentBehindAnIfOrInAStringIsAFault(first: String, last: String, what: String) {
+  func whatHidesABlockFromTheCompilerIsAFault(first: String, last: String, what: String) {
     let found = whatHidesABlock(in: "a()\n\(first)\nb()\n\(last)\n")
     #expect(found.first?.hasPrefix("2: \(first): \(what)") == true, "\(found)")
   }
