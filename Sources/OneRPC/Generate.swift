@@ -5,16 +5,26 @@ import SwiftSyntax
 /// The schema's reader and the writers take this and never a Config, so a refused Config reads no schema and
 /// writes nothing. Its init is this file's, where checked alone calls it.
 struct CheckedConfig {
-  let pathPrefix: String
-  let schemaFolder: String
+  let version: String
   /// Every file generate writes, in the order of their paths.
   let plannedFiles: [PlannedFile]
 
   /// Takes the files in any order.
-  fileprivate init(pathPrefix: String, schemaFolder: String, plannedFiles: [PlannedFile]) {
-    self.pathPrefix = pathPrefix
-    self.schemaFolder = schemaFolder
+  fileprivate init(version: String, plannedFiles: [PlannedFile]) {
+    self.version = version
     self.plannedFiles = plannedFiles.sorted { $0.path < $1.path }
+  }
+
+  var pathPrefix: String { version + "/" }
+  var schemaFolder: String { "Schema/\(version)/" }
+
+  /// What generate writes of the schema, in the order of the files' paths.
+  func files(of schema: Schema) -> [GeneratedFile] {
+    plannedFiles.map {
+      GeneratedFile(
+        path: $0.path,
+        text: $0.text(of: schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder))
+    }
   }
 }
 
@@ -123,9 +133,7 @@ func checked(_ config: Config) throws(Refusal) -> CheckedConfig {
       .server(path: $0 + "\(module)Server/" + serverFileName, module: module)
     },
   ]
-  return CheckedConfig(
-    pathPrefix: version + "/", schemaFolder: "Schema/\(version)/",
-    plannedFiles: files.compactMap(\.self))
+  return CheckedConfig(version: version, plannedFiles: files.compactMap(\.self))
 }
 
 /// A folder's name, and the first folder of every path the server answers.
@@ -194,19 +202,24 @@ func endsByBytes(_ text: String, in end: String) -> Bool {
   text.utf8.reversed().starts(with: end.utf8.reversed())
 }
 
-/// The folder with no step that leads nowhere: no empty one, no . and no .. after a name. The root itself is ./.
-/// A step ends at each / of its bytes, as in a file system: one with a combining mark after it is no Character / here.
+/// The steps of a path that lead somewhere: no empty one and no . among them. A step ends at each / of its bytes, as in a
+/// file system: one with a combining mark after it is no Character / here.
+private func steps(of path: String) -> [Substring] {
+  path.utf8.split(separator: UInt8(ascii: "/")).map(Substring.init).filter { $0 != "." }
+}
+
+/// The folder with no step that leads nowhere: none that steps(of:) leaves out, and no .. after a name. The root itself
+/// is ./.
 private func plainFolder(_ written: String) -> String {
-  var steps: [Substring] = []
-  for step in written.utf8.split(separator: UInt8(ascii: "/")).map(Substring.init)
-  where step != "." {
-    if step == "..", let last = steps.last, last != ".." {
-      steps.removeLast()
+  var plain: [Substring] = []
+  for step in steps(of: written) {
+    if step == "..", let last = plain.last, last != ".." {
+      plain.removeLast()
     } else {
-      steps.append(step)
+      plain.append(step)
     }
   }
-  return steps.isEmpty ? "./" : steps.map { $0 + "/" }.joined()
+  return plain.isEmpty ? "./" : plain.map { $0 + "/" }.joined()
 }
 
 private func packageNames(_ package: String) throws(Wrong) -> [String] {
@@ -244,22 +257,16 @@ public func generate(_ config: Config, root: URL) throws -> [String: String] {
   return Dictionary(uniqueKeysWithValues: files.map { ($0.path, $0.text) })
 }
 
-/// In the order of the files' paths.
-func generate(_ config: CheckedConfig, root: URL) throws -> [GeneratedFile] {
-  let schema = try readSchema(config, root: root)
-  return config.plannedFiles.map {
-    GeneratedFile(
-      path: $0.path,
-      text: $0.text(
-        of: schema, pathPrefix: config.pathPrefix, schemaFolder: config.schemaFolder))
-  }
+private func generate(_ config: CheckedConfig, root: URL) throws -> [GeneratedFile] {
+  config.files(of: try readSchema(config, root: root).schema)
 }
 
-/// The schema, which changes nothing of what is released.
-func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
+/// The schema, which changes nothing of what is released, and the record of that, nil where nothing is.
+func readSchema(_ config: CheckedConfig, root: URL) throws -> (schema: Schema, released: Released?)
+{
   let folder = config.schemaFolder
-  let (files, notUTF8) = try schemaSources(root: root, schemaFolder: folder)
-  try refuseAVersionInside(folder, root: root)
+  let (paths, files, notUTF8) = try schemaSources(root: root, schemaFolder: folder)
+  try refuseAVersionInside(folder, holding: paths)
   let released = try Released(in: folder, pathPrefix: config.pathPrefix, root: root)
   let read = declarations(sources: files, notUTF8: notUTF8)
   let found: Schema
@@ -269,7 +276,7 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> Schema {
     throw Refusal(error, after: released?.gone(from: read) ?? [])
   }
   try released?.refuseChanges(of: found, read: read)
-  return found
+  return (found, released)
 }
 
 public func staleFiles(_ config: Config, root: URL) throws -> [String] {
@@ -277,30 +284,92 @@ public func staleFiles(_ config: Config, root: URL) throws -> [String] {
     .filter { try !holds($0.text, at: $0.path, root: root) }.map(\.path)
 }
 
+/// A name as a Mac's usual file system compares it, which holds two that differ in capitals alone as one. The two
+/// spellings of é need nothing here, as they are one String.
+func nameOnAMac(_ name: String) -> String {
+  name.folding(options: .caseInsensitive, locale: nil)
+}
+
+/// The file that a path is of, which a write goes to: each link on the way is followed by what it says, and what it names
+/// need not be there yet. Foundation's resolvingSymlinksInPath does not say what it does with such a path, and on Linux
+/// follows none of its links. An atomic write puts a file in a link's place, so it is given this path.
+func fileWritten(at path: String, root: URL) -> URL {
+  var left = Array(steps(of: root.appending(path: path).path).reversed())
+  var found: [Substring] = []
+  var linksLeft = 40
+  while let step = left.popLast() {
+    if step == ".." {
+      _ = found.popLast()
+      continue
+    }
+    let here = "/" + (found + [step]).joined(separator: "/")
+    // a step that cannot be looked at, and a link after so many others, as of one that names itself, stay as they are:
+    // the read or the write that meets them tells what is wrong
+    if linksLeft > 0, let named = try? FileManager.default.destinationOfSymbolicLink(atPath: here) {
+      linksLeft -= 1
+      found = named.utf8.first == UInt8(ascii: "/") ? [] : found
+      left += steps(of: named).reversed()
+    } else {
+      found.append(step)
+    }
+  }
+  return URL(filePath: "/" + found.joined(separator: "/"), directoryHint: .notDirectory)
+}
+
 /// Whether the file at path, or what a link there names, holds text byte for byte: what staleFiles calls stale is what
 /// the generate program writes. One that is there and cannot be read throws Foundation's error.
 func holds(_ text: String, at path: String, root: URL) throws -> Bool {
-  let file = root.appending(path: path)
+  let file = fileWritten(at: path, root: root)
   return try FileManager.default.fileExists(atPath: file.path)
     && Data(contentsOf: file) == Data(text.utf8)
 }
 
-/// The walk of a folder does not go into a linked one, whose declarations would be left out with no word.
-private func refuseLinks(in paths: [String], root: URL) throws {
-  let faults = paths.compactMap { path in
-    (try? FileManager.default.destinationOfSymbolicLink(atPath: root.appending(path: path).path))
-      .map {
-        Fault(
-          "\(path) is a link to \($0), and a version's schema is files of its own, as one is released and changes no more while another does; put a copy of what it names in its place"
-        )
-      }
+/// The files below a version's folder, by their paths from root, in no order. A link is refused, as the walk goes into no
+/// linked folder, whose declarations would be left out with no word. So is a folder whose names, or what each is, cannot
+/// be read: Foundation's own walk, subpathsOfDirectory, does not say that it passes over none.
+private func filesRead(in schemaFolder: String, root: URL) throws -> [String] {
+  let manager = FileManager.default
+  var files: [String] = []
+  var folders: [String] = []
+  var links: [(path: String, named: String)] = []
+  func look(at path: String) throws {
+    let place = root.appending(path: path)
+    let kind = try place.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+    if kind.isSymbolicLink == true {
+      links.append((path, try manager.destinationOfSymbolicLink(atPath: place.path)))
+    } else if kind.isDirectory == true {
+      folders.append(path)
+    } else {
+      files.append(path)
+    }
   }
-  guard faults.isEmpty else { throw Refusal(faults) }
+  try look(at: String(schemaFolder.dropLast()))
+  while let folder = folders.popLast() {
+    do {
+      for name in try manager.contentsOfDirectory(atPath: root.appending(path: folder).path) {
+        try look(at: "\(folder)/\(name)")
+      }
+    } catch {
+      throw Refusal(
+        "\(folder) cannot be read, \(error); what stands in it may be of the schema, so let this user read it, chmod u+rx \(folder), or take it out"
+      )
+    }
+  }
+  guard links.isEmpty else {
+    throw Refusal(
+      links.sorted { $0.path < $1.path }.map {
+        Fault(
+          "\($0.path) is a link to \($0.named), and a version's schema is files of its own, as one is released and changes no more while another does; put a copy of what it names in its place"
+        )
+      })
+  }
+  return files
 }
 
-/// The files by their paths' order, and two whose paths are equal, é in its two spellings, by their bytes.
+/// The paths read, and the files among them that hold the schema, by their paths' order, and two whose paths are equal, é
+/// in its two spellings, by their bytes.
 private func schemaSources(root: URL, schemaFolder name: String) throws
-  -> (sources: [(file: String, text: String)], notUTF8: [String])
+  -> (paths: [String], sources: [(file: String, text: String)], notUTF8: [String])
 {
   let folder = root.appending(path: name)
   var isFolder: ObjCBool = false
@@ -311,23 +380,20 @@ private func schemaSources(root: URL, schemaFolder name: String) throws
       "version \"\(name.split(separator: "/").last ?? "")\": \(name) is no folder under root \(root.path); write the schema there, or the version of a folder under Schema/"
     )
   }
-  let paths = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
-  try refuseLinks(in: [String(name.dropLast())] + paths.sorted().map { name + $0 }, root: root)
+  let paths = try filesRead(in: name, root: root)
   var sources: [(file: String, text: String)] = []
   var notUTF8: [String] = []
   for path in paths where endsByBytes(path, in: ".swift") {
-    let file = folder.appending(path: path)
-    guard try file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory != true else { continue }
-    let data = try Data(contentsOf: file)
+    let data = try Data(contentsOf: root.appending(path: path))
     if let text = String(data: data, encoding: .utf8) {
-      sources.append((name + path, text))
+      sources.append((path, text))
     } else {
-      notUTF8.append(name + path)
+      notUTF8.append(path)
     }
   }
   let inOrder = sources.sorted {
     $0.file == $1.file
       ? $0.file.utf8.lexicographicallyPrecedes($1.file.utf8) : $0.file < $1.file
   }
-  return (inOrder, notUTF8)
+  return (paths, inOrder, notUTF8)
 }

@@ -29,6 +29,19 @@ private final class Project {
     try Data(text.utf8).write(to: file)
   }
 
+  /// A link at path that holds the words of what it names.
+  func link(_ path: String, to named: String) throws {
+    let link = root.appending(path: path)
+    try FileManager.default.createDirectory(
+      at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: named)
+  }
+
+  func setMode(_ mode: Int, of path: String) throws {
+    try FileManager.default.setAttributes(
+      [.posixPermissions: mode], ofItemAtPath: root.appending(path: path).path)
+  }
+
   func text(of path: String) throws -> String {
     try String(contentsOf: root.appending(path: path), encoding: .utf8)
   }
@@ -52,8 +65,24 @@ private final class Project {
   /// What the program says it did.
   func says(_ words: [String], of configs: [Config]) throws -> [String] {
     var said: [String] = []
-    try carryOut(words, of: configs, root: root) { said.append($0) }
+    try carryOut(
+      words, of: configs, root: root, elapsed: { .milliseconds(41) }, say: { said.append($0) })
     return said
+  }
+
+  /// What it says of the files.
+  func saysOfFiles(_ words: [String], of configs: [Config]) throws -> [String] {
+    try says(words, of: configs)
+      .filter { $0.hasPrefix("OneRPC: wrote ") || $0.hasPrefix("OneRPC: unchanged ") }
+  }
+
+  /// What it is refused with, where a folder cannot be read to tell whether a file was written.
+  func refusalAlone(of configs: [Config]) -> String {
+    do {
+      return "refused nothing: \(try says([], of: configs))"
+    } catch {
+      return "\(error)"
+    }
   }
 
   /// What it is refused with, told apart from a refusal that came after a file was written.
@@ -66,6 +95,17 @@ private final class Project {
       return after == before ? "\(error)" : "wrote \(after), then refused: \(error)"
     }
   }
+}
+
+/// Whether the file system of the tests' folders holds é in its two spellings as two names.
+private func holdsBothSpellings() throws -> Bool {
+  let folder = FileManager.default.temporaryDirectory.appending(path: "OneRPC-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  for name in ["\u{E9}", "e\u{301}"] {
+    try Data().write(to: folder.appending(path: name))
+  }
+  return try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2
 }
 
 private let schema = """
@@ -129,10 +169,41 @@ private let ofOneFile: [(configs: [Config], path: String)] = {
   ]
 }()
 
+/// Two Configs that write one file on a Mac and two on Linux, and the two paths.
+private let ofOneFileOnAMac: [(configs: [Config], first: String, second: String)] = {
+  func two(_ modules: [String], _ change: (inout Config, Int) -> Void = { _, _ in }) -> [Config] {
+    modules.enumerated().map { index, module in
+      var config = Config(
+        version: "v\(index + 1)", module: module, kotlin: nil, typeScript: nil, server: nil)
+      change(&config, index)
+      return config
+    }
+  }
+  return [
+    (two(["API", "Api"]), "Sources/API/API.generated.swift", "Sources/Api/API.generated.swift"),
+    (
+      two(["One", "Two"]) {
+        $0.kotlin = Kotlin(sourceRoot: "android/", package: ["app.api", "app.API"][$1])
+      },
+      "android/app/api/Api.generated.kt", "android/app/API/Api.generated.kt"
+    ),
+    (
+      two(["One", "Two"]) { $0.typeScript = TypeScript(folder: ["web/", "Web/"][$1]) },
+      "web/API.generated.ts", "Web/API.generated.ts"
+    ),
+    (
+      two(["One", "Two"]) {
+        $0.typeScript = TypeScript(folder: ["caf\u{E9}/", "cafe\u{301}/"][$1])
+      },
+      "caf\u{E9}/API.generated.ts", "cafe\u{301}/API.generated.ts"
+    ),
+  ]
+}()
+
 struct GenerateMainTests {
   @Test func noWordWritesTheFilesOfEveryConfigAndSaysEach() throws {
     let project = try Project()
-    #expect(try project.says([], of: both) == paths.map { "OneRPC: wrote \($0)" })
+    #expect(try project.saysOfFiles([], of: both) == paths.map { "OneRPC: wrote \($0)" })
     for config in both {
       #expect(try staleFiles(config, root: project.root) == [])
     }
@@ -143,8 +214,8 @@ struct GenerateMainTests {
     let project = try Project()
     let configs = ofEveryKind.map(\.config)
     let paths = ofEveryKind.flatMap(\.paths)
-    #expect(try project.says([], of: configs) == paths.map { "OneRPC: wrote \($0)" })
-    #expect(try project.says([], of: configs) == paths.map { "OneRPC: unchanged \($0)" })
+    #expect(try project.saysOfFiles([], of: configs) == paths.map { "OneRPC: wrote \($0)" })
+    #expect(try project.saysOfFiles([], of: configs) == paths.map { "OneRPC: unchanged \($0)" })
   }
 
   @Test func staleFilesNamesTheFilesOfEveryKindInTheOrderOfTheirPaths() throws {
@@ -160,9 +231,12 @@ struct GenerateMainTests {
     words: [String], files: [String]
   ) throws {
     let project = try Project()
-    #expect(try project.says(words, of: both) == files.map { "OneRPC: wrote \($0)" })
+    if words == ["release"] {
+      _ = try project.says([], of: both)
+    }
+    #expect(try project.saysOfFiles(words, of: both) == files.map { "OneRPC: wrote \($0)" })
     try project.age(files)
-    #expect(try project.says(words, of: both) == files.map { "OneRPC: unchanged \($0)" })
+    #expect(try project.saysOfFiles(words, of: both) == files.map { "OneRPC: unchanged \($0)" })
     #expect(try project.written(of: files) == [])
   }
 
@@ -171,14 +245,21 @@ struct GenerateMainTests {
     throws
   {
     let project = try Project()
-    _ = try project.says(words, of: both)
-    try project.age(files)
+    let isRelease = words == ["release"]
+    _ = try project.says([], of: both)
+    if isRelease {
+      _ = try project.says(words, of: both)
+    }
     try project.put(
       schema + "\nenum Pong: SignedOut { struct Input {}; struct Output {} }",
       at: "Schema/v2/Ping.swift")
+    if isRelease {
+      _ = try project.says([], of: both)
+    }
+    try project.age(files)
     let (first, second) = (files.prefix(files.count / 2), files.suffix(files.count / 2))
     #expect(
-      try project.says(words, of: both)
+      try project.saysOfFiles(words, of: both)
         == first.map { "OneRPC: unchanged \($0)" } + second.map { "OneRPC: wrote \($0)" })
     #expect(try project.written(of: files) == Array(second))
   }
@@ -204,8 +285,12 @@ struct GenerateMainTests {
   }
 
   /// é in its two spellings is one String and, on Linux, two files, which are both read, in one order whatever order the
-  /// folder gives them in. A Mac's file system holds the two names as one file, so this test is Linux's.
-  @Test func twoSchemaFilesWhoseNamesAreOneTextToSwiftAreBothRead() throws {
+  /// folder gives them in.
+  @Test(
+    .enabled(
+      if: try holdsBothSpellings(), "this file system, as a Mac's, holds the two names as one file")
+  )
+  func twoSchemaFilesWhoseNamesAreOneTextToSwiftAreBothRead() throws {
     let project = try Project()
     for (name, method) in [("\u{E9}", "Second"), ("e\u{301}", "First")] {
       try project.put(
@@ -242,25 +327,24 @@ struct GenerateMainTests {
     let link = project.root.appending(path: "Sources/One/API.generated.swift")
     try FileManager.default.createSymbolicLink(
       at: link, withDestinationURL: project.root.appending(path: "shared/API.swift"))
-    #expect(try project.says([], of: both).first == "OneRPC: wrote \(paths[0])")
+    #expect(try project.saysOfFiles([], of: both).first == "OneRPC: wrote \(paths[0])")
     #expect(try project.text(of: "shared/API.swift").contains("public enum API"))
     try project.age(["shared/API.swift"])
-    #expect(try project.says([], of: both).first == "OneRPC: unchanged \(paths[0])")
+    #expect(try project.saysOfFiles([], of: both).first == "OneRPC: unchanged \(paths[0])")
     #expect(try project.written(of: ["shared/API.swift"]) == [])
     _ = try FileManager.default.destinationOfSymbolicLink(atPath: link.path)
   }
 
   @Test func releaseWritesTheRecordOfEveryConfigAndNoOtherFile() throws {
     let project = try Project()
+    _ = try project.says([], of: both)
+    try project.age(paths)
     #expect(
-      try project.says(["release"], of: both) == [
-        "OneRPC: wrote Schema/v1/API.released.txt", "OneRPC: wrote Schema/v2/API.released.txt",
-      ])
+      try project.saysOfFiles(["release"], of: both) == records.map { "OneRPC: wrote \($0)" })
     #expect(
       try project.text(of: "Schema/v2/API.released.txt")
         .hasSuffix("\nPing: SignedOut\npathPrefix: \"v2/\"\n"))
-    #expect(
-      !FileManager.default.fileExists(atPath: project.root.appending(path: "Sources").path))
+    #expect(try project.written(of: paths) == [])
   }
 
   /// A misspelt release that wrote the files would leave what ships free to change, and say nothing.
@@ -293,10 +377,11 @@ struct GenerateMainTests {
     let two = [config(version: "v1", module: "One"), config(version: "v1", module: "Two")]
     let record = "Schema/v1/API.released.txt"
     let alone = try Project()
+    _ = try alone.says([], of: [two[0]])
     _ = try alone.says(["release"], of: [two[0]])
     let project = try Project()
-    #expect(try project.says([], of: two).count == 4)
-    _ = try project.says(["release"], of: two)
+    #expect(try project.saysOfFiles([], of: two).count == 4)
+    #expect(try project.saysOfFiles(["release"], of: two) == ["OneRPC: wrote \(record)"])
     #expect(try project.text(of: record) == alone.text(of: record))
   }
 
@@ -313,6 +398,211 @@ struct GenerateMainTests {
   @Test func twoConfigsThatWriteOneFileAreRefusedForTheWordRelease() throws {
     let same = [config(version: "v1", module: "One"), config(version: "v2", module: "One")]
     #expect(try Project().refusal(["release"], of: same).hasPrefix("OneRPC: two Configs write "))
+  }
+
+  /// Every line of a run, of versions with no record and then with one.
+  @Test func aRunSaysWithWhatItBeganWhatEachVersionIsHeldToWhatItWroteAndHowItEnded() throws {
+    let project = try Project()
+    let held = zip(["v1", "v2"], records).map {
+      "OneRPC: \($0) is held to its record \($1), and a change of what that has is refused"
+    }
+    let free = zip(["v1", "v2"], records).map {
+      "OneRPC: \($0) has no record \($1), so nothing of it was released before, and any change of it passes until the word release writes one"
+    }
+    let ofBoth = "of v1, v2, under the root \(project.root.path)"
+    let all = "released now and not before, which cannot be taken back: E: Error, Ping: SignedOut"
+    #expect(
+      try project.says([], of: both) == ["OneRPC: generate begins, \(ofBoth)"] + free
+        + paths.map { "OneRPC: wrote \($0)" }
+        + ["OneRPC: generate is done in 41 ms: wrote 4, unchanged 0"])
+    #expect(
+      try project.says(["release"], of: both) == ["OneRPC: release begins, \(ofBoth)"] + free + [
+        "OneRPC: wrote \(records[0])", "OneRPC: v1: \(all)",
+        "OneRPC: wrote \(records[1])", "OneRPC: v2: \(all)",
+        "OneRPC: release is done in 41 ms: wrote 2, unchanged 0",
+      ])
+    #expect(
+      try project.says([], of: both) == ["OneRPC: generate begins, \(ofBoth)"] + held
+        + paths.map { "OneRPC: unchanged \($0)" }
+        + ["OneRPC: generate is done in 41 ms: wrote 0, unchanged 4"])
+    #expect(
+      try project.says(["release"], of: both) == ["OneRPC: release begins, \(ofBoth)"] + held + [
+        "OneRPC: unchanged \(records[0])", "OneRPC: v1: nothing is released that was not before",
+        "OneRPC: unchanged \(records[1])", "OneRPC: v2: nothing is released that was not before",
+        "OneRPC: release is done in 41 ms: wrote 0, unchanged 2",
+      ])
+  }
+
+  @Test func theRootIsSaidAsAWholePath() throws {
+    let project = try Project()
+    let relative = URL(
+      filePath: project.root.lastPathComponent,
+      relativeTo: project.root.deletingLastPathComponent())
+    var said: [String] = []
+    try carryOut([], of: both, root: relative, elapsed: { .zero }, say: { said.append($0) })
+    #expect(said.first?.hasSuffix(" under the root \(project.root.path)") == true, "\(said)")
+  }
+
+  /// A file stands where the folder of the third is to be, which the user root is refused too.
+  @Test func aWriteThatFailsIsToldInOneLineWithWhatIsNewAndHowItIsCompleted() throws {
+    let project = try Project()
+    try project.put("in the way", at: "Sources/Two")
+    var said: [String] = []
+    let error = #expect(throws: Refusal.self) {
+      try carryOut([], of: both, root: project.root, elapsed: { .zero }, say: { said.append($0) })
+    }
+    #expect(said.suffix(2) == paths.prefix(2).map { "OneRPC: wrote \($0)" })
+    let told = try #require(error).description
+    #expect(told.hasPrefix("OneRPC: \(paths[2]) cannot be written, "), "\(told)")
+    #expect(
+      told.hasSuffix(
+        "; the files named above it are new, or were so already, and it and those after it are as they were; mend what the error names and run the same command again, which writes the rest"
+      ), "\(told)")
+    #expect(!told.contains("\n"))
+    try FileManager.default.removeItem(at: project.root.appending(path: "Sources/Two"))
+    #expect(
+      try project.saysOfFiles([], of: both)
+        == paths.prefix(2).map { "OneRPC: unchanged \($0)" }
+        + paths.suffix(2).map { "OneRPC: wrote \($0)" })
+  }
+
+  @Test func releaseWritesNoRecordWhileAFileOfAnyConfigIsNotWhatItsSchemaGenerates() throws {
+    let project = try Project()
+    let all = paths.joined(separator: " and ")
+    #expect(
+      try project.refusal(["release"], of: both).hasPrefix(
+        "OneRPC: release wrote nothing, as \(all) are not what the schema generates, and"))
+    _ = try project.says([], of: both)
+    try project.put(
+      schema + "\nenum Pong: SignedOut { struct Input {}; struct Output {} }",
+      at: "Schema/v2/Ping.swift")
+    #expect(
+      try project.refusal(["release"], of: both)
+        == "OneRPC: release wrote nothing, as \(paths[2]) and \(paths[3]) are not what the schema generates, and the apps and the server are built of the files as they are, not of what would be released; run the generate program with no word (swift run generate), commit what it wrote, then run it with the word release again (swift run generate release)"
+    )
+    _ = try project.says([], of: both)
+    try FileManager.default.removeItem(at: project.root.appending(path: paths[0]))
+    #expect(
+      try project.refusal(["release"], of: both).hasPrefix(
+        "OneRPC: release wrote nothing, as \(paths[0]) is not what the schema generates, and"))
+    _ = try project.says([], of: both)
+    #expect(try project.refusal(["release"], of: both).hasPrefix("refused nothing"))
+  }
+
+  /// Whether the files are there already or not: Foundation's resolvingSymlinksInPath follows no link of a path whose
+  /// last step is missing.
+  @Test(arguments: [true, false])
+  func twoConfigsThatWriteOneFileThroughALinkAreRefused(isThere: Bool) throws {
+    let project = try Project()
+    let first = "web/v1/API.generated.ts"
+    try project.put("", at: isThere ? first : "web/v1/Kept.ts")
+    try project.link("web/v2", to: "v1")
+    var two = both
+    two[0].typeScript = TypeScript(folder: "web/v1/")
+    two[1].typeScript = TypeScript(folder: "web/v2/")
+    #expect(
+      try project.refusal([], of: two)
+        == "OneRPC: two Configs write \(first) and web/v2/API.generated.ts, which are one file, \(fileWritten(at: first, root: project.root).path), and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own"
+    )
+  }
+
+  /// The paths differ in more, and what a link names does not.
+  @Test func twoConfigsWhoseLinksLeadToOneFileOnAMacAreRefusedByTheFiles() throws {
+    let project = try Project()
+    try project.link("web/v2", to: "V1")
+    var two = both
+    two[0].typeScript = TypeScript(folder: "web/v1/")
+    two[1].typeScript = TypeScript(folder: "web/v2/")
+    let web = fileWritten(at: "web", root: project.root).path
+    #expect(
+      try project.refusal([], of: two)
+        == "OneRPC: two Configs write web/v1/API.generated.ts and web/v2/API.generated.ts, whose files, \(web)/v1/API.generated.ts and \(web)/V1/API.generated.ts, differ in capitals or in the spelling of an accent alone, so a Mac holds them as one file, and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own, whose name differs in more"
+    )
+  }
+
+  @Test func aLinkThatLeadsToALinkIsFollowedToTheFile() throws {
+    let project = try Project()
+    try project.link("Sources/One", to: "../shared/One")
+    try project.link("shared/One", to: "../kept")
+    _ = try project.says([], of: [both[0]])
+    #expect(try project.text(of: "kept/API.generated.swift").contains("public enum API"))
+    for link in ["Sources/One", "shared/One"] {
+      _ = try FileManager.default.destinationOfSymbolicLink(
+        atPath: project.root.appending(path: link).path)
+    }
+  }
+
+  @Test func aFileOfAFolderWhoseLinkNamesNoneYetIsWrittenWhereTheLinkSays() throws {
+    let project = try Project()
+    try project.link("Sources/One", to: "../shared/One")
+    try project.link(
+      "Sources/OneServer/API.server.generated.swift", to: "../../shared/Server.swift")
+    _ = try project.says([], of: [both[0]])
+    #expect(try project.text(of: "shared/One/API.generated.swift").contains("public enum API"))
+    #expect(try project.text(of: "shared/Server.swift").contains("oneRPCAnswer"))
+    for link in ["Sources/One", paths[1]] {
+      _ = try FileManager.default.destinationOfSymbolicLink(
+        atPath: project.root.appending(path: link).path)
+    }
+    #expect(try staleFiles(both[0], root: project.root) == [])
+  }
+
+  /// A link that names itself names no file, and is replaced as any file that is not what is generated.
+  @Test func aFileThatIsALinkToItselfIsReplaced() throws {
+    let project = try Project()
+    try project.link(paths[0], to: "API.generated.swift")
+    _ = try project.says([], of: [both[0]])
+    #expect(try project.text(of: paths[0]).contains("public enum API"))
+  }
+
+  /// A Mac's usual file system holds the two as one, and a project is generated on Linux too.
+  @Test(arguments: ofOneFileOnAMac)
+  func twoConfigsThatWriteOneFileOnAMacAreRefusedOnEverySystem(
+    configs: [Config], first: String, second: String
+  ) throws {
+    #expect(
+      try Project().refusal([], of: configs)
+        == "OneRPC: two Configs write \(first) and \(second), which differ in capitals or in the spelling of an accent alone, so a Mac holds them as one file, and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own, whose name differs in more"
+    )
+  }
+
+  @Test(arguments: [[], ["release"]])
+  func twoVersionsWhoseFoldersAreOneOnAMacAreRefused(words: [String]) throws {
+    let project = try Project()
+    try project.put(schema, at: "Schema/V1/Ping.swift")
+    let two = [config(version: "v1", module: "One"), config(version: "V1", module: "Two")]
+    #expect(
+      try project.refusal(words, of: two)
+        == "OneRPC: two Configs have the versions v1 and V1, which differ in capitals alone, so a Mac holds Schema/v1/ and Schema/V1/ as one folder; give one another version"
+    )
+  }
+
+  /// Foundation's walk of a folder may pass over one below it that it cannot read.
+  @Test(.enabled(if: geteuid() != 0, "the user root reads a folder of any mode"))
+  func aFolderOfTheSchemaThatCannotBeReadIsRefusedByItsPath() throws {
+    let project = try Project()
+    try project.put("struct Held {}", at: "Schema/v1/Closed/Held.swift")
+    try project.setMode(0, of: "Schema/v1/Closed")
+    defer { try? project.setMode(0o755, of: "Schema/v1/Closed") }
+    let refusal = project.refusalAlone(of: both)
+    #expect(refusal.hasPrefix("OneRPC: Schema/v1/Closed cannot be read, "), "\(refusal)")
+    #expect(
+      refusal.hasSuffix(
+        "; what stands in it may be of the schema, so let this user read it, chmod u+rx Schema/v1/Closed, or take it out"
+      ), "\(refusal)")
+  }
+
+  /// The names in a folder of the mode 444 are read, and not what any of them is: a link there would be taken for none,
+  /// and what it names left out.
+  @Test(.enabled(if: geteuid() != 0, "the user root reads a folder of any mode"))
+  func aLinkOfTheSchemaThatCannotBeToldForOneIsNotLeftOutWithNoWord() throws {
+    let project = try Project()
+    try project.put("struct Held {}", at: "elsewhere/Held.swift")
+    try project.link("Schema/v1/Listed/Linked", to: "../../../elsewhere")
+    try project.setMode(0o444, of: "Schema/v1/Listed")
+    defer { try? project.setMode(0o755, of: "Schema/v1/Listed") }
+    let refusal = project.refusalAlone(of: both)
+    #expect(refusal.hasPrefix("OneRPC: Schema/v1/Listed cannot be read, "), "\(refusal)")
   }
 
   @Test func noConfigIsRefused() throws {

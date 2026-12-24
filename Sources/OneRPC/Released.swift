@@ -23,6 +23,7 @@ private struct WireLine {
 
   /// Two spellings of é are one String and two JSON keys.
   var key: [UInt8] { Array(name.utf8) }
+  var bytes: [UInt8] { Array(text.utf8) }
 
   /// The method, the struct or the enum the line is of. By scalars, as is each part of a line: a . and the combining
   /// mark a JSON name begins with are one Character.
@@ -115,7 +116,7 @@ private func wireText(_ type: Wire) -> String {
 /// The record of a schema folder, read.
 struct Released {
   private let file: String
-  private let lines: [WireLine]
+  fileprivate let lines: [WireLine]
 
   /// nil where nothing is released. A record that cannot be read whole is refused, as one that held nothing would
   /// let every change through. So is another version's, copied with its schema, before the schema is held to it.
@@ -263,27 +264,41 @@ private func places(in read: Declarations) -> Places {
 }
 
 /// A schema folder is read with its subfolders, so a version's folder copied inside another's is read as part of it.
-func refuseAVersionInside(_ schemaFolder: String, root: URL) throws {
-  let folder = root.appending(path: schemaFolder)
-  let paths = (try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? []
-  if let inner = paths.sorted().first(where: { endsByBytes($0, in: "/" + releasedFileName) }) {
+/// paths are those read, from root.
+func refuseAVersionInside(_ schemaFolder: String, holding paths: [String]) throws(Refusal) {
+  let own = schemaFolder + releasedFileName
+  if let inner = paths.sorted().first(where: {
+    endsByBytes($0, in: "/" + releasedFileName) && !$0.utf8.elementsEqual(own.utf8)
+  }) {
     throw Refusal(
-      "\(schemaFolder) holds \(schemaFolder)\(inner), another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one"
+      "\(schemaFolder) holds \(inner), another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one"
     )
   }
 }
 
-/// What the schema generates, to be written down as released, and the record's path: from then on generate refuses a
-/// change of any of it. A project asks for it before each build that ships: what is already released stays as it is, and
-/// what is new is added.
-func record(of config: CheckedConfig, root: URL) throws -> GeneratedFile {
-  let schema = try readSchema(config, root: root)
-  let lines = ([prefixLine(config.pathPrefix)] + wireLines(of: schema))
-    .sorted { $0.name < $1.name }.map { $0.text + "\n" }.joined()
-  let text = """
-    // What the released apps send and read, written by OneRPC's generateMain for the word release. DO NOT EDIT.
-    // generate refuses a schema that changes it; a new method or a new document is no change.
+extension CheckedConfig {
+  var recordPath: String { schemaFolder + releasedFileName }
 
-    """
-  return GeneratedFile(path: config.schemaFolder + releasedFileName, text: text + lines)
+  /// What the schema generates, to be written down as released: from then on generate refuses a change of any of it. A
+  /// project asks for it before each build that ships: what is already released stays as it is, and what is new is added.
+  func record(of schema: Schema) -> GeneratedFile {
+    let lines = ([prefixLine(pathPrefix)] + wireLines(of: schema))
+      .sorted { $0.name < $1.name }.map { $0.text + "\n" }.joined()
+    let text = """
+      // What the released apps send and read, written by OneRPC's generateMain for the word release. DO NOT EDIT.
+      // generate refuses a schema that changes it; a new method or a new document is no change.
+
+      """
+    return GeneratedFile(path: recordPath, text: text + lines)
+  }
+}
+
+/// What a release of the schema adds to what is released, none where nothing is, as a report says it: each new line of the
+/// record but those of a method, a document, a struct or an enum that is new itself, whose own line stands for them.
+func newlyReleased(of schema: Schema, beside released: Released?) -> [String] {
+  let before = Set((released?.lines ?? []).map(\.bytes))
+  let new = wireLines(of: schema).filter { !before.contains($0.bytes) }
+  let newOwners = Set(new.filter(\.isOwn).map(\.name))
+  return new.filter { $0.isOwn || !newOwners.contains($0.owner) }
+    .sorted { $0.name < $1.name }.map(\.text)
 }

@@ -63,8 +63,10 @@ what is new about its case is put to the owner.
   pay for a common name of ours: so a new one begins with `OneRPC`. Beside those and the rules of how a name is
   spelled, `generate` refuses a name of a language's or of an imported library's that the files use by its short name,
   one that a language takes for itself where the schema's would stand (a struct `Type`, a method `Then`, a field `self`,
-  a case `none`), and the few of ours that stand in `Sources/OneRPC/Wire.swift` with their reasons (`takenNames`,
-  `languagesOwn`, `constantsOwn`, a field's `_`). None is added there for a name of OneRPC's that can be changed.
+  a case `none`), one that differs in capitals alone from a name whose Kotlin class stands beside its own, as a Mac holds
+  the two classes' files as one (`refuseOneClassOfTwo`, `choiceCases`), and the few of ours that stand in
+  `Sources/OneRPC/Wire.swift` with their reasons (`takenNames`, `languagesOwn`, `constantsOwn`, a field's `_`). None is
+  added there for a name of OneRPC's that can be changed.
 
 ## After a change of the runtime or of a writer
 

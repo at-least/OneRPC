@@ -126,6 +126,11 @@ struct MethodDeclaration {
   var marker: Marker?
   var input: StructDeclaration?
   var output: StructDeclaration?
+
+  /// Whether Kotlin's file has a class of its name, which holds those of its Input and its Output that have a field.
+  var hasAClass: Bool {
+    [input, output].contains { $0?.properties.isEmpty == false }
+  }
 }
 
 struct Property {

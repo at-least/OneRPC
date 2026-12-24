@@ -291,6 +291,7 @@ func schema(_ read: Declarations, schemaFolder: String) throws(Refusal) -> Schem
     }
     walk.visit(declaration)
   }
+  walk.refuseOneClassOfTwo()
   for cycle in cycles(in: walk.found, choices: walk.choices) {
     if let first = walk.declared[cycle[0]] {
       walk.refuse(
@@ -540,8 +541,8 @@ private struct Walk {
   let read: Declarations
   var declared: [StructName: StructDeclaration]
   let methodNames: Set<String>
-  /// The names that a refusal gives to no struct it says to declare: each that is declared or that a field or a case
-  /// names as its type, that one with a capital letter, which its own refusal may give, and each given before.
+  /// The names that a refusal gives to no struct it says to declare, as nameOnAMac has them: each that is declared or
+  /// that a field or a case names as its type, and each given before.
   private var namesTaken: Set<String>
   var seen: Set<StructName> = []
   var found: [Structure] = []
@@ -555,12 +556,44 @@ private struct Walk {
     methodNames = Set(read.methods.map(\.name))
     let parts = read.methods.flatMap { [$0.input, $0.output].compactMap(\.self) }
     let names = (read.structs + parts).flatMap { [$0.name.own] + $0.typesHeld.flatMap(\.names) }
-    namesTaken = Set(
-      (methodNames + names.map(withoutBackticks)).flatMap { [$0, uppercasingFirst($0)] })
+    namesTaken = Set((methodNames + names.map(withoutBackticks)).map(nameOnAMac))
   }
 
   mutating func refuse(_ text: String, at place: SchemaPlace) {
     faults.append(Fault(text, at: place))
+  }
+
+  /// Kotlin's compiler writes each class into a file by its name, and says nothing of one that a Mac puts in another's
+  /// place. The method keeps its name before the type, as its path has it.
+  mutating func refuseOneClassOfTwo() {
+    var found = [
+      nameOnAMac("Api_generatedKt"): "Api_generatedKt, the class of the Kotlin file's functions"
+    ]
+    let named =
+      read.methods.filter(\.hasAClass).map { ($0.name, Named.method, $0.place) }
+      + read.firsts.map { ($0.name.own, $0.named, $0.place) }
+    // two of one name have a refusal of their own
+    var names: Set<String> = []
+    for (name, kind, place) in named
+    where nameFault(of: name, kind) == nil && names.insert(name).inserted {
+      if let other = found[nameOnAMac(name)] {
+        refuse(
+          "\(kind.words) is named \(name), \(differsInCapitalsAlone(from: other))\(kind.changes)",
+          at: place)
+      } else {
+        found[nameOnAMac(name)] = "\(name) at \(place)"
+      }
+    }
+  }
+
+  /// The type or the method whose class a new type of this name would be one with on a Mac.
+  private func twin(of name: String, besides own: String? = nil) -> String? {
+    (read.firsts.map(\.name.own) + read.methods.filter(\.hasAClass).map(\.name))
+      .first { $0 != name && $0 != own && nameOnAMac($0) == nameOnAMac(name) }
+  }
+
+  private func differsInCapitalsAlone(from other: String) -> String {
+    "which differs in capitals alone from \(other): Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name"
   }
 
   mutating func refuseName(_ name: String, of kind: Named, at place: SchemaPlace) {
@@ -626,6 +659,9 @@ private struct Walk {
       || methodNames.contains(capital)
     {
       return ", and not \(capital), which is taken"
+    }
+    if let other = twin(of: capital, besides: name) {
+      return ", and not \(capital), which differs from \(other) in capitals alone"
     }
     return read.lacks(.structure(capital)) ? ", \(capital)" : ""
   }
@@ -840,9 +876,19 @@ private struct Walk {
     -> [ChoiceCase]
   {
     var found: [ChoiceCase] = []
+    // the classes that the enum's own holds beside those of its cases
+    var classes = [
+      nameOnAMac("Companion"): "Companion, which Kotlin writes in each such enum",
+      nameOnAMac("OneRPCCases"): "OneRPCCases, which the generated enum holds",
+    ]
     for written in cases {
       do throws(Wrong) {
         let name = try choiceName(of: written)
+        if let other = classes[nameOnAMac(name)] {
+          throw Wrong(
+            text: "is a case \(differsInCapitalsAlone(from: other))\(changes(ofCase: name))")
+        }
+        classes[nameOnAMac(name)] = name
         guard let structure = try heldStructure(of: written) else { continue }
         found.append(
           ChoiceCase(
@@ -855,9 +901,12 @@ private struct Walk {
     return found
   }
 
+  private func changes(ofCase name: String) -> String {
+    "; its name is its JSON key, so the key on the wire changes with it, and no schema can keep \"\(name)\""
+  }
+
   private func choiceName(of written: EnumCase) throws(Wrong) -> String {
-    let changes =
-      "; its name is its JSON key, so the key on the wire changes with it, and no schema can keep \"\(written.name)\""
+    let changes = changes(ofCase: written.name)
     guard isConstantName(written.name) else {
       throw Wrong(
         text:
@@ -919,9 +968,11 @@ private struct Walk {
     }
     if read.lacks(.structure(type)) {
       var (toDeclare, holding) = (type, "")
-      if nameFault(of: type, .structure) != nil {
-        toDeclare = freeName("Name") { namesTaken.contains($0) || !read.lacks(.structure($0)) }
-        namesTaken.insert(toDeclare)
+      if nameFault(of: type, .structure) != nil || twin(of: type) != nil {
+        toDeclare = freeName("Name") {
+          namesTaken.contains(nameOnAMac($0)) || !read.lacks(.structure($0))
+        }
+        namesTaken.insert(nameOnAMac(toDeclare))
         holding = ", by a name of its own, and hold it, case \(own)(\(toDeclare))"
       }
       throw Wrong(

@@ -111,10 +111,14 @@ generateMain([config()], root: root())
 ```
 
    `generateMain` is the whole program. With no word it writes the files; with the one word `release` it writes the
-   schema's wire down as released ([Versions](#versions)). It prints a line for each file: `OneRPC: wrote <path>`, or
-   `OneRPC: unchanged <path>` for one that holds the same already, which is not written, so its date stays and a build
-   does not take it for a change. Any other word, and any fault of a `Config` or a schema, is refused on standard error
-   with exit status 1 before a file is written, so a misspelt `release` does not pass for one.
+   schema's wire down as released ([Versions](#versions)). Each line it prints begins with `OneRPC: `. It says what it
+   began with, `generate` or `release`, of which versions and under which root, as a whole path; of each version whether
+   a record of a release holds it; of each file `OneRPC: wrote <path>`, or `OneRPC: unchanged <path>` for one that holds
+   the same already, which is not written, so its date stays and a build does not take it for a change; and last how many
+   it wrote and in what time. A run without that last line did not end well. Any other word, and any fault of a `Config`
+   or a schema, is refused on standard error with exit status 1 before a file is written, so a misspelt `release` does
+   not pass for one. A write that fails is told there too, with exit status 1: each file named above it is as its line
+   says, and the same command, run again, writes the rest.
 
 4. A test reads the same `config()` and `root()` and fails while a generated file differs from what the schema
    generates. It binds the paths first, so its failure prints them:
@@ -455,6 +459,10 @@ released name is never changed, and the language may be asked for later.
   `Protocol` and `RawValue` in Swift, `Companion` in Kotlin); of the files' own names `API`, which holds the types in
   Swift, `Input`, `Output` and `Api_generatedKt`; and each that begins with `OneRPC`, in capitals or not, as the other
   types of the files' own do, used now or not, so that a later version of OneRPC adds one without meeting a schema's.
+- Refused as the name of a struct, an enum or a method: one that differs from another's in capitals alone, `Note` and
+  `NOTE`, and so for the cases of one enum of structs, where `companion` and `oneRPCCases` are refused too. Kotlin's
+  compiler writes a file of each class by its name, and a Mac's usual file system holds the two as one, so a class would
+  be lost with no word. A method with no field has no class, and is free of this.
 - Refused as a field: what a value has of its own, `self` and `hashValue` in Swift and the names every JavaScript
   object has, `toString`, `constructor` and `valueOf` among them, where a field with no value would be read as
   JavaScript's function; a document's `json`, as its Swift type has `json()`; and each that begins with `_`, as
@@ -496,8 +504,9 @@ A `Config` names the API's version and its module, which give the paths of the s
 under the root given, the source roots the Kotlin file and the server's go under, and the TypeScript file's folder:
 
 - `version`: a folder's name of letters, digits, `-`, `_` and `.`, and not `.` or `..`: `"v1"`. The schema is
-  `Schema/v1/`, read with its subfolders (a link in it is refused: each version has files of its own), and every
-  method's path starts with `v1/`, which the Swift file holds as `API.pathPrefix`.
+  `Schema/v1/`, read with its subfolders, and every method's path starts with `v1/`, which the Swift file holds as
+  `API.pathPrefix`. A link in the folder is refused, as each version has files of its own, and so is a folder in it that
+  cannot be read.
 - `module`: the module the server and the apps compile `API.generated.swift` in, a name that is no word Swift
   reserves: `Sources/API/API.generated.swift` for `"API"`.
 - `server`: `Server(sourceRoot:)`, the folder of the server package's modules, which ends in `/` and may leave root;
@@ -518,13 +527,18 @@ under the root given, the source roots the Kotlin file and the server's go under
   with no `.`, no empty step and no `..` after a name; root itself is `./`.
 - The files' names are fixed, so tools and agents can tell a generated file by its name, and generating overwrites no
   other file.
+- A generated file that no `Config` names any more, after a changed module, package or folder or a server taken out, is
+  deleted with that change: it compiles as before and drifts from the schema, and neither the program nor `staleFiles`
+  looks at it.
+- Two `Config`s that would write one file are refused, by a link too, and on every system those whose paths differ in
+  capitals alone (`API` and `Api`) or in the spelling of `é`, as a Mac's usual file system holds the two as one.
 
 ## Refusals
 
 What cannot be written is refused: `generateMain` prints why and ends with exit status 1, and `staleFiles` and
 `generate`, which gives the files' texts by their paths, throw a `Refusal`. Each has every fault on a line of its own (a
-file that cannot be read or written is told in Foundation's own error): the `Config`'s by its values'
-order, and with one the schema is not read; else the schema's by file path then line, each with the way to write it:
+file that cannot be read is told in Foundation's own error): the `Config`'s by its values' order, and with one the schema
+is not read; else the schema's by file path then line, each with the way to write it:
 
 ```text
 OneRPC: Schema/v1/Notes.swift:6: Note.due has type Date??, an optional of an optional, which JSON cannot tell from an optional; write Date?
@@ -543,6 +557,11 @@ OneRPC: Schema/v1/Notes.swift:5: Note.id is Int and is released as String; put i
 
 - The step that ships an app runs it before the build, every time, and commits the file: what is released already
   stays as it is and what is new joins it. With no such file nothing is released, and the schema changes freely.
+- `release` writes no record of any version while a generated file of any `Config` is not what its schema generates, as
+  the app and the server are built of the files and the record would hold a wire that no build has. It names each such
+  file: `swift run generate`, commit what it wrote, then `swift run generate release`.
+- It says of each version what is released now and was not before: each new method, document, struct and enum by its line
+  of the record, and each other new line; or that nothing is. That cannot be taken back.
 - Released: each method, its kind, each document, the error body, every struct they hold with each field's JSON name
   and type, each case of an enum of structs with its struct, each known value as it is on the wire, and the version's
   path prefix.
@@ -579,6 +598,7 @@ generateMain(configs(), root: root())
 ```
 
 The test of the generated files then asks `staleFiles` for each of `configs()`. `release` writes each version's record.
+Two versions whose names differ in capitals alone are refused, as a Mac holds their folders as one.
 
 The server gives a path to the version whose prefix it has. Each version's handlers are in a file that imports that
 version's two modules alone, and names `API.Note` and `oneRPCAnswer` as they are; a file of both, which turns one

@@ -78,8 +78,9 @@ private func wire(of schema: String) throws -> [String] {
   let folder = root.appending(path: "Schema/v1/")
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   try Data(schema.utf8).write(to: folder.appending(path: "A.swift"))
-  _ = try generate(config(), root: root)
-  return try record(of: checked(config()), root: root).text.split(separator: "\n").map(String.init)
+  let checked = try checked(config())
+  return checked.record(of: try readSchema(checked, root: root).schema).text
+    .split(separator: "\n").map(String.init)
     .filter { !$0.hasPrefix("//") && !$0.hasPrefix("pathPrefix") && !$0.hasPrefix("Reach") }
 }
 
@@ -502,6 +503,35 @@ private let namesThatChange: [Told] = [
     changed: [
       "Either.Note: Held": "Either.note: Held", "Either.none: Held": "Either.nothing: Held",
     ]),
+  // a Mac loses a class of the two, or one that the generated enum has
+  Told(
+    "enum Either { case ab(Held), aB(Held), companion(Held), oneRPCCases(Held) }\nstruct Held {}"
+      + holding("Either"),
+    [
+      "Either.aB is a case which differs in capitals alone from ab: Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name; its name is its JSON key, so the key on the wire changes with it, and no schema can keep \"aB\"",
+      "Either.companion is a case which differs in capitals alone from Companion, which Kotlin writes in each such enum: ",
+      "Either.oneRPCCases is a case which differs in capitals alone from OneRPCCases, which the generated enum holds: ",
+    ],
+    "enum Either { case ab(Held), b(Held), beside(Held), cases(Held) }\nstruct Held {}"
+      + holding("Either"),
+    wire: [
+      "Either: enum", "Either.aB: Held", "Either.ab: Held", "Either.companion: Held",
+      "Either.oneRPCCases: Held", "Held: struct",
+    ],
+    changed: [
+      "Either.aB: Held": "Either.b: Held", "Either.companion: Held": "Either.beside: Held",
+      "Either.oneRPCCases: Held": "Either.cases: Held",
+    ]),
+  Told(
+    "enum Put: Get { struct Output { var a: Int } }\nenum PUT: Get { struct Output { var a: Int } }"
+      + holding(),
+    [
+      "a method is named PUT, which differs in capitals alone from Put at Schema/v1/A.swift:1: Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name; its name is its path, so the path changes with it\n"
+    ],
+    "enum Put: Get { struct Output { var a: Int } }\nenum Other: Get { struct Output { var a: Int } }"
+      + holding(),
+    wire: ["PUT: Get", "PUT.Output.a: Int", "Put: Get", "Put.Output.a: Int"],
+    changed: ["PUT: Get": "Other: Get", "PUT.Output.a: Int": "Other.Output.a: Int"]),
   Told(
     "enum put: Get { struct Output {} }" + holding(),
     [
@@ -865,6 +895,64 @@ private let typeNames: [Told] = [
     "enum ⟦0⟧: String { case a }" + holding("⟦0⟧"), wire: ["Kind: String", "Kind.a: known value"]),
 ]
 
+/// Each is taken with the other's name, and a type's is on no wire.
+private let ofOneClassOnAMac: [Told] = [
+  Told(
+    "struct Note { var a: Int }\nstruct NOTE { var b: Int }" + holding("Note", "NOTE"),
+    [
+      "a schema struct is named NOTE, which differs in capitals alone from Note at Schema/v1/A.swift:1: Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name\n"
+    ],
+    "struct Note { var a: Int }\nstruct Other { var b: Int }" + holding("Note", "Other"),
+    wire: ["Note: struct", "Note.a: Int", "Other: struct", "Other.b: Int"]),
+  // the method keeps its name, whichever stands first
+  Told(
+    "enum PUT: String { case a }\nenum Put: Get { struct Output { var a: Int } }" + holding("PUT"),
+    ["an enum is named PUT, which differs in capitals alone from Put at Schema/v1/A.swift:2: "],
+    "enum Kind: String { case a }\nenum Put: Get { struct Output { var a: Int } }"
+      + holding("Kind"),
+    wire: ["Kind: String", "Kind.a: known value", "Put: Get", "Put.Output.a: Int"]),
+  Told(
+    "struct Api_GeneratedKt { var a: Int }" + holding("Api_GeneratedKt"),
+    [
+      "a schema struct is named Api_GeneratedKt, which differs in capitals alone from Api_generatedKt, the class of the Kotlin file's functions: "
+    ],
+    "struct Held { var a: Int }" + holding("Held"), wire: ["Held: struct", "Held.a: Int"]),
+]
+
+private let ofACapitalNameThatIsNearlyTaken = Told(
+  "struct note { var a: Int }\nstruct NOTE { var b: Int }" + holding("note", "NOTE"),
+  [
+    "a schema struct is named note; begin its name with a capital letter A to Z, and not Note, which differs from NOTE in capitals alone\n"
+  ],
+  "struct Other { var a: Int }\nstruct NOTE { var b: Int }" + holding("Other", "NOTE"),
+  wire: ["NOTE: struct", "NOTE.b: Int", "Other: struct", "Other.a: Int"])
+
+/// A name that a refusal gives is one that the next run takes.
+private let ofANameGivenBesideOneNearlyIt: [Told] = [
+  // the method has no class
+  Told(
+    "struct note { var a: Int }\nenum NOTE: Get { struct Output {} }" + holding("note"),
+    ["a schema struct is named note; begin its name with a capital letter A to Z, ⟦Note⟧"],
+    "struct ⟦0⟧ { var a: Int }\nenum NOTE: Get { struct Output {} }" + holding("⟦0⟧"),
+    wire: ["NOTE: Get", "Note: struct", "Note.a: Int"]),
+  Told(
+    "enum Either { case a(Note) }\nstruct NOTE { var b: Int }" + holding("Either", "NOTE"),
+    [
+      "Either.a holds Note, and no schema struct Note is declared; declare ⟦struct Name { var field: Type }⟧, by a name of its own, and hold it, ⟦case a(Name)⟧\n"
+    ],
+    "enum Either { ⟦1⟧ }\n⟦0⟧\nstruct NOTE { var b: Int }" + holding("Either", "NOTE"),
+    wire: ["Either: enum", "Either.a: Name", "NOTE: struct", "NOTE.b: Int"],
+    added: ["Name: struct", "Name.field: String"]),
+  Told(
+    "enum Either { case a(Type) }\nstruct NAME { var b: Int }" + holding("Either", "NAME"),
+    [
+      "declare ⟦struct Name2 { var field: Type }⟧, by a name of its own, and hold it, ⟦case a(Name2)⟧"
+    ],
+    "enum Either { ⟦1⟧ }\n⟦0⟧\nstruct NAME { var b: Int }" + holding("Either", "NAME"),
+    wire: ["Either: enum", "Either.a: Name2", "NAME: struct", "NAME.b: Int"],
+    added: ["Name2: struct", "Name2.field: String"]),
+]
+
 private let structs: [Told] = [
   Told(
     "public struct A { var field: String }" + holding("A"),
@@ -1046,7 +1134,8 @@ private let methods: [Told] = [
 
 private let all =
   fieldNames + notReadWhole + namesThatChange + twoFaults + codingKeys + fields + knownValues
-  + choices + typeNames + structs
+  + choices + typeNames + ofOneClassOnAMac + [ofACapitalNameThatIsNearlyTaken]
+  + ofANameGivenBesideOneNearlyIt + structs
   + methods
 
 /// A value of a Config with a fault, and the refusal of it, whose text to write stands between ⟦ and ⟧.
@@ -1140,6 +1229,14 @@ struct RefusalTextTests {
     let kept = told.wire.map { told.changed[$0] ?? $0 }
     let last = try #require(told.runs.last).schemaThatFollows
     #expect(try wire(of: last).sorted() == (kept + told.added).sorted(), "\(last)")
+  }
+
+  /// A method with no field has no class in Kotlin, and no type is lost.
+  @Test func aMethodWithNoFieldMayDifferFromATypeInCapitalsAlone() throws {
+    let wire = try wire(
+      of: "struct PUT { var a: Int }\nenum Put: SignedIn { struct Input {}; struct Output {} }"
+        + holding("PUT"))
+    #expect(wire == ["PUT: struct", "PUT.a: Int", "Put: SignedIn"])
   }
 
   @Test func theValueARefusalOfAConfigSaysToWriteIsTaken() throws {
@@ -1281,7 +1378,7 @@ private let givesNoText: Set<String> = [
   "… has no line …, which every release's record has; restore the file as it was committed",
   "… is released with the paths under …, another version's, and this version's are under \"…\"; a new version's folder has no … until its own release, so take it out",
   "is added and … is released; take it out",
-  "… holds ……, another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one",
+  "… holds …, another version's, and is read with its subfolders; move that version to Schema/<version>/, beside this one",
   "the file is not UTF-8 text; save it as UTF-8",
   "the … … is declared here and at …; take one out",
   "the method … is declared here and at …; take one out",
@@ -1297,7 +1394,15 @@ private let givesNoText: Set<String> = [
   "version \"…\": … is no folder under root …; write the schema there, or the version of a folder under Schema/",
   "generateMain is given no Config; give it one for each version of the API",
   "the generate program does not take \"…\", and wrote nothing; give it no word to write the files, or the one word release, before a build that ships, to write the schema's wire down as released",
-  "two Configs write …, and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own",
+  "two Configs write …, …",
+  "two Configs write … and …, which are one file, …, …",
+  "and one's would be lost; give each a module, a Kotlin package and a TypeScript folder of its own",
+  "two Configs write … and …, … differ in capitals or in the spelling of an accent alone, so a Mac holds them as one file, …, whose name differs in more",
+  "two Configs have the versions … and …, which differ in capitals alone, so a Mac holds … and … as one folder; give one another version",
+  "release wrote nothing, as … … not what the schema generates, and the apps and the server are built of the files as they are, not of what would be released; run the generate program with no word (swift run generate), commit what it wrote, then run it with the word release again (swift run generate release)",
+  "… cannot be written, …; the files named above it are new, or were so already, and it and those after it are as they were; mend what the error names and run the same command again, which writes the rest",
+  "… cannot be read, …; what stands in it may be of the schema, so let this user read it, chmod u+rx …, or take it out",
+  "which differs in capitals alone from …: Kotlin's compiler writes a file of each class by its name, and a Mac holds the two as one, so one class is lost; give it another name",
   "is … and is released as …; put it back",
   "is gone and is released as …; put it back",
   "… …, as installed apps hold … as … has it, and write the change …in a new version, a Config of a new version, whose schema is a folder of its own under Schema/",
