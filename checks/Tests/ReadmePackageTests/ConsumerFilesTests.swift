@@ -4,7 +4,7 @@ import Testing
 
 @testable import readme_package
 
-@Test func theReadmesCodeBlocksAreTheConsumersFiles() {
+@Test func theReadmesCodeBlocksAreTheConsumersFiles() throws {
   let readme = """
     ```swift
     // Schema/v1/Notes.swift
@@ -27,12 +27,37 @@ import Testing
     ```
     """
   #expect(
-    consumerFiles(readme: readme) == [
+    try consumerFiles(readme: readme) == [
       "Schema/v1/Notes.swift": "// Schema/v1/Notes.swift\nstruct Note {}\n",
       "Package.swift":
         "// swift-tools-version: 6.2\n// Package.swift: the manifest\nlet package = 1\n",
       "commands.sh": "swift run generate\nswift test\n",
     ])
+}
+
+@Test(arguments: [
+  (
+    "swift", "// Sources/generate/main.swift", "Sources/generate/main.swift",
+    "// Sources/generate/main.swift"
+  ),
+  (
+    "swift", "// tools\n// Package.swift: the manifest", "Package.swift",
+    "// Package.swift: the manifest"
+  ),
+  ("sh", "swift run generate", "commands.sh", "swift run generate"),
+])
+func twoBlocksOfOneFileAreRefusedWithTheirLinesAndWhatToDo(
+  language: String, start: String, path: String, mark: String
+) {
+  let first = "a\n```\(language)\n\(start)\none\n```\n"
+  let refused = #expect(throws: Refused.self) {
+    try consumerFiles(readme: first + "```\(language)\n\(start)\ntwo\n```\n")
+  }
+  let second = first.split(separator: "\n").count + 1
+  #expect(
+    refused?.description
+      == "README.md's blocks at lines 2 and \(second) are both \(path) of the consumer's package, and a file is built of one: make them one block, or take the line \"\(mark)\" out of the one that is not the file"
+  )
 }
 
 private let files = [

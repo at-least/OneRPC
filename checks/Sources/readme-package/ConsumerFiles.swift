@@ -2,12 +2,15 @@ import ProcessRunner
 
 /// The files of the consumer's package README.md's code blocks make, by path: a block whose first line is
 /// `// <path>.swift` is that file, one whose second line starts `// Package.swift:` is the manifest, and the `sh`
-/// block holding the line `swift run generate` is `commands.sh`.
-func consumerFiles(readme: String) -> [String: String] {
-  var files: [String: String] = [:]
+/// block holding the line `swift run generate` is `commands.sh`. Two blocks of one file are refused, as one of them would
+/// be built by nobody.
+func consumerFiles(readme: String) throws(Refused) -> [String: String] {
+  var files: [String: (line: Int, text: String)] = [:]
   var block: [Substring]?
   var fence = Substring()
-  for line in readme.split(separator: "\n", omittingEmptySubsequences: false) {
+  var start = 0
+  let lines = readme.split(separator: "\n", omittingEmptySubsequences: false)
+  for (index, line) in lines.enumerated() {
     guard line.hasPrefix("```") else {
       block?.append(line)
       continue
@@ -15,25 +18,36 @@ func consumerFiles(readme: String) -> [String: String] {
     guard let lines = block else {
       block = []
       fence = line
+      start = index + 1
       continue
     }
     block = nil
     let first = lines.first ?? ""
     let path: String
+    /// The line that makes the block this file.
+    let mark: Substring
     if first.hasPrefix("// "), first.hasSuffix(".swift"),
       first.dropFirst(3).allSatisfy({ $0.isLetter || $0.isNumber || $0 == "/" || $0 == "." })
     {
       path = String(first.dropFirst(3))
+      mark = first
     } else if lines.count > 1, lines[1].hasPrefix("// Package.swift:") {
       path = "Package.swift"
+      mark = lines[1]
     } else if fence == "```sh", lines.contains("swift run generate") {
       path = "commands.sh"
+      mark = "swift run generate"
     } else {
       continue
     }
-    files[path] = lines.map { "\($0)\n" }.joined()
+    if let other = files[path] {
+      throw Refused(
+        "README.md's blocks at lines \(other.line) and \(start) are both \(path) of the consumer's package, and a file is built of one: make them one block, or take the line \"\(mark)\" out of the one that is not the file"
+      )
+    }
+    files[path] = (start, lines.map { "\($0)\n" }.joined())
   }
-  return files
+  return files.mapValues(\.text)
 }
 
 /// `files` with the manifest's dependency on a version of OneRPC made one on `checkout`, a path from the package.
