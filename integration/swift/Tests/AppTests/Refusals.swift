@@ -1,6 +1,10 @@
 import App
 import Foundation
 
+/// Reads any JSON and looks at no part of it: what a decoder finds only in what it is asked for is then no cause of a
+/// refusal.
+struct AnyJSON: Decodable {}
+
 /// The misfit that a call of OneRPCWire.read or OneRPCWire.json(of:nameOfTheWhole:) throws, or nil where it throws none.
 func refusal(by call: () throws(OneRPCMisfit) -> Void) -> OneRPCMisfit? {
   do throws(OneRPCMisfit) { try call() } catch { return error }

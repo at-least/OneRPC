@@ -1847,7 +1847,7 @@ public enum OneRPCWire: Sendable {
   @available(
     *, unavailable,
     message:
-      "write try OneRPCWire.json(of: value, nameOfTheWhole: \"the catalog\"), which throws a OneRPCMisfit that quotes nothing of the value"
+      "write try OneRPCWire.json(of: value, nameOfTheWhole: \"the catalog\"), which throws a OneRPCMisfit that quotes no value of it"
   )
   public static func json(of value: some Encodable) throws -> Data { fatalError("unavailable") }
 
@@ -1972,9 +1972,11 @@ public enum OneRPCWire: Sendable {
   /// - any other error, by its type alone.
   ///
   /// A number that its field cannot hold, a fraction at an Int or one out of range, has no place, as the decoder gives
-  /// none: the field settings: a number its field cannot hold. A JSONDecoder that a type's own init(from:) calls gives the
-  /// same error of what is no JSON, which is then told in the same words: such a type calls this for the JSON that it
-  /// holds.
+  /// none: the field settings: a number its field cannot hold.
+  ///
+  /// A type whose init(from:) reads a JSON that it holds, as in a string, calls this for it and no JSONDecoder. The error
+  /// of one has its place in the inner JSON, which would be told as a place in this one, with the kind of what stands there
+  /// in this one; and of an inner text that is no JSON it is the same as of a number that its field cannot hold.
   ///
   /// A type that reads a JSON held in a string stands on the stack of this call, so the levels of both add up: mostNested
   /// says what that comes to.
@@ -2345,7 +2347,7 @@ public enum OneRPCWire: Sendable {
     }
   }
 
-  /// A second read of a body, for the kind of its value at a path. A JSONDecoder reads it, as it did the first time, so
+  /// A second read of a body, for what stands along a path and the kind of its value there. A JSONDecoder reads it, as it did the first time, so
   /// of a key written twice it takes the same value. JSONSerialization's true and 1 are both an NSNumber, which each
   /// system tells apart in its own way.
   private struct ValueFound: Decodable {
@@ -2354,20 +2356,33 @@ public enum OneRPCWire: Sendable {
     /// Where the decoder carries the path to init(from:), which takes nothing else.
     private static let pathKey = CodingUserInfoKey(rawValue: "path")
 
-    private let kind: String
-
     /// A string, a number, true or false, null, an array or an object; nil where the body has no value at the path.
-    static func kind(at path: [any CodingKey], in body: Data) -> String? {
+    let kind: String?
+    /// Of each key of the path, as far as the body has it, whether it stands in an array, and is an item's.
+    let areItems: [Bool]
+
+    /// Nil for a body that is no JSON.
+    static func at(_ path: [any CodingKey], in body: Data) -> ValueFound? {
       let decoder = JSONDecoder()
       if let pathKey { decoder.userInfo[pathKey] = path }
-      // it throws for a body that is no JSON, and where the path leads to nothing
-      return (try? decoder.decode(ValueFound.self, from: body))?.kind
+      return try? decoder.decode(ValueFound.self, from: body)
     }
 
     init(from decoder: any Decoder) throws {
       guard let pathKey = Self.pathKey, let path = decoder.userInfo[pathKey] as? [any CodingKey]
       else { throw NoValueAtPath() }
-      let holder = try path.reduce(decoder) { try Self.step(to: $1, in: $0) }
+      var holder = decoder
+      var areItems: [Bool] = []
+      for key in path {
+        areItems.append((try? holder.unkeyedContainer()) != nil)
+        guard let next = try? Self.step(to: key, in: holder) else {
+          self.areItems = areItems
+          kind = nil
+          return
+        }
+        holder = next
+      }
+      self.areItems = areItems
       let value = try holder.singleValueContainer()
       kind =
         if value.decodeNil() {
@@ -2409,7 +2424,8 @@ public enum OneRPCWire: Sendable {
   /// that of a type's encode(to:).
   private static func whyNotWritten(_ error: any Error, nameOfTheWhole: String) -> OneRPCMisfit {
     func misfit(_ path: [any CodingKey], _ problem: String) -> OneRPCMisfit {
-      OneRPCMisfit(place: place(path), problem: problem, nameOfTheWhole: nameOfTheWhole)
+      OneRPCMisfit(
+        place: place(path, areItems: []), problem: problem, nameOfTheWhole: nameOfTheWhole)
     }
     // of another whole: with its name, as a place in it would read as one of this
     if let inner = error as? OneRPCMisfit { return misfit([], "\(inner)") }
@@ -2467,7 +2483,12 @@ public enum OneRPCWire: Sendable {
     -> OneRPCMisfit
   {
     func misfit(_ path: [any CodingKey], _ problem: String) -> OneRPCMisfit {
-      OneRPCMisfit(place: place(path), problem: problem, nameOfTheWhole: nameOfTheWhole)
+      // most paths tell it by themselves, and the body is not read again
+      let areItems =
+        path.allSatisfy { $0.intValue == nil || isFoundationsOfAnItem($0) }
+        ? [] : ValueFound.at(path, in: body)?.areItems ?? []
+      return OneRPCMisfit(
+        place: place(path, areItems: areItems), problem: problem, nameOfTheWhole: nameOfTheWhole)
     }
     guard !body.isEmpty else { return misfit([], "empty, where a JSON object goes") }
     func kind(_ type: Any.Type) -> String {
@@ -2491,7 +2512,7 @@ public enum OneRPCWire: Sendable {
     case .valueNotFound(let type, let context):
       return misfit(context.codingPath, "expected \(kind(type)), found null")
     case .typeMismatch(let type, let context):
-      let found = ValueFound.kind(at: context.codingPath, in: body).map { ", found \($0)" }
+      let found = ValueFound.at(context.codingPath, in: body)?.kind.map { ", found \($0)" }
       return misfit(context.codingPath, "expected \(kind(type))\(found ?? "")")
     case .dataCorrupted(let context):
       let problem =
@@ -2515,12 +2536,20 @@ public enum OneRPCWire: Sendable {
     "an error of type \(type(of: error)), not printed as it may quote a value"
   }
 
-  /// Where in a JSON its coder stopped, by its keys: note.tags[1], or nil for the whole itself.
-  private static func place(_ path: [any CodingKey]) -> String? {
+  /// Whether a key is one that Foundation's coders make for an item. Others with an intValue are a dictionary's key that is
+  /// a number, a case of CodingKeys that are Int, and what a type made for an item itself.
+  private static func isFoundationsOfAnItem(_ key: any CodingKey) -> Bool {
+    key.intValue.map { key.stringValue == "Index \($0)" } ?? false
+  }
+
+  /// Where in a JSON its coder stopped, by its keys: note.tags[1], or nil for the whole itself. areItems says of each key,
+  /// as far as it is known, whether the JSON has an array there; of a JSON that is not written yet nothing is.
+  private static func place(_ path: [any CodingKey], areItems: [Bool]) -> String? {
     guard !path.isEmpty else { return nil }
     var place = ""
-    for key in path {
-      if let index = key.intValue {
+    for (step, key) in path.enumerated() {
+      let isItem = isFoundationsOfAnItem(key) || step < areItems.count && areItems[step]
+      if isItem, let index = key.intValue {
         place += "[\(index)]"
       } else {
         place += (place.isEmpty ? "" : ".") + key.stringValue

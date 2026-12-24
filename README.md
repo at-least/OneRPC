@@ -240,14 +240,15 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 - One element of a list that lacks a field makes the whole body unread.
 - A time is as any other field: `Date` is always there, and `Date?` is nil when its key is missing ([Time](#time)).
 - A number, `true` or `false` in quotes is a string, and a body with one where a number or a `Bool` goes is not read. A
-  number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`; only a zero spelled
-  `0e1` Foundation refuses for a `Double`. Both read it as Foundation does, by way of a `Double`, so one nearer to 5
-  than a `Double` can tell is 5, and a `Double` takes no `1e-400`, which it could hold only as 0. From 2^53 on Kotlin
-  reads an `Int` exactly in each spelling of no more than 100 characters and refuses a longer one, and Foundation (Swift
-  6.4) reads exactly only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
-  `Int64` and drops some fractions. Swift reads no body with a number that has an exponent and more than 100 characters,
-  whether or not the schema names its key: `the body: a number with an exponent and more than 100 characters`.
-  Foundation ends the process at some of them. Neither app writes such a spelling.
+  number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`; only some zeros with
+  an exponent, as `0e1` and `0.00e5`, Foundation refuses for a `Double`, and it reads others, as `0e10` and `0.0e5`.
+  Both read it as Foundation does, by way of a `Double`, so one nearer to 5 than a `Double` can tell is 5, and a
+  `Double` takes no `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling
+  of no more than 100 characters and refuses a longer one, and Foundation (Swift 6.4) reads exactly only one written as
+  digits alone: with a fraction or an exponent it refuses some near the ends of `Int64` and drops some fractions. Swift
+  reads no body with a number that has an exponent and more than 100 characters, whether or not the schema names its
+  key: `the body: a number with an exponent and more than 100 characters`. Foundation ends the process at some of them.
+  Neither app writes such a spelling.
 - A body is UTF-8. Swift refuses one in UTF-16 or UTF-32 as `not JSON`, though Foundation's decoder would read it. It
   looks at each string and each number of a body too, under a key the schema does not name and under a key written a
   second time as well, where Foundation's decoder does not look: an escape that JSON does not have, a control character
@@ -255,9 +256,11 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   character (`"\uD83D"`) is `a string with half of a character`.
 - A body that ends with an object, an array or a string still open, as one that was cut off on its way, is told so in
   each language: `the body: not JSON: it ends too early`. So is one with a quote too many in it, as a `"` with no escape
-  in a string, whose last string is then open. One that closes another bracket than is open is not, nor in Swift one
-  with a fault before its end that Swift looks for there: an escape, a control character, a number or a zero byte that
-  is none of JSON's.
+  in a string, whose last string is then open. One that closes another bracket than is open is not. Nor is it in Swift
+  where its look meets another fault before the end: a zero byte, a control character in a string and an `N` outside a
+  string at once, and a wrong escape, a number such as `01` or one with an exponent and more than 100 characters once
+  that string or number has ended. So `{"id":"\q` and `{"x":01` end too early, and `{"id":"\q",` and `{"x":01,` are `not
+  JSON`.
 - A body has no more than 64 objects and arrays open at once, those under a key the schema does not name too. One that
   nests deeper is not read, in each language, whatever its status: `the body: nested deeper than 64`. A type that holds
   itself through a list lets a body nest as deep as its sender likes, and each language's reader recurses, on a stack of
@@ -1115,9 +1118,10 @@ A type of the project's own may refuse a value in its `init(from:)`. What it thr
   the misfit to `decodingError(at: decoder.codingPath, problemQuotingNoValue: "\(misfit)")` instead, and its place is
   told too: `the table: rows[1]: the row's settings: a[0]: expected a string, found a number`.
 - Any other error, one of a decoder's too: of a `DecodingError` the place and none of its words, which may quote the
-  value, and of any other its type alone. A `JSONDecoder` that the type calls itself gives an error with no place for a
-  text that is no JSON, which is told as `a number its field cannot hold`: the type calls `read` for the JSON that it
-  holds.
+  value, and of any other its type alone. For a JSON that the type holds, as in a string, it calls `read` and no
+  `JSONDecoder`: the error of one has its place in the inner JSON, which would be told as a place in the outer one with
+  the kind of what stands there in that, and for a text that is no JSON it would be told as `a number its field cannot
+  hold`.
 
 ```swift
 /// A story: its text by language, and a tag that is looked up in a Set.
@@ -1241,12 +1245,16 @@ the body. Printed, it is the name of the whole, the place and the problem, `the 
 found a number`, or where there is no place the name and the problem, `the body: expected an object, found an array`.
 
 - `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
-  names the field fills it with `why.place`. It is nil for a fault of the body itself, for a key with too many combining
-  marks, where the decoder gives no place, for a body that nests too deep, ends too early, has too long a number with an
-  exponent or a string with half of a character, and of a text that `whyCostly(text:)` was asked. It is nil too in Swift
-  where a type of the project's own threw a `OneRPCMisfit` from its `init(from:)` or `encode(to:)`, as of a JSON that it
-  holds in a string: at which field that type stands, as `rows[1]`, is not told. So it is in Kotlin where a serializer
-  of the app's own threw a `OneRPCUnreadableJson`.
+  names the field fills it with `why.place`. In Swift the key of a dictionary, which a type of the project's own may
+  hold, stands there as the sender wrote it, `the file: text.912345678: expected a string, found a number`: it is no
+  value, but it is a text of the sender's, and a log that takes the misfit takes it. Kotlin tells no more than the field
+  that holds the `Map`, and TypeScript reads no such type. `place` is nil for a fault of the body itself, for an error
+  that is told by its type alone, for a key with too many combining marks, where the decoder gives no place, for a body
+  that nests too deep, ends too early, has too long a number with an exponent or a string with half of a character, and
+  of a text that `whyCostly(text:)` was asked. It is nil too in Swift where a type of the project's own threw a
+  `OneRPCMisfit` from its `init(from:)` or `encode(to:)`, as of a JSON that it holds in a string: at which field that
+  type stands, as `rows[1]`, is not told. So it is in Kotlin where a serializer of the app's own threw a
+  `OneRPCUnreadableJson`.
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number found
   where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`,

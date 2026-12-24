@@ -12,29 +12,11 @@ private let misfitOfNoJSON = OneRPCMisfit(
 
 private func acute(_ count: Int) -> String { String(repeating: "\u{301}", count: count) }
 
-/// The processor's time that work takes. A bound of time is held against it, as a clock on the wall measures how busy the
-/// machine is too: beside other work it told ten times and more of what the same test had taken alone. The time is that
-/// of the thread this is called on, which the work does not leave, as it is not async.
-private func processorTime(of work: () -> Void) throws -> Duration {
-  func spent() throws -> Duration {
-    var time = timespec()
-    try #require(unsafe clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
-    return .seconds(time.tv_sec) + .nanoseconds(time.tv_nsec)
-  }
-  let start = try spent()
-  work()
-  return try spent() - start
-}
-
 private struct Answering: OneRPCSignedOutTransport, OneRPCSignedInTransport {
   let answer: OneRPCResponse
 
   func send(_ request: OneRPCRequest) async throws(Never) -> OneRPCResponse { answer }
 }
-
-/// Reads any JSON and looks at no part of it: what a decoder finds only in what it is asked for is then no cause of a
-/// refusal.
-private struct AnyJSON: Decodable {}
 
 /// Why OneRPCWire.read gives no value of a JSON, or nil where it gives one.
 private func refusal(of json: Data) -> OneRPCMisfit? {

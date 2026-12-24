@@ -2,9 +2,6 @@ import App
 import Foundation
 import Testing
 
-/// Reads any JSON and asks for no part of it.
-private struct AnyJSON: Decodable {}
-
 /// Asks for each key and each value of a JSON.
 private struct Whole: Decodable {
   init(from decoder: any Decoder) throws {
@@ -25,7 +22,7 @@ private struct Whole: Decodable {
       return
     } catch DecodingError.typeMismatch {}
     do { _ = try value.decode(String.self) } catch DecodingError.typeMismatch {
-      // Foundation reads 0e1 as a Decimal and as no Double
+      // some zeros, as 0e1, Foundation reads as a Decimal and as no Double
       do { _ = try value.decode(Double.self) } catch { _ = try value.decode(Decimal.self) }
     }
   }
@@ -52,18 +49,6 @@ private let notJSON = misfit("not JSON")
 private let endsTooEarly = misfit("not JSON: it ends too early")
 private let halfOfACharacter = misfit("a string with half of a character")
 private let numberNotHeld = misfit("a number its field cannot hold")
-
-/// The processor's time that work takes, as CostlyTextTests takes it.
-private func processorTime(of work: () -> Void) throws -> Duration {
-  func spent() throws -> Duration {
-    var time = timespec()
-    try #require(unsafe clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
-    return .seconds(time.tv_sec) + .nanoseconds(time.tv_nsec)
-  }
-  let start = try spent()
-  work()
-  return try spent() - start
-}
 
 struct WhatIsJSONTests {
   /// Where a string of this content is not refused as why: what the decoder refuses in a string that it is asked for alone,
@@ -183,7 +168,7 @@ struct WhatIsJSONTests {
     "{", "[", #"{"x""#, #"{"x":"#, #"{"x":1"#, #"{"x":1,"#, #"{"y":[1,{"z":[]}"#, #"{"x":[1,2"#,
     #"{"x":"a"#, #"{"x":"1"#, #"{"x":"a\"}"#, #"{"x":"a\"#, #"{"x":"\u12"#, #"{"x":"\uD83D"#,
     #"{"x":"\uD83D""#, #"{"x"#, #"{"x":tru"#, #"{"x":3.5"#, #"{"x":3."#, #"{"x":-"#,
-    #"["\uABC\"]"#, #"""#,
+    #"["\uABC\"]"#, #"""#, #"{"id":"\q"#, #"{"x":01"#,
   ])
   func aTextThatEndsWithSomethingOpenIsToldAsEndingTooEarly(json: String) {
     #expect(refusal(AnyJSON.self, of: json) == endsTooEarly)
@@ -197,6 +182,25 @@ struct WhatIsJSONTests {
       #expect(refusal(Named.self, of: whole.prefix(length)) == endsTooEarly, "\(length) bytes")
     }
     #expect(refusal(Named.self, of: whole) == nil)
+  }
+
+  /// README.md says it. A fault in a string or a number is one once that string or number has ended.
+  @Test(arguments: [
+    #"{"id":"\q","#, #"{"x":01,"#, "{\"x\":\u{0}", "{\"x\":\"a\u{0}", "{\"x\":\"a\nb", "[N",
+  ])
+  func ofATextThatEndsTooEarlyAFaultBeforeItsEndIsTold(json: String) {
+    #expect(refusal(AnyJSON.self, of: json) == notJSON)
+  }
+
+  /// README.md names a zero of each kind. Of the characters that are left once Foundation has looked at a number four at a
+  /// time, it takes a digit after the e for one of the number itself.
+  @Test func someZerosWithAnExponentAreReadAsNoDouble() {
+    for zero in ["0e1", "0E1", "0e5", "0.00e5", "-0.0e5", "0.00e+5", "0.00e55", "0.000e5"] {
+      #expect(refusal(Field<Double>.self, of: #"{"x":\#(zero)}"#) == numberNotHeld, "\(zero)")
+    }
+    for zero in ["0", "0.0", "0e0", "0e10", "0e+1", "-0e1", "0.0e5", "0.000e50"] {
+      #expect(refusal(Field<Double>.self, of: #"{"x":\#(zero)}"#) == nil, "\(zero)")
+    }
   }
 
   /// README.md says it: the decoder takes this for every type, and so does read.

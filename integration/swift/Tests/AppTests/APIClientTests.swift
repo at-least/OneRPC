@@ -403,7 +403,8 @@ struct APIClientTests {
     }
   }
 
-  /// A project may read a document of its own with keys that are numbers.
+  /// A project may read a document of its own with keys that are numbers. Such a key is told as any other key, and in no
+  /// brackets, which are an item's.
   @Test func theKindFoundUnderAKeyThatIsANumberIsTold() {
     let body = Data(#"{"7":true}"#.utf8)
     do {
@@ -413,7 +414,7 @@ struct APIClientTests {
       #expect(
         error
           == OneRPCMisfit(
-            place: "[7]", problem: "expected a string, found true or false",
+            place: "7", problem: "expected a string, found true or false",
             nameOfTheWhole: "the body"))
     }
   }

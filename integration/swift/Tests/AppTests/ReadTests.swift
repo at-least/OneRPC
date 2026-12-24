@@ -189,6 +189,115 @@ struct ReadTests {
         == "the table: [0]: the row's settings: expected an object, found an array")
   }
 
+  /// A key with an intValue is an item's in an array alone, whoever made it.
+  @Test func anItemIsToldInBracketsAndAFieldByItsNameWhateverTheirKeysAre() {
+    enum Numbered: Int, CodingKey { case limit = 1 }
+    struct Limits: Codable {
+      var limit = 0.0
+
+      init(limit: Double) { self.limit = limit }
+
+      init(from decoder: any Decoder) throws {
+        limit = try decoder.container(keyedBy: Numbered.self).decode(Double.self, forKey: .limit)
+      }
+
+      func encode(to encoder: any Encoder) throws {
+        var fields = encoder.container(keyedBy: Numbered.self)
+        try fields.encode(limit, forKey: .limit)
+      }
+    }
+    struct Named: Decodable {
+      struct Key: CodingKey {
+        let stringValue: String
+        let intValue: Int?
+
+        init(stringValue: String) {
+          self.stringValue = stringValue
+          intValue = nil
+        }
+        init(intValue: Int) {
+          stringValue = "\(intValue)"
+          self.intValue = intValue
+        }
+      }
+
+      init(from decoder: any Decoder) throws {
+        var items = try decoder.unkeyedContainer()
+        while !items.isAtEnd {
+          let path = items.codingPath + [Key(intValue: items.currentIndex)]
+          if try items.decode(String.self).isEmpty {
+            throw OneRPCWire.decodingError(at: path, problemQuotingNoValue: "is empty")
+          }
+        }
+      }
+    }
+    func refused<Value: Decodable>(_: Value.Type, _ json: String) -> String? {
+      refusal { () throws(OneRPCMisfit) in
+        _ = try OneRPCWire.read(Value.self, from: Data(json.utf8), nameOfTheWhole: "the file")
+      }?.description
+    }
+    #expect(
+      refused([String: Named].self, #"{"stories":["a",""]}"#) == "the file: stories[1]: is empty")
+    #expect(refused([Int: Named].self, #"{"7":["a",""]}"#) == "the file: 7[1]: is empty")
+    #expect(refused([Limits].self, #"[{"limit":1},{}]"#) == "the file: [1].limit: missing")
+    #expect(
+      refused([Limits].self, #"[{"limit":"a"}]"#)
+        == "the file: [0].limit: expected a number a Double holds, found a string")
+    let notWritten = refusal { () throws(OneRPCMisfit) in
+      _ = try OneRPCWire.json(of: [Limits(limit: .nan)], nameOfTheWhole: "the file")
+    }
+    #expect(
+      notWritten?.description
+        == "the file: [0].limit: expected a number JSON can hold, found NaN or an infinity")
+  }
+
+  /// README.md says why a type reads the JSON that it holds by read: the place in it is told as one of the outer, and what
+  /// is no JSON as a number.
+  @Test func theErrorOfADecoderThatATypeCallsItselfIsToldAtAPlaceOfTheOuterJSON() {
+    struct Row: Decodable {
+      enum CodingKeys: CodingKey { case limit, settings }
+
+      init(from decoder: any Decoder) throws {
+        let text = try decoder.container(keyedBy: CodingKeys.self)
+          .decode(String.self, forKey: .settings)
+        _ = try JSONDecoder().decode(Settings.self, from: Data(text.utf8))
+      }
+    }
+    for (settings, why) in [
+      (
+        #"{\"limit\":\"a\"}"#,
+        "the table: limit: expected a whole number from -2^63 to 2^63 - 1, found a number"
+      ),
+      ("{bad", "the table: a number its field cannot hold"),
+    ] {
+      let json = Data(#"{"limit":3,"settings":"\#(settings)"}"#.utf8)
+      let misfit = refusal { () throws(OneRPCMisfit) in
+        _ = try OneRPCWire.read(Row.self, from: json, nameOfTheWhole: "the table")
+      }
+      #expect(misfit?.description == why)
+    }
+  }
+
+  /// README.md says it: a key is no value, and is a text of the sender's all the same.
+  @Test func theKeyOfADictionaryStandsInThePlaceAsTheSenderWroteIt() {
+    // a number is no index there
+    for key in ["912345678", "007", "-1", "a b", "Index 3"] {
+      let json = Data(#"{"text":{"\#(key)":["a",1]}}"#.utf8)
+      let misfit = refusal { () throws(OneRPCMisfit) in
+        _ = try OneRPCWire.read(
+          [String: [String: [String]]].self, from: json, nameOfTheWhole: "the file")
+      }
+      #expect(
+        misfit?.description == "the file: text.\(key)[1]: expected a string, found a number")
+    }
+    let rates = refusal { () throws(OneRPCMisfit) in
+      _ = try OneRPCWire.json(of: ["rates": [7: Double.nan]], nameOfTheWhole: "the file")
+    }
+    #expect(
+      rates?.description
+        == "the file: rates.7: expected a number JSON can hold, found NaN or an infinity")
+  }
+
   @Test func aMisfitIsPrintedWithTheNameOfTheWholeThenThePlaceWhereOneIsKnownThenTheProblem() {
     #expect(
       "\(OneRPCMisfit(place: "notes[0].id", problem: "missing", nameOfTheWhole: "the body"))"
