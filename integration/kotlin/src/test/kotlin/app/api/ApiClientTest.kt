@@ -693,6 +693,16 @@ class ApiClientTest {
             val why = misfit(place, "a value the field cannot hold")
             assertEquals(text, why, whyUnread(text, serializer<Settings>()))
         }
+        // the library's own reader of such a number runs past the end of the string
+        val pastTheEnd = """{"sound":{"length":"\"1","type":"tone","pitch":1}}"""
+        val type = "StringIndexOutOfBoundsException"
+        assertEquals(
+            misfit(
+                null,
+                "not read, by an error of type $type, not printed as it may quote a value",
+            ),
+            whyUnread(pastTheEnd, serializer<Settings>()),
+        )
     }
 
     /** README.md says both. */

@@ -790,10 +790,10 @@ val catalog =
 
 It logs `not read: the file catalog.json: albums[0].title: expected a string, found a number`. A `OneRPCUnreadableJson`
 is a `SerializationException`, and so an `IllegalArgumentException`, as the errors of `OneRPCJson.decodeFromString` are.
-Their messages may hold the JSON, a phone or a token in it. Its message is the misfit alone, which quotes nothing of the
-text, and it has no cause itself: so a log may take it whole, and it may be given as the cause of an exception of the
-app's own. One thing of the text can stand there, where it is read as a class of the app's own: a value or a key of a
-`Map` that is written like a path in the library's errors, `at path: $.name`, can be told as the place.
+Their messages may hold the JSON, a phone or a token in it. Its message is the misfit alone, which quotes no value of
+the text, and it has no cause itself: so a log may take it whole, and it may be given as the cause of an exception of
+the app's own. One value can stand there all the same, where the text is read as a class of the app's own: a value or a
+key of a `Map` that is written like a path in the library's errors, `at path: $.name`, can be told as the place.
 
 `oneRPCRead` refuses a text that nests too deep and one that ends too early before it reads it ([Required](#required)),
 and takes any serializer: of a type of the schema, of a class of the app's own, or `JsonElement.serializer()` for JSON
@@ -802,16 +802,21 @@ type alone:
 
 - In two steps, `oneRPCRead` with `JsonElement.serializer()`, which refuses what nests too deep and reads any other JSON,
   and then `decodeFromString` of the same text:
-  - `OneRPCJson`'s, for an `IllegalArgumentException` that a serializer of the app's own throws, to be caught by its type.
+  - `OneRPCJson`'s, for an error that a serializer of the app's own throws, to be caught by its type.
   - That of a `Json` of the app's own, for a class that it alone reads, as one with a `@Contextual` field whose class has
     no serializer of its own: `OneRPCJson` finds none for the field, so `oneRPCRead` refuses each text with a value for
     it, as `a value the field cannot hold`.
 - A JSON that nests deeper than 64 objects and arrays, as a crash report's stack does: `decodeFromString` alone, on a
   thread whose stack holds the depth that the app lets in. Why one was not read is not told.
 
-An error of a serializer of the app's own that is no `IllegalArgumentException`, `oneRPCRead` throws as it is. A
-`OneRPCUnreadableJson` that such a serializer throws, of a JSON that it reads by `oneRPCRead` out of a string, is told
-as it is printed, and at which field that string stands is not told: `the table: the settings: limit: missing`.
+No text makes `oneRPCRead` throw another exception than a `OneRPCUnreadableJson`. One of a serializer of the app's own,
+or of the library, which throws some of other types at a string in a sealed class, is told by its type and none of its
+words, `the file catalog.json: not read, by an error of type DateTimeException, not printed as it may quote a value`, or
+where the text is no JSON as `not JSON of what goes there`, but for a word with no quotes, which Kotlin's decoder reads
+as a value; of an `IllegalArgumentException` the place is told too, where one is known. An `Error`, as an
+`OutOfMemoryError`, is thrown as it is. A `OneRPCUnreadableJson` that such a serializer throws, of a JSON that it reads
+by `oneRPCRead` out of a string, is told as it is printed, and at which field that string stands is not told: `the
+table: the settings: limit: missing`.
 
 In Kotlin, nothing can be told of what is looked through by hand, key by key: the errors of a `JsonElement`
 (`jsonObject`, `jsonPrimitive`, `long`) name no key and no place and may quote the value. JSON of another shape than the

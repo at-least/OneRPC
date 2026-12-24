@@ -2,10 +2,12 @@ package app.api
 
 import app.readme.StoredNote
 import app.readme.StoredNotes
+import java.text.ParseException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -14,6 +16,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.descriptors.buildSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
@@ -39,6 +43,11 @@ class ReadTest {
     @Serializable
     private sealed interface Event {
         @Serializable @SerialName("opened") data class Opened(val at: Long = 0) : Event
+
+        @Serializable
+        @SerialName("marked")
+        data class Marked(val i: Int = 0, val s: Short = 0, val b: Byte = 0, val c: Char = 'c') :
+            Event
     }
 
     private fun refusal(
@@ -342,7 +351,7 @@ class ReadTest {
     }
 
     /** A serializer that the app wrote itself, which throws an error of the app's own. */
-    private class Throwing(private val error: Exception) : KSerializer<String> {
+    private class Throwing(private val error: Throwable) : KSerializer<String> {
         override val descriptor = PrimitiveSerialDescriptor("Throwing", PrimitiveKind.STRING)
 
         override fun serialize(encoder: Encoder, value: String) = error("not written")
@@ -354,25 +363,99 @@ class ReadTest {
     }
 
     @Test
-    fun whatASerializerOfTheAppsOwnThrowsIsToldOnlyWhereItIsAnIllegalArgument() {
+    fun whatASerializerOfTheAppsOwnThrowsIsToldWithNoWordOfItAndByItsTypeWhereItIsNoIllegalArgument() {
         val quoting = IllegalArgumentException("no day: 912345678")
         val thrown = refusal("\"912345678\"", Throwing(quoting))
         assertEquals("the file: a value the field cannot hold", thrown.message)
         val printed = thrown.stackTraceToString()
         assertFalse(printed, printed.contains("912345678"))
-        // a text that is JSON is not told as none
-        for (own in listOf(IllegalStateException("own"), StringIndexOutOfBoundsException("own"))) {
-            val passed =
-                assertThrows(own.javaClass) { oneRPCRead("\"a\"", Throwing(own), "the file") }
-            assertEquals(own, passed)
+        val others =
+            mapOf(
+                IllegalStateException("912345678") to "IllegalStateException",
+                StringIndexOutOfBoundsException("912345678") to "StringIndexOutOfBoundsException",
+                // a checked one, of which Kotlin's compiler does not tell who writes the serializer
+                ParseException("912345678", 0) to "ParseException",
+                object : RuntimeException("912345678") {} to null,
+            )
+        for ((own, type) in others) {
+            val told = refusal("\"912345678\"", Throwing(own))
+            val name = type ?: own.javaClass.name
+            assertEquals(
+                "the file: not read, by an error of type $name, not printed as it may quote a value",
+                told.message,
+            )
+            assertEquals(null, told.cause)
+            assertFalse(name, "912345678" in told.stackTraceToString())
+            // where the text is no JSON, that is told
+            val ofNoJson = refusal("[\"a\" 1]", ListSerializer(Throwing(own)))
+            assertEquals("the file: not JSON of what goes there", ofNoJson.message)
+            // which a word with no quotes does not make it, as the library reads that as a value
+            val ofAWord = refusal("[\"a\", nope]", ListSerializer(Throwing(own)))
+            assertEquals(told.message, ofAWord.message)
         }
-        // nor is the serializer's error of a text that is none taken for the library's own
-        val own = StringIndexOutOfBoundsException("own")
-        val passed =
-            assertThrows(own.javaClass) {
-                oneRPCRead("[\"a\" 1]", ListSerializer(Throwing(own)), "the file")
+    }
+
+    /** Reads a list, whose descriptor says that it is one and nothing of its items. */
+    private object Undescribed : KSerializer<List<Long>> {
+        @OptIn(InternalSerializationApi::class)
+        override val descriptor = buildSerialDescriptor("Undescribed", StructureKind.LIST)
+
+        override fun serialize(encoder: Encoder, value: List<Long>) = error("not written")
+
+        override fun deserialize(decoder: Decoder): List<Long> =
+            serializer<List<Long>>().deserialize(decoder)
+    }
+
+    /** What goes at a place is asked of the descriptors, and one of the app's own may throw. */
+    @Test
+    fun aTextAtWhichADescriptorThrowsWhileThePlaceIsLookedForIsToldByTheTypeOfTheFirstError() {
+        assertEquals(listOf(1L), oneRPCRead("[1]", Undescribed, "the file"))
+        val thrown = refusal("""[1,"912345678x"]""", Undescribed)
+        val message = thrown.message.orEmpty()
+        assertTrue(message, message.startsWith("the file: not read, by an error of type Json"))
+        assertTrue(message, message.endsWith(", not printed as it may quote a value"))
+        assertFalse(message, "912345678" in thrown.stackTraceToString())
+    }
+
+    @Test
+    fun anErrorThatIsNoExceptionIsThrownAsItIs() {
+        val error = OutOfMemoryError("own")
+        val thrown =
+            assertThrows(OutOfMemoryError::class.java) {
+                oneRPCRead("\"a\"", Throwing(error), "the file")
             }
-        assertEquals(own, passed)
+        assertEquals(error, thrown)
+    }
+
+    /**
+     * What a sealed class holds, where its type is not its first key, the library reads by a reader
+     * of its own over the content of each string: a number past the end of one that begins with a
+     * quote, and a Char as the only one of none.
+     */
+    @Test
+    fun aTextAtWhichTheLibraryThrowsAnErrorThatIsNotItsOwnIsToldByThatErrorsTypeAlone() {
+        fun unprinted(type: String) =
+            "the file: not read, by an error of type $type, not printed as it may quote a value"
+        val pastTheEnd = unprinted("StringIndexOutOfBoundsException")
+        val texts =
+            mapOf(
+                """{"at":"\"1","type":"opened"}""" to pastTheEnd,
+                """{"at":"\"1","type":"opened"}]""" to "the file: not JSON of what goes there",
+                """{"i":"\"1","type":"marked"}""" to pastTheEnd,
+                """{"s":"\"1","type":"marked"}""" to pastTheEnd,
+                """{"b":"\"1","type":"marked"}""" to pastTheEnd,
+                """{"c":"","type":"marked"}""" to unprinted("NoSuchElementException"),
+            )
+        for ((text, message) in texts) {
+            val alone =
+                assertThrows(text, RuntimeException::class.java) {
+                    OneRPCJson.decodeFromString(serializer<Event>(), text)
+                }
+            assertFalse("$text: $alone", alone is IllegalArgumentException)
+            val thrown = refusal(text, serializer<Event>())
+            assertEquals(text, message, thrown.message)
+            assertEquals(text, null, thrown.cause)
+        }
     }
 
     /** A class of the app's own that holds a JSON in a string. */
@@ -414,9 +497,15 @@ class ReadTest {
     /** README.md says it: neither its message nor its trace quotes the text. */
     @Test
     fun anUnreadableJsonIsTheCauseOfAnExceptionOfTheAppsOwnWithNothingOfTheText() {
-        val cause = refusal("""{"notes":[{"id":"912345678",""", serializer<StoredNotes>())
+        val text = """{"notes":[{"id":"912345678x","title":"a"}]}"""
+        val librarys =
+            assertThrows(IllegalArgumentException::class.java) {
+                OneRPCJson.decodeFromString(serializer<StoredNotes>(), text)
+            }
+        assertTrue("$librarys", "912345678" in "$librarys")
+        val cause = refusal(text, serializer<StoredNotes>())
         val printed = IllegalStateException("no notes", cause).stackTraceToString()
-        assertTrue(printed, "the file: not JSON: it ends too early" in printed)
+        assertTrue(printed, "the file: notes[0].id: expected a number, found a string" in printed)
         assertFalse(printed, "912345678" in printed)
         assertEquals(null, cause.cause)
     }
@@ -467,20 +556,31 @@ class ReadTest {
 
     /**
      * Of each text of these pieces: none that the decoder reads is told as ending too early, and no
-     * error but a OneRPCUnreadableJson leaves oneRPCRead, though the decoder alone throws another
-     * at some that end inside a number in quotes.
+     * error but a OneRPCUnreadableJson leaves oneRPCRead, though the decoder alone throws others.
      */
     @Test
     fun noTextThatIsReadIsToldAsEndingTooEarlyAndEachThatIsNotIsToldAsAMisfit() {
         val pieces =
-            """{ } [ ] , : " \ "a" "l": "s": "b": "c": "x": 1 - "1 true nul \u""".split(" ")
-        val serializers = listOf(serializer<Kinds>(), serializer<Long>(), JsonElement.serializer())
+            """{ } [ ] , : " \ "a" "l": "s": "b": "c": "x": 1 - "1 true nul \u "\"1" """
+                .trim()
+                .split(" ")
+        val serializers =
+            listOf(
+                serializer<Kinds>(),
+                serializer<Long>(),
+                serializer<Event>(),
+                JsonElement.serializer(),
+            )
         var texts = listOf("")
         var read = 0
         var early = 0
+        var byType = 0
         repeat(3) {
             texts = texts.flatMap { text -> pieces.map { piece -> text + piece } }
-            for (text in texts + texts.map { value -> "{\"l\":$value}" }) {
+            val inAList = texts.map { value -> "{\"l\":$value}" }
+            // a sealed class whose type is not its first key
+            val inAnEvent = texts.map { value -> """{"at":$value,"type":"opened"}""" }
+            for (text in texts + inAList + inAnEvent) {
                 for (serializer in serializers) {
                     val problem =
                         try {
@@ -490,6 +590,7 @@ class ReadTest {
                             error.why.problem
                         }
                     if (problem == null) read += 1
+                    if (problem != null && "by an error of type" in problem) byType += 1
                     if (problem != "not JSON: it ends too early") continue
                     early += 1
                     assertThrows(text, RuntimeException::class.java) {
@@ -500,6 +601,7 @@ class ReadTest {
         }
         assertTrue("$read", read > 100)
         assertTrue("$early", early > 1000)
+        assertTrue("$byType", byType > 0)
     }
 
     /** README.md says both, of what oneRPCRead does not give. */
@@ -507,8 +609,8 @@ class ReadTest {
     fun anErrorOfASerializersOwnIsCaughtByItsTypeAndADeepJsonIsReadByTheDecoderAlone() {
         val text = "\"five\""
         oneRPCRead(text, JsonElement.serializer(), "the file")
-        assertThrows(NumberFormatException::class.java) {
-            OneRPCJson.decodeFromString(Throwing(NumberFormatException("own")), text)
+        for (own in listOf(NumberFormatException("own"), IllegalStateException("own"))) {
+            assertThrows(own.javaClass) { OneRPCJson.decodeFromString(Throwing(own), text) }
         }
         val deep = """{"folders":[""".repeat(50) + "{}" + "]}".repeat(50)
         assertIsNestedTooDeep(deep, serializer<Folder>())

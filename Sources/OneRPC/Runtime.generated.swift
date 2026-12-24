@@ -1441,7 +1441,8 @@ public fun interface OneRPCSignedInTransport {
 public data class OneRPCMisfit(
     /**
      * The field, by the JSON's keys: note.tags[1]. Null when it is the whole itself, or none is
-     * known. In a text that is not JSON it is the field reached, where there is one.
+     * known. In a text that is not JSON it is the field reached, where there is one, but none of a
+     * text that ends too early.
      */
     public val place: String?,
     /**
@@ -1602,14 +1603,21 @@ public class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
  * is told: where no more is known the problem is a value the field cannot hold, or not JSON of what
  * goes there where the text is none. A [OneRPCUnreadableJson] that it throws, of a JSON that it
  * holds in a string, is told as it is printed, and where that string stands is not told: the table:
- * the settings: limit: missing. An error of another kind is thrown as it is.
+ * the settings: limit: missing.
+ *
+ * Any other Exception, of such a serializer or of the library, which throws some at a text in a
+ * string of a sealed class whose type is not its first key, is told by its type and no word of it:
+ * the table: not read, by an error of type DateTimeException, not printed as it may quote a value,
+ * or not JSON of what goes there where the text is none; a word with no quotes the library reads as
+ * a value. An IllegalArgumentException is told so too where the descriptor of its serializer throws
+ * when it is asked for the place. An Error, as an OutOfMemoryError, is thrown as it is.
  *
  * What this does not give is had in two steps: call this with JsonElement.serializer(), which reads
  * any JSON that is not nested deeper, and then decodeFromString with the same text, that of
- * OneRPCJson to catch an IllegalArgumentException of such a serializer by its type, and that of a
- * Json of the app's own for a class that it alone reads, as one with a @Contextual field whose
- * class has no serializer of its own: at a value for such a field, this tells no more than a value
- * the field cannot hold.
+ * OneRPCJson to catch an error of such a serializer by its type, and that of a Json of the app's
+ * own for a class that it alone reads, as one with a @Contextual field whose class has no
+ * serializer of its own: at a value for such a field, this tells no more than a value the field
+ * cannot hold.
  *
  * A JSON nested deeper is read by decodeFromString alone, on a thread whose stack holds the depth
  * that the app lets in. A log takes the type of an error of decodeFromString and never its message,
@@ -1625,8 +1633,18 @@ public fun <T> oneRPCRead(
     }
     return try {
         OneRPCJson.decodeFromString(serializer, text)
-    } catch (e: IllegalArgumentException) {
-        throw OneRPCUnreadableJson(whyUnread(e, text, serializer.descriptor, nameOfTheWhole))
+    } catch (expected: Exception) {
+        // every one: the library throws others than its own at some texts, and says nowhere which
+        val why =
+            try {
+                (expected as? IllegalArgumentException)?.let {
+                    whyUnread(it, text, serializer.descriptor, nameOfTheWhole)
+                }
+            } catch (expectedToo: Exception) {
+                // a descriptor of the app's own may throw, asked for what goes at the place
+                null
+            }
+        throw OneRPCUnreadableJson(why ?: toldByItsType(expected, text, nameOfTheWhole))
     }
 }
 
@@ -1646,13 +1664,21 @@ public fun oneRPCWhyUnread(
 
 private const val ONERPC_NOT_JSON = "not JSON of what goes there"
 
-/** The JSON of [text], null where it is none. */
+/** The JSON of [text], null where it is none, whatever the library throws of it. */
 private fun parsed(text: String): JsonElement? =
     try {
         OneRPCJson.parseToJsonElement(text)
-    } catch (expected: IllegalArgumentException) {
+    } catch (expected: Exception) {
         null
     }
+
+/** Of an [error] that says nothing of a place, in words that may quote [text]: its type alone. */
+private fun toldByItsType(error: Exception, text: String, nameOfTheWhole: String): OneRPCMisfit {
+    val name = error.javaClass.simpleName.ifEmpty { error.javaClass.name }
+    val unprinted = "not read, by an error of type $name, not printed as it may quote a value"
+    val problem = if (parsed(text) == null) ONERPC_NOT_JSON else unprinted
+    return OneRPCMisfit(null, problem, nameOfTheWhole)
+}
 
 /**
  * Why [body] was not read as what [type] describes, of the [error] that OneRPCJson.decodeFromString
