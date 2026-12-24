@@ -71,8 +71,9 @@ what is new about its case is put to the owner.
 ## After a change of the runtime or of a writer
 
 `swift test` fails while `Runtime.generated.swift` or a generated file under `integration/` is stale. `ONERPC_UPDATE=1
-swift test` rewrites them. After a change of the runtime it is run twice, as the module that writes `integration/` is
-built with the text the first run wrote. The gate checks these files and never rewrites them.
+swift test`, run once, rewrites them all, after a change of the runtime too: the tests give the writers the runtimes as
+their files hold them (`runtimesRead`), and not the text that the module is built with, which the next build takes from
+`Runtime.generated.swift`. The gate checks these files and never rewrites them.
 
 ## Gate
 

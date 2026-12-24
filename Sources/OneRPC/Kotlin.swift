@@ -80,15 +80,15 @@ func blockComment(
 /// type reaches no further than the type.
 func kotlinText(
   _ schema: Schema, package: String, visibility: Kotlin.Visibility, pathPrefix: String,
-  schemaFolder: String
+  schemaFolder: String, runtimes: Runtimes
 ) -> String {
   let visibility = visibility.rawValue
   // the runtime is written public, as an app module's file is, and a library's declares its own visibility
-  let runtime = kotlinRuntime.split(separator: "\n", omittingEmptySubsequences: false)
+  let runtime = runtimes.kotlin.split(separator: "\n", omittingEmptySubsequences: false)
     .map { $0.hasPrefix("public ") ? visibility + $0.dropFirst("public".count) : $0 }
     .joined(separator: "\n")
   var out =
-    header(schemaFolder: schemaFolder) + "\n" + kotlinRuntimeHead + "\n\npackage \(package)\n\n"
+    header(schemaFolder: schemaFolder) + "\n" + runtimes.kotlinHead + "\n\npackage \(package)\n\n"
   out += runtime + "\n"
   out += """
 

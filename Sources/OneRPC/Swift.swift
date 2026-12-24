@@ -36,7 +36,9 @@ func swiftComment(_ lines: [String], indent: String) -> String {
   lines.map { "\(indent)///\($0)\n" }.joined()
 }
 
-func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> String {
+func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String, runtime: String)
+  -> String
+{
   let structures = schema.structures
   var out = header(schemaFolder: schemaFolder)
   out += """
@@ -101,7 +103,7 @@ func swiftText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> St
   }
   out += transport("OneRPCSignedOutTransport", methods: schema.methods.filter { !$0.isSignedIn })
   out += transport("OneRPCSignedInTransport", methods: schema.methods.filter(\.isSignedIn))
-  return out + apiRuntime
+  return out + runtime
 }
 
 private func declaration(of structure: Structure, indent: String) -> String {

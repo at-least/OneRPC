@@ -60,7 +60,9 @@ func carryOut(
   )
   let read = try versions.map { (config: $0, wire: try readSchema($0, root: root)) }
   let files = checked.flatMap { config in
-    read.filter { $0.config.version == config.version }.flatMap { config.files(of: $0.wire.schema) }
+    read.filter { $0.config.version == config.version }.flatMap {
+      config.files(of: $0.wire.schema, runtimes: .built)
+    }
   }
   let toWrite: [(file: GeneratedFile, released: String?)]
   switch asked {

@@ -91,10 +91,13 @@ func readmeAPI() throws -> [String: String] {
     declarations(sources: sources.sorted { $0.file < $1.file }, notUTF8: []), schemaFolder: folder,
     released: nil)
   let origin = "README.md's blocks of \(folder)"
+  let runtimes = try runtimesRead()
   return [
     readmeKotlinAPIFile: kotlinText(
-      schema, package: "app.readme", visibility: .public, pathPrefix: "v1/", schemaFolder: origin),
-    readmeTypeScriptAPIFile: typeScriptText(schema, pathPrefix: "v1/", schemaFolder: origin),
+      schema, package: "app.readme", visibility: .public, pathPrefix: "v1/", schemaFolder: origin,
+      runtimes: runtimes),
+    readmeTypeScriptAPIFile: typeScriptText(
+      schema, pathPrefix: "v1/", schemaFolder: origin, runtime: runtimes.typeScript),
   ]
 }
 
@@ -303,7 +306,8 @@ struct ReadmeTests {
     func texts(in code: String) -> Set<String> {
       Set(literals(in: code).map { $0.trimmingCharacters(in: .whitespaces) })
     }
-    let swift = texts(in: apiRuntime + serverRuntime)
+    let runtimes = try runtimesRead()
+    let swift = texts(in: runtimes.api + runtimes.server)
     for (file, end) in [
       (kotlinRuntimeFile, kotlinRuntimeEnd), (typeScriptRuntimeFile, typeScriptRuntimeEnd),
     ] {
@@ -347,7 +351,8 @@ struct ReadmeTests {
   @Test func howLongANumberIsReadIsAsTheReadmeSays() throws {
     let kotlin = try text(of: kotlinRuntimeFile)
     let bound = try #require(kotlin.firstMatch(of: /ONERPC_LONGEST_WHOLE = ([0-9]+)/)).output.1
-    let swift = try #require(apiRuntime.firstMatch(of: /longestWithExponent = ([0-9]+)/)).output.1
+    let swift = try #require(
+      try runtimesRead().api.firstMatch(of: /longestWithExponent = ([0-9]+)/)).output.1
     let readme = inOneLine(try text(of: "README.md"))
     let ofKotlin = readme.matches(of: /in each spelling of no more than ([0-9]+) characters/)
     #expect(Set(ofKotlin.map(\.output.1)) == [bound])

@@ -60,8 +60,10 @@ private func function(_ name: StructName, _ direction: Direction) -> String {
   "\(name)".replacing(".", with: "$") + "$\(direction)"
 }
 
-func typeScriptText(_ schema: Schema, pathPrefix: String, schemaFolder: String) -> String {
-  var out = header(schemaFolder: schemaFolder) + "\n" + typeScriptRuntime + "\n\n"
+func typeScriptText(
+  _ schema: Schema, pathPrefix: String, schemaFolder: String, runtime: String
+) -> String {
+  var out = header(schemaFolder: schemaFolder) + "\n" + runtime + "\n\n"
   out += typeScriptSchema(schema, pathPrefix: pathPrefix)
   return out
 }

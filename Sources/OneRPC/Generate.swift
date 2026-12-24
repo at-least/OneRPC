@@ -19,13 +19,32 @@ struct CheckedConfig {
   var schemaFolder: String { "Schema/\(version)/" }
 
   /// What generate writes of the schema, in the order of the files' paths.
-  func files(of schema: Schema) -> [GeneratedFile] {
+  func files(of schema: Schema, runtimes: Runtimes) -> [GeneratedFile] {
     plannedFiles.map {
       GeneratedFile(
         path: $0.path,
-        text: $0.text(of: schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder))
+        text: $0.text(
+          of: schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder, runtimes: runtimes))
     }
   }
+}
+
+/// What the writers put in every file beside the schema's part, each language's text whole, though a schema may use a part
+/// of it: so one text is compiled and tested once. Written by need it would have a shape for each mix of kinds of methods,
+/// and the first method of a new kind would change the runtime in a project's file.
+struct Runtimes: Equatable {
+  let api: String
+  let server: String
+  /// What stands above the file's package line.
+  let kotlinHead: String
+  let kotlin: String
+  let typeScript: String
+
+  /// Those this module is built with. The tests that write integration/ give the writers the texts as they stand in the
+  /// runtimes' own files, which a change has put there since the build.
+  static let built = Runtimes(
+    api: apiRuntime, server: serverRuntime, kotlinHead: kotlinRuntimeHead, kotlin: kotlinRuntime,
+    typeScript: typeScriptRuntime)
 }
 
 /// A file generate writes for a Config. Its path is known before a schema is read.
@@ -42,18 +61,22 @@ enum PlannedFile: Equatable {
     }
   }
 
-  func text(of schema: Schema, pathPrefix: String, schemaFolder: String) -> String {
+  func text(of schema: Schema, pathPrefix: String, schemaFolder: String, runtimes: Runtimes)
+    -> String
+  {
     switch self {
     case .api:
-      swiftText(schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder)
+      swiftText(
+        schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder, runtime: runtimes.api)
     case .kotlin(_, let package, let visibility):
       kotlinText(
         schema, package: package, visibility: visibility, pathPrefix: pathPrefix,
-        schemaFolder: schemaFolder)
+        schemaFolder: schemaFolder, runtimes: runtimes)
     case .typeScript:
-      typeScriptText(schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder)
+      typeScriptText(
+        schema, pathPrefix: pathPrefix, schemaFolder: schemaFolder, runtime: runtimes.typeScript)
     case .server(_, let module):
-      serverText(schema, module: module, schemaFolder: schemaFolder)
+      serverText(schema, module: module, schemaFolder: schemaFolder, runtime: runtimes.server)
     }
   }
 }
@@ -253,12 +276,12 @@ private func isIdentifier(_ name: String) -> Bool {
 }
 
 public func generate(_ config: Config, root: URL) throws -> [String: String] {
-  let files = try generate(try checked(config), root: root)
+  let files = try generate(try checked(config), root: root, runtimes: .built)
   return Dictionary(uniqueKeysWithValues: files.map { ($0.path, $0.text) })
 }
 
-private func generate(_ config: CheckedConfig, root: URL) throws -> [GeneratedFile] {
-  config.files(of: try readSchema(config, root: root).schema)
+func generate(_ config: CheckedConfig, root: URL, runtimes: Runtimes) throws -> [GeneratedFile] {
+  config.files(of: try readSchema(config, root: root).schema, runtimes: runtimes)
 }
 
 /// The schema, which changes nothing of what is released, and the record of that, nil where nothing is.
@@ -280,7 +303,7 @@ func readSchema(_ config: CheckedConfig, root: URL) throws -> (schema: Schema, r
 }
 
 public func staleFiles(_ config: Config, root: URL) throws -> [String] {
-  try generate(try checked(config), root: root)
+  try generate(try checked(config), root: root, runtimes: .built)
     .filter { try !holds($0.text, at: $0.path, root: root) }.map(\.path)
 }
 

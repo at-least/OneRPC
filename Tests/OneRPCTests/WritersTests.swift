@@ -27,7 +27,7 @@ private func swiftFile(fieldNamed name: String) -> String {
       methods: [],
       errorBody: "Refused",
       documents: []),
-    pathPrefix: "v1/", schemaFolder: "Schema/")
+    pathPrefix: "v1/", schemaFolder: "Schema/", runtime: "")
 }
 
 struct WritersTests {
@@ -54,7 +54,7 @@ struct WritersTests {
       Schema(
         shared: [], knownValues: [], choices: [],
         methods: [method("Next", call: .signedOut(input: nil), answers: true)],
-        errorBody: "Refused", documents: []), module: "API", schemaFolder: "Schema/")
+        errorBody: "Refused", documents: []), module: "API", schemaFolder: "Schema/", runtime: "")
     #expect(
       server.contains(
         """
@@ -66,19 +66,23 @@ struct WritersTests {
   }
 
   /// One shape whatever the schema holds: the runtime is the same text in every file.
-  @Test func everyKotlinFileHoldsTheWholeRuntimeWhateverItsSchemaHolds() {
+  @Test func everyKotlinFileHoldsTheWholeRuntimeWhateverItsSchemaHolds() throws {
+    let runtimes = try runtimesRead()
     let kotlin = kotlinText(
       Schema(
         shared: [], knownValues: [], choices: [], methods: [], errorBody: "Refused", documents: []),
-      package: "app.api", visibility: .public, pathPrefix: "v1/", schemaFolder: "Schema/")
+      package: "app.api", visibility: .public, pathPrefix: "v1/", schemaFolder: "Schema/",
+      runtimes: runtimes)
     #expect(
-      kotlin.contains(kotlinRuntimeHead + "\n\npackage app.api\n\n" + kotlinRuntime + "\n"),
+      kotlin.contains(
+        runtimes.kotlinHead + "\n\npackage app.api\n\n" + runtimes.kotlin + "\n"),
       "the Kotlin file is\n\(kotlin)")
     #expect(kotlin.contains("OneRPCTimeSerializer"))
     #expect(kotlin.contains("OneRPCNothing"))
   }
 
-  @Test func eachKotlinTransportSaysWhatItCarriesAsTheSwiftOneDoes() {
+  @Test func eachKotlinTransportSaysWhatItCarriesAsTheSwiftOneDoes() throws {
+    let runtimes = try runtimesRead()
     func sentences(_ runtime: String, _ comment: String) -> Set<String> {
       let text = runtime.split(separator: "\n").map { $0.drop { $0 == " " } }
         .filter { $0.hasPrefix(comment) }.map { $0.dropFirst(comment.count).drop { $0 == " " } }
@@ -86,12 +90,12 @@ struct WritersTests {
       return Set(
         text.split(separator: ". ").map(String.init).filter { $0.hasPrefix("Its requests are") })
     }
-    let swift = sentences(apiRuntime, "///")
+    let swift = sentences(runtimes.api, "///")
     #expect(
       swift.count == 2,
       "Sources/Runtime/API/Runtime.swift's transports say what they carry: \(swift)")
     #expect(
-      sentences(kotlinRuntime, "*") == swift,
+      sentences(runtimes.kotlin, "*") == swift,
       "Runtime.kt's transports say what they carry as Runtime.swift's do")
   }
 }

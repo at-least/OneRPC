@@ -3,7 +3,7 @@ private func bodyParameter(_ input: Structure?) -> String {
   input.map { "input: API.\($0.name)" } ?? "_: OneRPCWire.Nothing"
 }
 
-func serverText(_ schema: Schema, module: String, schemaFolder: String) -> String {
+func serverText(_ schema: Schema, module: String, schemaFolder: String, runtime: String) -> String {
   let methods = schema.methods
   var signedOut = ""
   var signedIn = ""
@@ -109,5 +109,5 @@ func serverText(_ schema: Schema, module: String, schemaFolder: String) -> Strin
     }
 
     """
-  return out + serverRuntime
+  return out + runtime
 }
