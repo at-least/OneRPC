@@ -5,15 +5,23 @@ import ProcessRunner
 // checkout, and its commands run as they are written; then its program is given a misspelt release, to be refused, and
 // release. It stays in .build/readme/ with its build products. Run from the repository's root.
 
-/// Runs a program of the package, what it prints shown.
-func passing(_ words: [String], in folder: String, fix: String) throws -> String {
+/// How long one command may run. The first builds swift-syntax, which takes minutes, and many times that on a machine that
+/// other builds keep busy: the bound is for a command that hangs. Each of the others may build too, once a file has changed.
+let commandBound: Duration = .seconds(2 * 60 * 60)
+
+/// Runs a program of the package and shows what it prints, its output and its errors in one text, in the order they were
+/// written: swift tells of a build in both.
+func passing(_ words: [String], in folder: String, stoppingAfter bound: Duration, fix: String)
+  throws -> String
+{
   print("readme-package: \(words.joined(separator: " "))")
-  let (end, output) = try attempt(words, in: folder)
-  print(output)
+  let (end, log) = try attemptInOneLog(words, in: folder, stoppingAfter: bound)
+  print(log)
   guard end == .exited(0) else {
-    throw Refused("\(words.joined(separator: " ")) ended with \(end): \(fix)")
+    // the end is last, as that of a program past its bound is several sentences
+    throw Refused("\(fix): \(words.joined(separator: " ")) ended with \(end)")
   }
-  return output
+  return log
 }
 
 func readmePackagePasses(root: String) throws {
@@ -38,18 +46,20 @@ func readmePackagePasses(root: String) throws {
   }
   let mend =
     "mend README.md's code blocks, whose package (in .build/readme/server) is to build, generate and pass its one test"
-  let tested = try passing(["sh", "-e", "commands.sh"], in: consumer, fix: mend)
+  let tested = try passing(
+    ["sh", "-e", "commands.sh"], in: consumer, stoppingAfter: commandBound, fix: mend)
   guard tested.contains(/Test run with 1 test .*passed/) else {
     throw Refused("README.md's commands ran no test that passed: \(mend)")
   }
-  let (misspelt, said) = try attempt(["swift", "run", "generate", "relase"], in: consumer)
+  let (misspelt, said) = try attemptInOneLog(
+    ["swift", "run", "generate", "relase"], in: consumer, stoppingAfter: commandBound)
   guard misspelt == .exited(1), said.contains("does not take \"relase\"") else {
     throw Refused(
-      "swift run generate relase in .build/readme/server is to be refused, and ended with \(misspelt); it said:\n\(said)"
+      "swift run generate relase in .build/readme/server is to be refused; it said:\n\(said)\nand ended with \(misspelt)"
     )
   }
   _ = try passing(
-    ["swift", "run", "generate", "release"], in: consumer,
+    ["swift", "run", "generate", "release"], in: consumer, stoppingAfter: commandBound,
     fix: "mend generateMain, whose word release is to write Schema/v1/API.released.txt")
   let record = "\(consumer)/Schema/v1/API.released.txt"
   guard files.fileExists(atPath: record) else {
