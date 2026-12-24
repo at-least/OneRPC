@@ -2,19 +2,25 @@ package app.api
 
 import app.readme.StoredNote
 import app.readme.StoredNotes
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.Contextual
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -104,6 +110,124 @@ class ReadTest {
         assertEquals(why, refusal(text, serializer<Folder>()).why)
     }
 
+    private enum class Theme {
+        DARK,
+    }
+
+    @Serializable
+    private data class Shop(
+        val sold: Map<String, Long> = emptyMap(),
+        val theme: Theme = Theme.DARK,
+        @Serializable(with = Quoting::class) val day: String = "",
+        val shops: List<Shop> = emptyList(),
+    )
+
+    /** A serializer of the app's own, whose error quotes what it read. */
+    private object Quoting : KSerializer<String> {
+        override val descriptor = PrimitiveSerialDescriptor("Quoting", PrimitiveKind.STRING)
+
+        override fun serialize(encoder: Encoder, value: String) = error("not written")
+
+        override fun deserialize(decoder: Decoder): String =
+            throw IllegalArgumentException("no day: ${decoder.decodeString()}")
+    }
+
+    /** A path that the text supplies: no text that is read is as deep as it says. */
+    @Test
+    fun aPathOfMoreStepsThanATextNestsIsNoPlaceOnTheSmallestStack() {
+        val why = OneRPCMisfit(null, "a value the field cannot hold", "the file")
+        val path = "at path: $" + ".shops[0]".repeat(10_000)
+        val texts =
+            mapOf(
+                "a key of a Map" to """{"sold":{"$path":"x"}}""",
+                "a constant" to """{"theme":"$path"}""",
+                "a value that a serializer quotes" to """{"day":"$path"}""",
+            )
+        for ((from, text) in texts) {
+            assertEquals(from, why, refusal(text, serializer<Shop>()).why)
+        }
+    }
+
+    /** Whose names let one path be read in many ways: each a is one step, and each two are one. */
+    @Serializable
+    private data class Twig(
+        val sold: Map<String, Long> = emptyMap(),
+        val a: Twig? = null,
+        @SerialName("a.a") val both: Twig? = null,
+        val name: String = "",
+    )
+
+    @Test
+    fun aPathThatManyFieldsMayBeginIsFollowedInATimeThatGrowsWithTheTextAlone() {
+        // deep, and a path that the text has
+        val deep = """{"a":""".repeat(62) + """{"name":5}""" + "}".repeat(62)
+        val found = "expected a string, found a number"
+        assertEquals(
+            OneRPCMisfit("a.".repeat(62) + "name", found, "the file"),
+            inTime { refusal(deep, serializer<Twig>()).why },
+        )
+        // each way there is in the text
+        fun twig(steps: Int): String =
+            when (steps) {
+                0 -> """{"name":5}"""
+                1 -> """{"a":${twig(0)}}"""
+                else -> """{"a":${twig(steps - 1)},"a.a":${twig(steps - 2)}}"""
+            }
+        assertEquals(
+            OneRPCMisfit("a.".repeat(20) + "name", found, "the file"),
+            inTime { refusal(twig(20), serializer<Twig>()).why },
+        )
+    }
+
+    /** The path of 40 fields a.a is also one of 80 fields a, more than a text nests. */
+    @Test
+    fun aPathThatFitsTheBoundInOneOfItsWaysKeepsItsPlace() {
+        val place = "a.a.".repeat(40) + "name"
+        val open = """{"a.a":""".repeat(40) + """{"name":5"""
+        assertEquals(
+            OneRPCMisfit(place, "expected a string, found a number", "the file"),
+            refusal(open + "}".repeat(41), serializer<Twig>()).why,
+        )
+        // of a text that is no JSON no value is known, on either way
+        assertEquals(
+            OneRPCMisfit(place, "not JSON of what goes there", "the file"),
+            refusal(open, serializer<Twig>()).why,
+        )
+    }
+
+    /** What [work] gives, which takes less than a tenth of the bound. */
+    private fun <T> inTime(work: () -> T): T {
+        val given = CompletableFuture.supplyAsync(work)
+        return given.get(5, TimeUnit.SECONDS)
+    }
+
+    private data class Day(val text: String)
+
+    /** A class that OneRPCJson has no serializer for a field of. */
+    @Serializable private data class Visit(@Contextual val day: Day? = null, val id: Long = 0)
+
+    /** README.md says it, of what oneRPCRead does not give. */
+    @Test
+    fun aClassThatOnlyAJsonOfTheAppsOwnReadsIsReadByThatJsonOnceItsDepthIsKnown() {
+        val text = """{"id":1,"day":"monday"}"""
+        val why = OneRPCMisfit(null, "a value the field cannot hold", "the file")
+        assertEquals(why, refusal(text, serializer<Visit>()).why)
+        val days =
+            object : KSerializer<Day> {
+                override val descriptor = PrimitiveSerialDescriptor("Day", PrimitiveKind.STRING)
+
+                override fun serialize(encoder: Encoder, value: Day) = error("not written")
+
+                override fun deserialize(decoder: Decoder) = Day(decoder.decodeString())
+            }
+        val own = Json { serializersModule = SerializersModule { contextual(Day::class, days) } }
+        oneRPCRead(text, JsonElement.serializer(), "the file")
+        assertEquals(
+            Visit(Day("monday"), 1),
+            own.decodeFromString(serializer<Visit>(), text),
+        )
+    }
+
     @Test
     fun aTextIsReadByEachKindOfSerializer() {
         val catalog = """{"updated":0,"title":"t","albums":[],"unknown":[1]}"""
@@ -182,6 +306,10 @@ class ReadTest {
                 assertThrows(own.javaClass) { oneRPCRead("\"a\"", Throwing(own), "the file") }
             assertEquals(own, passed)
         }
+        // of a text that is none, the library's own error is one of these
+        val ofNoJson = Throwing(StringIndexOutOfBoundsException("own"))
+        val noJson = refusal("[\"a\"", ListSerializer(ofNoJson))
+        assertEquals("the file: not JSON of what goes there", noJson.message)
     }
 
     /** README.md says both, of what oneRPCRead does not give. */

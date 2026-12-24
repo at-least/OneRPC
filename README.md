@@ -785,13 +785,20 @@ take it whole.
 
 `oneRPCRead` refuses a text that nests too deep before it reads it ([Required](#required)), and takes any serializer: of a
 type of the schema, of a class of the app's own, or `JsonElement.serializer()` for JSON that the app looks through by
-hand. What it does not give is had by `OneRPCJson.decodeFromString`, of whose error a log takes the type alone:
+hand. What it does not give is had by `decodeFromString`, of whose error a log takes the type alone:
 
-- An `IllegalArgumentException` that a serializer of the app's own throws, to be caught by its type: `oneRPCRead` with
-  `JsonElement.serializer()`, which refuses what nests too deep and reads any other JSON, and then `decodeFromString` of
-  the same text. An error of another kind, `oneRPCRead` throws as it is.
+- In two steps, `oneRPCRead` with `JsonElement.serializer()`, which refuses what nests too deep and reads any other JSON,
+  and then `decodeFromString` of the same text:
+  - `OneRPCJson`'s, for an `IllegalArgumentException` that a serializer of the app's own throws, to be caught by its type.
+  - That of a `Json` of the app's own, for a class that it alone reads, as one with a `@Contextual` field: `OneRPCJson`
+    has no serializer for the field, so `oneRPCRead` refuses each text with a value for it, as `a value the field cannot
+    hold`.
 - A JSON that nests deeper than 64 objects and arrays, as a crash report's stack does: `decodeFromString` alone, on a
   thread whose stack holds the depth that the app lets in. Why one was not read is not told.
+
+An error of a serializer of the app's own that is no `IllegalArgumentException`, `oneRPCRead` throws as it is, but for a
+`StringIndexOutOfBoundsException` where the text is no JSON: the library throws that at some such texts, so it is told as
+`not JSON of what goes there`.
 
 In Kotlin, nothing can be told of what is looked through by hand, key by key: the errors of a `JsonElement`
 (`jsonObject`, `jsonPrimitive`, `long`) name no key and no place and may quote the value. JSON of another shape than the
@@ -832,8 +839,9 @@ value the field cannot hold`, as:
   cannot hold`, or with no place where the text itself was read as a `Map`. A number, a boolean or a time of a type of
   the schema, as one in a `Map<String, Album>`, is told with the kind found, at that field too
 - of a sealed class or a value inside one, at the field that holds the class. Neither that place nor a kind told there
-  is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, so the place is
-  wrong, as above, and the kind is that of what stands at the wrong place
+  is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, and the
+  library's path in one begins at its innermost object, so the place is wrong, and the kind is that of what stands at
+  the wrong place
 
 Kotlin's types are for `OneRPCJson` alone. Another `Json` is not refused. A number, a boolean and a time of the schema
 are written, read and refused by it as by `OneRPCJson`, NaN too where `allowSpecialFloatingPointValues` is set; the rest
