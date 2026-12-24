@@ -12,7 +12,7 @@ struct CheckedConfig {
   /// Takes the files in any order.
   fileprivate init(version: String, plannedFiles: [PlannedFile]) {
     self.version = version
-    self.plannedFiles = plannedFiles.sorted { $0.path < $1.path }
+    self.plannedFiles = plannedFiles.sorted { isInOrder(path: $0.path, before: $1.path) }
   }
 
   var pathPrefix: String { version + "/" }
@@ -436,9 +436,9 @@ func holds(_ text: String, in followed: FollowedPath) throws(Refusal) -> Bool {
   return held == Data(text.utf8)
 }
 
-/// The files below a version's folder, by their paths from root, in no order. A link is refused, as the walk goes into no
-/// linked folder, whose declarations would be left out with no word. So is a folder whose names, or what each is, cannot
-/// be read: Foundation's own walk, subpathsOfDirectory, does not say that it passes over none.
+/// The files below a version's folder, by their paths from root, in the order of those. A link is refused, as the walk goes
+/// into no linked folder, whose declarations would be left out with no word. So is a folder whose names, or what each is,
+/// cannot be read: Foundation's own walk, subpathsOfDirectory, does not say that it passes over none.
 private func filesRead(in schemaFolder: String, root: URL) throws(Refusal) -> [String] {
   let manager = FileManager.default
   var files: [String] = []
@@ -475,17 +475,16 @@ private func filesRead(in schemaFolder: String, root: URL) throws(Refusal) -> [S
   }
   guard links.isEmpty else {
     throw Refusal(
-      links.sorted { $0.path < $1.path }.map {
+      links.sorted { isInOrder(path: $0.path, before: $1.path) }.map {
         Fault(
           "\($0.path) is a link to \($0.named), and a version's schema is files of its own, as one is released and changes no more while another does; put a copy of what it names in its place"
         )
       })
   }
-  return files
+  return files.sorted(by: isInOrder)
 }
 
-/// The paths read, and the files among them that hold the schema, by their paths' order, and two whose paths are equal, é
-/// in its two spellings, by their bytes.
+/// The paths read, and the files among them that hold the schema, in the order of their paths.
 private func schemaSources(root: URL, schemaFolder name: String) throws(Refusal)
   -> (paths: [String], sources: [(file: String, text: String)], notUTF8: [String])
 {
@@ -503,7 +502,7 @@ private func schemaSources(root: URL, schemaFolder name: String) throws(Refusal)
   let paths = try filesRead(in: name, root: root)
   var sources: [(file: String, text: String)] = []
   var notUTF8: [String] = []
-  var unread: [(path: String, refusal: Refusal)] = []
+  var unread: [Refusal] = []
   for path in paths where endsByBytes(path, in: ".swift") {
     let data: Data
     do throws(Refusal) {
@@ -513,7 +512,7 @@ private func schemaSources(root: URL, schemaFolder name: String) throws(Refusal)
           "what stands in it is of the schema, so let this user read it, chmod u+r \(shellWord(path)), or take it out"
       )
     } catch {
-      unread.append((path, error))
+      unread.append(error)
       continue
     }
     if let text = String(data: data, encoding: .utf8) {
@@ -523,11 +522,7 @@ private func schemaSources(root: URL, schemaFolder name: String) throws(Refusal)
     }
   }
   guard unread.isEmpty else {
-    throw Refusal(unread.sorted { $0.path < $1.path }.map(\.refusal))
+    throw Refusal(unread)
   }
-  let inOrder = sources.sorted {
-    $0.file == $1.file
-      ? $0.file.utf8.lexicographicallyPrecedes($1.file.utf8) : $0.file < $1.file
-  }
-  return (paths, inOrder, notUTF8)
+  return (paths, sources, notUTF8)
 }

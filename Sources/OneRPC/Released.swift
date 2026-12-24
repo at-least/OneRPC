@@ -306,10 +306,10 @@ private func places(in read: Declarations) -> Places {
 }
 
 /// A schema folder is read with its subfolders, so a version's folder copied inside another's is read as part of it.
-/// paths are those read, from root.
+/// paths are those read, from root, in their order.
 func refuseAVersionInside(_ schemaFolder: String, holding paths: [String]) throws(Refusal) {
   let own = schemaFolder + releasedFileName
-  if let inner = paths.sorted().first(where: {
+  if let inner = paths.first(where: {
     endsByBytes($0, in: "/" + releasedFileName) && !$0.utf8.elementsEqual(own.utf8)
   }) {
     throw Refusal(

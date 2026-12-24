@@ -163,6 +163,11 @@ private func lines(_ printed: [UInt8]) -> [String] {
     .map(String.init)
 }
 
+/// The letter ệ in its five spellings, each a name of its own on Linux and all one String, in the order of their bytes.
+private let spellingsOfOneLetter = [
+  "e\u{302}\u{323}", "e\u{323}\u{302}", "\u{EA}\u{323}", "\u{1EB9}\u{302}", "\u{1EC7}",
+]
+
 /// Whether the file system of the tests' folders holds é in its two spellings as two names.
 private func holdsBothSpellings() throws -> Bool {
   let folder = FileManager.default.temporaryDirectory.appending(path: "OneRPC-\(UUID().uuidString)")
@@ -566,6 +571,59 @@ struct GenerateMainTests {
     let swift = try project.text(of: paths[0])
     let methods = swift.matches(of: /public enum (Ping|First|Second):/).map { String($0.1) }
     #expect(methods == ["Ping", "First", "Second"])
+  }
+
+  /// What is told of each file stands together, whatever order the folder gives them in.
+  @Test(
+    .enabled(
+      if: try holdsBothSpellings(), "this file system, as a Mac's, holds the names as one file"))
+  func whatIsToldOfPathsThatAreOneTextToSwiftStandsInTheOrderOfTheirBytes() throws {
+    let names = spellingsOfOneLetter
+    let faults = try notInOrder(
+      names.flatMap { name in [1, 2].map { "Schema/v1/\(name).swift:\($0): " } }
+    ) { try $0.put("func a() {}\nfunc b() {}", at: $1 + ".swift") }
+    #expect(faults == nil)
+    let notUTF8 = try notInOrder(
+      names.map { "Schema/v1/\($0).swift:1: the file is not UTF-8 text" }
+    ) { try Data([0xFF]).write(to: $0.root.appending(path: $1 + ".swift")) }
+    #expect(notUTF8 == nil)
+    let links = try notInOrder(names.map { "Schema/v1/\($0).swift is a link" }) {
+      try $0.link($1 + ".swift", to: "../v2/Ping.swift")
+    }
+    #expect(links == nil)
+    let versions = try notInOrder([
+      "Schema/v1/ holds Schema/v1/\(names[0])/API.released.txt"
+    ]) { try $0.put("", at: $1 + "/API.released.txt") }
+    #expect(versions == nil)
+  }
+
+  @Test(
+    .enabled(
+      if: try holdsBothSpellings(), "this file system, as a Mac's, holds the names as one file"),
+    .enabled(if: geteuid() != 0, "the user root reads a file of any mode"))
+  func filesThatCannotBeReadAndAreOneTextToSwiftAreToldInTheOrderOfTheirBytes() throws {
+    let unread = try notInOrder(
+      spellingsOfOneLetter.map { "Schema/v1/\($0).swift cannot be read" }
+    ) {
+      try $0.put("", at: $1 + ".swift")
+      try $0.setMode(0, of: $1 + ".swift")
+    }
+    #expect(unread == nil)
+  }
+
+  /// The refusal, where put has made something at the path of each spelling, with each letter that is not ASCII by its
+  /// number; nil where its lines begin with those wanted, compared by bytes, as == takes the five for one.
+  private func notInOrder(
+    _ wanted: [String], where put: (Project, _ path: String) throws -> Void
+  ) throws -> String? {
+    let project = try Project()
+    for name in spellingsOfOneLetter { try put(project, "Schema/v1/\(name)") }
+    let refusal = project.refusalAlone(of: [both[0]])
+    let told = refusal.split(separator: "\n")
+    let isInOrder =
+      told.count == wanted.count
+      && zip(told, wanted).allSatisfy { $0.utf8.starts(with: "OneRPC: \($1)".utf8) }
+    return isInOrder ? nil : refusal.unicodeScalars.map { $0.escaped(asASCII: true) }.joined()
   }
 
   /// To Swift the letter U+0D4E and the . after it are one Character, and to a file system they are not.

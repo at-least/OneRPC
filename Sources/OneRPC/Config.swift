@@ -102,15 +102,26 @@ func asOneLine(_ text: String) -> String {
     .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
 }
 
+/// The one order of paths. Two that differ and are one String, é in its two spellings, stand in the order of their bytes:
+/// Swift's own < gives such two no order, and they would stand as a folder gave them.
+func isInOrder(path one: String, before other: String) -> Bool {
+  one == other ? one.utf8.lexicographicallyPrecedes(other.utf8) : one < other
+}
+
 /// A line of a file in the schema's folder: one of the schema, or the record of what is released.
-struct SchemaPlace: Hashable, Comparable, CustomStringConvertible {
+struct SchemaPlace: Comparable, CustomStringConvertible {
   let file: String
   let line: Int
 
   var description: String { "\(file):\(line)" }
 
+  static func == (one: SchemaPlace, other: SchemaPlace) -> Bool {
+    one.line == other.line && one.file.utf8.elementsEqual(other.file.utf8)
+  }
+
   static func < (one: SchemaPlace, other: SchemaPlace) -> Bool {
-    (one.file, one.line) < (other.file, other.line)
+    one.file.utf8.elementsEqual(other.file.utf8)
+      ? one.line < other.line : isInOrder(path: one.file, before: other.file)
   }
 }
 
