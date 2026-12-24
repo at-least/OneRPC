@@ -33,17 +33,17 @@ private enum Log {
   @TaskLocal static var caller: String?
 }
 
-private enum Failure: OneRPCFailure {
+private enum Failure: OneRPCFailure, Equatable {
   case notSignedIn
   case shelfIsFull
-  case saysItIsAnOutput
+  case ofStatus(Int)
   case holdsNoNumber
 
   var status: Int {
     switch self {
     case .notSignedIn: 401
     case .shelfIsFull, .holdsNoNumber: 409
-    case .saysItIsAnOutput: 200
+    case .ofStatus(let status): status
     }
   }
 
@@ -51,7 +51,7 @@ private enum Failure: OneRPCFailure {
     switch self {
     case .notSignedIn: errorBody("notSignedIn")
     case .shelfIsFull: errorBody("shelfIsFull", message: "take a note out first")
-    case .saysItIsAnOutput: errorBody("saysItIsAnOutput")
+    case .ofStatus: errorBody("ofStatus")
     case .holdsNoNumber: API.ErrorBody(code: "holdsNoNumber", message: "", retryAfter: .nan)
     }
   }
@@ -113,10 +113,11 @@ private struct SignedIn: OneRPCSignedInHandler {
     await reached.add()
     switch input.shelf {
     case "full": throw .shelfIsFull
-    case "says it is an output": throw .saysItIsAnOutput
     case "holds no number": throw .holdsNoNumber
     case "weighs no number": return API.PutNote.Output(shelf: shelf(name: "", weight: .nan))
     case "logged": return API.PutNote.Output(shelf: shelf(name: Log.caller ?? "nobody"))
+    case let shelf where shelf.hasPrefix("fails with "):
+      throw .ofStatus(Int(shelf.dropFirst("fails with ".count)) ?? 0)
     default: return API.PutNote.Output(shelf: shelf(name: identity + "'s " + input.note.id))
     }
   }
@@ -657,12 +658,23 @@ struct APIServerTests {
     #expect(answer.unwritableErrorBody == nil)
   }
 
-  @Test func aFailureThatGives200IsAnswered500AsA200IsAnOutputsAlone() async {
-    let answer = await answerToPutNote(onShelf: "says it is an output")
+  /// A 200 is an output's alone. HTTP gives a 1xx, a 204, a 205 and a 304 no body, so the error body would be lost and the
+  /// app be told of an unreadable answer. The others are no status.
+  @Test(arguments: [200, 100, 101, 199, 204, 205, 304, .min, -1, 0, 99, 600, .max])
+  func aFailureOfAStatusThatHasNoErrorBodyIsAnswered500WithItsBody(status: Int) async {
+    let answer = await answerToPutNote(onShelf: "fails with \(status)")
     #expect(answer.response.status == 500)
-    #expect(text(answer.response) == refused("saysItIsAnOutput"))
-    #expect(answer.outcome == .failed(method: "PutNote", .saysItIsAnOutput))
+    #expect(text(answer.response) == refused("ofStatus"))
+    #expect(answer.outcome == .failed(method: "PutNote", .ofStatus(status)))
     #expect(answer.unwritableErrorBody == nil)
+    #expect(Failure.ofStatus(status).response == answer.response)
+  }
+
+  @Test(arguments: [201, 203, 206, 300, 303, 305, 400, 499, 500, 503, 599])
+  func aFailureOfAnotherStatusIsAnsweredWithIt(status: Int) async {
+    let answer = await answerToPutNote(onShelf: "fails with \(status)")
+    #expect(answer.response.status == status)
+    #expect(text(answer.response) == refused("ofStatus"))
   }
 
   @Test func anErrorBodyJSONCannotHoldIsAnswered500WithAnEmptyObject() async throws {
@@ -678,9 +690,6 @@ struct APIServerTests {
     let full = Failure.shelfIsFull.response
     #expect(full.status == 409)
     #expect(text(full) == refused("shelfIsFull", message: "take a note out first"))
-    let output = Failure.saysItIsAnOutput.response
-    #expect(output.status == 500)
-    #expect(text(output) == refused("saysItIsAnOutput"))
     #expect(
       Failure.holdsNoNumber.response == OneRPCResponse(status: 500, body: Data("{}".utf8)))
   }

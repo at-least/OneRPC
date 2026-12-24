@@ -1022,7 +1022,7 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 | `outcome` | When | Status | Body |
 | --- | --- | --- | --- |
 | `.output(method:)` | the handler returned | 200 | the output as JSON, `{}` for a method with no output |
-| `.failed(method:_:)` | the handler or the closure threw | the failure's `status`; 500 for one that gives 200, which is an output's alone | the failure's `body` |
+| `.failed(method:_:)` | the handler or the closure threw | the failure's `status`; 500 for one that gives a status with no error body: 200, which is an output's alone, 1xx, 204, 205 or 304, which HTTP gives no body, or a number below 100 or above 599 | the failure's `body` |
 | `.unanswered(.noSuchMethod)` | the path is not `/`, `API.pathPrefix` and a method's name letter for letter, whatever its verb | 404 | `Failure.body(of:)` |
 | `.unanswered(.wrongVerb)` | a method is sent with any verb but its own, a `HEAD` and an `OPTIONS` too | 405 | `Failure.body(of:)` |
 | `.unanswered(.unreadableInput)` | the body is not the method's input, or for a method with no input no JSON object; or it has a key or a known value with more than 30 combining marks in a row, or nests too deep ([Required](#required)) | 400 | `Failure.body(of:)` |

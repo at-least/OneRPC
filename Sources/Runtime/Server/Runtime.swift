@@ -27,7 +27,9 @@ public enum OneRPCUnanswered: Hashable, Sendable {
 
 /// What a handler throws: the response the caller is answered with in place of the method's output.
 public protocol OneRPCFailure: Error {
-  /// The status of its response. 200 is an output's alone: a failure that gives it is answered 500.
+  /// The status of its response, which has the error body. A failure that gives one with no error body is answered 500: 200,
+  /// which is an output's alone, 1xx, 204, 205 and 304, which HTTP gives no body, and a number that is no status, below 100
+  /// or above 599.
   var status: Int { get }
   var body: OneRPCErrorBody { get }
   /// What the caller is told when oneRPCAnswer answers the request itself, under that case's own status.
@@ -39,7 +41,15 @@ extension OneRPCFailure {
   public var response: OneRPCResponse { written.response }
 
   fileprivate var written: (response: OneRPCResponse, unwritableErrorBody: OneRPCMisfit?) {
-    writtenError(body, status: status == 200 ? 500 : status)
+    writtenError(body, status: hasAnErrorBody(status) ? status : 500)
+  }
+}
+
+private func hasAnErrorBody(_ status: Int) -> Bool {
+  switch status {
+  case 200, 204, 205, 304: false
+  case 201...599: true
+  default: false
   }
 }
 
@@ -78,7 +88,7 @@ public struct OneRPCAnswer<Failure: OneRPCFailure>: Sendable {
   public enum Outcome: Sendable {
     /// The handler's output of this method, answered 200.
     case output(method: String)
-    /// What the method's handler or signedInCall threw, answered 500 when its status is 200.
+    /// What the method's handler or signedInCall threw, answered 500 when its status is one with no error body.
     case failed(method: String, Failure)
     /// A request oneRPCAnswer answered itself.
     case unanswered(OneRPCUnanswered)
