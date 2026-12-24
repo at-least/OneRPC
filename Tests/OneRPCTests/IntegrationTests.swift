@@ -338,14 +338,10 @@ struct IntegrationTests {
   @Test func integrationReducedBuildsEachReducedAPI() throws {
     let folder = root.appending(path: "integration/reduced/")
     let package = try String(contentsOf: folder.appending(path: "Package.swift"), encoding: .utf8)
-    let list = package.components(separatedBy: "\nlet apis = [").dropFirst().first?
-      .components(separatedBy: "]").first
-    let apis = (list ?? "").split(separator: ",").map {
-      $0.trimmingCharacters(in: .whitespacesAndNewlines).replacing("\"", with: "")
-    }.filter { !$0.isEmpty }
+    let wanted = "\nlet apis = [\(reducedAPIs.map { "\"\($0)\"" }.joined(separator: ", "))]\n"
     #expect(
-      apis == reducedAPIs,
-      "integration/reduced/Package.swift's apis is not reducedAPIs, each name between quotes: \(reducedAPIs)"
+      package.unicodeScalars.contains(wanted.unicodeScalars),
+      "integration/reduced/Package.swift does not name the APIs of reducedAPIs: write there\(wanted)"
     )
   }
 
@@ -643,6 +639,8 @@ struct IntegrationTests {
       }
       """
     #expect(value.indented() == want)
+    // a combining mark behind a quote or a backslash makes one Character of the two
+    #expect(JSON.string("\"\u{301}\\\u{301}").compact == "\"\\\"\u{301}\\\\\u{301}\"")
     #expect(
       value.compact
         == #"{"a":{"e":{},"x":"q\"\\"},"b":[9007199254740995,0.3333333333333333],"c":[],"d":true}"#)

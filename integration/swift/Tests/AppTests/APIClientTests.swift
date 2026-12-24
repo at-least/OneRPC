@@ -241,13 +241,15 @@ struct APIClientTests {
     let answered = OneRPCResponse(status: 502, body: Data(body.utf8))
     do {
       let output = try await transport.listShelves()
-      Issue.record("listShelves read \(output) from a 502")
+      Issue.record(
+        "listShelves read \(output) from a 502 of \(body), and is to throw unreadableAnswer")
     } catch .unreadableAnswer(let method, let response, let why) {
       #expect(method == "ListShelves")
       #expect(response == answered)
       #expect(why.place == nil)
     } catch {
-      Issue.record("listShelves threw \(error), not unreadableAnswer")
+      Issue.record(
+        "listShelves threw \(error) for a 502 of \(body), and is to throw unreadableAnswer")
     }
   }
 
@@ -286,7 +288,7 @@ struct APIClientTests {
     let transport = Transport(status: 200, body: body)
     do {
       let output = try await transport.listShelves()
-      Issue.record("listShelves read \(output) from \(body)")
+      Issue.record("listShelves read \(output) from \(body), and is to throw unreadableAnswer")
     } catch .unreadableAnswer(let method, let response, let why) {
       #expect(method == "ListShelves")
       #expect(response == OneRPCResponse(status: 200, body: Data(body.utf8)))
@@ -295,7 +297,7 @@ struct APIClientTests {
         method: method, response: response, why: why)
       #expect(!"\(thrown)\(String(reflecting: thrown))".contains("912345678"))
     } catch {
-      Issue.record("listShelves threw \(error), not unreadableAnswer")
+      Issue.record("listShelves threw \(error) for \(body), and is to throw unreadableAnswer")
     }
   }
 
@@ -340,8 +342,8 @@ struct APIClientTests {
         noteField.map { ["notes": "[\(noteJSON([$0: value]))]"] } ?? [place: value]
       let body = Data(shelfJSON(given).utf8)
       do {
-        _ = try JSONDecoder().decode(API.Shelf.self, from: body)
-        Issue.record("a shelf was read with \(found) at \(place)")
+        let read = try JSONDecoder().decode(API.Shelf.self, from: body)
+        Issue.record("a shelf with \(found) at \(place) was read, as \(read), and is to be refused")
       } catch {
         #expect(
           OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body")
@@ -490,7 +492,8 @@ struct APIClientTests {
       let body = Data(body.utf8)
       do {
         let read = try JSONDecoder().decode(API.Attachment.self, from: body)
-        Issue.record("\(read) was read")
+        Issue.record(
+          "an attachment with \(found) of its cases was read, as \(read), and is to be refused")
       } catch {
         #expect(
           OneRPCWire.whyUnread(error, of: body, nameOfTheWhole: "the body")
@@ -572,7 +575,9 @@ struct APIClientTests {
       try JSONEncoder().encode(note(id: "", due: time))
     }
     guard case .invalidValue(_, let context) = thrown else {
-      Issue.record("a note due at \(seconds) threw \(String(describing: thrown))")
+      Issue.record(
+        "a note due at \(seconds) threw \(String(describing: thrown)), and is to throw EncodingError.invalidValue"
+      )
       return
     }
     #expect(context.codingPath.map(\.stringValue) == ["due"])
@@ -672,13 +677,15 @@ struct APIClientTests {
     let transport = Transport(status: 200, body: body)
     do {
       try await transport.ping()
-      #expect(isRead, "ping read \(body)")
+      #expect(isRead, "ping read \(body), and is to throw unreadableAnswer")
     } catch .unreadableAnswer(let method, let response, _) {
-      #expect(!isRead, "ping did not read \(body)")
+      #expect(!isRead, "ping threw unreadableAnswer for \(body), and is to read it")
       #expect(method == "Ping")
       #expect(response == OneRPCResponse(status: 200, body: Data(body.utf8)))
     } catch {
-      Issue.record("ping threw \(error), not unreadableAnswer")
+      Issue.record(
+        "ping threw \(error) for \(body), and is to \(isRead ? "read it" : "throw unreadableAnswer")"
+      )
     }
   }
 
@@ -688,12 +695,14 @@ struct APIClientTests {
       note: note(id: "", due: Date(timeIntervalSince1970: .infinity)), shelf: "")
     do {
       let output = try await transport.putNote(endless)
-      Issue.record("putNote sent a time that is no number and read \(output)")
+      Issue.record(
+        "putNote sent a time that is no number and read \(output), and is to throw unwritableInput")
     } catch .unwritableInput(let method, let why) {
       #expect(method == "PutNote")
       #expect(why.description == "note.due: a time outside the years -9999 to 9999")
     } catch {
-      Issue.record("putNote threw \(error), not unwritableInput")
+      Issue.record(
+        "putNote with a time that is no number threw \(error), and is to throw unwritableInput")
     }
     #expect(await transport.sent.requests == [])
   }

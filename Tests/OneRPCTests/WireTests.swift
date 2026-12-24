@@ -61,7 +61,7 @@ private func swiftNames(in text: String) -> (names: Set<String>, unread: [String
 private func kotlinNames(in text: String) -> Set<String> {
   let code = text.replacing(/\/\*(.|\n)*?\*\//, with: "").replacing(/\/\/.*/, with: "")
     .replacing(/"[^"\n]*"/, with: "\"\"")
-    .replacing(/(enum class [A-Za-z0-9_]+) \{[^{}]*\}/) { String($0.output.1) }
+    .replacing(/(enum class [A-Za-z0-9_]+) \{[A-Z0-9_,\s]*\}/) { String($0.output.1) }
   var names: Set<String> = []
   var typeParameters: Set<String> = []
   for line in code.split(separator: "\n") {
@@ -96,6 +96,8 @@ struct WireTests {
     let code =
       "enum class Verb {\n    GET,\n    POST,\n}\n\nval verb: Verb = Verb.GET\nval path: Path"
     #expect(kotlinNames(in: code) == ["Verb", "Path"])
+    let more = "enum class Verb {\n    GET;\n\n    val path: Path\n}"
+    #expect(kotlinNames(in: more).isSuperset(of: ["Verb", "Path"]))
   }
 
   @Test func theNamesAStructCannotTakeAreTheGeneratedFilesOwn() throws {

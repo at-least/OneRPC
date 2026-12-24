@@ -141,7 +141,7 @@ struct DeclarationsTests {
     #expect(declared.name == .shared("K"))
     #expect(declared.comment == [" Of K."])
     guard case .knownValues(let cases) = declared.kind else {
-      Issue.record("K is read as \(declared.kind)")
+      Issue.record("\(source) is read as \(declared.kind), and is to be .knownValues")
       return
     }
     #expect(cases.map(\.name) == ["a", "in", "b"])

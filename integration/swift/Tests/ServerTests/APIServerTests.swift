@@ -474,7 +474,9 @@ struct APIServerTests {
     #expect(answer.response.status == 400)
     #expect(text(answer.response) == refused("unreadableInput", message: "PutNote"))
     guard case .unanswered(.unreadableInput(method: "PutNote", let why)) = answer.outcome else {
-      Issue.record("the outcome is \(answer.outcome)")
+      Issue.record(
+        "PutNote with \(body) ended as \(answer.outcome), and is to be .unanswered(.unreadableInput) of PutNote"
+      )
       return
     }
     #expect(why.description == expected)
@@ -526,7 +528,9 @@ struct APIServerTests {
   ) async {
     let answer = await answered(to: .post(name: "PutNote", body: Data(body.utf8)))
     guard case .unanswered(.unreadableInput(_, let why)) = answer.outcome else {
-      Issue.record("the outcome is \(answer.outcome)")
+      Issue.record(
+        "PutNote with \(body) ended as \(answer.outcome), and is to be .unanswered(.unreadableInput)"
+      )
       return
     }
     #expect(why.place == place)
@@ -561,7 +565,9 @@ struct APIServerTests {
         #expect(answer.response.status == 400)
         #expect(text(answer.response) == refused("unreadableInput", message: method))
         guard case .unanswered(.unreadableInput(method: method, _)) = answer.outcome else {
-          Issue.record("the outcome is \(answer.outcome)")
+          Issue.record(
+            "\(method) with \(body) ended as \(answer.outcome), and is to be .unanswered(.unreadableInput) of \(method)"
+          )
           continue
         }
       }
@@ -747,7 +753,9 @@ struct APIServerTests {
     #expect(text(answer.response) == refused("unwritableOutput", message: "ListShelves"))
     guard case .unanswered(.unwritableOutput(method: "ListShelves", let why)) = answer.outcome
     else {
-      Issue.record("the outcome is \(answer.outcome)")
+      Issue.record(
+        "ListShelves whose weight is no number ended as \(answer.outcome), and is to be .unanswered(.unwritableOutput) of ListShelves"
+      )
       return
     }
     #expect(why.description == "shelves[0].weight: \(noNumber)")
@@ -830,10 +838,8 @@ struct APIServerTests {
   /// A person's own text may hold a long run, and one that looks like a key is none.
   @Test(arguments: [marks(1000), "\":" + marks(1000), "a\":" + marks(40) + "\":", "\\"])
   func aValueOfManyMarksReachesTheHandlerAsItWasSent(id: String) async throws {
-    let written = id.replacing("\\", with: #"\\"#).unicodeScalars.map {
-      $0 == "\"" ? #"\""# : String($0)
-    }.joined()
-    let body = Data(input(note: noteJSON(["id": "\"\(written)\""])).utf8)
+    let written = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
+    let body = Data(input(note: noteJSON(["id": written])).utf8)
     let answer = await answered(to: .post(name: "PutDraft", body: body))
     #expect(answer.outcome == .output(method: "PutDraft"))
     let output = try JSONDecoder().decode(API.PutDraft.Output.self, from: answer.response.body)

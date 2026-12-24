@@ -483,24 +483,30 @@ class ApiClientTest {
             val isNumber = found == "a number" && ("number" in wanted || "a time" in wanted)
             found != wanted && !isNumber && !(value == "null" && field in optional)
         }
+        val whys =
+            mutableMapOf(
+                """{"notes":[{"words":912345678.5}]}""" to
+                    "notes[0].words: expected a whole number from -2^63 to 2^63 - 1, found another number",
+                """{"notes":[912345678]}""" to "notes[0]: expected an object, found a number",
+                """{"notes":[{"origin":{"app":912345678}}]}""" to
+                    "notes[0].origin.app: expected a string, found a number",
+            )
         for ((field, wanted) in shelf) {
             for ((value, found) in told(field, wanted)) {
-                assertWhy("""{"$field":$value}""", "$field: expected $wanted, found $found")
+                whys["""{"$field":$value}"""] = "$field: expected $wanted, found $found"
             }
         }
         for ((field, wanted) in note) {
             for ((value, found) in told(field, wanted)) {
-                val why = "notes[0].$field: expected $wanted, found $found"
-                assertWhy("""{"notes":[{"$field":$value}]}""", why)
+                whys["""{"notes":[{"$field":$value}]}"""] =
+                    "notes[0].$field: expected $wanted, found $found"
             }
         }
-        assertWhy(
-            """{"notes":[{"words":912345678.5}]}""",
-            "notes[0].words: expected a whole number from -2^63 to 2^63 - 1, found another number",
-        )
-        assertWhy("""{"notes":[912345678]}""", "notes[0]: expected an object, found a number")
-        val origin = """{"notes":[{"origin":{"app":912345678}}]}"""
-        assertWhy(origin, "notes[0].origin.app: expected a string, found a number")
+        for ((text, why) in whys) {
+            val thrown = refusalOfAnAnswer(text)
+            assertEquals(text, "shelves[0].$why", "${thrown.why}")
+            assertFalse(printed(thrown), printed(thrown).contains("912345678"))
+        }
     }
 
     @Test
@@ -508,23 +514,25 @@ class ApiClientTest {
         val wanted =
             "attachment: expected an object with one of the keys (link, photo, shelves, in, init, " +
                 "val, hashValue, serializer, descriptor, value, encode), found"
-        assertWhy("""{"attachment":{}}""", "$wanted none of them")
-        assertWhy("""{"attachment":{"912345678":{}}}""", "$wanted none of them")
-        assertWhy(
-            """{"attachment":{"link":{"url":"912345678"},"photo":{"width":1}}}""",
-            "$wanted more than one of them",
-        )
+        val whys =
+            mapOf(
+                """{"attachment":{}}""" to "none of them",
+                """{"attachment":{"912345678":{}}}""" to "none of them",
+                """{"attachment":{"link":{"url":"912345678"},"photo":{"width":1}}}""" to
+                    "more than one of them",
+            )
+        for ((shelf, found) in whys) {
+            val thrown = refusalOfAnAnswer(shelf)
+            assertEquals(shelf, "shelves[0].$wanted $found", "${thrown.why}")
+            assertFalse(printed(thrown), printed(thrown).contains("912345678"))
+        }
     }
 
-    /** That of an answer whose first shelf is [shelf]; no 912345678 of it is printed. */
-    private fun assertWhy(shelf: String, why: String) {
-        val thrown =
-            assertThrows(shelf, OneRPCUnreadableAnswer::class.java) {
-                result { transport(200, """{"shelves":[$shelf]}""").listShelves() }
-            }
-        assertEquals(shelf, "shelves[0].$why", thrown.why.toString())
-        assertFalse(printed(thrown), printed(thrown).contains("912345678"))
-    }
+    /** What a call throws whose answer has [shelf] as its first shelf, one that is not read. */
+    private fun refusalOfAnAnswer(shelf: String): OneRPCUnreadableAnswer =
+        assertThrows(shelf, OneRPCUnreadableAnswer::class.java) {
+            result { transport(200, """{"shelves":[$shelf]}""").listShelves() }
+        }
 
     /** The one function says it for a text the app read itself and for a call's answer. */
     @Test
@@ -719,7 +727,9 @@ class ApiClientTest {
                     "weight: expected a number a Double holds, found a string",
             )
         for ((shelf, why) in whys) {
-            assertWhy(shelf, why)
+            val thrown = refusalOfAnAnswer(shelf)
+            assertEquals(shelf, "shelves[0].$why", "${thrown.why}")
+            assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
     }
 
@@ -740,7 +750,13 @@ class ApiClientTest {
                     "attachment.link.url",
             )
         for ((shelf, place) in shelves) {
-            assertWhy(shelf, "$place: a value the field cannot hold")
+            val thrown = refusalOfAnAnswer(shelf)
+            assertEquals(
+                shelf,
+                "shelves[0].$place: a value the field cannot hold",
+                "${thrown.why}",
+            )
+            assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         }
         val signs =
             listOf(
@@ -760,10 +776,15 @@ class ApiClientTest {
     /** Nor does a field of the same path hide it, whose way the text does not have. */
     @Test
     fun ofAKeyWrittenOnceTheKindIsToldWhateverIsWrittenTwiceBesideIt() {
-        assertWhy(
-            """{"weight":1.5,"weight":2.5,"notes":[{"title":"a","title":"b","id":912345678}]}""",
-            "notes[0].id: expected a string, found a number",
+        val thrown =
+            refusalOfAnAnswer(
+                """{"weight":1.5,"weight":2.5,"notes":[{"title":"a","title":"b","id":912345678}]}""",
+            )
+        assertEquals(
+            "shelves[0].notes[0].id: expected a string, found a number",
+            "${thrown.why}",
         )
+        assertFalse(printed(thrown), printed(thrown).contains("912345678"))
         val text = """{"shelf.title":5,"shelf":null}"""
         assertEquals(
             misfit("shelf.title", "expected a string, found a number"),

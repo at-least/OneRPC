@@ -82,7 +82,9 @@ struct CostlyTextTests {
       }
       for scalar in some
       where OneRPCWire.whyCostly(text: between([scalar]), nameOfTheWhole: "the body") != nil {
-        Issue.record("U+\(String(scalar.value, radix: 16)) is no mark and ends no run")
+        Issue.record(
+          "whyCostly(text:) refuses 30 marks, U+\(String(scalar.value, radix: 16)) and a mark, and is to give nil, as a scalar that is no mark ends the run"
+        )
       }
     }
   }

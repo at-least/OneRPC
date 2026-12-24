@@ -353,8 +353,8 @@ struct APIWireTests {
         #expect(try decoded(API.Catalog.self, json) == catalog)
         let noTime = #"{"updated":null,"title":"","albums":[]}"#
         do {
-            _ = try decoded(API.Catalog.self, noTime)
-            Issue.record("a catalog was read with no time")
+            let read = try decoded(API.Catalog.self, noTime)
+            Issue.record("\(noTime) was read, as \(read), and is to be refused")
         } catch {
             #expect(OneRPCWire.whyUnread(error, of: Data(noTime.utf8), nameOfTheWhole: "the catalog").description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
         }

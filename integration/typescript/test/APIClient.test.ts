@@ -349,6 +349,12 @@ test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
     const why = `app: expected a string, found ${found}`;
     assert.throws(() => Reflect.apply(OneRPCJson.Origin.write, undefined, [untyped, "the value"]), { message: why });
   }
+  // Catalog.updated is a Date and no Date?, so undefined is refused there; a note's due is a Date?, which may have no value
+  for (const [value, found] of values) {
+    assert.throws(() => Reflect.apply(OneRPCJson.Catalog.write, undefined, [{ updated: value }, "the catalog"]), {
+      message: `updated: expected a Date, found ${found}`,
+    });
+  }
   const signedOut = new OneRPCSignedOutClient(answering(200, "{}", sent));
   const putDraft = async (untyped: unknown): Promise<void> => {
     await Reflect.apply(async (input: never) => signedOut.putDraft(input), undefined, [untyped]);

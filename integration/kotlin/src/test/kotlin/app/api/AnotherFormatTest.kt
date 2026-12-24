@@ -50,24 +50,32 @@ class AnotherFormatTest {
     private fun <T> read(values: List<Any>, serializer: KSerializer<T>): T =
         ValuesDecoder(values.iterator()).decodeSerializableValue(serializer)
 
-    private fun <T> isRefused(value: T, serializer: KSerializer<T>, stored: List<Any>) {
-        fun words(format: String) =
+    /** What is said of [value] where it is not written, and of [stored] where it is not read. */
+    private fun <T> refusals(value: T, serializer: KSerializer<T>, stored: List<Any>) =
+        listOf(
+                assertThrows("$value", SerializationException::class.java) {
+                    written(value, serializer)
+                },
+                assertThrows("$stored", SerializationException::class.java) {
+                    read(stored, serializer)
+                },
+            )
+            .map { it.message }
+
+    /** What both say, each by the class of its format. */
+    private val ofAnotherFormat =
+        listOf("ValuesEncoder", "ValuesDecoder").map { format ->
             "a type of OneRPC's is written and read as JSON alone, and app.api.$format is of another format: use OneRPCJson"
-        val notWritten =
-            assertThrows("$value", SerializationException::class.java) {
-                written(value, serializer)
-            }
-        assertEquals(words("ValuesEncoder"), notWritten.message)
-        val notRead =
-            assertThrows("$stored", SerializationException::class.java) { read(stored, serializer) }
-        assertEquals(words("ValuesDecoder"), notRead.message)
-    }
+        }
 
     @Test
     fun aNumberABooleanAndATimeAreRefusedAtTheWriteAndAtTheReadOfAnotherFormat() {
-        isRefused(CountShelves.Output(count = 2), serializer<CountShelves.Output>(), listOf(2L))
+        assertEquals(
+            ofAnotherFormat,
+            refusals(CountShelves.Output(count = 2), serializer<CountShelves.Output>(), listOf(2L)),
+        )
         val time = kotlin.time.Instant.fromEpochMilliseconds(5)
-        isRefused(time, OneRPCTimeSerializer, listOf(5L))
+        assertEquals(ofAnotherFormat, refusals(time, OneRPCTimeSerializer, listOf(5L)))
         val note =
             Note(
                 id = "",
@@ -82,25 +90,37 @@ class AnotherFormatTest {
                 marks = emptyList(),
             )
         // of a note and an album the first that is refused is a boolean and a double
-        isRefused(note, serializer<Note>(), listOf("", "", true))
-        isRefused(
-            Album(title = "", rating = 0.5, isReissue = false),
-            serializer<Album>(),
-            listOf("", 0.5),
+        assertEquals(ofAnotherFormat, refusals(note, serializer<Note>(), listOf("", "", true)))
+        assertEquals(
+            ofAnotherFormat,
+            refusals(
+                Album(title = "", rating = 0.5, isReissue = false),
+                serializer<Album>(),
+                listOf("", 0.5),
+            ),
         )
         // the format is told also of a value that JSON cannot hold
-        isRefused(kotlin.time.Instant.DISTANT_PAST, OneRPCTimeSerializer, listOf(5L))
-        isRefused(
-            Album(title = "", rating = Double.NaN, isReissue = false),
-            serializer<Album>(),
-            listOf("", 0.5),
+        assertEquals(
+            ofAnotherFormat,
+            refusals(kotlin.time.Instant.DISTANT_PAST, OneRPCTimeSerializer, listOf(5L)),
+        )
+        assertEquals(
+            ofAnotherFormat,
+            refusals(
+                Album(title = "", rating = Double.NaN, isReissue = false),
+                serializer<Album>(),
+                listOf("", 0.5),
+            ),
         )
     }
 
     /** A format that writes no name tells no case from another. */
     @Test
     fun anEnumOfStructsIsRefusedAtTheWriteAndAtTheReadOfAnotherFormat() {
-        isRefused(Inheritance.valueOf(Extra), serializer<Inheritance>(), emptyList())
+        assertEquals(
+            ofAnotherFormat,
+            refusals(Inheritance.valueOf(Extra), serializer<Inheritance>(), emptyList()),
+        )
     }
 
     /** README.md says each of these. */

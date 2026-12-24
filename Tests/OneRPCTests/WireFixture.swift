@@ -15,7 +15,10 @@ indirect enum JSON {
   var compact: String {
     switch self {
     case .string(let text):
-      "\"" + text.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"") + "\""
+      // by scalars, as a quote with a combining mark behind it is another Character than a quote
+      "\""
+        + text.unicodeScalars.map { $0 == "\\" || $0 == "\"" ? "\\\($0)" : String($0) }.joined()
+        + "\""
     case .integer(let number): String(number)
     case .double(let number): String(number)
     case .bool(let flag): flag ? "true" : "false"
@@ -572,8 +575,8 @@ struct WireFixture {
               #expect(try decoded(API.Catalog.self, json) == catalog)
               let noTime = #"{"updated":null,"title":"","albums":[]}"#
               do {
-                  _ = try decoded(API.Catalog.self, noTime)
-                  Issue.record("a catalog was read with no time")
+                  let read = try decoded(API.Catalog.self, noTime)
+                  Issue.record("\(noTime) was read, as \(read), and is to be refused")
               } catch {
                   #expect(OneRPCWire.whyUnread(error, of: Data(noTime.utf8), nameOfTheWhole: "the catalog").description == "updated: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found null")
               }
