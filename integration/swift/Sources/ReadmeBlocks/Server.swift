@@ -106,6 +106,28 @@ func answered(_ received: Received) async -> OneRPCResponse {
   return answer.response
 }
 
+/// A story: its text by language, and a tag that is looked up in a Set.
+struct Story: Decodable {
+  private enum CodingKeys: CodingKey { case tag, text }
+
+  let tag: String
+  let text: [String: String]
+
+  init(from decoder: any Decoder) throws {
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    tag = try fields.decode(String.self, forKey: .tag)
+    if let why = OneRPCWire.whyCostly(text: tag, nameOfTheWhole: "the tag") {
+      throw OneRPCWire.decodingError(
+        at: fields.codingPath + [CodingKeys.tag], problemQuotingNoValue: why.problem)
+    }
+    text = try fields.decode([String: String].self, forKey: .text)
+    guard text["en"] != nil else {
+      throw OneRPCWire.decodingError(
+        at: decoder.codingPath, problemQuotingNoValue: "has no text in en")
+    }
+  }
+}
+
 func limited(client: String, settings: String, limits: [String: Int]) throws -> (
   Int, Settings
 ) {

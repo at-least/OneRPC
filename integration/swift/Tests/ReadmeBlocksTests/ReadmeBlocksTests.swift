@@ -102,6 +102,25 @@ struct ReadmeBlocksTests {
     #expect(release(from: Data(#"{"build":\#(number),\#(date)}"#.utf8)) == nil)
   }
 
+  @Test func aStoryThatItsTypeRefusesIsToldWithItsPlaceAndItsWords() throws {
+    func stories(_ json: String) throws(OneRPCMisfit) -> [Story] {
+      try OneRPCWire.read([Story].self, from: Data(json.utf8), nameOfTheWhole: "the stories")
+    }
+    let good = #"{"tag":"a","text":{"en":"b"}}"#
+    #expect(try stories("[\(good)]").map(\.text) == [["en": "b"]])
+    let marks = String(repeating: "\u{301}", count: 31)
+    for (bad, why) in [
+      (#"{"tag":"a","text":{"de":"b"}}"#, "[1]: has no text in en"),
+      (
+        #"{"tag":"\#(marks)","text":{"en":"b"}}"#,
+        "[1].tag: more than 30 combining marks in a row"
+      ),
+    ] {
+      let misfit = #expect(throws: OneRPCMisfit.self) { try stories("[\(good),\(bad)]") }
+      #expect(misfit?.description == why)
+    }
+  }
+
   @Test func aHeaderOfTooManyMarksIsRefusedBeforeItIsLookedUp() throws {
     let limits = ["app": 3]
     #expect(try limited(client: "app", settings: "{}", limits: limits).0 == 3)

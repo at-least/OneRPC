@@ -8,7 +8,7 @@ private let misfitOfAKeyOfTooManyMarks = OneRPCMisfit(
   place: nil, problem: "a key with more than 30 combining marks in a row",
   nameOfTheWhole: "the body")
 private let misfitOfNoJSON = OneRPCMisfit(
-  place: nil, problem: "not JSON, or a number its field cannot hold", nameOfTheWhole: "the body")
+  place: nil, problem: "not JSON", nameOfTheWhole: "the body")
 
 private func acute(_ count: Int) -> String { String(repeating: "\u{301}", count: count) }
 
@@ -136,8 +136,7 @@ struct CostlyTextTests {
     }
   }
 
-  /// The decoder does not read the key with \q, which is in an object no type names, and reads those beside it. In the
-  /// last the decoder steps over ABC\ after the \u, so the quote after them ends the string and KEY is a key.
+  /// In the last the decoder steps over ABC\ after the \u, so the quote after them ends the string and KEY is a key.
   @Test(arguments: [
     (#"{"KEY":1}"#, misfitOfAKeyOfTooManyMarks),
     (#" [ {"a":"\\","b":{"a":[],"KEY" : 1}} ] "#, misfitOfAKeyOfTooManyMarks),
@@ -145,7 +144,7 @@ struct CostlyTextTests {
     ("{\"a\":1,\"KEY\"\t\r\n:1}", misfitOfAKeyOfTooManyMarks),
     (#"{"KEY":1,"KEY":2}"#, misfitOfAKeyOfTooManyMarks),
     (#"{"a":{"é":1},"aKEYb":1}"#, misfitOfAKeyOfTooManyMarks),
-    (#"{"a":{"\qabcdefghijklmnopqrstuvwxyz01234":1},"KEY":1}"#, misfitOfAKeyOfTooManyMarks),
+    (#"{"a":{"\qabcdefghijklmnopqrstuvwxyz01234":1},"KEY":1}"#, misfitOfNoJSON),
     (#"{"id":"n1","x":"\uABC\","KEY":1}"#, misfitOfNoJSON),
   ])
   func aKeyIsFoundWhereverItStands(json: String, why: OneRPCMisfit) {
@@ -211,26 +210,6 @@ struct CostlyTextTests {
   @Test func theMarksOfTwoKeysAreNotCountedAsOneRun() {
     #expect(
       refusal(of: #"{"\#(acute(30))":1,"\#(acute(30))a":1}"#) == nil)
-  }
-
-  @Test(arguments: [
-    #"\u"#, #"\u12"#, #"\u123g"#, #"\u 123"#, #"\u12\n"#, #"\u+123"#, "\\u12\u{E9}",
-  ])
-  func aJSONWithAnEscapeOfNoFourHexDigitsIsNone(escape: String) {
-    #expect(
-      refusal(of: #"{"id":"n1","x":"\#(escape)"}"#)
-        == misfitOfNoJSON)
-    #expect(
-      refusal(of: #"{"id":"n1","\#(escape)":1}"#)
-        == misfitOfNoJSON)
-  }
-
-  /// The decoder says of each what it is, where it is asked for: both step over the same bytes there.
-  @Test(arguments: [#"\u12aF"#, #"\uD83D"#, #"\q"#, #"\\u12"#])
-  func anotherEscapeIsLeftToTheDecoder(escape: String) {
-    #expect(
-      refusal(of: #"{"id":"n1","x":"\#(escape)"}"#)
-        == nil)
   }
 
   @Test func aValueIsNoKey() {

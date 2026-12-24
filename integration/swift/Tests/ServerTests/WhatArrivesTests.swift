@@ -277,7 +277,7 @@ struct WhatArrivesTests {
     async throws
   {
     let digits = String(repeating: "9", count: 1_000_000)
-    let isNoInt = "not JSON, or a number its field cannot hold"
+    let isNoInt = "a number its field cannot hold"
     for (number, problem) in [
       (digits, isNoInt), ("1.5" + digits, isNoInt), ("0.5" + digits, isNoInt),
       ("1e" + digits, problemOfALongExponentNumber),
@@ -344,7 +344,7 @@ struct WhatArrivesTests {
     // a line of dashes after a word, as in a page of text, is no number: the decoder refuses that as no JSON
     #expect(
       refusal(of: "three\(String(repeating: "-", count: 101))")?.problem
-        == "not JSON, or a number its field cannot hold")
+        == "not JSON")
     // what stands in a string or beside another number is no part of one
     let digits = String(repeating: "1e1", count: 100)
     #expect(

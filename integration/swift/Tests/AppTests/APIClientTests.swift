@@ -255,12 +255,12 @@ struct APIClientTests {
 
   /// A token or a phone in an answer is not in the error an app logs.
   @Test(arguments: [
-    ("912345678, a proxy's page", "the body: not JSON, or a number its field cannot hold"),
+    ("912345678, a proxy's page", "the body: not JSON"),
     ("", "the body: empty, where a JSON object goes"),
-    (#"{"url_path":"912345678""#, "the body: not JSON, or a number its field cannot hold"),
+    (#"{"url_path":"912345678""#, "the body: not JSON"),
     (
       output(shelves: "[\(shelfJSON(["notes": "[\(noteJSON(["words": "912345678.5"]))]"]))]"),
-      "the body: not JSON, or a number its field cannot hold"
+      "the body: a number its field cannot hold"
     ),
     (#"["912345678"]"#, "the body: expected an object, found an array"),
     (output(urlPath: #"{"912345678":1}"#), "url_path: expected a string, found an object"),
@@ -398,25 +398,6 @@ struct APIClientTests {
           == OneRPCMisfit(
             place: "name", problem: "expected a string, found a number", nameOfTheWhole: "the body")
       )
-    }
-  }
-
-  /// Foundation's decoder looks inside a string, or at an object's keys, only once it reads one: a wrong escape there is
-  /// no typeMismatch, and the value is a string or an object all the same.
-  @Test(arguments: [
-    (#""\ud800""#, "a string"), (#""\q""#, "a string"), (#"{"\ud800":1}"#, "an object"),
-  ])
-  func aStringOrAnObjectWithAWrongEscapeInItIsFoundAsWhatItIs(value: String, found: String) {
-    let body = Data(shelfJSON(["weight": value]).utf8)
-    do {
-      let read = try OneRPCWire.read(API.Shelf.self, from: body, nameOfTheWhole: "the body")
-      Issue.record("a shelf whose weight is \(value) was read, as \(read), and is to be refused")
-    } catch {
-      #expect(
-        error
-          == OneRPCMisfit(
-            place: "weight", problem: "expected a number a Double holds, found \(found)",
-            nameOfTheWhole: "the body"))
     }
   }
 
@@ -615,7 +596,7 @@ struct APIClientTests {
     }
     #expect(
       try whyNotRead("{\u{0}}").description
-        == "the catalog: not JSON, or a number its field cannot hold")
+        == "the catalog: not JSON")
     #expect(try whyNotRead("[]").description == "the catalog: expected an object, found an array")
     #expect(try whyNotRead("").description == "the catalog: empty, where a JSON object goes")
     let missing = try whyNotRead("{}")
@@ -782,7 +763,7 @@ struct APIClientTests {
     "{\"name\":\"a\u{1}b\",\"since\":0}", #"{"name":"a" "since":0}"#,
   ])
   func aBodyThatIsNoJSONAndThatKotlinReadsIsRefused(body: String) async {
-    let problem = "not JSON, or a number its field cannot hold"
+    let problem = "not JSON"
     await #expect(
       throws: OneRPCCallError<Offline>.unreadableAnswer(
         method: "WhoAmI", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
@@ -792,10 +773,10 @@ struct APIClientTests {
     }
   }
 
-  /// The same of half of a character, which TypeScript tells with its place.
+  /// The same of half of a character, which TypeScript tells in the same words with its place.
   @Test func aStringWithHalfOfACharacterIsRefusedWithNoPlace() async {
     let body = #"{"name":"\uD83D","since":0}"#
-    let problem = "not JSON, or a number its field cannot hold"
+    let problem = "a string with half of a character"
     await #expect(
       throws: OneRPCCallError<Offline>.unreadableAnswer(
         method: "WhoAmI", response: OneRPCResponse(status: 200, body: Data(body.utf8)),

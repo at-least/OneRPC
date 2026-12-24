@@ -71,11 +71,11 @@ struct ReadTests {
     ),
     (
       "{\"limit\":3,\"another\":\"\u{0}\"}",
-      "the field settings: not JSON, or a number its field cannot hold"
+      "the field settings: not JSON"
     ),
     (
       #"{"limit":3,"another":"\u12"}"#,
-      "the field settings: not JSON, or a number its field cannot hold"
+      "the field settings: not JSON"
     ),
   ])
   func aCostlyJSONIsRefusedByTheNameItIsGivenBeforeItIsDecoded(json: String, why: String) {
@@ -85,10 +85,10 @@ struct ReadTests {
   @Test(arguments: [
     (#"{"limit":"3"}"#, "limit: expected a whole number from -2^63 to 2^63 - 1, found a string"),
     (#"{"name":"a"}"#, "limit: missing"),
-    (#"{"limit":3.5}"#, "the field settings: not JSON, or a number its field cannot hold"),
+    (#"{"limit":3.5}"#, "the field settings: a number its field cannot hold"),
     ("[]", "the field settings: expected an object, found an array"),
     ("", "the field settings: empty, where a JSON object goes"),
-    ("limit", "the field settings: not JSON, or a number its field cannot hold"),
+    ("limit", "the field settings: not JSON"),
   ])
   func aJSONThatDoesNotFitIsRefusedAtItsPlaceOrByTheNameItIsGiven(json: String, why: String) {
     let refused = refusal { () throws(OneRPCMisfit) in _ = try read(json) }
@@ -104,7 +104,7 @@ struct ReadTests {
       codingPath: [], debugDescription: "\(secret) is no code")
     #expect(
       refusal(of: secret, whoseTypeThrows: DecodingError.dataCorrupted(context))?.description
-        == "the body: not JSON, or a number its field cannot hold")
+        == "the body: a value the field cannot hold")
   }
 
   private let marks = String(repeating: "\u{301}", count: 31)

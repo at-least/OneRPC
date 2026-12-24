@@ -240,17 +240,19 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
 - One element of a list that lacks a field makes the whole body unread.
 - A time is as any other field: `Date` is always there, and `Date?` is nil when its key is missing ([Time](#time)).
 - A number, `true` or `false` in quotes is a string, and a body with one where a number or a `Bool` goes is not read. A
-  number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`. Both read it as
-  Foundation does, by way of a `Double`, so one nearer to 5 than a `Double` can tell is 5, and a `Double` takes no
-  `1e-400`, which it could hold only as 0. From 2^53 on Kotlin reads an `Int` exactly in each spelling of no more than
-  100 characters and refuses a longer one, and Foundation (Swift 6.4) reads exactly only one written as digits alone:
-  with a fraction or an exponent it refuses some near the ends of `Int64` and drops some fractions. Swift reads no body
-  with a number that has an exponent and more than 100 characters, whether or not the schema names its key: `the body: a
-  number with an exponent and more than 100 characters`. Foundation ends the process at some of them. Neither app writes
-  such a spelling.
-- A body is UTF-8. Swift refuses one in UTF-16 or UTF-32 as no JSON, though Foundation's decoder would read it, and so
-  one that holds a zero byte anywhere, which no JSON does. So too one with a `\u` in a string and no four hex digits
-  after it, under a key the schema does not name as well, where Foundation's decoder does not look.
+  number is read in each of JSON's spellings, so an `Int` takes `5`, `5.0` and `5e0` and not `5.5`; only a zero spelled
+  `0e1` Foundation refuses for a `Double`. Both read it as Foundation does, by way of a `Double`, so one nearer to 5
+  than a `Double` can tell is 5, and a `Double` takes no `1e-400`, which it could hold only as 0. From 2^53 on Kotlin
+  reads an `Int` exactly in each spelling of no more than 100 characters and refuses a longer one, and Foundation (Swift
+  6.4) reads exactly only one written as digits alone: with a fraction or an exponent it refuses some near the ends of
+  `Int64` and drops some fractions. Swift reads no body with a number that has an exponent and more than 100 characters,
+  whether or not the schema names its key: `the body: a number with an exponent and more than 100 characters`.
+  Foundation ends the process at some of them. Neither app writes such a spelling.
+- A body is UTF-8. Swift refuses one in UTF-16 or UTF-32 as `not JSON`, though Foundation's decoder would read it. It
+  looks at each string and each number of a body too, under a key the schema does not name and under a key written a
+  second time as well, where Foundation's decoder does not look: an escape that JSON does not have, a control character
+  with no escape, bytes that are no UTF-8 and a number such as `01` are `not JSON` there, and an escape of half of a
+  character (`"\uD83D"`) is `a string with half of a character`.
 - A body has no more than 64 objects and arrays open at once, those under a key the schema does not name too. One that
   nests deeper is not read, in each language, whatever its status: `the body: nested deeper than 64`. A type that holds
   itself through a list lets a body nest as deep as its sender likes, and each language's reader recurses, on a stack of
@@ -278,7 +280,8 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   word with no quotes passes for a value (`{"link":{"url":"u"},"link":bad}`); a string with half of a character
   (`"\uD83D"`) is read as it is; so is one with a control character that has no escape, as a line break, a tab or U+0001
   itself between the quotes; and between two fields of an object the comma may be missing (`{"name":"a" "since":0}`).
-  Swift skips a byte order mark before the body, which Kotlin and TypeScript refuse. Swift reads a key that is
+  Swift skips a byte order mark before the body, and a comma after the last field or item (`{"tags":["a",],}`), which
+  Kotlin and TypeScript refuse. Swift reads a key that is
   canonically equal to a field's as the field's, as `apiKey` with U+212A, the Kelvin sign, for its K, and Kotlin and
   TypeScript skip it as one the schema does not name. What TypeScript's does is under [TypeScript](#typescript).
 
@@ -857,8 +860,9 @@ The Swift file also declares `OneRPCWire`, which the server's file uses too:
   under [Texts a stranger sent](#texts-a-stranger-sent).
 - `json(of:nameOfTheWhole:)`, which gives a value's JSON as a call sends it, and throws a `OneRPCMisfit` for a value
   that JSON cannot hold and for one whose JSON `read` refuses before it decodes it: `the settings: nested deeper than
-  64`. A project may store its own JSON with it, and a change of how it writes is a change of the wire. An error of a
-  type's own `encode(to:)` is told as `read` tells one of an `init(from:)`. What is written by another encoder, a
+  64`. A project may store its own JSON with it, and a change of how it writes is a change of the wire. Of an error that
+  a type's own `encode(to:)` throws, an `EncodingError` is told by its place and none of its words, a `OneRPCMisfit` as
+  one of the JSON that it is of, and any other by its type alone. What is written by another encoder, a
   property list or an indented JSON, has that encoder's error, which may quote the value: a log takes the error's type
   alone, or what `json(of:nameOfTheWhole:)` throws of the same value.
 - `Nothing`, what a body with no field is read as.
@@ -1066,7 +1070,9 @@ rule:
 - `OneRPCWire.whyCostly(text:)`, before a text is compared, sorted, hashed or looked up in a `Dictionary` or a `Set`: a
   header, a path (the request's own and the one in `.noSuchMethod`), a `String` of an input, which reaches the handler
   as it was sent. A generated struct is `Hashable`, so `==` of two inputs, and a `Set` or a `Dictionary` of them,
-  compares or hashes each `String` in them: ask of each of those first.
+  compares or hashes each `String` in them: ask of each of those first. A type's own `init(from:)` may ask it of a
+  field and throw what it says with `decodingError(at:problemQuotingNoValue:)`, as `Story` does below: the misfit then
+  has the field as its place.
 - `OneRPCWire.read(Settings.self, from: json, nameOfTheWhole:)`, for a JSON besides a method's body: one in a `String`
   of an input, given as `Data(text.utf8)`, or in a header, a webhook's body, a document. It is in place of a
   `JSONDecoder`, which may end the process at one that nests too deep and at some numbers spelled at length, takes a
@@ -1076,15 +1082,49 @@ Each also takes `nameOfTheWhole`, what the server calls the text or the JSON, `"
 `OneRPCMisfit` ([Why a body does not fit](#why-a-body-does-not-fit)): `whyCostly(text:)` returns it, or nil where the
 work may go on, and `read` throws it. Of a text it is `the header alg: more than 30 combining marks in a row`.
 
-`read` refuses four kinds of JSON before it decodes it, under a key that the type does not name too: `a key with more
-than 30 combining marks in a row`, `nested deeper than 64`, `a number with an exponent and more than 100 characters`
-and, where it holds a zero byte or a `\u` with no four hex digits after it, `not JSON, or a number its field cannot
-hold`. What does not fit the type is told as of a method's body. In a string that is a value it counts no marks: one
-that is compared once it is decoded is asked of `whyCostly(text:)`.
+`read` looks at the whole JSON before it decodes it, under a key that the type does not name too, and refuses `a key
+with more than 30 combining marks in a row`, one `nested deeper than 64`, `a number with an exponent and more than 100
+characters`, `a string with half of a character`, and as `not JSON` a string or a number that JSON does not spell so and
+a zero byte ([Required](#required)). What does not fit the type is told as of a method's body. In a string that is a
+value it counts no marks: one that is compared once it is decoded is asked of `whyCostly(text:)`.
 
-Of an error that a type's own `init(from:)` throws, a `DecodingError` is told by its place and none of its words, which
-may quote the value; a `OneRPCMisfit`, as of a JSON that the type holds in a string, as one of that JSON ([Why a body
-does not fit](#why-a-body-does-not-fit)); and any other by its type alone.
+A type of the project's own may refuse a value in its `init(from:)`. What it throws there says what `read` tells:
+
+- `OneRPCWire.decodingError(at:problemQuotingNoValue:)`, for a value that does not fit: the place and the words,
+  `collections[0].stories[3]: has no text in en`. The words are printed and logged as they are given, so the type
+  vouches that they quote nothing of what was read. Any other decoder gives it as a `DecodingError` with those words.
+- A `OneRPCMisfit`, which `read` threw of a JSON that the type holds in a string: the words of that JSON, by its own
+  name, and no place of the type itself ([Why a body does not fit](#why-a-body-does-not-fit)).
+- Any other error, one of a decoder's too: of a `DecodingError` the place and none of its words, which may quote the
+  value, and of any other its type alone. A `JSONDecoder` that the type calls itself gives an error with no place for a
+  text that is no JSON, which is told as `a number its field cannot hold`: the type calls `read` for the JSON that it
+  holds.
+
+```swift
+/// A story: its text by language, and a tag that is looked up in a Set.
+struct Story: Decodable {
+  private enum CodingKeys: CodingKey { case tag, text }
+
+  let tag: String
+  let text: [String: String]
+
+  init(from decoder: any Decoder) throws {
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    tag = try fields.decode(String.self, forKey: .tag)
+    if let why = OneRPCWire.whyCostly(text: tag, nameOfTheWhole: "the tag") {
+      throw OneRPCWire.decodingError(
+        at: fields.codingPath + [CodingKeys.tag], problemQuotingNoValue: why.problem)
+    }
+    text = try fields.decode([String: String].self, forKey: .text)
+    guard text["en"] != nil else {
+      throw OneRPCWire.decodingError(
+        at: decoder.codingPath, problemQuotingNoValue: "has no text in en")
+    }
+  }
+}
+```
+
+This is a server's use of `whyCostly(text:)` and `read`:
 
 ```swift
 // client: a header's value; settings: a String of the input that holds a JSON
@@ -1101,12 +1141,15 @@ do throws(OneRPCMisfit) {
 }
 ```
 
-What `read` does not give has one way: `read` with an empty struct as the type, which refuses those four kinds and
-reads any other JSON, and then a `JSONDecoder` of the project's own over the same bytes. It is for a decoder with
-settings, as for a type of another module whose times are ISO 8601, and for a caller that is to catch an error of its
-type's own `init(from:)` by its type. A log takes the type of that decoder's error alone, as its words may quote what
-it read. A type of the project's own needs no settings: its `CodingKeys` and its `init(from:)` say what a key strategy
-or a date strategy would.
+`read` with an empty struct as the type says whether a text is a JSON that `read` takes: it refuses what is said above
+and what is no JSON, and nothing for its shape. Of what is no JSON it takes two things, for this type as for any: a byte
+order mark before the JSON, and a comma after the last field or item.
+
+What `read` does not give has one way: `read` with that empty struct, and then a `JSONDecoder` of the project's own over
+the same bytes. It is for a decoder with settings, as for a type of another module whose times are ISO 8601, and for a
+caller that is to catch an error of its type's own `init(from:)` by its type. A log takes the type of that decoder's
+error alone, as its words may quote what it read. A type of the project's own needs no settings: its `CodingKeys` and
+its `init(from:)` say what a key strategy or a date strategy would.
 
 ```swift
 /// Reads any JSON and looks at no part of it.
@@ -1179,15 +1222,16 @@ the body. Printed, it is the first two: `note.title: expected a string, found a 
 third and the second: `the body: expected an object, found an array`.
 
 - `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
-  names the field fills it with `why.place`. It is nil for a fault of the body itself, for a key with too many
-  combining marks, where the decoder gives no place, for a body that nests too deep or has too long a number with an
-  exponent, and of a text that `whyCostly(text:)` was asked. It is nil too in Swift where a type of the project's own
-  threw a `OneRPCMisfit` from its `init(from:)` or `encode(to:)`, as of a JSON that it holds in a string: at which
-  field that type stands, as `rows[1]`, is not told.
+  names the field fills it with `why.place`. It is nil for a fault of the body itself, for a key with too many combining
+  marks, where the decoder gives no place, for a body that nests too deep, has too long a number with an exponent or a
+  string with half of a character, and of a text that `whyCostly(text:)` was asked. It is nil too in Swift where a type
+  of the project's own threw a `OneRPCMisfit` from its `init(from:)` or `encode(to:)`, as of a JSON that it holds in a
+  string: at which field that type stands, as `rows[1]`, is not told.
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number found
   where a time goes and that is none is `found another number`. A body of no bytes is `empty, where a JSON object goes`,
-  and one that nests too deep `nested deeper than 64`.
+  and one that nests too deep `nested deeper than 64`. Of a value that a type of the project's own refuses with
+  `decodingError(at:problemQuotingNoValue:)` it is the words that the type gave.
   Swift alone says `the body: a key with more than 30 combining marks in a row`, `the body: a number with an exponent
   and more than 100 characters`, and of a known value, at its place, `provider: more than 30 combining marks in a row`.
   Of the misfit that a type of the project's own threw it tells that one, by the name of its own whole and with its
@@ -1199,21 +1243,22 @@ third and the second: `the body: expected an object, found an array`.
   nothing of where the fault is, which `place` says, or `problem` where a type of the project's own threw the misfit of
   another whole.
 
-Foundation's decoder gives no place in `the body: not JSON, or a number its field cannot hold`, which is also a fraction
-for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.
+A body that is no JSON is `the body: not JSON` in Swift. One that is, with a number that its field cannot hold, as a
+fraction for an `Int` or a number past `Int64`, is `the body: a number its field cannot hold`: Foundation's decoder does
+not say which. The texts are the same on Linux and the Mac.
 
 Kotlin and TypeScript say the same words, but for these. Both give a fraction for an `Int`, and a number its field
 cannot hold, their place and `found another number`. A body that is not JSON is `not JSON of what goes there` in Kotlin,
-at the field reached where there is one, and `not JSON` in TypeScript; Kotlin's decoder reads a word with no quotes as a
-value, and tells one as `found something that is no JSON`, or as `a value the field cannot hold` where no kind can be
-told. Where a string, an array or an object goes, or a number or a boolean of a class the app wrote itself, Kotlin tells
-a value of another kind as `a value the field cannot hold` if its key, or one above it, is written twice; what stands
-where a number, a boolean or a time of the schema goes is told as of a key written once. In TypeScript a whole number is
-`a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`. A string with half of a character is
-told with its place, `name: a string with half of a character`, where Swift says `the body: not JSON, or a number its
-field cannot hold`. Of a number to write that JSON cannot hold, in a `[Double]`, Kotlin and TypeScript give the place of
-the item, `heights[1]`, and Swift that of the list, `heights`, as Foundation's encoder does. Of a value to write that is
-of another kind than goes there TypeScript says what it says of one it reads, but `a number JSON can hold` where a
+at the field reached where there is one, and `not JSON` in TypeScript as in Swift; Kotlin's decoder reads a word with no
+quotes as a value, and tells one as `found something that is no JSON`, or as `a value the field cannot hold` where no
+kind can be told. Where a string, an array or an object goes, or a number or a boolean of a class the app wrote itself,
+Kotlin tells a value of another kind as `a value the field cannot hold` if its key, or one above it, is written twice;
+what stands where a number, a boolean or a time of the schema goes is told as of a key written once. In TypeScript a
+whole number is `a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`. A string with half of a
+character is told with its place, `name: a string with half of a character`, where Swift says `the body: a string with
+half of a character`. Of a number to write that JSON cannot hold, in a `[Double]`, Kotlin and TypeScript give the place
+of the item, `heights[1]`, and Swift that of the list, `heights`, as Foundation's encoder does. Of a value to write that
+is of another kind than goes there TypeScript says what it says of one it reads, but `a number JSON can hold` where a
 `Double` goes and `a Date` where a time goes, `due: expected a Date, found a number`. It says `found no value` for
 `undefined`, `found a bigint` or the like by the value's `typeof`, and `an item never set` for a hole in an array. An
 enum of structs whose `kind` is none of its cases is `expected an object with one of the kinds (google, apple), found

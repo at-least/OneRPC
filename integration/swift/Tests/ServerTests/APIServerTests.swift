@@ -442,11 +442,11 @@ struct APIServerTests {
   }
 
   @Test(arguments: [
-    ("no JSON", "the body: not JSON, or a number its field cannot hold"),
+    ("no JSON", "the body: not JSON"),
     ("", "the body: empty, where a JSON object goes"),
     (
       input(note: noteJSON(["words": "1.5"])),
-      "the body: not JSON, or a number its field cannot hold"
+      "the body: a number its field cannot hold"
     ),
     ("[]", "the body: expected an object, found an array"),
     (input(note: "7"), "note: expected an object, found a number"),
@@ -949,7 +949,7 @@ struct APIServerTests {
 }
 
 private let problemOfAKeyOfTooManyMarks = "a key with more than 30 combining marks in a row"
-private let notJSONProblem = "not JSON, or a number its field cannot hold"
+private let notJSONProblem = "not JSON"
 
 /// Of the processor's time: more than ten times what each work takes, alone on the machine, and less than a tenth of what
 /// the square of its size takes. Beside tests on every core a work takes up to four times what it takes alone.

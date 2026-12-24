@@ -1,0 +1,255 @@
+import App
+import Foundation
+import Testing
+
+/// Reads any JSON and asks for no part of it.
+private struct AnyJSON: Decodable {}
+
+/// Asks for each key and each value of a JSON.
+private struct Whole: Decodable {
+  init(from decoder: any Decoder) throws {
+    do {
+      let fields = try decoder.container(keyedBy: Step.self)
+      for key in fields.allKeys { _ = try fields.decode(Whole.self, forKey: key) }
+      return
+    } catch DecodingError.typeMismatch {}
+    do {
+      var items = try decoder.unkeyedContainer()
+      while !items.isAtEnd { _ = try items.decode(Whole.self) }
+      return
+    } catch DecodingError.typeMismatch {}
+    let value = try decoder.singleValueContainer()
+    if value.decodeNil() { return }
+    do {
+      _ = try value.decode(Bool.self)
+      return
+    } catch DecodingError.typeMismatch {}
+    do { _ = try value.decode(String.self) } catch DecodingError.typeMismatch {
+      // Foundation reads 0e1 as a Decimal and as no Double
+      do { _ = try value.decode(Double.self) } catch { _ = try value.decode(Decimal.self) }
+    }
+  }
+}
+
+private struct Named: Decodable { let id: String }
+private struct Field<Value: Decodable>: Decodable { let x: Value }
+
+private func refusal<Value: Decodable>(_: Value.Type, of json: Data) -> OneRPCMisfit? {
+  refusal { () throws(OneRPCMisfit) in
+    _ = try OneRPCWire.read(Value.self, from: json, nameOfTheWhole: "the body")
+  }
+}
+
+private func refusal<Value: Decodable>(_: Value.Type, of json: String) -> OneRPCMisfit? {
+  refusal(Value.self, of: Data(json.utf8))
+}
+
+private func misfit(_ problem: String) -> OneRPCMisfit {
+  OneRPCMisfit(place: nil, problem: problem, nameOfTheWhole: "the body")
+}
+
+private let notJSON = misfit("not JSON")
+private let halfOfACharacter = misfit("a string with half of a character")
+private let numberNotHeld = misfit("a number its field cannot hold")
+
+/// The processor's time that work takes, as CostlyTextTests takes it.
+private func processorTime(of work: () -> Void) throws -> Duration {
+  func spent() throws -> Duration {
+    var time = timespec()
+    try #require(unsafe clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
+    return .seconds(time.tv_sec) + .nanoseconds(time.tv_nsec)
+  }
+  let start = try spent()
+  work()
+  return try spent() - start
+}
+
+struct WhatIsJSONTests {
+  /// Where a string of this content is not refused as why: what the decoder refuses in a string that it is asked for alone,
+  /// read refuses in each, of a field, under a key that no type names, in a key, in a key of an object that is not looked
+  /// into, and where the string is the whole.
+  private func places(whereAStringOf content: [UInt8], isNotRefusedAs why: OneRPCMisfit) -> [String]
+  {
+    let string = Data([0x22] + content + [0x22])
+    var places: [String] = []
+    if (try? JSONDecoder().decode(String.self, from: string)) != nil {
+      places.append("the decoder itself")
+    }
+    for (before, after) in [
+      (#"{"id":"#, "}"), (#"{"id":"n1","x":"#, "}"), (#"{"id":"n1","#, ":1}"),
+      (#"{"id":"n1","x":[{"#, ":1}]}"), ("", ""),
+    ] {
+      let json = Data(before.utf8) + string + Data(after.utf8)
+      if refusal(Named.self, of: json) != why { places.append("a struct after \(before)") }
+      if refusal(AnyJSON.self, of: json) != why { places.append("any JSON after \(before)") }
+    }
+    return places
+  }
+
+  @Test(arguments: [
+    #"\q"#, #"\'"#, #"\U0041"#, #"\x41"#, "\\\n", #"\u"#, #"\u12"#, #"\u123g"#, #"\u 123"#,
+    #"\u12\n"#, #"\u+123"#, "\\u12\u{E9}", #"\n\q"#, "\u{1}", "a\tb", "a\nb", "\r", "\u{1F}",
+  ])
+  func anEscapeThatJSONLacksAndAControlCharacterAreNotJSONWhereverTheyStand(content: String) {
+    #expect(places(whereAStringOf: Array(content.utf8), isNotRefusedAs: notJSON) == [])
+  }
+
+  /// Bytes that begin no character, one cut off, one spelled too long, half of one and one past U+10FFFF.
+  @Test(
+    arguments: [
+      [0x80], [0xFF], [0x61, 0xC3], [0xE2, 0x82], [0xC0, 0xAF], [0xED, 0xA0, 0xBD],
+      [0xF4, 0x90, 0x80, 0x80],
+    ] as [[UInt8]])
+  func bytesThatAreNoUTF8AreNotJSONWhereverTheyStand(content: [UInt8]) {
+    #expect(places(whereAStringOf: content, isNotRefusedAs: notJSON) == [])
+  }
+
+  @Test(arguments: [
+    #"\uD83D"#, #"\uDE00"#, #"\uD83Dx"#, #"\uD83D\n"#, #"\uD83D\u0041"#, #"\uDE00\uD83D"#,
+    #"\uD83D\uD83D\uDE00"#, #"\uD83D\uDE00\ude00"#,
+  ])
+  func aStringWithHalfOfACharacterIsToldInTypeScriptsWordsWhereverItStands(content: String) {
+    #expect(places(whereAStringOf: Array(content.utf8), isNotRefusedAs: halfOfACharacter) == [])
+  }
+
+  /// As TypeScript says it, which parses a text before it looks at its strings.
+  @Test(arguments: [
+    #"{"x":"\uD83D""#, #"["\uD83Dx\q"]"#, #"["\uD83D","\q"]"#, #"["\uD83D",01]"#, #"nope "\uD83D""#,
+    #"["\uD83D\u12"]"#,
+  ])
+  func aTextWithHalfOfACharacterThatIsNoJSONForSomethingElseIsToldAsNone(json: String) {
+    #expect(refusal(AnyJSON.self, of: json) == notJSON)
+  }
+
+  @Test func eachEscapeThatJSONHasIsRead() throws {
+    let text = #"\"\\\/\b\f\n\r\t\u0041\u00e9\u00E9\u0000\uFFFF\uD83D\uDE00\ud83d\ude00\\u12\\q é😀"#
+    let read = "\"\\/\u{8}\u{C}\n\r\tA\u{E9}\u{E9}\u{0}\u{FFFF}😀😀\\u12\\q é😀\u{7F}"
+    let json = Data("{\"id\":\"\(text)\u{7F}\",\"\(text)\":[\"\(text)\"]}".utf8)
+    #expect(try OneRPCWire.read(Named.self, from: json, nameOfTheWhole: "the body").id == read)
+    #expect(refusal(AnyJSON.self, of: json) == nil)
+  }
+
+  @Test(arguments: [
+    "01", "-01", "00", "-", "--1", "1-1", "1.", "-1.", "1.e5", "1e", "1e+", "1E-", "1.5.5", "1e5.5",
+    "1e5e5", "0x1",
+  ])
+  func aNumberThatJSONSpellsOtherwiseIsNotJSON(number: String) {
+    #expect(refusal(Field<Int>.self, of: #"{"x":\#(number)}"#) == notJSON)
+    #expect(refusal(Named.self, of: #"{"id":"n1","x":[\#(number),1]}"#) == notJSON)
+    #expect(refusal(AnyJSON.self, of: number) == notJSON)
+  }
+
+  @Test(arguments: ["0", "-0", "10", "-1.05", "0.0e0", "1E+5", "1e-05", "120e2"])
+  func aNumberAsJSONSpellsItIsRead(number: String) {
+    #expect(refusal(Field<Double>.self, of: #"{"x":\#(number),"y":[\#(number)]}"#) == nil)
+    #expect(refusal(AnyJSON.self, of: number) == nil)
+  }
+
+  @Test func aNumberThatItsFieldCannotHoldIsToldAsOneAndNotAsNoJSON() {
+    for number in ["3.5", "99999999999999999999", "1e400"] {
+      let json = #"{"x":\#(number)}"#
+      #expect(refusal(Field<Int>.self, of: json) == numberNotHeld, "\(number)")
+      #expect(refusal(AnyJSON.self, of: json) == nil, "\(number)")
+    }
+    #expect(refusal(Field<Int8>.self, of: #"{"x":300}"#) == numberNotHeld)
+    #expect(refusal(Field<Double>.self, of: #"{"x":1e400}"#) == numberNotHeld)
+    #expect(refusal(Field<[Int]>.self, of: #"{"x":[1,99999999999999999999,3.5]}"#) == numberNotHeld)
+    #expect(numberNotHeld.description == "the body: a number its field cannot hold")
+  }
+
+  @Test func whatIsNoJSONIsToldSoBesideANumberThatItsFieldCannotHoldToo() {
+    for json in [#"{"x":3.5"#, #"{"x":3.5,"y":"\q"}"#, #"{"x":3.5,"y":01}"#, #"{"x":3.5,"y":tru}"#]
+    {
+      #expect(refusal(Field<Int>.self, of: json) == notJSON, "\(json)")
+    }
+  }
+
+  @Test(arguments: [
+    "{", "[", "}", "[}", "{]", #"{"x""#, #"{"x":"#, #"{"x":1"#, #"{"x":"a"#, #"{"x":"a\"}"#,
+    #""\uABC\""#, "tru", "nul", "NaN", "a", "'a'", "{x:1}", "{1:1}", "[1 1]", "[1,,1]", "[,1]",
+    #"{"x":1 "y":1}"#, "{} {}", "1 1", " ", "/**/1", "[1\u{B}]", "[1\u{A0}]", "+1", ".5",
+  ])
+  func aTextThatIsNoJSONIsToldSoWhateverIsAskedOfIt(json: String) {
+    #expect(refusal(AnyJSON.self, of: json) == notJSON)
+    #expect(refusal(Field<Int>.self, of: json) == notJSON)
+  }
+
+  /// README.md says it: the decoder takes this for every type, and so does read.
+  @Test func aCommaAfterTheLastFieldOrItemAndAByteOrderMarkBeforeTheJSONAreTaken() {
+    #expect(refusal(AnyJSON.self, of: "\u{FEFF}[1]") == nil)
+    #expect(refusal(Field<[Int]>.self, of: #"{"x":[1,2,],}"#) == nil)
+    #expect(refusal(AnyJSON.self, of: #"{"x":[1,2,],}"#) == nil)
+    #expect(refusal(AnyJSON.self, of: "[1,,]") == notJSON)
+  }
+
+  /// An error of a type's own for the whole is none of the decoder's, though the JSON has a number in it.
+  @Test func aValueThatATypeOfTheProjectsRefusesAsTheWholeIsToldAsNoNumberAndNoFaultOfTheJSON() {
+    enum Word: String, Decodable { case a }
+    let valueNotHeld = misfit("a value the field cannot hold")
+    #expect(refusal(Word.self, of: #""b""#) == valueNotHeld)
+    let error = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "no code"))
+    #expect(refusal(of: #"{"x":3.5}"#, whoseTypeThrows: error) == valueNotHeld)
+    #expect(refusal(of: "{", whoseTypeThrows: error) == notJSON)
+  }
+
+  /// Of each text made of these pieces: read with a type that asks for nothing takes it where the decoder reads each key and
+  /// each value of it, and there alone. A fault that the look before the decoder passes over, and a text that it refuses
+  /// and the decoder reads, fail here.
+  @Test(arguments: [
+    (
+      #"{"x":""#, #""}"#,
+      ["\\", "u", #"\uD83D"#, #"\uDE00"#, "0041", "n", "q", "\"", "\u{1}", "é"], 4
+    ),
+    ("[", "]", ["0", "1", ".", "-", "+", "e", ","], 5),
+    ("", "", ["{", "}", "[", "]", ",", ":", #""a""#, "1", "-", "true", " "], 4),
+  ])
+  func aTypeThatAsksForNothingIsGivenWhereTheDecoderReadsEachValueAndThereAlone(
+    before: String, after: String, pieces: [String], most: Int
+  ) {
+    var texts = [""]
+    var taken = 0
+    var refused = 0
+    var differing: [String] = []
+    for length in 0...most {
+      for text in texts {
+        let json = Data((before + text + after).utf8)
+        // no bytes at all are told as another fault
+        if json.isEmpty { continue }
+        let isRead = (try? JSONDecoder().decode(Whole.self, from: json)) != nil
+        if (refusal(AnyJSON.self, of: json) == nil) != isRead { differing.append(text) }
+        if isRead { taken += 1 } else { refused += 1 }
+      }
+      if length < most { texts = texts.flatMap { text in pieces.map { text + $0 } } }
+    }
+    #expect(taken > 50)
+    #expect(refused > 1000)
+    #expect(differing.isEmpty, "\(differing.count) texts, the first \(differing.prefix(5))")
+  }
+
+  /// A megabyte of each, in less than a tenth of the bound: what is looked at once for each byte before it takes hours.
+  @Test func aMegabyteOfStringsOrOfNumbersIsLookedAtInATimeThatGrowsWithItsSizeAlone() throws {
+    func many(_ piece: String) -> String {
+      String(repeating: piece, count: (1 << 20) / piece.utf8.count)
+    }
+    for (name, json, why) in [
+      ("escapes", #"["\#(many(#"\n"#))"]"#, nil),
+      ("characters in two halves", #"["\#(many(#"\uD83D\uDE00"#))"]"#, nil),
+      ("half of a character last", #"["\#(many(#"\uD83D\uDE00"#))\uD83D"]"#, halfOfACharacter),
+      ("a wrong escape last", #"["\#(many("a"))\q"]"#, notJSON),
+      ("a string with no end", #"["\#(many(#"\""#))"#, notJSON),
+      ("strings of an escape", #"[\#(many(#""\n","#))1]"#, nil),
+      ("letters that are not ASCII", #"["\#(many("é"))"]"#, nil),
+      ("strings that are not ASCII", #"[\#(many(#""é","#))1]"#, nil),
+      ("digits", "[\(many("1"))]", nil),
+      ("digits and a point last", "[\(many("1")).]", notJSON),
+      ("numbers", "[\(many("-1.5e1,"))1]", nil),
+      ("quotes", many("\""), notJSON),
+      ("points", "1\(many("."))", notJSON),
+    ] as [(String, String, OneRPCMisfit?)] {
+      let time = try processorTime {
+        #expect(refusal(AnyJSON.self, of: json) == why, "\(name)")
+      }
+      #expect(time < .seconds(10), "\(name)")
+    }
+  }
+}
