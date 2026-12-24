@@ -278,6 +278,10 @@ test("aValueThatIsNotWrittenIsToldWithTheKindFound", () => {
     assert.throws(() => Reflect.apply(OneRPCJson.Shelf.write, undefined, [untyped, "the value"]), {
       message: `weight: expected a number JSON can hold, found ${found}`,
     });
+    const inAList: Record<string, unknown> = { ...shelf, heights: [1, value] };
+    assert.throws(() => Reflect.apply(OneRPCJson.Shelf.write, undefined, [inAList, "the value"]), {
+      message: `heights[1]: expected a number JSON can hold, found ${found}`,
+    });
     assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [{ ...note, words: value }, "the value"]), {
       message: `words: expected ${whole}, found ${found}`,
     });
@@ -304,7 +308,6 @@ test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
     [["912345678"], "an array"],
     [{ 912345678: 1 }, "an object"],
   ];
-  const time = "a time as the milliseconds since 1970, in the years -9999 to 9999";
   const origin = { app: "ios", others: [], reason: { word: "val" } };
   const fields: readonly (readonly [wanted: string, place: string, given: (value: unknown) => object])[] = [
     ["a string", "body", (value) => ({ body: value })],
@@ -314,7 +317,7 @@ test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
     ["a string", "origin.others[0]", (value) => ({ origin: { ...origin, others: [value] } })],
     ["true or false", "pinned", (value) => ({ pinned: value })],
     ["true or false", "flags[0]", (value) => ({ flags: [value] })],
-    [time, "due", (value) => ({ due: value })],
+    ["a Date", "due", (value) => ({ due: value })],
     ["an array", "tags", (value) => ({ tags: value })],
     ["an array", "origin.others", (value) => ({ origin: { ...origin, others: value } })],
     ["an object", "origin", (value) => ({ origin: value })],
@@ -333,9 +336,7 @@ test("aValueOfAnotherKindThanGoesThereIsNotWrittenAndNotSent", async () => {
         continue;
       }
       const untyped = { ...note, ...given(value) };
-      // milliseconds are a number, and what goes there is a Date
-      const told = wanted === time && typeof value === "number" ? "a Date" : wanted;
-      const why = `${place}: expected ${told}, found ${found}`;
+      const why = `${place}: expected ${wanted}, found ${found}`;
       assert.throws(() => Reflect.apply(OneRPCJson.Note.write, undefined, [untyped, "the value"]), { message: why });
       const error = await thrown(OneRPCUnwritableInput, put(untyped));
       assert.equal(error.why, `note.${why}`);

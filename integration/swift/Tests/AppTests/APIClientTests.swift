@@ -698,6 +698,53 @@ struct APIClientTests {
     #expect(await transport.sent.requests == [])
   }
 
+  /// Kotlin says each in the same words: the same rows stand in its test
+  /// anInputJsonCannotHoldIsThrownWithItsPlaceAndNothingIsSent, in ApiClientTest.kt. The place is the same too, but of a
+  /// number in a `[Double]`: Foundation's encoder names the list alone, heights, and Kotlin the item, heights[1]. The
+  /// times are made of seconds, as Date.distantPast and Date.distantFuture are inside the years, where Kotlin's
+  /// DISTANT_PAST and DISTANT_FUTURE are outside.
+  @Test func eachFaultOfAnInputIsToldWithItsPlaceAndTheFirstWrittenIsToldFirst() async {
+    let noNumber = "expected a number JSON can hold, found NaN or an infinity"
+    let good = note(id: "")
+    let endless = note(id: "", due: Date(timeIntervalSince1970: 1e14))
+    func holding(_ change: (inout API.Shelf) -> Void) -> API.PutDraft.Input {
+      var held = shelf(name: "")
+      held.notes = [good]
+      held.heights = [1]
+      change(&held)
+      return API.PutDraft.Input(
+        note: good, weight: 1, attachment: .shelves(API.Clipping(shelves: [held])))
+    }
+    let held = "attachment.shelves.shelves[0]"
+    let inputs: [(API.PutDraft.Input, place: String, problem: String)] = [
+      (API.PutDraft.Input(note: good, weight: .nan), "weight", noNumber),
+      (API.PutDraft.Input(note: endless, weight: 1), "note.due", timeOutsideTheYears),
+      // the first is told, in the order that they are written
+      (API.PutDraft.Input(note: endless, weight: .nan), "note.due", timeOutsideTheYears),
+      (holding { $0.heights = [1, .infinity] }, "\(held).heights", noNumber),
+      (holding { $0.rating = -.nan }, "\(held).rating", noNumber),
+      (
+        holding { $0.rows = [[], [good, endless]] }, "\(held).rows[1][1].due", timeOutsideTheYears
+      ),
+      // each list and object before it is closed
+      (
+        holding { $0.opened = Date(timeIntervalSince1970: -1e14) }, "\(held).opened",
+        timeOutsideTheYears
+      ),
+    ]
+    let transport = Transport(status: 200, body: "{}")
+    for (input, place, problem) in inputs {
+      await #expect(
+        throws: OneRPCCallError<Offline>.unwritableInput(
+          method: "PutDraft",
+          why: OneRPCMisfit(place: place, problem: problem, nameOfTheWhole: "the body"))
+      ) {
+        try await transport.putDraft(input)
+      }
+    }
+    #expect(await transport.sent.requests == [])
+  }
+
   @Test(arguments: timesOutsideTheYears)
   func anInputWithATimeOutsideTheYearsIsThrownWithItsFieldAndNothingIsSent(seconds: Double) async {
     let transport = Transport(status: 200, body: "{}")

@@ -281,10 +281,10 @@ below zero. JavaScript's `Date.getTime()` gives it and `new Date(ms)` takes it. 
 read as no time; a body that lacks a `Date` is not read. Every Kotlin file starts with
 `@file:OptIn(kotlin.time.ExperimentalTime::class)`, so the app needs no opt-in of its own.
 
-- A text is refused, of digits too, and so is a fraction of a millisecond. The refusal says what goes there, in each
-  language: `note.due: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string`. The
-  seconds since 1970 are such a number too and are read, as a day of January 1970: a body written by hand takes
-  milliseconds.
+- A text in a body is refused, of digits too, and so is a fraction of a millisecond. The refusal says what goes there,
+  in each language: `note.due: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a
+  string`. The seconds since 1970 are such a number too and are read, as a day of January 1970: a body written by hand
+  takes milliseconds.
 - A time is in the years -9999 to 9999 in UTC, the year 0 being 1 BC: both refuse to read or write one outside them,
   so a server that counts it in microseconds, or takes its `Date` back to an `Int64`, has room for each it is given.
   Swift's `Date.distantPast` and `Date.distantFuture` are inside, and Kotlin's `DISTANT_PAST` and `DISTANT_FUTURE`
@@ -816,11 +816,13 @@ value the field cannot hold`, as:
   is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, so the place is
   wrong, as above, and the kind is that of what stands at the wrong place
 
-Kotlin's types are for `OneRPCJson` alone. Another `Json` is not refused, and what it writes and reads is by its own
-settings, which may not be the wire's. In any other format of kotlinx.serialization (a binary one, a `Bundle`) a
-number, a boolean, a time and an enum of structs of the schema are refused, at the write as at the read, with a
-`SerializationException` that names the format's class: `a type of OneRPC's is written and read as JSON alone, and … is
-of another format: use OneRPCJson`. A store of another format is given the text that `OneRPCJson.encodeToString` writes.
+Kotlin's types are for `OneRPCJson` alone. Another `Json` is not refused. A number, a boolean and a time of the schema
+are written, read and refused by it as by `OneRPCJson`, NaN too where `allowSpecialFloatingPointValues` is set; the rest
+is by its own settings, which may not be the wire's. In any other format of kotlinx.serialization (a binary one, a
+`Bundle`) a number, a boolean, a time and an enum of structs of the schema are refused, at the write as at the read,
+with a `SerializationException` that names the format's class: `a type of OneRPC's is written and read as JSON alone,
+and … is of another format: use OneRPCJson`. A store of another format is given the text that
+`OneRPCJson.encodeToString` writes.
 
 The Swift file also declares `OneRPCWire`, which the server's file uses too: `json(of:)`, which gives a value's JSON and
 throws an `EncodingError` for one whose JSON `whyCostly(json:)` refuses, what makes a `OneRPCMisfit` of an error of
@@ -1097,7 +1099,7 @@ third and the second: `the body: expected an object, found an array`.
   and more than 100 characters`, and of a known value, at its place, `provider: more than 30 combining marks in a row`.
 - `nameOfTheWhole` is what the place is a field of: `the body` in a misfit of a call or of `oneRPCAnswer`, and what the
   caller of `whyCostly`, `whyUnread`, `whyUnwritten` or Kotlin's `oneRPCWhyUnread` gave for a header's value, a document
-  or what the app stored. It is never a field's name.
+  or what the app stored. It says nothing of where in the whole the fault is, which `place` alone says.
 
 Foundation's decoder gives no place in `the body: not JSON, or a number its field cannot hold`, which is also a fraction
 for an `Int` and a number past `Int64`. The texts are the same on Linux and the Mac.
@@ -1111,11 +1113,13 @@ a value of another kind as `a value the field cannot hold` if its key, or one ab
 where a number, a boolean or a time of the schema goes is told as of a key written once. In TypeScript a whole number is
 `a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`. A string with half of a character is
 told with its place, `name: a string with half of a character`, where Swift says `the body: not JSON, or a number its
-field cannot hold`. Of a value to write that is of another kind than goes there TypeScript says what it says of one it
-reads, but `a number JSON can hold` where a `Double` goes, and `found no value` for `undefined` and `found a bigint` or
-the like, by the value's `typeof`; for a number where a time goes it says `expected a Date, found a number`, and `an
-item never set` for a hole in an array. An enum of structs whose `kind` is none of its cases is `expected an object with
-one of the kinds (google, apple), found none of them`. TypeScript's `why` is one text of both parts.
+field cannot hold`. Of a number to write that JSON cannot hold, in a `[Double]`, Kotlin and TypeScript give the place of
+the item, `heights[1]`, and Swift that of the list, `heights`, as Foundation's encoder does. Of a value to write that is
+of another kind than goes there TypeScript says what it says of one it reads, but `a number JSON can hold` where a
+`Double` goes and `a Date` where a time goes, `due: expected a Date, found a number`. It says `found no value` for
+`undefined`, `found a bigint` or the like by the value's `typeof`, and `an item never set` for a hole in an array. An
+enum of structs whose `kind` is none of its cases is `expected an object with one of the kinds (google, apple), found
+none of them`. TypeScript's `why` is one text of both parts.
 
 ## The generated files
 

@@ -310,9 +310,9 @@ public data class OneRPCMisfit(
 public sealed class OneRPCCallException(message: String) : Exception(message)
 
 /**
- * The input is one JSON cannot hold (a Double that is no number, a time outside the years -9999 to
- * 9999) or one nested deeper than is read; nothing was sent. [why] says which, and the field where
- *       one is known. The message quotes nothing of the input, which may hold a token.
+ * The input holds a Double that is no number or a time outside the years -9999 to 9999, which JSON
+ * cannot hold, or it is nested deeper than is read; nothing was sent. [why] says which, and the
+ * field where one is known. The message quotes nothing of the input, which may hold a token.
  */
 public class OneRPCUnwritableInput(public val method: String, public val why: OneRPCMisfit) :
     OneRPCCallException("$method's input is not written as JSON: $why")

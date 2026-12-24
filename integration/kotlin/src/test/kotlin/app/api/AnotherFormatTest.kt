@@ -7,6 +7,7 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.AbstractDecoder
 import kotlinx.serialization.encoding.AbstractEncoder
 import kotlinx.serialization.encoding.CompositeDecoder
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.modules.EmptySerializersModule
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
@@ -100,6 +101,69 @@ class AnotherFormatTest {
     @Test
     fun anEnumOfStructsIsRefusedAtTheWriteAndAtTheReadOfAnotherFormat() {
         isRefused(Inheritance.valueOf(Extra), serializer<Inheritance>(), emptyList())
+    }
+
+    /** README.md says each of these. */
+    @Test
+    fun aJsonOfTheAppsOwnWritesReadsAndRefusesANumberABooleanAndATimeAsOneRPCJsonDoes() {
+        val own = Json {
+            allowSpecialFloatingPointValues = true
+            prettyPrint = true
+        }
+        val album =
+            Album(
+                title = "a",
+                rating = 0.5,
+                isReissue = true,
+                released = kotlin.time.Instant.fromEpochMilliseconds(5),
+            )
+        val texts =
+            mapOf(
+                OneRPCJson to """{"title":"a","rating":0.5,"isReissue":true,"released":5}""",
+                own to
+                    """
+                    {
+                        "title": "a",
+                        "rating": 0.5,
+                        "isReissue": true,
+                        "released": 5
+                    }
+                    """
+                        .trimIndent(),
+            )
+        for ((json, text) in texts) {
+            assertEquals(text, json.encodeToString(serializer<Album>(), album))
+            assertEquals(album, json.decodeFromString(serializer<Album>(), text))
+            val notWritten =
+                assertThrows(text, SerializationException::class.java) {
+                    json.encodeToString(serializer<Album>(), album.copy(rating = Double.NaN))
+                }
+            val noNumber = "expected a number JSON can hold, found NaN or an infinity"
+            assertEquals(noNumber, notWritten.message)
+            val endless = album.copy(released = kotlin.time.Instant.DISTANT_FUTURE)
+            val timeNotWritten =
+                assertThrows(text, SerializationException::class.java) {
+                    json.encodeToString(serializer<Album>(), endless)
+                }
+            assertEquals("a time outside the years -9999 to 9999", timeNotWritten.message)
+            val time = "a time as the milliseconds since 1970, in the years -9999 to 9999"
+            val refused =
+                mapOf(
+                    text.replace("0.5", "NaN") to
+                        "expected a number a Double holds, found something that is no JSON at path: $.rating",
+                    text.replace("true", "\"true\"") to
+                        "expected true or false, found a string at path: $.isReissue",
+                    text.replace("5(?=\\s*})".toRegex(), "\"5\"") to
+                        "expected $time, found a string at path: $.released",
+                )
+            for ((body, message) in refused) {
+                val notRead =
+                    assertThrows(body, SerializationException::class.java) {
+                        json.decodeFromString(serializer<Album>(), body)
+                    }
+                assertEquals(message, notRead.message)
+            }
+        }
     }
 
     /** A type that holds strings alone is written and read by the library's own serializers. */

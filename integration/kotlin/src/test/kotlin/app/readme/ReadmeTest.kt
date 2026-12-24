@@ -114,5 +114,11 @@ class ReadmeTest {
             "notes[0].due: expected a time as the milliseconds since 1970, in the years -9999 to 9999, found a string",
             "${oneRPCWhyUnread(thrown, bad, serializer<StoredNotes>(), "the stored notes")}",
         )
+        val endless = StoredNotes(listOf(StoredNote(1, "a", Instant.DISTANT_FUTURE)))
+        val notWritten =
+            assertThrows(IllegalArgumentException::class.java) {
+                OneRPCJson.encodeToString(serializer<StoredNotes>(), endless)
+            }
+        assertEquals("a time outside the years -9999 to 9999", notWritten.message)
     }
 }

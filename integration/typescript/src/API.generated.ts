@@ -283,9 +283,6 @@ function expectedToWrite(what: string, value: unknown): OneRPCWireError {
 
 const wholeNumber = "a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds";
 
-/** What a refusal says goes where a time does. */
-const kindOfTime = "a time as the milliseconds since 1970, in the years -9999 to 9999";
-
 /** The milliseconds since 1970 of the years -9999 to 9999 in UTC, which a time is in, as in Swift. */
 function isTime(milliseconds: number): boolean {
   return milliseconds >= -377_705_116_800_000 && milliseconds <= 253_402_300_799_999;
@@ -342,7 +339,7 @@ const read = {
     if (typeof json === "number" && Number.isInteger(json) && isTime(json)) {
       return new Date(json);
     }
-    throw expectedNumber(kindOfTime, json);
+    throw expectedNumber("a time as the milliseconds since 1970, in the years -9999 to 9999", json);
   },
   fields: (json: unknown): OneRPCFields => {
     if (isFields(json)) {
@@ -421,8 +418,8 @@ const write = {
   time: (value: Date): string => {
     const milliseconds = millisecondsOf(value);
     if (milliseconds === undefined) {
-      // milliseconds are a number, so a number is told that a Date goes there
-      throw expected(typeof value === "number" ? "a Date" : kindOfTime, value);
+      // not in the words of read.time: whoever gave the milliseconds that they ask for would be refused again
+      throw expected("a Date", value);
     }
     if (isTime(milliseconds)) {
       return String(milliseconds);

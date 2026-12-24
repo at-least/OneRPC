@@ -139,6 +139,39 @@ class WhatArrivesTest {
         assertEquals(1, transport.sent.size)
     }
 
+    /** The place is looked for once the write has failed, on what stack the caller has left. */
+    @Test
+    fun ofAValueAtTheBoundOfDepthThePlaceAtItsBottomIsToldOnTheSmallestStack() {
+        val note = listShelves(output(shelfJson(noteJson()))).shelves[0].notes[0]
+        val endless = note.copy(due = kotlin.time.Instant.DISTANT_FUTURE)
+        val transport = Answering("""{"shelf":${shelfJson()}}""", 200)
+        val bottom =
+            "attachment" + ".shelves.shelves[0].attachment".repeat(14) + ".shelves.shelves[0]"
+        // the lists of a note in the innermost shelf are the deepest that are written
+        val atTheBound = shelf().copy(notes = listOf(note))
+        val whys =
+            mapOf(
+                atTheBound.copy(heights = listOf(Double.NaN)) to
+                    misfit(
+                        "$bottom.heights[0]",
+                        "expected a number JSON can hold, found NaN or an infinity",
+                    ),
+                atTheBound.copy(notes = listOf(endless)) to
+                    misfit("$bottom.notes[0].due", "a time outside the years -9999 to 9999"),
+            )
+        fun put(innermost: Shelf) = onTheSmallestStack {
+            val attachment = Attachment.shelves(Clipping(listOf(shelves(14, innermost))))
+            result { transport.putDraft(PutDraft.Input(note, 0.0, attachment)) }
+        }
+        put(atTheBound)
+        assertEquals(1, transport.sent.size)
+        for ((innermost, why) in whys) {
+            val thrown = assertThrows(OneRPCUnwritableInput::class.java) { put(innermost) }
+            assertEquals(why, thrown.why)
+        }
+        assertEquals(1, transport.sent.size)
+    }
+
     /** What stands beside another is no deeper, and a bracket in a string opens nothing. */
     @Test
     fun onlyWhatIsOpenAtOnceCountsAsDepth() {

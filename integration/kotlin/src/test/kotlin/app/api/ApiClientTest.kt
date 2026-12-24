@@ -1071,7 +1071,12 @@ class ApiClientTest {
         }
     }
 
-    /** Swift says each in the same words, at the same place. */
+    /**
+     * Swift says each in the same words: the same rows stand in its test
+     * eachFaultOfAnInputIsToldWithItsPlaceAndTheFirstWrittenIsToldFirst, in APIClientTests.swift.
+     * The place is the same too, but of a number in a `[Double]`: Foundation's encoder names the
+     * list alone, heights, and Kotlin the item, heights[1].
+     */
     @Test
     fun anInputJsonCannotHoldIsThrownWithItsPlaceAndNothingIsSent() {
         val noNumber = "expected a number JSON can hold, found NaN or an infinity"
