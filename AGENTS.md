@@ -24,13 +24,11 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
     of one-letter names, whose lines fit the layout's width. A generated file takes its own package and, for a library,
     `internal` in place of each top-level `public`.
   - TypeScript: `integration/typescript/src/Runtime.ts`, with the same schema's part below the same line.
-- `integration/swift/Schema/v1/Wire.swift`: the schema the wire format is tested on. Its fields hold every shape
-  `generate` takes, and a test fails when it takes a shape no such field holds.
+- `integration/swift/Schema/v1/Wire.swift`: the schema the wire format is tested on. A new shape of a field, or a new kind
+  of method, that `generate` takes is written there first.
 - `integration/`: what the module writes from that schema, a sample of every type in `wire.json`, and each app's wire
-  tests, all generated; the client tests and the server tests beside them are written by hand. Each number's and each
-  time's sample is one a narrower reader changes (an odd `Int` or `Int64` above 2^53, a `Double` a third past an
-  integer, a time off the whole second). TypeScript's wire tests hold samples of their own, whose whole numbers are as
-  odd just below 2^53.
+  tests, all generated; the client tests and the server tests beside them are written by hand. The samples are made in
+  `Tests/OneRPCTests/WireFixture.swift`, and TypeScript's own in `TypeScriptWireTest.swift` beside it.
 - `Sources/ReadmeBlocks/` in `integration/swift`, `app/readme/` among `integration/kotlin`'s tests and `src/readme/` in
   `integration/typescript`: README.md's blocks, compiled with the API of README.md's own schema, which is generated beside
   them (Swift's in `Sources/Readme/` and `Sources/ReadmeServer/`). The block of a program that generates two versions
@@ -38,7 +36,7 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
 - `integration/reduced`: two APIs that lack a kind of method, the versions `v1` and `v2` of its `Schema/`. Its
   `TwoVersions`, written by hand, answers both side by side, as a server of two versions does.
 - `integration/refused`: what a compiler has to refuse of the files in `integration/swift`, a target for each kind of
-  mistake. No target of it builds, and the gate holds each to the errors it fails with.
+  mistake.
 - `one-gate.json`: the gate, which [OneGate](https://github.com/at-least/one-gate)'s program `one-gate` runs, with the
   system that runs each step and the files it reads. `one-gate.Dockerfile` is what a whole run on Linux runs in.
 - `checks/`: what the gate runs of this repository's own that `one-gate.json` cannot say, a package of its own, so that a
@@ -55,10 +53,14 @@ what is new about its case is put to the owner.
   `whyUnread` tells as `expected an array`.
 - A schema declares shapes and no rules of values, which are the server's and change more often than a released API may.
   Refused for that: formats (a UUID, a calendar date, a phone number, base64, an integer of 32 bits).
-- Swift's `why` gives a fraction in an integer field no place, as Foundation's decoder gives none, and no second read of
-  the body looks for one.
-- The limit of a request's body and its timeout are the HTTP server's, and `oneRPCAnswer` has neither. OneRPC gives no
-  client for tests that is both transports.
+- Swift's `why` gives a fraction in an integer field no place. Foundation's decoder refuses one with an error of no path
+  and no type. The second read of a body, `ValueFound`, finds the kind of the value at the path that an error gives, so
+  here it has nowhere to look: a body may hold other fractions that are right, as a `Double`'s, and which number stands
+  where an integer goes is said by the body's type alone, which `whyUnread` is not given.
+- The limit of a request's body and its timeout are the HTTP server's, and `oneRPCAnswer` has neither.
+- OneRPC gives no client for tests that is both transports. Both are protocols of one same `send`, so a project's test has
+  one type that takes both on, as `Transport` in `integration/swift/Tests/AppTests/APIClientTests.swift`: a type of
+  OneRPC's would be one more way to make a call.
 - `Int` and `Int64` have 64 bits and are not narrowed for JavaScript, as that would take from Swift and Kotlin what only
   TypeScript lacks. `Int64` as a `bigint` could come later with no change of the wire.
 - Where a name of OneRPC's may meet a schema's, OneRPC's is changed, as a rule that forbids a name makes every project
