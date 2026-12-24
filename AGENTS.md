@@ -103,6 +103,8 @@ mini, by its `one-gate test-main`.
 
 - A version is tagged as soon as `one-gate passed` names both systems for main's commit. Nobody is asked first; the owner
   is told afterwards, with what each project changes.
+- Before a new minor version is tagged, README.md's manifest names it: `.upToNextMinor(from:)` of the one before never
+  takes it.
 - Each text a message gives as old or new is printed at both versions before the tag, and never taken from the code
   alone: a pushed tag is not reworded.
 - The message of a version's tag says whether the wire changed, what is sent or read: "The wire is as in 0.21.1", or
