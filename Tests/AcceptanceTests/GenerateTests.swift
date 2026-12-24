@@ -28,6 +28,9 @@ private func reaching(_ held: [String]) -> [String: String] {
   return ["ZZReach.swift": "enum Reach: SignedOut { struct Input { \(fields) }; struct Output {} }"]
 }
 
+private let keysWritten =
+  "each case written case name, or case name = \"json_name\" where its JSON name now is another: the string its stringValue gives, which of a case with a number is the case's name"
+
 private let noFieldYet = ", with a field that is always there, var id: String,"
 private let emptyTypes = "{ struct Input {}; struct Output {} }"
 private let heldTypes = "{ struct Input { var id: String }; struct Output { var id: String } }"
@@ -670,7 +673,6 @@ struct GenerateTests {
 
   @Test(arguments: [
     ("enum Kind: String, Codable { case a, b }", "enum Kind: String, Codable"),
-    ("enum Kind: Int { case a, b }", "enum Kind: Int"),
     ("enum Kind { case a }", "enum Kind"),
     ("enum Kind: Codable {}", "enum Kind: Codable"),
   ])
@@ -682,7 +684,7 @@ struct GenerateTests {
   }
 
   private static func wrongEnum(_ name: String) -> String {
-    "an enum is a method, enum \(name): SignedIn (or : SignedOut, or : Get), a field's known values, enum \(name): String { case a, b }, : String alone, or an enum of structs, enum \(name) { case a(Struct), b(Other) }, which inherits nothing"
+    "an enum is a method, enum \(name): SignedIn (or : SignedOut, or : Get), a field's known values, enum \(name): String { case a, b }, : String alone, or an enum of structs, enum \(name) { case a(Struct), b(Other) }, which inherits nothing; a raw value that is a number becomes a string on the wire, and a field that is to stay a number is an Int or a Double"
   }
 
   private static let topRule =
@@ -750,7 +752,7 @@ struct GenerateTests {
       "struct A { var a: String }\nextension A { enum CodingKeys: String, CodingKey { case a } }"
     #expect(
       kotlin(held: ["A"], ["A.swift": source])
-        == "OneRPC: \(fixtureFolder)A.swift:2: the extension of A is at the schema's top level, where nothing reads it; \(Self.topRule); take it out, and declare a CodingKeys enum inside its struct, each case with the raw value it has now"
+        == "OneRPC: \(fixtureFolder)A.swift:2: the extension of A is at the schema's top level, where nothing reads it; \(Self.topRule); take it out, and write enum CodingKeys: String, CodingKey inside A, in place of any there, \(keysWritten)"
     )
   }
 
@@ -935,7 +937,7 @@ struct GenerateTests {
     "a schema struct holds fields (var name: Type) and a CodingKeys enum, nothing else"
 
   private static let keysRule =
-    "a CodingKeys enum holds cases alone, each written case name, or case name = \"json_name\" where its JSON name is another"
+    "a CodingKeys enum holds cases alone, \(keysWritten)"
 
   private static let typeRule =
     "a field's type is String, Bool, Int, Int64, Double, Date, T?, [T], a schema struct, an enum of known values, enum Name: String { case a, b }, or an enum of structs, enum Name { case a(Struct), b(Other) }"
@@ -1051,7 +1053,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var count }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.count has no type written after its own name; write it (var count: Int)"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.count has no type written after its own name; write it (var count: Type)"
     ),
     (
       "struct A { @Clamped var count: Int }",
@@ -1071,7 +1073,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var a: String }\nextension A { init(from decoder: Decoder) throws { a = \"\" } }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:2: the extension of A is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct, each case with the raw value it has now"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:2: the extension of A is at the schema's top level, where nothing reads it; \(topRule); take it out"
     ),
     (
       "struct A { var a: String\n func encode(to encoder: Encoder) throws {} }",
@@ -1079,11 +1081,11 @@ struct GenerateTests {
     ),
     (
       "struct A { var a: String; typealias CodingKeys = Keys }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct, each case with the raw value it has now"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct, \(keysWritten)"
     ),
     (
       "struct A { var a: String; enum CodingKeys: Int, CodingKey { case a = 1 } }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, each case written case name or case name = \"json_name\""
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, \(keysWritten)"
     ),
     (
       "import Foundation\nstruct A { var at: Foundation.Date }",
@@ -1107,7 +1109,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var a: String; var b: String; enum CodingKeys: String, CodingKey { case a } }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.b has no case in A's CodingKeys, so it is not on the wire; give it a case, or take it out of the schema struct"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.b has no case in A's CodingKeys, so it is not on the wire; give it a case, case b, or case b = \"json_name\" where its JSON name is another, or take it out of the schema struct"
     ),
     (
       "struct A { var a: String; enum CodingKeys: String, CodingKey { case a; case b } }",
@@ -1199,7 +1201,7 @@ struct GenerateTests {
     ),
     (
       "struct A {\n  var a: String\n  var b\n}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:3: A.b has no type written after its own name; write it (var b: Int)"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:3: A.b has no type written after its own name; write it (var b: Type)"
     ),
     (
       "struct A {\n  var a: String\n  var b: String\n  enum CodingKeys: String, CodingKey {\n    case a = \"x\"\n    case b = \"x\"\n  }\n}",
@@ -1223,7 +1225,7 @@ struct GenerateTests {
     ),
     (
       "struct A { var kind: Kind }\nstruct Kind {}\nextension A {}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:3: the extension of A is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct, each case with the raw value it has now"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:3: the extension of A is at the schema's top level, where nothing reads it; \(topRule); take it out"
     ),
     (
       "struct A { var kind: Kind }\n\nstruct Kind {}\nstruct Kind {}",
@@ -1270,7 +1272,7 @@ struct GenerateTests {
     #expect(
       kotlin(held: ["A"], ["A.swift": source]) == """
         OneRPC: \(fixtureFolder)A.swift:1: A.a has the attribute @X; a field is written var a: Type alone
-        OneRPC: \(fixtureFolder)A.swift:1: A.b has no type written after its own name; write it (var b: Int)
+        OneRPC: \(fixtureFolder)A.swift:1: A.b has no type written after its own name; write it (var b: Type)
         OneRPC: \(fixtureFolder)A.swift:1: A.c has type [Date]??, an optional of an optional, which JSON cannot tell from an optional; write [Date]?
         OneRPC: \(fixtureFolder)A.swift:1: A.c's JSON name "$" holds a quote, a dollar sign or a tab, and no schema can keep it; write another, and the key on the wire changes with it
         OneRPC: \(fixtureFolder)A.swift:1: A.d has type [Date??], an optional of an optional, which JSON cannot tell from an optional; write [Date?]
@@ -1485,11 +1487,15 @@ struct GenerateTests {
     ),
     (
       "enum Put: SignedIn \(emptyTypes)\nextension Put.Input { enum CodingKeys: String, CodingKey { case a } }",
-      "OneRPC: \(fixtureFolder)A.swift:2: the extension of Put.Input is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct, each case with the raw value it has now"
+      "OneRPC: \(fixtureFolder)A.swift:2: the extension of Put.Input is at the schema's top level, where nothing reads it; \(topRule); take it out, and write enum CodingKeys: String, CodingKey inside Put.Input, in place of any there, \(keysWritten)"
     ),
     (
       "enum Put: SignedIn \(emptyTypes)\n\nextension Put {}",
-      "OneRPC: \(fixtureFolder)A.swift:3: the extension of Put is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct, each case with the raw value it has now"
+      "OneRPC: \(fixtureFolder)A.swift:3: the extension of Put is at the schema's top level, where nothing reads it; \(topRule); take it out"
+    ),
+    (
+      "extension Put { enum CodingKeys: String, CodingKey { case a } }\nenum Put: SignedIn \(emptyTypes)",
+      "OneRPC: \(fixtureFolder)A.swift:1: the extension of Put is at the schema's top level, where nothing reads it; \(topRule); take it out"
     ),
     (
       "enum Constructor: SignedIn \(emptyTypes)",
@@ -1927,7 +1933,10 @@ struct GenerateTests {
       "enum Kind: String, Codable { case a }",
       "Kind is written enum Kind: String, Codable; \(wrongEnum("Kind"))"
     ),
-    ("enum Kind: Int { case a }", "Kind is written enum Kind: Int; \(wrongEnum("Kind"))"),
+    (
+      "enum Kind: Int { case a }",
+      "Kind is written enum Kind: Int; \(wrongEnum("Kind"))"
+    ),
     (
       "enum Kind: String { case a = \"\" }",
       "Kind.a has the wire value \"\", which is empty; take the case out, and write a field that may have none as Kind?"
@@ -2833,14 +2842,33 @@ struct GenerateTests {
     }
   }
 
-  @Test func aJSONNameThatStandsInAFileThatDoesNotParseIsToldToBeKept() {
+  /// Any file may hold the CodingKeys of a struct of another.
+  @Test func aFieldIsGivenNoNameBesideAFileThatCannotBeRead() {
     let schema = [
       "A.swift": "struct A { var URL: Int }\n" + Self.holding("A"),
-      "B.swift":
-        "extension A { enum CodingKeys: String, CodingKey { case URL = \"link\" } }\nstruct {",
+      "B.swift": "<<<<<<< HEAD\nextension A {}",
     ]
     let refused = refusal(of: withKotlin(), schema: schema, errorBody: true)
-    #expect(refused.contains("with the string that A's CodingKeys gives URL now"), "\(refused)")
+    #expect(
+      refused.contains(
+        "a small letter, but first write \(fixtureFolder)B.swift so that it can be read: generate then says how to write it and its JSON name\n"
+      ), "\(refused)")
+  }
+
+  /// A method and an enum have no CodingKeys to write, whichever is read first.
+  @Test func anExtensionWithCodingKeysOfWhatIsNoStructIsTakenOutAlone() {
+    let ofKeys = "{ enum CodingKeys: String, CodingKey { case a = \"b\" } }"
+    let refused = refusal(
+      of: withKotlin(),
+      schema: [
+        "A.swift":
+          "extension Put \(ofKeys)\nextension Kind \(ofKeys)\nextension Either \(ofKeys)",
+        "B.swift":
+          "enum Put: SignedIn { struct Input { var a: Kind; var b: Either }; struct Output {} }\nenum Kind: String { case a }\nenum Either { case a(Held) }\nstruct Held {}",
+      ], errorBody: true)
+    let lines = refused.split(separator: "\n")
+    #expect(lines.count == 3, "\(refused)")
+    #expect(lines.allSatisfy { $0.hasSuffix("; take it out") }, "\(refused)")
   }
 
   @Test func aCaseWhoseRawIdentifierIsNoWireValueIsNotToldToWriteItThere() {

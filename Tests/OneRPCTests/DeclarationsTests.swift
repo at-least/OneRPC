@@ -21,11 +21,12 @@ struct DeclarationsTests {
   }
 
   @Test func anExtensionIsRefusedByTheTypeItExtendsAsItIsWrittenAndItsInsideIsNotRead() {
-    let found = declarations(in: "\nextension Scope.Note { struct Note {} }", file: "A.swift")
+    let found = declarations(
+      sources: [("A.swift", "\nextension Scope.Note { struct Note {} }")], notUTF8: [])
     #expect(
       found.faults == [
         Fault(
-          "the extension of Scope.Note is at the schema's top level, where nothing reads it; \(topRule); take it out, and declare a CodingKeys enum inside its struct, each case with the raw value it has now",
+          "the extension of Scope.Note is at the schema's top level, where nothing reads it; \(topRule); take it out",
           at: SchemaPlace(file: "A.swift", line: 2))
       ])
     #expect(found.structs.map(\.name) == [])
@@ -178,7 +179,7 @@ struct DeclarationsTests {
     #expect(
       found.faults == [
         Fault(
-          "A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, each case written case name or case name = \"json_name\"",
+          "A's CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, each case written case name, or case name = \"json_name\" where its JSON name now is another: the string its stringValue gives, which of a case with a number is the case's name",
           at: SchemaPlace(file: "A.swift", line: 3))
       ])
     let declared = try #require(found.structs.first)
@@ -215,6 +216,7 @@ struct DeclarationsTests {
 
   @Test func aFileThatIsNotReadMayDeclareAnyStruct() {
     let found = unreadable(
+      "A.swift",
       Fault("the file is not UTF-8 text", at: SchemaPlace(file: "A.swift", line: 1)))
     #expect(found.lacks(.structure("Note")) == false)
     #expect(Declarations().lacks(.structure("Note")) == true)

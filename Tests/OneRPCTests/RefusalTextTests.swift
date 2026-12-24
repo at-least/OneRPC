@@ -5,14 +5,37 @@ import Testing
 
 @testable import OneRPC
 
-/// A schema with a fault, and the same schema once what its refusal says to write is written.
-private struct Told: Sendable, CustomTestStringConvertible {
-  let schema: String
+/// What generate says of a schema, and the schema once that is done.
+private struct Run: Sendable {
   /// A part of each refusal, in their order, one that ends the refusal with \n after it. What it gives to write stands
   /// between ⟦ and ⟧.
   let refusals: [String]
   /// The schema that follows them: ⟦0⟧ stands for the first text they give to write, ⟦1⟧ for the next.
   let followed: String
+
+  /// The texts to write, each with a type, a struct or a name of the schema where it names none.
+  var texts: [String] {
+    refusals.flatMap { $0.split(separator: "⟦", omittingEmptySubsequences: false).dropFirst() }
+      .map { String($0.prefix { $0 != "⟧" }) }
+      .map {
+        $0.replacing(": Type", with: ": String").replacing("(Struct)", with: "(Held)")
+          .replacing("(Other)", with: "(Held)").replacing("{ … }", with: "{}")
+          .replacing("<the field's new name>", with: "uRL").replacing(
+            "<its new name>", with: "Note")
+      }
+  }
+
+  var schemaThatFollows: String {
+    texts.enumerated().reduce(followed) {
+      $0.replacing("⟦\($1.offset)⟧", with: $1.element)
+    }
+  }
+}
+
+/// A schema with a fault, and what comes of it as each run's refusals are followed, until generate takes it.
+private struct Told: Sendable, CustomTestStringConvertible {
+  let schema: String
+  let runs: [Run]
   /// What the first schema has on the wire, as a release records it: the names and the values its Swift gives. A type's
   /// own name is on no wire, and stands here as the schema that follows has it.
   let wire: [String]
@@ -22,12 +45,11 @@ private struct Told: Sendable, CustomTestStringConvertible {
   let added: [String]
 
   init(
-    _ schema: String, _ refusals: [String], _ followed: String, wire: [String],
-    changed: [String: String] = [:], added: [String] = []
+    _ schema: String, _ refusals: [String], _ followed: String, then runs: [Run] = [],
+    wire: [String], changed: [String: String] = [:], added: [String] = []
   ) {
     self.schema = schema
-    self.refusals = refusals
-    self.followed = followed
+    self.runs = [Run(refusals: refusals, followed: followed)] + runs
     self.wire = wire
     self.changed = changed
     self.added = added
@@ -35,23 +57,8 @@ private struct Told: Sendable, CustomTestStringConvertible {
 
   var testDescription: String { schema }
 
-  /// The texts to write, each with a type, a struct or a JSON name of the schema where it names none.
-  var texts: [String] {
-    refusals.flatMap { $0.split(separator: "⟦", omittingEmptySubsequences: false).dropFirst() }
-      .map { String($0.prefix { $0 != "⟧" }) }
-      .map {
-        $0.replacing(": Type", with: ": String").replacing("(Struct)", with: "(Held)")
-          .replacing("(Other)", with: "(Held)")
-          .replacing("{ … }", with: "{}").replacing("\"…\"", with: "\"link\"")
-          .replacing("<the field's new name>", with: "uRL")
-      }
-  }
-
-  var schemaThatFollows: String {
-    texts.enumerated().reduce(followed) {
-      $0.replacing("⟦\($1.offset)⟧", with: $1.element)
-    }
-  }
+  /// The schema of each run.
+  var schemas: [String] { [schema] + runs.dropLast().map(\.schemaThatFollows) }
 }
 
 private func unmarked(_ text: String) -> String {
@@ -177,26 +184,20 @@ private let fieldNames: [Told] = [
     "struct A { var URL: Int; \(keys) { case url } }" + holding("A"),
     [
       "begin it with a small letter; write it ⟦var uRL⟧\n",
-      "A.URL has no case in A's CodingKeys, so it is not on the wire; give it a case, or take it",
+      "A.URL has no case in A's CodingKeys, so it is not on the wire; give it a case, case <the new name its other refusal gives>, or case <the new name its other refusal gives> = \"json_name\" where its JSON name is another, or take it out of the schema struct\n",
       "write ⟦case <the field's new name> = \"url\"⟧ in its place, else take the case out",
     ],
-    "struct A { ⟦0⟧: Int; \(keys) { ⟦1⟧ } }" + holding("A"), wire: ["A: struct", "A.url: Int"]),
+    "struct A { ⟦0⟧: Int; \(keys) { ⟦1⟧ } }" + holding("A"), wire: ["A: struct"],
+    added: ["A.url: Int"]),
   Told(
-    "struct A { var URL: Int; var b: Int; \(keys) { case b } }" + holding("A"),
+    "struct A { var a: Int; var b: Int; var `in`: Int; \(keys) { case a } }" + holding("A"),
     [
-      "begin it with a small letter; write it ⟦var uRL⟧\n",
-      "A.URL has no case in A's CodingKeys, so it is not on the wire; give it a case, or take it",
+      "A.b has no case in A's CodingKeys, so it is not on the wire; give it a case, ⟦case b⟧, or",
+      "A.in has no case in A's CodingKeys, so it is not on the wire; give it a case, case `in`, or ⟦case `in` = \"json_name\"⟧ where its JSON name is another, or take it out of the schema struct\n",
     ],
-    "struct A { ⟦0⟧: Int; var b: Int; \(keys) { case b, uRL } }" + holding("A"),
-    wire: ["A: struct", "A.b: Int"], added: ["A.uRL: Int"]),
-  Told(
-    "struct A { var URL: Int; enum CodingKeys: Int, CodingKey { case URL = 1 } }" + holding("A"),
-    [
-      "CodingKeys is not an enum of String raw values; write \(keys), each case written",
-      "write it ⟦var uRL⟧, and keep its JSON name",
-    ],
-    "struct A { ⟦0⟧: Int; \(keys) { case uRL = \"URL\" } }" + holding("A"),
-    wire: ["A: struct", "A.URL: Int"]),
+    "struct A { var a: Int; var b: Int; var `in`: Int; \(keys) { case a; ⟦0⟧; ⟦1⟧ } }"
+      + holding("A"),
+    wire: ["A: struct", "A.a: Int"], added: ["A.b: Int", "A.json_name: Int"]),
   // with a small letter each is one that the generated type or JavaScript has too
   Told(
     "struct A { var HashValue: Int; var ToString: Int }" + holding("A"),
@@ -208,81 +209,243 @@ private let fieldNames: [Told] = [
     wire: ["A: struct", "A.HashValue: Int", "A.ToString: Int"]),
 ]
 
-/// The first refusal of a field URL whose JSON name stands in a CodingKeys that is not read whole.
-private let ofUnreadKeys =
-  "A.URL begins with a capital letter, as the types the generated files name do; begin it with a small letter; write it ⟦var uRL⟧, and keep its JSON name: in an enum CodingKeys: String, CodingKey inside A write ⟦case uRL = \"…\"⟧, with the string that A's CodingKeys gives URL now, or \"URL\" where it gives none"
+/// The first refusal of a field URL of a struct that was not read whole.
+private let keysFirst =
+  "A.URL begins with a capital letter, as the types the generated files name do; begin it with a small letter, but first write A's CodingKeys as another refusal says: generate then says how to write it and its JSON name\n"
+private let ifFirst =
+  "begin it with a small letter, but first write what A holds with no #if: generate then says how to write it and its JSON name\n"
 
-private let keysNotReadWhole: [Told] =
+/// How the cases of a CodingKeys are written, at each place that tells of one.
+private let keysRule =
+  "each case written case name, or case name = \"json_name\" where its JSON name now is another: the string its stringValue gives, which of a case with a number is the case's name"
+
+private let ofURLInLink = Run(
+  refusals: [
+    "write it ⟦var uRL⟧, and its JSON name in CodingKeys (⟦case uRL = \"link\"⟧), in place of its case there\n"
+  ],
+  followed: "struct A { ⟦0⟧: Int; \(keys) { ⟦1⟧ } }" + holding("A"))
+
+private let notReadWhole: [Told] =
   [
     (
       "struct A { var URL: Int }\nextension A { \(keys) { case URL = \"link\" } }",
-      [ofUnreadKeys, "the extension of A"]
+      [
+        keysFirst,
+        "take it out, and write enum CodingKeys: String, CodingKey inside A, in place of any there, \(keysRule)\n",
+      ]
     ),
     (
       "struct A { var URL: Int }\nextension `A` { \(keys) { case URL = \"link\" } }",
-      [ofUnreadKeys, "the extension of `A`"]
+      [keysFirst, "the extension of `A`"]
     ),
     (
       "struct A { var URL: Int }\n#if DEBUG\nextension A { \(keys) { case URL = \"link\" } }\n#endif",
-      [ofUnreadKeys, "the code `#if DEBUG`"]
+      [keysFirst, "the code `#if DEBUG`"]
+    ),
+    (
+      "struct A { var URL: Int; \(keys) { case URL } }\nextension A.CodingKeys { var stringValue: String { \"link\" } }",
+      [
+        keysFirst,
+        "take it out, and write enum CodingKeys: String, CodingKey inside A, in place of any there, \(keysRule)\n",
+      ]
     ),
     (
       "struct A { var URL: Int; enum CodingKeys: Swift.String, CodingKey { case URL = \"link\" } }",
-      ["is not an enum of String raw values", ofUnreadKeys]
+      ["is not an enum of String raw values", keysFirst]
     ),
     (
       "struct A { var URL: Int; typealias CodingKeys = Keys }\nenum Keys: String, CodingKey { case URL = \"link\" }",
       [
-        "A names its CodingKeys by a typealias", ofUnreadKeys,
+        "A names its CodingKeys by a typealias", keysFirst,
         "Keys is written enum Keys: String, CodingKey",
       ]
     ),
     (
       "struct A { var URL: Int\n#if DEBUG\n\(keys) { case URL = \"link\" }\n#endif\n}",
-      [ofUnreadKeys, "A has members under #if"]
+      [ifFirst, "A has members under #if"]
     ),
     (
       "struct A { var URL: Int; \(keys) {\n#if DEBUG\ncase URL = \"link\"\n#endif\n} }",
-      [ofUnreadKeys, "A's CodingKeys has members under #if"]
+      [ifFirst, "A's CodingKeys has members under #if"]
     ),
     (
       "struct A { var URL: Int; \(keys) { case URL; var stringValue: String { \"link\" } } }",
-      ["where its JSON name is another", ofUnreadKeys]
+      ["a CodingKeys enum holds cases alone, \(keysRule)\n", keysFirst]
     ),
     (
       "struct A { var URL: Int; \(keys) { case URL }; \(keys) { case URL = \"link\" } }",
-      ["A declares CodingKeys here and at", ofUnreadKeys]
+      ["A declares CodingKeys here and at", keysFirst]
+    ),
+    (
+      "struct A { var URL: Int; struct CodingKeys: CodingKey { var stringValue = \"link\" } }",
+      ["A's CodingKeys is not an enum of String raw values", keysFirst]
+    ),
+    (
+      "struct A { var URL: Int }\nextension `A`.`CodingKeys` { var stringValue: String { \"link\" } }",
+      [keysFirst, "inside A, in place of any there, \(keysRule)\n"]
     ),
   ].map { schema, refusals in
     Told(
       schema + holding("A"), refusals,
-      "struct A { ⟦0⟧: Int; \(keys) { ⟦1⟧ } }" + holding("A"), wire: ["A: struct", "A.link: Int"])
+      "struct A { var URL: Int; \(keys) { case URL = \"link\" } }" + holding("A"),
+      then: [ofURLInLink], wire: ["A: struct", "A.link: Int"])
+  }
+  // the key of a case with a number is its name
+  + [
+    (
+      "struct A { var a: Int; typealias CodingKeys = Keys }\nenum Keys: Int, CodingKey { case a = 1 }",
+      [
+        "A names its CodingKeys by a typealias; declare ⟦\(keys)⟧ in the struct, \(keysRule)\n",
+        "Keys is written enum Keys: Int, CodingKey",
+      ]
+    ),
+    (
+      "struct A { var a: Int }\nextension A { enum CodingKeys: Int, CodingKey { case a = 1 } }",
+      ["take it out, and write ⟦\(keys)⟧ inside A, in place of any there, \(keysRule)\n"]
+    ),
+    (
+      "struct A { var a: Int; enum CodingKeys: Int, CodingKey { case a = 1 } }",
+      ["A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, \(keysRule)\n"]
+    ),
+  ].map { schema, refusals in
+    Told(
+      schema + holding("A"), refusals, "struct A { var a: Int; ⟦0⟧ { case a } }" + holding("A"),
+      wire: ["A: struct", "A.a: Int"])
   } + [
+    Told(
+      "struct A { var a: Int; \(keys) { case a } }\nextension A.CodingKeys { var stringValue: String { \"link\" } }"
+        + holding("A"),
+      ["take it out, and write ⟦\(keys)⟧ inside A, in place of any there, \(keysRule)\n"],
+      "struct A { var a: Int; ⟦0⟧ { case a = \"link\" } }" + holding("A"),
+      wire: ["A: struct", "A.link: Int"]),
+    Told(
+      "struct A { var a: Int; enum `CodingKeys`: String, CodingKey { case a = \"link\" }; \(keys) { case a } }"
+        + holding("A"),
+      ["A declares CodingKeys here and at"],
+      "struct A { var a: Int; \(keys) { case a = \"link\" } }" + holding("A"),
+      wire: ["A: struct", "A.link: Int"]),
+    // a refusal beside the name's waits for it too
+    Told(
+      "struct A { let URL: Int\n#if DEBUG\nvar b: Int\n#endif\n}" + holding("A"),
+      [
+        "A.URL is written with let; a field is written var <the new name its other refusal gives>: Type\n",
+        ifFirst, "A has members under #if",
+      ],
+      "struct A { let URL: Int; var b: Int }" + holding("A"),
+      then: [
+        Run(
+          refusals: [
+            "A.URL is written with let",
+            "write it ⟦var uRL⟧, and its JSON name in CodingKeys (⟦\(keys) { case uRL = \"URL\", b }⟧)",
+          ], followed: "struct A { ⟦0⟧: Int; var b: Int; ⟦1⟧ }" + holding("A"))
+      ], wire: ["A: struct", "A.URL: Int", "A.b: Int"]),
+    // no method reaches it, and a field to add would have a case in the CodingKeys that is not read
+    Told(
+      "struct A { var a: Int?; enum CodingKeys: CodingKey { case a } }" + holding(),
+      [
+        "write ⟦\(keys)⟧, \(keysRule)\n",
+        "write it ⟦struct A: Document⟧ if it is a JSON document",
+      ],
+      "⟦1⟧ { var a: Int?; ⟦0⟧ { case a } }" + holding(),
+      then: [
+        Run(
+          refusals: ["give it one, ⟦var id: String⟧, with ⟦case id⟧ in CodingKeys, so"],
+          followed: "struct A: Document { var a: Int?; ⟦0⟧; \(keys) { case a; ⟦1⟧ } }" + holding())
+      ], wire: ["A: Document", "A.a: Int?"], added: ["A.id: String"]),
+    // a field under #if has a JSON name too, or the name that another would be given
+    Told(
+      "struct A { var URL: Int\n#if DEBUG\nvar Big: Int\n#endif\n}" + holding("A"),
+      [ifFirst, "A has members under #if"],
+      "struct A { var URL: Int; var Big: Int }" + holding("A"),
+      then: [
+        Run(
+          refusals: [
+            "write it ⟦var uRL⟧, and its JSON name in CodingKeys (⟦\(keys) { case uRL = \"URL\", big = \"Big\" }⟧)",
+            "write it ⟦var big⟧, and its JSON name in CodingKeys",
+          ], followed: "struct A { ⟦0⟧: Int; ⟦2⟧: Int; ⟦1⟧ }" + holding("A"))
+      ], wire: ["A: struct", "A.Big: Int", "A.URL: Int"]),
+    Told(
+      "struct A { var _a: Int\n#if DEBUG\nvar name: Int\n#endif\n}" + holding("A"),
+      [ifFirst, "A has members under #if"],
+      "struct A { var _a: Int; var name: Int }" + holding("A"),
+      then: [
+        Run(
+          refusals: [
+            "write it ⟦var name2⟧, and its JSON name in CodingKeys (⟦\(keys) { case name2 = \"_a\", name }⟧)"
+          ], followed: "struct A { ⟦0⟧: Int; var name: Int; ⟦1⟧ }" + holding("A"))
+      ], wire: ["A: struct", "A._a: Int", "A.name: Int"]),
+    // and so has a known value
+    Told(
+      "enum Kind: String { case Known\n#if DEBUG\ncase name\n#endif\n}" + holding("Kind"),
+      [
+        "digits and _, but first write what Kind holds with no #if: generate then says how to write it and its wire value\n",
+        "Kind has members under #if",
+      ],
+      "enum Kind: String { case Known, name }" + holding("Kind"),
+      then: [
+        Run(
+          refusals: ["(⟦case name2 = \"Known\"⟧)"],
+          followed: "enum Kind: String { ⟦0⟧; case name }" + holding("Kind"))
+      ], wire: ["Kind: String", "Kind.Known: known value", "Kind.name: known value"]),
+    // a method too: under the #if may stand the one that has the capital name
+    Told(
+      "enum put: Get { struct Output {} }\n#if DEBUG\nenum Put: SignedIn { struct Input {}; struct Output {} }\n#endif"
+        + holding(),
+      [
+        "begin its name with a capital letter A to Z; its name is its path, so the path changes with it\n",
+        "the code `#if DEBUG`",
+      ],
+      "enum put: Get { struct Output {} }\nenum Put: SignedIn { struct Input {}; struct Output {} }"
+        + holding(),
+      then: [
+        Run(
+          refusals: ["capital letter A to Z, and not Put, which is taken; its name is its path"],
+          followed:
+            "enum GetPut: Get { struct Output {} }\nenum Put: SignedIn { struct Input {}; struct Output {} }"
+            + holding())
+      ], wire: ["put: Get", "Put: SignedIn"], changed: ["put: Get": "GetPut: Get"]),
+    // a raw value that is no plain string, and an enum whose field was renamed without its case
     Told(
       "struct A { var URL: Int; \(keys) { case URL = \"\\(1)\" } }" + holding("A"),
       [
-        "write it ⟦var uRL⟧, and its case in CodingKeys by that name",
+        "write it ⟦var uRL⟧, and its case in CodingKeys by that name\n",
         "A.URL's case in CodingKeys has the raw value \"\\(1)\"; write one string literal",
       ],
       "struct A { ⟦0⟧: Int; \(keys) { case uRL = \"link\" } }" + holding("A"),
       wire: ["A: struct", "A.link: Int"]),
-    // where the enum was moved as it was
     Told(
       "struct A { var uRL: Int; \(keys) { case URL = \"link\" } }" + holding("A"),
       [
-        "A.uRL has no case in A's CodingKeys, so it is not on the wire; give it a case, or take it",
-        "A's CodingKeys has a case URL = \"link\", and A has no field URL; if a field was renamed from it, write ⟦case <the field's new name> = \"link\"⟧ in its place, else take the case out",
+        "A.uRL has no case in A's CodingKeys",
+        "A's CodingKeys has a case URL = \"link\", and A has no field URL; if a field was renamed from it, write ⟦case <the field's new name> = \"link\"⟧ in its place, else take the case out\n",
       ],
       "struct A { var uRL: Int; \(keys) { ⟦0⟧ } }" + holding("A"),
-      wire: ["A: struct", "A.link: Int"]),
+      wire: ["A: struct"], added: ["A.link: Int"]),
     Told(
       "struct A { var uRL: Int; \(keys) { case URL } }" + holding("A"),
       [
         "A.uRL has no case in A's CodingKeys",
-        "A's CodingKeys has a case URL, and A has no field URL; if a field was renamed from it, write ⟦case <the field's new name> = \"URL\"⟧ in its place, else take the case out",
+        "A's CodingKeys has a case URL, and A has no field URL; if a field was renamed from it, write ⟦case <the field's new name> = \"URL\"⟧ in its place, else take the case out\n",
       ],
       "struct A { var uRL: Int; \(keys) { ⟦0⟧ } }" + holding("A"),
-      wire: ["A: struct", "A.URL: Int"]),
+      wire: ["A: struct"], added: ["A.URL: Int"]),
+    Told(
+      "struct A { var a: Int; \(keys) { case a, `a$b` } }" + holding("A"),
+      [
+        "has a case a$b, and A has no field a$b; if a field was renamed from it, write case <the field's new name> = \"a$b\" in its place, else take the case out\n"
+      ],
+      "struct A { var a: Int; \(keys) { case a } }" + holding("A"),
+      wire: ["A: struct", "A.a: Int"]),
+    // a refusal is one line, and what it gives is Swift
+    Told(
+      "struct A { var uRL: Int; \(keys) {\n  case URL = \"\"\"\n    link\n    \"\"\"\n} }"
+        + holding("A"),
+      [
+        "A.uRL has no case in A's CodingKeys",
+        "has a case URL = \"link\", and A has no field URL; if a field was renamed from it, write ⟦case <the field's new name> = \"link\"⟧ in its place, else take the case out\n",
+      ],
+      "struct A { var uRL: Int; \(keys) { ⟦0⟧ } }" + holding("A"),
+      wire: ["A: struct"], added: ["A.link: Int"]),
   ]
 
 private let marks = "a" + String(repeating: "\u{301}", count: 31)
@@ -292,7 +455,7 @@ private let namesThatChange: [Told] = [
   Told(
     "struct A { var `a$b`: Int; var URL: Int }" + holding("A"),
     [
-      "A.a$b is no name in Kotlin; begin it with a small letter, then letters, digits and _; write it ⟦var name⟧",
+      "A.a$b is no name in Kotlin; begin it with a small letter, then letters, digits and _; write it ⟦var name⟧\n",
       "A.a$b's JSON name \"a$b\" holds a quote, a dollar sign or a tab, and no schema can keep it; write another, and the key on the wire changes with it",
       "write it ⟦var uRL⟧, and its JSON name in CodingKeys (⟦\(keys) { case name, uRL = \"URL\" }⟧)",
     ],
@@ -302,14 +465,20 @@ private let namesThatChange: [Told] = [
     "struct A { var `a$b`: Int; enum CodingKeys: CodingKey { case `a$b` } }" + holding("A"),
     [
       "A's CodingKeys is not an enum of String raw values",
-      "write it ⟦var name⟧, and keep its JSON name: in an enum CodingKeys: String, CodingKey inside A write ⟦case name = \"…\"⟧, with the string that A's CodingKeys gives a$b now; where it gives none, no schema can keep \"a$b\", so write another, and the key on the wire changes with it",
+      "then letters, digits and _, but first write A's CodingKeys as another refusal says: generate then says how to write it and its JSON name\n",
     ],
-    "struct A { ⟦0⟧: Int; \(keys) { ⟦1⟧ } }" + holding("A"),
-    wire: ["A: struct", "A.a$b: Int"], changed: ["A.a$b: Int": "A.link: Int"]),
+    "struct A { var `a$b`: Int; \(keys) { case `a$b` } }" + holding("A"),
+    then: [
+      Run(
+        refusals: [
+          "write it ⟦var name⟧, and its case in CodingKeys by that name\n",
+          "A.a$b's JSON name \"a$b\" holds a quote, a dollar sign or a tab, and no schema can keep it; write another, and the key on the wire changes with it\n",
+        ], followed: "struct A { ⟦0⟧: Int; \(keys) { case name = \"link\" } }" + holding("A"))
+    ], wire: ["A: struct", "A.a$b: Int"], changed: ["A.a$b: Int": "A.link: Int"]),
   Told(
     "struct A { var \(marks): Int }" + holding("A"),
     [
-      "is no name in Kotlin; begin it with a small letter, then letters, digits and _; write it ⟦var name⟧",
+      "is no name in Kotlin; begin it with a small letter, then letters, digits and _; write it ⟦var name⟧\n",
       "has more than 30 combining marks in a row, with which no body is read, and no schema can keep it; write another, and the key on the wire changes with it",
     ],
     "struct A { ⟦0⟧: Int }" + holding("A"),
@@ -317,7 +486,7 @@ private let namesThatChange: [Told] = [
   Told(
     "struct A { var URL: Int; \(keys) { case URL = \"$\" } }" + holding("A"),
     [
-      "; write it ⟦var uRL⟧, and its case in CodingKeys by that name",
+      "; write it ⟦var uRL⟧, and its case in CodingKeys by that name\n",
       "A.URL's JSON name \"$\" holds a quote, a dollar sign or a tab, and no schema can keep it; write another, and the key on the wire changes with it",
     ],
     "struct A { ⟦0⟧: Int; \(keys) { case uRL = \"link\" } }" + holding("A"),
@@ -359,10 +528,10 @@ private let twoFaults: [Told] = [
       "A.URL has the attribute @X; a field is written var <the new name its other refusal gives>⟦: Type⟧ alone",
       "write it ⟦var name⟧, and its JSON name in CodingKeys",
       "write it ⟦var name2⟧, and its JSON name in CodingKeys",
-      "A.toString has no type written after its own name; write it (var <the new name its other refusal gives>⟦: Int⟧)",
+      "A.toString has no type written after its own name; write it (var <the new name its other refusal gives>⟦: Type⟧)",
     ],
     "struct A { ⟦0⟧⟦2⟧; ⟦3⟧⟦2⟧; ⟦4⟧⟦5⟧; ⟦1⟧ }" + holding("A"),
-    wire: ["A: struct", "A.URL: String", "A._b: String", "A.toString: Int"]),
+    wire: ["A: struct", "A.URL: String", "A._b: String", "A.toString: String"]),
   // of an unreached struct, whose name and fields are told as any other's
   Told(
     "struct A { var URL: Int?; var json: Int? }" + holding(),
@@ -385,19 +554,20 @@ private let twoFaults: [Told] = [
     wire: ["A: Document", "A.b: B", "B: Document", "B.json: Int"]),
   Told(
     "struct A: Document { var a: Int?; enum CodingKeys: CodingKey { case a } }" + holding(),
-    [
-      "write ⟦\(keys)⟧, each case written",
-      "give it one, ⟦var id: String⟧, with ⟦case id⟧ in CodingKeys, so",
-    ],
-    "struct A: Document { var a: Int?; ⟦1⟧; ⟦0⟧ { case a; ⟦2⟧ } }" + holding(),
-    wire: ["A: Document", "A.a: Int?"], added: ["A.id: String"]),
+    ["write ⟦\(keys)⟧, each case written"],
+    "struct A: Document { var a: Int?; ⟦0⟧ { case a } }" + holding(),
+    then: [
+      Run(
+        refusals: ["give it one, ⟦var id: String⟧, with ⟦case id⟧ in CodingKeys, so"],
+        followed: "struct A: Document { var a: Int?; ⟦0⟧; \(keys) { case a; ⟦1⟧ } }" + holding())
+    ], wire: ["A: Document", "A.a: Int?"], added: ["A.id: String"]),
   Told(
     "struct note { var a: Int? }" + holding(),
     [
-      "write it ⟦: Document⟧, with a field that is always there, ⟦var id: String⟧, if it is a JSON",
-      "a schema struct is named note; begin its name with a capital letter A to Z, ⟦Note⟧",
+      "write it ⟦struct <its new name>: Document⟧, with a field that is always there, ⟦var id: String⟧, if it is a JSON",
+      "a schema struct is named note; begin its name with a capital letter A to Z, Note\n",
     ],
-    "struct ⟦2⟧⟦0⟧ { var a: Int?; ⟦1⟧ }" + holding(),
+    "⟦0⟧ { var a: Int?; ⟦1⟧ }" + holding(),
     wire: ["Note: Document", "Note.a: Int?"], added: ["Note.id: String"]),
 ]
 
@@ -406,25 +576,18 @@ private let codingKeys: [Told] = [
   Told(
     "struct A { var name: Int; enum CodingKeys: Int, CodingKey { case name = 1 } }" + holding("A"),
     [
-      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, each case written ⟦case name⟧ or"
+      "A's CodingKeys is not an enum of String raw values; write ⟦\(keys)⟧, each case written ⟦case name⟧, or"
     ],
     "struct A { var name: Int; ⟦0⟧ { ⟦1⟧ } }" + holding("A"), wire: ["A: struct", "A.name: Int"]),
   Told(
-    "struct A { var a: Int; typealias CodingKeys = Keys }" + holding("A"),
-    [
-      "by a typealias; declare ⟦\(keys)⟧ in the struct, each case with the raw value it has now"
-    ],
-    "struct A { var a: Int; ⟦0⟧ { case a = \"key\" } }" + holding("A"),
-    wire: ["A: struct", "A.key: Int"]),
-  Told(
     "struct A { var name: Int; \(keys) { case name(Int) } }" + holding("A"),
-    ["associated value; a CodingKeys enum holds cases alone, each written ⟦case name⟧, or"],
+    ["associated value; a CodingKeys enum holds cases alone, each case written ⟦case name⟧, or"],
     "struct A { var name: Int; \(keys) { ⟦0⟧ } }" + holding("A"),
     wire: ["A: struct", "A.name: Int"]),
   Told(
     "struct A { var name: Int; \(keys) { case name = \"json_name\"; func f() {} } }" + holding("A"),
     [
-      "holds cases alone, each written case name, or ⟦case name = \"json_name\"⟧ where its JSON name is another"
+      "holds cases alone, each case written case name, or ⟦case name = \"json_name\"⟧ where its JSON name now is another"
     ],
     "struct A { var name: Int; \(keys) { ⟦0⟧ } }" + holding("A"),
     wire: ["A: struct", "A.json_name: Int"]),
@@ -441,8 +604,19 @@ private let fields: [Told] = [
     "struct A { ⟦0⟧ }" + holding("A"), wire: ["A: struct", "A.in: String"]),
   Told(
     "struct A { var `in` }" + holding("A"),
-    ["A.in has no type written after its own name; write it (⟦var `in`: Int⟧)"],
-    "struct A { ⟦0⟧ }" + holding("A"), wire: ["A: struct", "A.in: Int"]),
+    ["A.in has no type written after its own name; write it (⟦var `in`: Type⟧)"],
+    "struct A { ⟦0⟧ }" + holding("A"), wire: ["A: struct", "A.in: String"]),
+  // Swift gives each the type of the next that has one, and none past a value
+  Told(
+    "struct A { var a, b: [Int]?; var c, d = 1, e: Bool }" + holding("A"),
+    [
+      "A.d has an initial value",
+      "A.a has no type written after its own name; write it (⟦var a: [Int]?⟧)\n",
+      "A.c has no type written after its own name; write it (⟦var c: Type⟧)\n",
+      "A.d has no type written after its own name; write it (⟦var d: Type⟧)\n",
+    ],
+    "struct A { ⟦0⟧; var b: [Int]?; ⟦1⟧; ⟦2⟧; var e: Bool }" + holding("A"),
+    wire: ["A: struct", "A.a: [Int]?", "A.b: [Int]?", "A.c: String", "A.d: String", "A.e: Bool"]),
   Told(
     "struct A { var `in`: String { didSet {} } }" + holding("A"),
     ["A.in has an observer, which the generated type would not have; write ⟦var `in`: Type⟧ alone"],
@@ -772,13 +946,6 @@ private let structs: [Told] = [
     "⟦0⟧" + holding(), wire: ["A: Document"],
     added: ["A.field: String"]),
   Told(
-    "struct A { var a: Int }\nextension A { \(keys) { case a = \"b\" } }" + holding("A"),
-    [
-      "take it out, and declare a CodingKeys enum inside its struct, each case with the raw value it has now"
-    ],
-    "struct A { var a: Int; \(keys) { case a = \"b\" } }" + holding("A"),
-    wire: ["A: struct", "A.b: Int"]),
-  Told(
     "struct Note { var kind: Kind; enum Kind: String { case a, b } }" + holding("Note"),
     [
       "Kind is declared inside Note; declare it at the top level, ⟦enum Kind: String { case a, b }⟧"
@@ -847,6 +1014,25 @@ private let methods: [Told] = [
     "⟦0⟧\nstruct Held {}" + holding("Put"),
     wire: ["Held: struct", "Put: enum", "Put.a: Held", "Put.b: Held"]),
   Told(
+    "enum Kind: Int { case low = 1 }" + holding("Kind"),
+    [
+      "a field's known values, ⟦enum Kind: String { case a, b }⟧, : String alone, or an enum of structs, enum Kind { case a(Struct), b(Other) }, which inherits nothing; a raw value that is a number becomes a string on the wire, and a field that is to stay a number is an Int or a Double\n"
+    ],
+    "⟦0⟧" + holding("Kind"), wire: [],
+    added: ["Kind: String", "Kind.a: known value", "Kind.b: known value"]),
+  Told(
+    "enum Kind: Int { case low = 1 }" + holding("Kind"),
+    ["and a field that is to stay a number is an ⟦Int⟧ or a Double\n"], holding("⟦0⟧"), wire: []),
+  Told(
+    "struct A { var k: Kind; enum Kind: Double { case half = 0.5 } }" + holding("A"),
+    ["Kind is declared inside A; declare it at the top level\n"],
+    "struct A { var k: Kind }\nenum Kind: Double { case half = 0.5 }" + holding("A"),
+    then: [
+      Run(
+        refusals: ["and a field that is to stay a number is an Int or a ⟦Double⟧\n"],
+        followed: "struct A { var k: ⟦0⟧ }" + holding("A"))
+    ], wire: ["A: struct", "A.k: Double"]),
+  Told(
     "enum Kind { case a, b }" + holding("Kind"),
     ["a field's known values, ⟦enum Kind: String { case a, b }⟧, : String alone, or an enum"],
     "⟦0⟧" + holding("Kind"),
@@ -859,7 +1045,7 @@ private let methods: [Told] = [
 ]
 
 private let all =
-  fieldNames + keysNotReadWhole + namesThatChange + twoFaults + codingKeys + fields + knownValues
+  fieldNames + notReadWhole + namesThatChange + twoFaults + codingKeys + fields + knownValues
   + choices + typeNames + structs
   + methods
 
@@ -921,22 +1107,39 @@ struct RefusalTextTests {
   /// What a refusal says to write, written as it says, is what generate takes, and the wire is the first schema's.
   @Test(arguments: all)
   private func whatARefusalSaysToWriteIsTakenAndLeavesTheWireAsItWas(told: Told) throws {
-    for text in told.texts.indices {
-      try #require(told.followed.contains("⟦\(text)⟧"), "nothing in it is written by ⟦\(text)⟧")
+    var ofChange: [String] = []
+    for (schema, run) in zip(told.schemas, told.runs) {
+      for text in run.texts.indices {
+        try #require(run.followed.contains("⟦\(text)⟧"), "nothing in it is written by ⟦\(text)⟧")
+      }
+      let refused = refusals(of: schema)
+      try #require(
+        refused.count == run.refusals.count, "\(schema)\n\(refused.joined(separator: "\n"))")
+      for (refusal, words) in zip(refused, run.refusals) {
+        #expect("\(refusal)\n".contains(unmarked(words)), "\(refusal)")
+      }
+      ofChange += refused.filter { $0.contains(#/(key on the wire|path) changes with it/#) }
     }
-    let refused = refusals(of: told.schema)
-    try #require(refused.count == told.refusals.count, "\(refused.joined(separator: "\n"))")
-    for (refusal, words) in zip(refused, told.refusals) {
-      #expect("\(refusal)\n".contains(unmarked(words)), "\(refusal)")
+    var names: [Substring] = []
+    for (line, new) in told.changed {
+      #expect(
+        told.wire.contains(line), "changed: has a line that is none of wire:; write it as there")
+      let name = try #require(
+        zip(line.split(separator: #/[.:]/#), new.split(separator: #/[.:]/#)).first { $0 != $1 }?.0,
+        "changed: gives \(line) for itself; take it out")
+      names.append(name)
+      #expect(
+        ofChange.contains { $0.contains(name) },
+        "\(name) goes off the wire, and no refusal has that name and says that its key or its path changes; where the refusals give a way to keep it, follow that and take the line out of changed:, else the refusal's words in Sources/OneRPC/ have to say it"
+      )
     }
+    let ofNoLine = ofChange.filter { refusal in !names.contains { refusal.contains($0) } }
     #expect(
-      refused.contains { $0.contains(#/(key on the wire|path) changes with it/#) }
-        == !told.changed.isEmpty)
-    #expect(Set(told.changed.keys).isSubset(of: told.wire))
+      ofNoLine == [],
+      "these say that the wire changes: write into changed: which line of wire: becomes which")
     let kept = told.wire.map { told.changed[$0] ?? $0 }
-    #expect(
-      try wire(of: told.schemaThatFollows).sorted() == (kept + told.added).sorted(),
-      "\(told.schemaThatFollows)")
+    let last = try #require(told.runs.last).schemaThatFollows
+    #expect(try wire(of: last).sorted() == (kept + told.added).sorted(), "\(last)")
   }
 
   @Test func theValueARefusalOfAConfigSaysToWriteIsTaken() throws {
@@ -947,15 +1150,11 @@ struct RefusalTextTests {
     }
   }
 
-  /// An #if with no CodingKeys in it hides no JSON name, and with none told the wire would change with no word.
-  @Test func aJSONNameIsGivenBesideAnIfThatHoldsNoCodingKeys() {
-    for source in [
-      "struct A { var URL: Int\n#if DEBUG\nvar b: Int\n#endif\n}",
-      "struct A { var URL: Int }\n#if DEBUG\nstruct B {}\n#endif",
-    ] {
-      let refused = refusals(of: source + holding("A"))
-      #expect(refused.contains { $0.contains("{ case uRL = \"URL\" }") }, "\(refused)")
-    }
+  /// An #if beside the struct hides nothing of it, but an extension with its CodingKeys.
+  @Test func aNameIsGivenBesideAnIfThatHoldsNothingOfItsStruct() {
+    let refused = refusals(
+      of: "struct A { var URL: Int }\n#if DEBUG\nstruct B {}\n#endif" + holding("A"))
+    #expect(refused.contains { $0.contains("{ case uRL = \"URL\" }") }, "\(refused)")
   }
 
   @Test func aNameOfTooManyMarksIsNoWireValueToWrite() {
@@ -1003,7 +1202,7 @@ struct RefusalTextTests {
       "enum A: String {\n  case a = \"\"\"\n    one\n    two\n    \"\"\"\n}" + holding("A"),
       "struct A {\n  var a: [\n    String:\n    Int]\n}" + holding("A"),
     ]
-    for schema in ofSeveralLines + all.map(\.schema) {
+    for schema in ofSeveralLines + all.flatMap(\.schemas) {
       let refused = refusals(of: schema)
       #expect(!refused.isEmpty)
       #expect(refusals(of: schema.replacing("\n", with: end)) == refused)
@@ -1014,7 +1213,9 @@ struct RefusalTextTests {
   @Test func everyRefusalThatSaysToWriteHasItsRow() throws {
     let told =
       all.flatMap { row in
-        zip(refusals(of: row.schema), row.refusals).filter { $0.1.contains("⟦") }.map(\.0)
+        zip(row.schemas, row.runs).flatMap { schema, run in
+          zip(refusals(of: schema), run.refusals).filter { $0.1.contains("⟦") }.map(\.0)
+        }
       } + ofConfigs.map(\.refusalNow)
     let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/OneRPC/")
@@ -1052,9 +1253,11 @@ struct RefusalTextTests {
   }
 }
 
-/// The refusals that say to write something and give no text to write in a schema or a Config, by their words with … for
-/// what stands between them. The word release that one of them gives is of the generate program's command line.
+/// The texts that no row has to follow, by their words with … for what stands between them: refusals that say to write
+/// something and give no text to write in a schema or a Config, and one text that is no refusal, as is said beside it.
+/// The word release that one of them gives is of the generate program's command line.
 private let givesNoText: Set<String> = [
+  ", but first write …: generate then says how to write it and its …",
   "a method is named …; its function would be …, which …, so give it another name…",
   "a method is named …; write it in ASCII letters, digits and _…",
   "has the wire value \"…\", which …; take the case out…",
@@ -1065,9 +1268,8 @@ private let givesNoText: Set<String> = [
   "… is named …, a name the generated files use; give it another name…",
   "… is named …; the generated files' own names begin with OneRPC, so begin its name with another word…",
   "…'s JSON name \"…\" …, and no schema can keep it; write another, and the key on the wire changes with it",
-  "… has no case in …'s CodingKeys, so it is not on the wire; give it a case, or take it out of the schema struct",
-  ", and declare a CodingKeys enum inside its struct, each case with the raw value it has now",
   "the comment `///…` is on no struct, field or method, and no enum or case of one, so no generated file holds it; write it on the lines right above one, with no blank line between, or with // for a note the schema alone holds",
+  // no refusal: the code that writtenName(_:) parses
   "enum E { case … }; struct S { var …: Int }",
   "… declares struct … here and at …; take one out",
   "… declares CodingKeys here and at …; take one out",

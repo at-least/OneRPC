@@ -135,6 +135,8 @@ struct Property {
   let isEscaped: Bool
   /// nil where none is written after the field's own name.
   let typeWithText: TypeWithText?
+  /// The type a refusal gives a field that has none written: the one Swift gives it, the next in its var, or Type.
+  let typeToWrite: String
   let attributes: [String]
 }
 
@@ -299,11 +301,13 @@ struct Declarations {
   var methods: [MethodDeclaration] = []
   var faults: [Fault] = []
   private(set) var unread: [Unread] = []
-  /// The methods, structs and enums with members under #if, by name: "Put", "Put.Input".
-  private var partlyUnread: Set<String> = []
-  /// The structs with a CodingKeys that is not read whole, by name as above, with no backticks: a field's JSON name may
-  /// stand there.
-  private var keysUnread: Set<String> = []
+  /// The methods, structs and enums that are not read whole, by their names with no backticks ("Put", "Put.Input"), each
+  /// with what to write first, as a refusal says it: what is not read may hold a name, or what a name is on the wire.
+  private var toWriteFirst: [String: String] = [:]
+  /// The same of every declaration, where a file cannot be read: it may hold the CodingKeys of a struct of another file.
+  fileprivate var toWriteBeforeAny: String?
+  /// Each extension, with the declaration whose CodingKeys it holds or extends, until every file is read.
+  fileprivate var extensions: [(ofKeysOf: String?, fault: String, place: SchemaPlace)] = []
 
   fileprivate mutating func refuse(_ name: Unread.Name, could: Set<Unread.Could>, by fault: Fault) {
     faults.append(fault)
@@ -320,21 +324,38 @@ struct Declarations {
   fileprivate mutating func readNothingUnderIf(of members: [DeclSyntax], in name: String) {
     if members.contains(where: { $0.is(IfConfigDeclSyntax.self) }) {
       leaveAnythingUnread()
-      partlyUnread.insert(name)
+      toWriteFirst[withoutBackticks(name)] = "what \(name) holds with no #if"
     }
   }
 
   fileprivate mutating func leaveKeysUnread(of name: String) {
-    keysUnread.insert(withoutBackticks(name))
+    let name = withoutBackticks(name)
+    toWriteFirst[name] = toWriteFirst[name] ?? "\(name)'s CodingKeys as another refusal says"
   }
 
-  /// Those of each extension in a file, one under #if or in a file that does not parse too.
+  /// Those of each extension in a file, one under #if too.
   fileprivate mutating func leaveKeysUnread(ofExtensionsIn node: Syntax) {
-    if let found = node.as(ExtensionDeclSyntax.self), !codingKeys(in: node).isEmpty {
-      leaveKeysUnread(of: found.extendedType.trimmedDescription)
+    if let found = node.as(ExtensionDeclSyntax.self), let owner = ownerOfKeys(in: found) {
+      leaveKeysUnread(of: owner)
     }
     for child in node.children(viewMode: .sourceAccurate) {
       leaveKeysUnread(ofExtensionsIn: child)
+    }
+  }
+
+  /// Tells of the extensions once every file is read, as a method or an enum, which has no CodingKeys, may stand in
+  /// another file.
+  mutating func refuseExtensions() {
+    let withNone =
+      methods.map(\.name)
+      + structs.compactMap { if case .structure = $0.kind { nil } else { "\($0.name)" } }
+    for (owner, fault, place) in extensions {
+      let toWrite = owner.flatMap {
+        withNone.contains($0)
+          ? nil
+          : ", and write enum CodingKeys: String, CodingKey inside \($0), in place of any there, \(keysRule)"
+      }
+      faults.append(Fault(fault + (toWrite ?? ""), at: place))
     }
   }
 
@@ -343,8 +364,9 @@ struct Declarations {
     methods += other.methods
     faults += other.faults
     unread += other.unread
-    partlyUnread.formUnion(other.partlyUnread)
-    keysUnread.formUnion(other.keysUnread)
+    toWriteFirst.merge(other.toWriteFirst) { first, _ in first }
+    toWriteBeforeAny = toWriteBeforeAny ?? other.toWriteBeforeAny
+    extensions += other.extensions
   }
 
   var firsts: [StructDeclaration] {
@@ -357,10 +379,8 @@ struct Declarations {
     case errorBody
     case holder
     case structure(String)
-    /// A field, a case, an Input or an Output that the declaration of this name does not show.
+    /// A field, a case, a CodingKeys, an Input or an Output that the declaration of this name does not show.
     case member(of: String)
-    /// A CodingKeys of the struct of this name that is not read whole.
-    case codingKeys(of: String)
   }
 
   func lacks(_ sought: Sought) -> Bool {
@@ -376,17 +396,22 @@ struct Declarations {
       !structs.contains { $0.name == .shared(name) }
         && !unread.contains { $0.name == .any || $0.name == .one(name) }
     case .member(let name):
-      !partlyUnread.contains(name)
-    case .codingKeys(let name):
-      !keysUnread.contains(withoutBackticks(name))
+      whatToWriteFirst(in: name) == nil
     }
+  }
+
+  /// What a refusal of a name in the declaration of this name says to write before a new one is given; nil of one that is
+  /// read whole.
+  func whatToWriteFirst(in name: String) -> String? {
+    toWriteFirst[withoutBackticks(name)] ?? toWriteBeforeAny
   }
 }
 
-func unreadable(_ fault: Fault) -> Declarations {
+func unreadable(_ file: String, _ fault: Fault) -> Declarations {
   var unreadable = Declarations()
   unreadable.faults.append(fault)
   unreadable.leaveAnythingUnread()
+  unreadable.toWriteBeforeAny = "\(file) so that it can be read"
   return unreadable
 }
 
@@ -396,10 +421,8 @@ func declarations(in source: String, file: String) -> Declarations {
   let lines = SourceLocationConverter(fileName: file, tree: tree)
   if let first = ParseDiagnosticsGenerator.diagnostics(for: tree).first {
     let location = first.location(converter: lines)
-    var unread = unreadable(
-      Fault(first.message, at: SchemaPlace(location), column: location.column))
-    unread.leaveKeysUnread(ofExtensionsIn: Syntax(tree))
-    return unread
+    return unreadable(
+      file, Fault(first.message, at: SchemaPlace(location), column: location.column))
   }
   var reader = Reader(lines: lines)
   reader.found.leaveKeysUnread(ofExtensionsIn: Syntax(tree))
@@ -417,10 +440,23 @@ private func codingKeys(in node: Syntax) -> [Syntax] {
     node.as(EnumDeclSyntax.self)?.name ?? node.as(StructDeclSyntax.self)?.name
     ?? node.as(TypeAliasDeclSyntax.self)?.name
   if let name {
-    return name.text == "CodingKeys" ? [node] : []
+    return withoutBackticks(name.text) == "CodingKeys" ? [node] : []
   }
   return node.children(viewMode: .sourceAccurate).flatMap(codingKeys)
 }
+
+/// The declaration whose CodingKeys an extension holds or extends, by its name with no backticks.
+private func ownerOfKeys(in node: ExtensionDeclSyntax) -> String? {
+  let extended = withoutBackticks(node.extendedType.trimmedDescription)
+  if endsByBytes(extended, in: ".CodingKeys") {
+    return String(extended.dropLast(".CodingKeys".count))
+  }
+  return codingKeys(in: Syntax(node)).isEmpty ? nil : extended
+}
+
+/// How the cases of a CodingKeys are written. An enum of numbers has each case's name for its key.
+private let keysRule =
+  "each case written case name, or case name = \"json_name\" where its JSON name now is another: the string its stringValue gives, which of a case with a number is the case's name"
 
 /// The name of a field or a case as the schema writes it: between backticks where Swift reserves it.
 func writtenName(_ name: String) -> String {
@@ -486,11 +522,12 @@ private struct Reader {
     } else if let node = declaration.as(ProtocolDeclSyntax.self) {
       refuse("a protocol", named: node.name.text, inherited(node.inheritanceClause), at: node)
     } else if let node = declaration.as(ExtensionDeclSyntax.self) {
-      let extended = node.extendedType.trimmedDescription
-      fault(
-        unread("the extension of \(extended)")
-          + ", and declare a CodingKeys enum inside its struct, each case with the raw value it has now",
-        at: node)
+      found.extensions.append(
+        (
+          ownerOfKeys(in: node),
+          unread("the extension of \(node.extendedType.trimmedDescription)"),
+          place(of: node)
+        ))
     } else if let node = declaration.as(TypeAliasDeclSyntax.self) {
       refuse(
         whole: node.name.text, could: [], unread("the typealias \(node.name.text)"),
@@ -627,6 +664,10 @@ private struct Reader {
     let node = member.as(EnumDeclSyntax.self)
     let isChoice = node.map { firstHolding($0) != nil } == true
     let isEnum = node != nil && !hasMarker(inherited)
+    // one of another type is told what it is to be, and what changes with that, once it stands there
+    let toWrite =
+      isEnum && inherited.allSatisfy { $0 == "String" }
+      ? ", \(isChoice ? choiceWritten(for: name) : knownValuesWritten(for: name))" : ""
     var could: Set<Unread.Could> = isEnum && !isChoice ? [] : [.holdFields]
     if hasMarker(inherited) {
       could.insert(.beMethod)
@@ -636,9 +677,7 @@ private struct Reader {
     }
     refuse(
       whole: name, could: could,
-      "\(name) is declared inside \(owner); declare it at the top level"
-        + (isEnum
-          ? ", \(isChoice ? choiceWritten(for: name) : knownValuesWritten(for: name))" : ""),
+      "\(name) is declared inside \(owner); declare it at the top level\(toWrite)",
       at: place(of: keyword))
     return true
   }
@@ -694,7 +733,7 @@ private struct Reader {
       } else {
         refuse(
           whole: name, could: firstHolding(node) == nil ? [] : [.holdFields],
-          "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), a field's known values, \(knownValuesWritten(for: name)), : String alone, or an enum of structs, \(choiceWritten(for: name)), which inherits nothing",
+          "\(name) is written \(written); an enum is a method, \(Marker.written(for: name)), a field's known values, \(knownValuesWritten(for: name)), : String alone, or an enum of structs, \(choiceWritten(for: name)), which inherits nothing; a raw value that is a number becomes a string on the wire, and a field that is to stay a number is an Int or a Double",
           at: place)
         for member in members {
           refuseNested(member, inside: .shared(name))
@@ -788,7 +827,11 @@ private struct Reader {
     let name = declared.name
     if let variable = member.as(VariableDeclSyntax.self) {
       read(variable, into: &declared)
-    } else if let keys = member.as(EnumDeclSyntax.self), keys.name.text == "CodingKeys" {
+    } else if let alias = member.as(TypeAliasDeclSyntax.self), alias.name.text == "CodingKeys" {
+      fault(
+        "\(name) names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct, \(keysRule)",
+        at: member)
+    } else if codingKeys(in: Syntax(member)) == [Syntax(member)] {
       if let first = keysPlace {
         fault(
           "\(name) declares CodingKeys here and at \(place(of: member)); take one out",
@@ -796,18 +839,16 @@ private struct Reader {
         return
       }
       keysPlace = place(of: member)
-      found.readNothingUnderIf(of: keys.memberBlock.members.map(\.decl), in: "\(name)")
-      let isOfStrings = keys.inheritanceClause?.inheritedTypes.contains {
-        $0.type.trimmedDescription == "String"
-      }
-      guard isOfStrings == true else {
+      guard let keys = member.as(EnumDeclSyntax.self),
+        inherited(keys.inheritanceClause).contains("String")
+      else {
         fault(
-          "\(name)'s CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, each case written case name or case name = \"json_name\"",
+          "\(name)'s CodingKeys is not an enum of String raw values; write enum CodingKeys: String, CodingKey, \(keysRule)",
           at: member)
         return
       }
-      let rule =
-        "a CodingKeys enum holds cases alone, each written case name, or case name = \"json_name\" where its JSON name is another"
+      found.readNothingUnderIf(of: keys.memberBlock.members.map(\.decl), in: "\(name)")
+      let rule = "a CodingKeys enum holds cases alone, \(keysRule)"
       let cases = cases(
         in: keys.memberBlock.members.map(\.decl), of: "\(name)'s CodingKeys", rule: rule)
       for holding in cases where !holding.held.isEmpty {
@@ -816,10 +857,6 @@ private struct Reader {
           at: holding.place)
       }
       declared.codingKeys = cases
-    } else if let alias = member.as(TypeAliasDeclSyntax.self), alias.name.text == "CodingKeys" {
-      fault(
-        "\(name) names its CodingKeys by a typealias; declare enum CodingKeys: String, CodingKey in the struct, each case with the raw value it has now",
-        at: member)
     } else if !refuseNested(member, inside: name) {
       fault(
         "\(name) has \(description(of: member)); \(memberRule); \(removal(of: member))", at: member)
@@ -851,14 +888,14 @@ private struct Reader {
   {
     let attributes = variable.attributes.map(\.trimmedDescription)
     let modifiers = variable.modifiers.map(\.trimmedDescription)
-    for binding in variable.bindings {
+    for (index, binding) in variable.bindings.enumerated() {
       let place = place(of: binding)
       let written = binding.pattern.trimmedDescription
       let name = withoutBackticks(written)
       let field = "\(declared.name).\(name)"
       // made for a refusal alone, as it is parsed
       func ownVar() -> String {
-        fieldWritten(name, isOfDocument: declared.inheritance == .document)
+        "var \(nameToWrite(name, isOfDocument: declared.inheritance == .document))"
       }
       if modifiers.contains("static") {
         fault(
@@ -889,11 +926,16 @@ private struct Reader {
           "\(field) has an initial value; take it out: a missing key is never read as a value, and a field that may be left out is T?",
           at: place)
       }
+      // a value ends the names that a type further on is for
+      let typed = variable.bindings.dropFirst(index).first {
+        $0.typeAnnotation != nil || $0.initializer != nil
+      }
       declared.properties.append(
         Property(
           name: name, place: place, comment: comment(on: variable),
           isEscaped: written.hasPrefix("`"),
           typeWithText: (binding.typeAnnotation?.type).map(TypeWithText.init),
+          typeToWrite: typed?.typeAnnotation?.type.trimmedDescription ?? "Type",
           attributes: attributes))
     }
   }
