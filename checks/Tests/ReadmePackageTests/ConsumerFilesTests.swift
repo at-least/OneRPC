@@ -35,6 +35,18 @@ import Testing
     ])
 }
 
+/// Such a block is looked at by the test of README.md's blocks as any other of its language.
+@Test(arguments: [
+  ("ts", "// Schema/v1/Notes.swift"), ("text", "// tools\n// Package.swift: the manifest"),
+  ("swift", "// ../a.swift"), ("swift", "// Sources/../../a.swift"), ("swift", "// /a.swift"),
+  ("swift", "// ./a.swift"), ("swift", "// Sources//a.swift"),
+])
+func aBlockOfAnotherLanguageAndAPathOutOfThePackageMakeNoFile(language: String, start: String)
+  throws
+{
+  #expect(try consumerFiles(readme: "```\(language)\n\(start)\n```\n") == [:])
+}
+
 @Test(arguments: [
   (
     "swift", "// Sources/generate/main.swift", "Sources/generate/main.swift",

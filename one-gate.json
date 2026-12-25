@@ -28,6 +28,7 @@
               "Package.swift",
               "checks/Package.swift",
               "integration/reduced/Package.swift",
+              "integration/refused/Package.swift",
               "integration/swift/Package.swift"
             ]
           },
@@ -98,13 +99,14 @@
       "why": "the Swift apps' Foundation is each system's own, so their tests run on both; the other programs answer the same on both",
       "checks": [
         {
-          "check": "swift-tests-run-on-both",
+          "check": "swift-tests-run",
           "why": "a test an #if leaves out is in no list of that system's tests, and its run passes",
           "refuse-lines": {
             "pattern": "^\\s*#if\\b",
-            "among": ["integration/reduced/Tests", "integration/swift/Tests"]
+            "among": ["checks/Tests", "integration/reduced/Tests", "integration/swift/Tests"]
           },
-          "fix": "have both systems build and run every test of the file"
+          "only-on": "linux",
+          "fix": "take the #if away, so that each system that runs these tests builds and runs every one of the file"
         },
         {
           "check": "typescript-tests-run",

@@ -44,11 +44,13 @@ private struct Block {
   let line: Int
   let lines: [Substring]
 
-  /// Whether it is a file of the package that the gate's step readme makes: one of the schema, which `generate` reads there
-  /// and no compiler does, one of the generate program's or of its test's, which are compiled, each by its first line, or
-  /// the manifest by its second. A path that is in no target's folder would be written there and looked at by nobody.
+  /// Whether it is a file of the package that the gate's step readme makes, which takes it of a block of swift alone: one
+  /// of the schema, which `generate` reads there and no compiler does, one of the generate program's or of its test's,
+  /// which are compiled, each by its first line, or the manifest by its second. A path that is in no target's folder would
+  /// be written there and looked at by nobody.
   var isFileOfTheConsumers: Bool {
-    lines.first?.contains(
+    guard language == "swift" else { return false }
+    return lines.first?.contains(
       /^\/\/ (?:Schema\/v1|Sources\/generate|Tests\/GenerateTests)\/[A-Za-z0-9]+\.swift$/) == true
       || lines.dropFirst().first?.hasPrefix("// Package.swift:") == true
   }
@@ -117,16 +119,21 @@ private func blocks(of readme: String) -> (found: [Block], faults: [String]) {
 /// The lines of a file of code behind which a block of README.md is found all the same and no compiler refuses what is wrong
 /// in it, each with its number and with what stands there. A string of several lines opens on a line with an odd count of
 /// its marks, and a Swift regular expression of several lines by #/ at a line's end. Kotlin's Suppress lets a block call a
-/// name that is deprecated as an error, as one taken out of the runtime is. An import that Linux alone has is the one #if
-/// that a file may hold.
+/// name that is deprecated as an error, as one taken out of the runtime is, and TypeScript's comments of @ts- let one pass
+/// with any error of its types. An import that Linux alone has is the one line that an #if may hold.
 private func whatHidesABlock(in code: String) -> [String] {
-  code.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap {
-    index, line in
+  let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
+  func holdsTheImportAlone(from index: Int) -> Bool {
+    lines[index...].prefix(3).map { $0.trimmingCharacters(in: .whitespaces) } == [
+      "#if canImport(FoundationNetworking)", "import FoundationNetworking", "#endif",
+    ]
+  }
+  return lines.enumerated().compactMap { index, line in
     let hidden: String? =
       if line.contains(/\/\*/.matchingSemantics(.unicodeScalar)) {
         "a comment that may have several lines: write it with //"
       } else if line.contains(/^\s*#(?:if|elseif|else)\b/),
-        line != "#if canImport(FoundationNetworking)"
+        !holdsTheImportAlone(from: index)
       {
         "a condition of the build: take it away from around what it holds"
       } else if [/"""/, /`/].contains(where: {
@@ -137,6 +144,8 @@ private func whatHidesABlock(in code: String) -> [String] {
         "a regular expression of several lines: write it in one line"
       } else if line.contains(/Suppress/) {
         "an annotation that silences the compiler: take it away, and mend what the compiler then says"
+      } else if line.contains(/@ts-(?:ignore|expect-error|nocheck)/) {
+        "a comment that silences the compiler: take it away, and mend what the compiler then says"
       } else {
         nil
       }
@@ -150,7 +159,7 @@ func readmeAPI() throws -> [String: String] {
   let folder = "Schema/v1/"
   let sources = blocks(of: try text(of: "README.md")).found.compactMap { block in
     block.lines.first.flatMap { first in
-      first.hasPrefix("// " + folder) && first.hasSuffix(".swift")
+      block.isFileOfTheConsumers && first.hasPrefix("// " + folder)
         ? (file: String(first.dropFirst(3)), text: block.lines.joined(separator: "\n") + "\n")
         : nil
     }
@@ -179,9 +188,9 @@ private func inOneLine(_ text: some StringProtocol) -> String {
 }
 
 /// The texts of the string literals in code, each cut at what is interpolated into it, whose own literals are among
-/// them. It reads Swift, Kotlin and TypeScript as the runtimes are written: a comment is left out, and so is what stands
-/// between two ', a character that a text is looked at for. A regular expression with a quote in it would be taken for a
-/// string.
+/// them. It reads Swift, Kotlin and TypeScript as the runtimes are written: a comment is left out, and so is one character
+/// between two ', which a text is looked at for. More between them is a string of TypeScript's, whose layout keeps the ' of
+/// one that holds a ". A regular expression with a quote in it would be taken for a string.
 private func literals(in code: String) -> [String] {
   var rest = Substring(code)
   var found: [String] = []
@@ -197,7 +206,7 @@ private func literals(in code: String) -> [String] {
         rest.removeFirst()
         switch first {
         case "\"", "`": readString(until: first)
-        case "'": rest = rest.drop { $0 != "'" }.dropFirst()
+        case "'": readBetweenApostrophes()
         case "(", "{": depth += 1
         case ")", "}":
           if depth == 0, first == end { return }
@@ -206,6 +215,17 @@ private func literals(in code: String) -> [String] {
         }
       }
     }
+  }
+  /// Nothing is interpolated there.
+  func readBetweenApostrophes() {
+    var piece = ""
+    var length = 0
+    while let first = rest.popFirst(), first != "'" {
+      piece.append(first)
+      if first == "\\", let escaped = rest.popFirst() { piece.append(escaped) }
+      length += 1
+    }
+    if length > 1 { found.append(piece) }
   }
   func readString(until quote: Character) {
     var piece = ""
@@ -313,6 +333,10 @@ struct ReadmeTests {
     ("let text = #/", "  /#", "a regular expression of several lines"),
     ("@Suppress(\"DEPRECATION_ERROR\")", "", "an annotation that silences the compiler"),
     ("@file:Suppress(\"DEPRECATION_ERROR\")", "", "an annotation that silences the compiler"),
+    ("#if canImport(FoundationNetworking)", "#endif", "a condition of the build"),
+    ("// @ts-nocheck", "", "a comment that silences the compiler"),
+    ("  // @ts-ignore: it is", "", "a comment that silences the compiler"),
+    ("// @ts-expect-error", "", "a comment that silences the compiler"),
   ])
   func whatHidesABlockFromTheCompilerIsAFault(first: String, last: String, what: String) {
     let found = whatHidesABlock(in: "a()\n\(first)\nb()\n\(last)\n")
@@ -326,6 +350,19 @@ struct ReadmeTests {
       "#expect(a)",
     ].joined(separator: "\n")
     #expect(whatHidesABlock(in: code) == [])
+  }
+
+  @Test func aBlockIsAFileOfTheConsumersOnlyWhereItsFenceIsOfSwift() {
+    func areFiles(_ language: String) -> [Bool] {
+      [
+        "// Schema/v1/A.swift", "// Sources/generate/main.swift", "// tools\n// Package.swift: it",
+        "// ../Schema/v1/A.swift", "// Schema/v1/../A.swift",
+      ].flatMap { blocks(of: "```\(language)\n\($0)\n```\n").found.map(\.isFileOfTheConsumers) }
+    }
+    #expect(areFiles("swift") == [true, true, true, false, false])
+    for language in languages where language != "swift" {
+      #expect(areFiles(language) == [false, false, false, false, false], "\(language)")
+    }
   }
 
   @Test func everyFenceOfTheReadmeIsOneTheTestsRead() throws {
@@ -511,10 +548,12 @@ struct ReadmeTests {
       let a = "one" // "no"
       /* "nor this" */ let b = "two \(c ? "three" : f("}")) four" + `five ${g({ h: "six" })} $seven` + "$i.j \" \\"
       if (d === '"' || d == '\\') "$NINE_NINE ten"
+      if (d == '\'' || d == '\n') "eleven" + 'it is "twelve" ${g}, it\'s' + "thirteen"
       """#
     #expect(
       literals(in: code) == [
         "one", "two ", "three", "}", " four", "five ", "six", " ", "", "", #".j \" \\"#, "", " ten",
+        "eleven", #"it is "twelve" ${g}, it\'s"#, "thirteen",
       ])
   }
 }

@@ -1,8 +1,8 @@
 import ProcessRunner
 
-/// The files of the consumer's package README.md's code blocks make, by path: a block whose first line is
-/// `// <path>.swift` is that file, one whose second line starts `// Package.swift:` is the manifest, and the `sh`
-/// block holding the line `swift run generate` is `commands.sh`. Two blocks of one file are refused, as one of them would
+/// The files of the consumer's package README.md's code blocks make, by path: a `swift` block whose first line is
+/// `// <path>.swift`, a path that stays in the package, is that file, one whose second line starts `// Package.swift:` is
+/// the manifest, and the `sh` block holding the line `swift run generate` is `commands.sh`. Two blocks of one file are refused, as one of them would
 /// be built by nobody.
 func consumerFiles(readme: String) throws(Refused) -> [String: String] {
   var files: [String: (line: Int, text: String)] = [:]
@@ -23,15 +23,16 @@ func consumerFiles(readme: String) throws(Refused) -> [String: String] {
     }
     block = nil
     let first = lines.first ?? ""
+    // each step begins with a letter or a digit, so none is ..
+    let named = first.wholeMatch(
+      of: /\/\/ ((?:[A-Za-z0-9][A-Za-z0-9.]*\/)*[A-Za-z0-9][A-Za-z0-9.]*\.swift)/)
     let path: String
     /// The line that makes the block this file.
     let mark: Substring
-    if first.hasPrefix("// "), first.hasSuffix(".swift"),
-      first.dropFirst(3).allSatisfy({ $0.isLetter || $0.isNumber || $0 == "/" || $0 == "." })
-    {
-      path = String(first.dropFirst(3))
+    if fence == "```swift", let named {
+      path = String(named.output.1)
       mark = first
-    } else if lines.count > 1, lines[1].hasPrefix("// Package.swift:") {
+    } else if fence == "```swift", lines.count > 1, lines[1].hasPrefix("// Package.swift:") {
       path = "Package.swift"
       mark = lines[1]
     } else if fence == "```sh", lines.contains("swift run generate") {
