@@ -1,0 +1,1 @@
+Linux, Swift 6.4.3, OneGate 0.51.0 (81f41f99f3b7), every step 2 dfd0e53c, detekt 1 a7b39e7f, gradle-detekt 1 a7b39e7f, gradle-test 1 a7b39e7f, node-test 1 a7b39e7f, refuse-lines 1 a7b39e7f, run 2 cbe0b12c, swift-test 1 a7b39e7f, xcodebuild-test 4 cebbbee3: onerpc apps; run by apps/kotlin's java 21.0.13.1, apps/typescript's node v26.13.0, onerpc/kotlin-lint's java 21.0.13.1
