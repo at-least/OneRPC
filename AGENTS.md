@@ -37,7 +37,9 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
 - `integration/reduced`: two APIs that lack a kind of method, the versions `v1` and `v2` of its `Schema/`. Its
   `TwoVersions`, written by hand, answers both side by side, as a server of two versions does.
 - `integration/refused`: what a compiler has to refuse of the files in `integration/swift`, a target for each kind of
-  mistake. `integration/kotlin/src/removedNames` is the same of the Kotlin file, for the names that were taken out of it.
+  mistake, `RemovedNames` for the names that were taken out of them. The Kotlin file has no such name now: one that is
+  taken out of it gets a source set of `integration/kotlin` that calls it, and a step that holds what the compiler says,
+  as `removedNames` and `removed-names-kotlin` were at 0.28.0.
 - `integration/kotlin/src/publicNames`: the program that lists what a Kotlin file declares, for `public-names` in `checks/`.
 - `one-gate.json`: the gate, which [OneGate](https://github.com/at-least/one-gate)'s program `one-gate` runs, with the
   system that runs each step and the files it reads. `one-gate.Dockerfile` is what a whole run on Linux runs in.

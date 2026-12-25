@@ -268,62 +268,6 @@ extension OneRPCCallError {
 
 /// How the API's JSON is written and read, by this file and by the server's, a module of its own.
 public enum OneRPCWire: Sendable {
-  // Each declaration here that is marked unavailable is for the compiler's words alone. The empty name is for a call as it
-  // was written before a caller gave one: without it the compiler asks for that name first, and says what to write in the
-  // build after it.
-
-  @available(
-    *, unavailable,
-    message:
-      "write try OneRPCWire.json(of: value, nameOfTheWhole: \"the catalog\"), which gives the same bytes and refuses a value nested too deep"
-  )
-  public static var encoder: JSONEncoder { fatalError("unavailable") }
-
-  @available(
-    *, unavailable,
-    message:
-      "write try OneRPCWire.json(of: value, nameOfTheWhole: \"the catalog\"), which throws a OneRPCMisfit that quotes no value of it"
-  )
-  public static func json(of value: some Encodable) throws -> Data { fatalError("unavailable") }
-
-  @available(
-    *, unavailable,
-    message:
-      "write try OneRPCWire.json(of: value, nameOfTheWhole: \"the catalog\") in place of the encoder whose error this was given: it throws the OneRPCMisfit that this gave, and so does a document's json(); of an encoder that json(of:nameOfTheWhole:) cannot stand for, as a property list's, log the error's type alone"
-  )
-  public static func whyUnwritten(_ error: any Error, nameOfTheWhole: String = "") -> OneRPCMisfit {
-    fatalError("unavailable")
-  }
-
-  @available(
-    *, unavailable,
-    message:
-      "write try OneRPCWire.read(Settings.self, from: json, nameOfTheWhole: \"the field settings\") in place of this and of the JSONDecoder after it: it throws the OneRPCMisfit that this gave"
-  )
-  public static func whyCostly(json: Data, nameOfTheWhole: String = "") -> OneRPCMisfit? {
-    fatalError("unavailable")
-  }
-
-  @available(
-    *, unavailable,
-    message:
-      "write try OneRPCWire.read(Settings.self, from: Data(json.utf8), nameOfTheWhole: \"the field settings\") in place of this and of the JSONDecoder after it: it throws the OneRPCMisfit that this gave"
-  )
-  public static func whyCostly(json: String, nameOfTheWhole: String = "") -> OneRPCMisfit? {
-    fatalError("unavailable")
-  }
-
-  @available(
-    *, unavailable,
-    message:
-      "write try OneRPCWire.read(Settings.self, from: json, nameOfTheWhole: \"the field settings\") in place of the JSONDecoder whose error this was given: it throws the OneRPCMisfit that this gave; its comment says what to do with a JSON that it does not take, one nested deeper than 64 or JSON5"
-  )
-  public static func whyUnread(_ error: any Error, of body: Data, nameOfTheWhole: String = "")
-    -> OneRPCMisfit
-  {
-    fatalError("unavailable")
-  }
-
   /// The most objects and arrays that stand open at once in a JSON that is read. The decoder recurses, on the stack of
   /// the thread it is called on, and a type that holds itself through a list lets the body say how deep. The least
   /// stack that Swift's concurrency runs on is 512 KB, on Apple's systems. Half of it holds so many of a release build,
@@ -534,13 +478,6 @@ public enum OneRPCWire: Sendable {
     hasTooManyMarks(text)
       ? OneRPCMisfit(place: nil, problem: tooManyMarks, nameOfTheWhole: nameOfTheWhole) : nil
   }
-
-  @available(
-    *, unavailable,
-    message:
-      "write OneRPCWire.whyCostly(text: header, nameOfTheWhole: \"the header alg\"), with what you call the text as the name: it is printed where the text would be"
-  )
-  public static func whyCostly(text: String) -> OneRPCMisfit? { fatalError("unavailable") }
 
   /// Why read refuses a JSON before it decodes it, as it says there, or nil. Nil does not say that it is JSON: how its
   /// values stand in one another the decoder says, whatever it is asked for. It is an answer only for a decoder whose

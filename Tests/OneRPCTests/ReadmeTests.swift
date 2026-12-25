@@ -275,8 +275,6 @@ private let noDifferences: [String: Set<String>] = [
     // Swift's words too, which it makes of two texts, or of a type's size, or
     // that stand in a longer text of its own
     "another number", "not read, by an error of type", "a whole number from -2^63 to 2^63 - 1",
-    // what the compiler says of a name that was taken out
-    #"write oneRPCRead(text, serializer, \"the file catalog.json\") in place of this and of the OneRPCJson.decodeFromString whose error this was given, and catch (error: OneRPCUnreadableJson) there: error.why is the OneRPCMisfit that this gave; the comment of oneRPCRead says what to do with a JSON that it does not take, one nested deeper than"#,
   ],
   typeScriptRuntimeFile: [
     // the errors' names

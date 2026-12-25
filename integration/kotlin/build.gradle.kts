@@ -28,16 +28,6 @@ configurations[runtime.implementationConfigurationName].extendsFrom(
     configurations.implementation.get(),
 )
 
-// calls of what was taken out of the generated file: it does not build, no other task asks for it,
-// and the gate's step removed-names-kotlin holds the errors it fails with
-val removedNames by sourceSets.creating
-
-configurations[removedNames.implementationConfigurationName].extendsFrom(
-    configurations.implementation.get(),
-)
-
-dependencies { removedNames.implementationConfigurationName(sourceSets.main.get().output) }
-
 // the program that lists the public declarations of a generated file, which the gate's step
 // public-names runs on the last version's and on this commit's. It compiles them itself, as each is
 // of an API of its own, and the one of the last version need not build without a warning

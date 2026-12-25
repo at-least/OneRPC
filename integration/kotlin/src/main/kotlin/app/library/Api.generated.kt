@@ -535,20 +535,6 @@ internal fun <T> oneRPCRead(
     }
 }
 
-// No call of it compiles: it is for the compiler's words alone. The empty name is for a call as it
-// was written before a caller gave one: without it the compiler asks for that name first, and says
-// what to write in the build after it.
-@kotlin.Deprecated(
-    "write oneRPCRead(text, serializer, \"the file catalog.json\") in place of this and of the OneRPCJson.decodeFromString whose error this was given, and catch (error: OneRPCUnreadableJson) there: error.why is the OneRPCMisfit that this gave; the comment of oneRPCRead says what to do with a JSON that it does not take, one nested deeper than $ONERPC_MOST_NESTED",
-    level = kotlin.DeprecationLevel.ERROR,
-)
-internal fun oneRPCWhyUnread(
-    error: IllegalArgumentException,
-    body: String,
-    serializer: KSerializer<*>,
-    nameOfTheWhole: String = "",
-): OneRPCMisfit = whyUnread(error, body, serializer.descriptor, nameOfTheWhole)
-
 private const val ONERPC_NOT_JSON = "not JSON of what goes there"
 
 /** The JSON of [text], null where it is none, whatever the library throws of it. */
