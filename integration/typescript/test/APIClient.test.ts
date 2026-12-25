@@ -426,6 +426,33 @@ test("whatNoPlaceIsKnownOfIsPrintedByTheNameItsCallerGives", () => {
   });
 });
 
+// Untyped code can give anything for a text: a store that holds none its null, a server's framework a Buffer.
+test("aTextThatIsNoStringIsToldWithTheKindFound", async () => {
+  const values: readonly (readonly [value: unknown, found: string])[] = [
+    [null, "null"],
+    [undefined, "no value"],
+    [Buffer.from('{"id":"912345678"}'), "an object"],
+    [{ id: "912345678" }, "an object"],
+    [["912345678"], "an array"],
+    [912345678, "a number"],
+    [true, "true or false"],
+  ];
+  for (const [value, found] of values) {
+    const why = `expected a string, found ${found}`;
+    assert.throws(() => Reflect.apply(OneRPCJson.Note.read, undefined, [value, "the stored note"]), {
+      name: "OneRPCWireError",
+      message: `the stored note: ${why}`,
+    });
+    for (const status of [200, 409]) {
+      const answer = Object.assign({ status, body: "" }, { body: value });
+      const send: OneRPCSend = async () => Promise.resolve(answer);
+      const error = await thrown(OneRPCUnreadableAnswer, new OneRPCSignedOutClient(send).listShelves());
+      assert.equal(error.why, `the body: ${why}`);
+      assert.ok(!printed(error).includes("912345678"), printed(error));
+    }
+  }
+});
+
 // No type of the app's own is read here, so a misfit of another whole is one that the app makes.
 test("aMisfitIsPrintedWithTheNameOfTheWholeThenThePlaceWhereOneIsKnownThenTheProblem", () => {
   const inner = new OneRPCWireError(".limit", "missing", "the row's settings");

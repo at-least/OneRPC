@@ -859,10 +859,13 @@ value the field cannot hold`, as:
 - of a value inside a `Map`, a key missing there too, at the field that holds the `Map`: `the file catalog.json: tracks:
   a value the field cannot hold`, or with no place where the text itself was read as a `Map`. A number, a boolean or a
   time of a type of the schema, as one in a `Map<String, Album>`, is told with the kind found, at that field too
-- of a sealed class or a value inside one, at the field that holds the class. Neither that place nor a kind told there
-  is to be relied on: a sealed class whose `type` is not its first key is read as a `JsonElement`, and the
-  library's path in one begins at its innermost object, so the place is wrong, and the kind is that of what stands at
-  the wrong place
+- of a sealed class or a value inside one, whatever its fields are named, at the field that holds the class: `the file
+  catalog.json: cover: a value the field cannot hold`. A key of the class's own that is missing is told by its name,
+  `cover.width: missing`, and a number, a boolean or a time of a type of the schema in one with the kind found, at the
+  field that holds the class. This is so where the class's `type` is its first key. Where another key stands before it,
+  neither the place nor the kind told is to be relied on: the library reads such a class as a `JsonElement`, and its
+  path in one begins at the innermost object, so the place is wrong, and the kind is that of what stands at the wrong
+  place
 
 Kotlin's types are for `OneRPCJson` alone. Another `Json` is not refused. A number, a boolean and a time of the schema
 are written, read and refused by it as by `OneRPCJson`, NaN too where `allowSpecialFloatingPointValues` is set; the rest
@@ -1305,7 +1308,8 @@ in a `[Double]`, Kotlin and TypeScript give the place of the item, `heights[1]`,
 as Foundation's encoder does. Of a value to write that is of another kind than goes there TypeScript says what it says
 of one it reads, but `a number JSON can hold` where a `Double` goes and `a Date` where a time goes, `the note: due:
 expected a Date, found a number`. It says `found no value` for `undefined`, `found a bigint` or the like by the value's
-`typeof`, and `an item never set` for a hole in an array. An enum of structs whose `kind` is none of its cases is
+`typeof`, and `an item never set` for a hole in an array. A text to read that is no string, as untyped code may give one
+and a `send` an answer's body, is told so too: `the body: expected a string, found no value`. An enum of structs whose `kind` is none of its cases is
 `expected an object with one of the kinds (google, apple), found none of them`. TypeScript's `why` is one text, the name
 of the whole, the place and the problem.
 

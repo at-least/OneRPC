@@ -246,7 +246,7 @@ private let noDifferences: [String: Set<String>] = [
     "a type of OneRPC's is written and read as JSON alone, and",
     "is of another format: use OneRPCJson",
     // what the library's messages, a number and the compiler are read or told by
-    #"\nJSON input:"#, #"(?s) at (?:path|element): ([$].*)"#, "at path:", "at path: $", #"\n"#,
+    #"\nJSON input:"#, #"(?s) at (?:path|element): ([$].*)"#, "at path:", "at path: $",
     "eE",
     "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?", "REDUNDANT_VISIBILITY_MODIFIER",
     // Swift's words too, which it makes of two texts, or of a type's size, or

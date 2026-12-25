@@ -766,7 +766,12 @@ private class OneRPCPath(private val path: String) {
         return asWritten(if (type.isNullable) held.nullable else held)
     }
 
-    /** The fields of [type], or the item, that the path names next. */
+    /**
+     * The fields of [type], or the item, that the path names next. A class and an object alone are
+     * written with fields of their own names. The library gives a sealed class two elements, type
+     * and value, and value one for each subclass: a field of a subclass may have such a name, and
+     * would be taken for one of them.
+     */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private fun next(
         type: SerialDescriptor,
@@ -781,6 +786,10 @@ private class OneRPCPath(private val path: String) {
             val there = type.getElementDescriptor(0)
             return listOf(OneRPCNext(index, step.range.last + 1, there, items?.getOrNull(index)))
         }
+        val hasFields =
+            type.kind == kotlinx.serialization.descriptors.StructureKind.CLASS ||
+                type.kind == kotlinx.serialization.descriptors.StructureKind.OBJECT
+        if (!hasFields) return emptyList()
         val fields = json as? kotlinx.serialization.json.JsonObject
         return (0 until type.elementsCount).mapNotNull {
             val name = type.getElementName(it)

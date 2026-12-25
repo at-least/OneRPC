@@ -1020,6 +1020,54 @@ class ApiClientTest {
         )
     }
 
+    /**
+     * Whose classes have a field of the name that the library gives an element of the interface.
+     */
+    @Serializable
+    private sealed interface Widget {
+        @Serializable @SerialName("box") data class Box(val value: Crate) : Widget
+
+        @Serializable @SerialName("dial") data class Dial(val value: Int) : Widget
+
+        @Serializable @SerialName("disc") data class Disc(val value: Album) : Widget
+    }
+
+    @Serializable private data class Crate(val box: String)
+
+    @Serializable private data class Panel(val widget: Widget)
+
+    /** README.md says it. The library has the subclasses as elements of the element value. */
+    @Test
+    fun aFieldNamedValueOfAClassInASealedOneIsToldAtTheFieldThatHoldsTheSealedOne() {
+        val why = misfit("widget", "a value the field cannot hold")
+        for (widget in
+            listOf(
+                """{"type":"box","value":{"box":5}}""",
+                """{"type":"box","value":{}}""",
+                """{"type":"box","value":5}""",
+                """{"type":"dial","value":"many"}""",
+                """{"type":"dial","value":{"dial":"many"}}""",
+            )) {
+            val text = """{"widget":$widget}"""
+            assertEquals(text, why, whyUnread(text, serializer<Panel>()))
+        }
+        assertEquals(
+            misfit("widget.value", "missing"),
+            whyUnread("""{"widget":{"type":"box"}}""", serializer<Panel>()),
+        )
+        // the runtime's own refusal says the kind itself
+        val album = """{"type":"disc","value":{"rating":"5"}}"""
+        assertEquals(
+            misfit("widget", "expected a number a Double holds, found a string"),
+            whyUnread("""{"widget":$album}""", serializer<Panel>()),
+        )
+        // a text that is no JSON has no values to follow, and its path alone is
+        assertEquals(
+            misfit("widget", "not JSON of what goes there"),
+            whyUnread("""{"widget":{"type":"box","value":{"box":5}}}]""", serializer<Panel>()),
+        )
+    }
+
     /** README.md says each of these. */
     @Test
     fun anOldShapeReadByAClassOfTheAppsOwnIsToldWithThePlaceAndTheKind() {

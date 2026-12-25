@@ -148,6 +148,15 @@ struct CostlyTextTests {
     )
   }
 
+  /// A key's colon stands right after it or after white space alone.
+  @Test(arguments: [
+    #"["MARKS"]:"#, #"["MARKS",:1]"#, #"["MARKS"[:1]]"#, #"{"a":"MARKS"}:"#, #"{"a":"MARKS",:1}"#,
+    #"{"a":"MARKS"{:1}}"#, #"["MARKS" true:1]"#, #"["MARKS"1:1]"#,
+  ])
+  func aStringThatStandsBeforeAnythingElseThanAColonIsToldAsNoKey(json: String) {
+    #expect(refusal(of: json.replacing("MARKS", with: acute(31))) == misfitOfNoJSON)
+  }
+
   /// The look before the decoder has to end each string at the same quote as the decoder. Each text of these characters,
   /// after its beginning, stands before a key of 31 marks, and wherever the decoder finds that key, read has refused the
   /// JSON. The shortest that hides it from a look that passes over the four after \u is six long, which the second row does

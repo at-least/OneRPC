@@ -440,7 +440,8 @@ public enum OneRPCWire: Sendable {
     // of the whole
     var isASCII = true
     var holdsHalfOfACharacter = false
-    // the last string read, which is a key where a colon follows, if it may hold too many marks
+    // the string that has just ended, if it may hold too many marks, which is a key where a colon comes next, but for
+    // white space
     var last: Range<Data.Index>?
     var keys: [Range<Data.Index>] = []
     // what closes each object and array that is open, the innermost last
@@ -480,6 +481,8 @@ public enum OneRPCWire: Sendable {
         number = nil
       }
       switch byte {
+      case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\r"), UInt8(ascii: "\n"):
+        continue
       case UInt8(ascii: "\""):
         start = index
         hasEscape = false
@@ -493,15 +496,15 @@ public enum OneRPCWire: Sendable {
         // one too many, or another than the one to come: no text that ends too early, whatever is open at its end
         if closing.popLast() != byte { return notJSONProblem }
       case UInt8(ascii: ":"):
-        // taken once, however many colons follow in what is no JSON
         if let key = last { keys.append(key) }
-        last = nil
       case UInt8(ascii: "N"):
         // no JSON has it here, and Foundation's encoder writes NaN for a Decimal that is no number
         return notJSONProblem
       default:
         if number == nil, beginsANumber(byte) { number = index }
       }
+      // so a string is taken once too, however many colons follow it in what is no JSON
+      last = nil
     }
     // before what else is wrong at the end, as a number, an escape or a character that was cut in two. Of a string that
     // never ends the decoder is not asked: it may end it at an escaped quote, as it steps over any four bytes after \u
@@ -2161,7 +2164,12 @@ private class OneRPCPath(private val path: String) {
         return asWritten(if (type.isNullable) held.nullable else held)
     }
 
-    /** The fields of [type], or the item, that the path names next. */
+    /**
+     * The fields of [type], or the item, that the path names next. A class and an object alone are
+     * written with fields of their own names. The library gives a sealed class two elements, type
+     * and value, and value one for each subclass: a field of a subclass may have such a name, and
+     * would be taken for one of them.
+     */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private fun next(
         type: SerialDescriptor,
@@ -2176,6 +2184,10 @@ private class OneRPCPath(private val path: String) {
             val there = type.getElementDescriptor(0)
             return listOf(OneRPCNext(index, step.range.last + 1, there, items?.getOrNull(index)))
         }
+        val hasFields =
+            type.kind == kotlinx.serialization.descriptors.StructureKind.CLASS ||
+                type.kind == kotlinx.serialization.descriptors.StructureKind.OBJECT
+        if (!hasFields) return emptyList()
         val fields = json as? kotlinx.serialization.json.JsonObject
         return (0 until type.elementsCount).mapNotNull {
             val name = type.getElementName(it)
@@ -2469,6 +2481,10 @@ function closedAndBounded(text: string): string {
 }
 
 function parsed(text: string): unknown {
+  // the types do not keep out what untyped code gives for a text, or for the body of an answer
+  if (typeof text !== "string") {
+    throw expected("a string", text);
+  }
   if (text === "") {
     throw fault("", "empty, where a JSON object goes");
   }

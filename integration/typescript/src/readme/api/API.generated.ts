@@ -214,6 +214,10 @@ function closedAndBounded(text: string): string {
 }
 
 function parsed(text: string): unknown {
+  // the types do not keep out what untyped code gives for a text, or for the body of an answer
+  if (typeof text !== "string") {
+    throw expected("a string", text);
+  }
   if (text === "") {
     throw fault("", "empty, where a JSON object goes");
   }
