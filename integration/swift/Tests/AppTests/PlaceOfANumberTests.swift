@@ -62,6 +62,74 @@ private final class Dog: Animal {
   }
 }
 
+private class Shape: Decodable {
+  let id: Int
+}
+
+private final class Circle: Shape {
+  enum CodingKeys: CodingKey { case radius }
+
+  let radius: Int
+
+  required init(from decoder: any Decoder) throws {
+    radius = try decoder.container(keyedBy: CodingKeys.self).decode(Int.self, forKey: .radius)
+    try super.init(from: decoder)
+  }
+}
+
+/// A base that nobody reads as itself, as each value of it is one of a subclass.
+private class Pet: Decodable {
+  init() {}
+  required init(from decoder: any Decoder) throws { Issue.record("read as a Pet") }
+}
+
+private final class Cat: Pet {
+  enum CodingKeys: CodingKey { case lives }
+
+  required init(from decoder: any Decoder) throws {
+    _ = try decoder.container(keyedBy: CodingKeys.self).decode(Int.self, forKey: .lives)
+    super.init()
+  }
+}
+
+/// Shapes whose class the JSON names, asked for by that class where a list and a value give the class of all.
+private struct Drawing: Decodable {
+  enum CodingKeys: CodingKey { case shapes, mayBeNull, one }
+
+  let read: [Shape]
+
+  init(from decoder: any Decoder) throws {
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    func type(in fields: KeyedDecodingContainer<Step>) throws -> Shape.Type {
+      try fields.decode(String.self, forKey: .key("kind")) == "circle" ? Circle.self : Shape.self
+    }
+    var read: [Shape] = []
+    var shapes = try fields.nestedUnkeyedContainer(forKey: .shapes)
+    while !shapes.isAtEnd {
+      var next = shapes
+      read.append(try shapes.decode(type(in: next.nestedContainer(keyedBy: Step.self))))
+    }
+    var mayBeNull = try fields.nestedUnkeyedContainer(forKey: .mayBeNull)
+    while !mayBeNull.isAtEnd {
+      if let shape = try mayBeNull.decodeIfPresent(Circle.self as Shape.Type) { read.append(shape) }
+    }
+    let one = try fields.superDecoder(forKey: .one)
+    read.append(
+      try one.singleValueContainer().decode(type(in: one.container(keyedBy: Step.self))))
+    self.read = read
+  }
+
+  static func json(shapes: String = "", mayBeNull: String = "", one: String = circle("1"))
+    -> String
+  {
+    #"{"shapes":[\#(shapes)],"mayBeNull":[\#(mayBeNull)],"one":\#(one)}"#
+  }
+
+  static func circle(_ radius: String, id: String = "1") -> String {
+    #"{"kind":"circle","id":\#(id),"radius":\#(radius)}"#
+  }
+}
+
 /// Each type that Foundation's decoder reads in a way of its own, before a number.
 private struct Foundations: Decodable {
   let date: Date
@@ -176,6 +244,98 @@ struct PlaceOfANumberTests {
     #expect(told(Dog.self, #"{"age":1,"super":{"legs":4.5}}"#) == "the file: super.legs: \(int)")
   }
 
+  @Test func ofASubclassThatTheReaderNamesTheNumberInItsOwnFieldIsTold() throws {
+    let circle = Drawing.circle
+    let good = Drawing.json(
+      shapes: #"{"kind":"any","id":1},\#(circle("1", "1"))"#, mayBeNull: "null,\(circle("1", "1"))")
+    let read = try OneRPCWire.read(
+      Drawing.self, from: Data(good.utf8), nameOfTheWhole: "the file"
+    ).read
+    #expect(read.map { $0 is Circle } == [false, true, true, true])
+    for (json, place) in [
+      (Drawing.json(shapes: circle("1.5", "1")), "shapes[0].radius"),
+      // the first of two, the other in a field of the base class
+      (Drawing.json(shapes: "\(circle("1.5", "1")),\(circle("1", "2.5"))"), "shapes[0].radius"),
+      (Drawing.json(shapes: circle("1", "2.5")), "shapes[0].id"),
+      (Drawing.json(mayBeNull: "null,\(circle("1.5", "1"))"), "mayBeNull[1].radius"),
+      (Drawing.json(one: circle("1.5", "1")), "one.radius"),
+    ] {
+      #expect(told(Drawing.self, json) == "the file: \(place): \(int)")
+    }
+  }
+
+  /// Where the init(from:) of the base class ends the process, as it is never called, a stranger's number would end it.
+  @Test func aBaseClassThatIsNeverReadIsNotReadTheSecondTimeEither() {
+    struct Pets: Decodable {
+      init(from decoder: any Decoder) throws {
+        var pets = try decoder.unkeyedContainer()
+        _ = try pets.decode(Cat.self as Pet.Type)
+        _ = try pets.decodeIfPresent(Cat.self as Pet.Type)
+        _ = try pets.superDecoder().singleValueContainer().decode(Cat.self as Pet.Type)
+      }
+    }
+    #expect(told(Pets.self, #"[{"lives":9},{"lives":9},{"lives":9}]"#) == nil)
+    for index in 0..<3 {
+      let lives = (0..<3).map { #"{"lives":\#($0 == index ? "9.5" : "9")}"# }
+      #expect(
+        told(Pets.self, "[\(lives.joined(separator: ","))]") == "the file: [\(index)].lives: \(int)"
+      )
+    }
+  }
+
+  /// As the decoder's own error of a number is no DecodingError inside the decoding, while that of another kind is one.
+  @Test func whatAnInitCatchesByItsTypeItCatchesTheSecondTimeToo() {
+    struct NumberOrText: Decodable {
+      init(from decoder: any Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        do { _ = try value.decode(Int.self) } catch DecodingError.typeMismatch {
+          _ = try value.decode(String.self)
+        }
+      }
+    }
+    struct AnyNumber: Decodable {
+      init(from decoder: any Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        do { _ = try value.decode(Int.self) } catch is DecodingError {}
+      }
+    }
+    struct Both<Value: Decodable>: Decodable {
+      let a: Value
+      let b: [Value]
+      let x: Int
+    }
+    let texts = #"{"a":"s","b":["s"],"x":"#
+    #expect(told(Both<NumberOrText>.self, texts + "1}") == nil)
+    #expect(told(Both<NumberOrText>.self, texts + "1.5}") == "the file: x: \(int)")
+    #expect(told(Both<AnyNumber>.self, texts + "1.5}") == "the file: x: \(int)")
+    #expect(told(Both<AnyNumber>.self, #"{"a":1.5,"b":[],"x":1}"#) == "the file: a: \(int)")
+    #expect(told(Both<AnyNumber>.self, #"{"a":1,"b":[1,1.5],"x":1}"#) == "the file: b[1]: \(int)")
+  }
+
+  /// An item that is not read is not stepped past, whether the decoder reads its type itself or not.
+  @Test func anItemWhoseErrorIsCaughtIsReadAsAnotherTypeTheSecondTimeToo() {
+    struct Sizes: Decodable {
+      init(from decoder: any Decoder) throws {
+        var items = try decoder.unkeyedContainer()
+        while !items.isAtEnd {
+          if (try? items.decode(Int.self)) == nil, (try? items.decode(Double.self)) == nil,
+            (try? items.decode(Field<Int>.self)) == nil
+          {
+            _ = try items.decode(Field<Double>.self)
+          }
+        }
+      }
+    }
+    struct Sized: Decodable {
+      let sizes: Sizes
+      let x: Int
+    }
+    for size in ["1.5", #"{"x":1.5}"#] {
+      #expect(told(Sized.self, #"{"sizes":[\#(size)],"x":1}"#) == nil)
+      #expect(told(Sized.self, #"{"sizes":[\#(size)],"x":1.5}"#) == "the file: x: \(int)")
+    }
+  }
+
   /// Each is read the second time as it was the first: a refusal of one would stand in the place of the number's.
   @Test func whatFoundationReadsInAWayOfItsOwnIsReadSoBeforeTheNumberToo() {
     func json(limit: String) -> String {
@@ -236,19 +396,37 @@ struct PlaceOfANumberTests {
   /// The error past the last item names the type asked for, and not one of the second reading's own.
   @Test func aTypeThatReadsAListUntilItsErrorDoesSoTheSecondTimeToo() {
     struct Counted: Decodable {
-      enum CodingKeys: CodingKey { case list, x }
+      enum CodingKeys: CodingKey { case fields, signed, unsigned, x }
 
       init(from decoder: any Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        var items = try fields.nestedUnkeyedContainer(forKey: .list)
+        let all = try decoder.container(keyedBy: CodingKeys.self)
+        var fields = try all.nestedUnkeyedContainer(forKey: .fields)
         do {
-          while true { _ = try items.decode(Field<Int>.self) }
+          while true { _ = try fields.decode(Field<Int>.self) }
         } catch DecodingError.valueNotFound(let type, _) where type == Field<Int>.self {}
-        _ = try fields.decode(Int.self, forKey: .x)
+        var signed = try all.nestedUnkeyedContainer(forKey: .signed)
+        do {
+          while true { _ = try signed.decode(Int128.self) }
+        } catch DecodingError.valueNotFound(let type, _) where type == Int128.self {}
+        var unsigned = try all.nestedUnkeyedContainer(forKey: .unsigned)
+        do {
+          while true { _ = try unsigned.decode(UInt128.self) }
+        } catch DecodingError.valueNotFound(let type, _) where type == UInt128.self {}
+        _ = try all.decode(Int.self, forKey: .x)
       }
     }
-    #expect(told(Counted.self, #"{"list":[{"x":1}],"x":1}"#) == nil)
-    #expect(told(Counted.self, #"{"list":[{"x":1}],"x":1.5}"#) == "the file: x: \(int)")
+    func json(fields: String = "", signed: String = "", unsigned: String = "", x: String) -> String
+    {
+      #"{"fields":[\#(fields)],"signed":[\#(signed)],"unsigned":[\#(unsigned)],"x":\#(x)}"#
+    }
+    #expect(
+      told(Counted.self, json(fields: #"{"x":1}"#, signed: "-1", unsigned: "1", x: "1")) == nil)
+    for json in [
+      json(fields: #"{"x":1}"#, x: "1.5"), json(signed: "-1", x: "1.5"),
+      json(unsigned: "1", x: "1.5"),
+    ] {
+      #expect(told(Counted.self, json) == "the file: x: \(int)")
+    }
   }
 
   /// What macOS gives the threads that Swift's concurrency runs on. 62 levels of trees, and the object and the list of the

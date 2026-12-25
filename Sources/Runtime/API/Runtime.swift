@@ -231,12 +231,13 @@ public enum OneRPCWire: Sendable {
     fatalError("unavailable")
   }
 
-  /// The most objects and arrays that stand open at once in a JSON that is read. The decoder recurses, on the stack of the
-  /// thread it is called on, and a type that holds itself through a list lets the body say how deep. The least stack that
-  /// Swift's concurrency runs on is 512 KB, on Apple's systems, and half of it holds so many of a release build, of an enum
-  /// of twenty structs with twenty fields each too, and of a debug build those of a type half as wide. So it does where
-  /// the JSON is read again for the place of a number, which takes up to twice the stack of the first read in a release build
-  /// and two and a half times in a debug one. Kotlin and TypeScript have the same bound.
+  /// The most objects and arrays that stand open at once in a JSON that is read. The decoder recurses, on the stack of
+  /// the thread it is called on, and a type that holds itself through a list lets the body say how deep. The least
+  /// stack that Swift's concurrency runs on is 512 KB, on Apple's systems. Half of it holds so many of a release build,
+  /// of an enum of twenty structs with twenty fields each and of a struct of sixty fields too, and of a debug build
+  /// those of an enum of ten structs with ten fields each. The enum of twenty takes close to two thirds of the 512 KB
+  /// in a debug build. Where the JSON is read again for the place of a number, that takes up to a seventh more than the
+  /// first read, and each of these holds then too. Kotlin and TypeScript have the same bound.
   ///
   /// It is the bound of each read alone. A type whose init(from:) reads a JSON that it holds in a string does so on the
   /// stack of the read that it stands in, so the levels of both add up: one such in another may take the whole of the 512
@@ -780,34 +781,28 @@ public enum OneRPCWire: Sendable {
       return nil
     }
 
-    /// What Foundation's decoder reads at its path, whose error of a number is thrown as this. A Date is read by a Double.
-    static func placed<Value>(
-      in decoder: any Decoder, by read: (any SingleValueDecodingContainer) throws -> Value
-    ) throws -> Value {
-      do { return try read(decoder.singleValueContainer()) } catch let error
-        where !(error is DecodingError)
-      {
-        throw NumberNotHeld(
-          path: decoder.codingPath, type: Value.self == Date.self ? Double.self : Value.self)
-      }
+    /// What to throw for an error of Foundation's decoder at a value that it reads itself: this, where the error is of a
+    /// number. A Date is read by a Double.
+    static func inPlace<Value>(
+      of error: any Error, as type: Value.Type, at path: @autoclosure () throws -> [any CodingKey]
+    ) rethrows -> any Error {
+      error is DecodingError
+        ? error
+        : NumberNotHeld(path: try path(), type: type == Date.self ? Double.self : type)
     }
   }
 
-  /// A value that Foundation's decoder reads as it does any, and that knows its path meanwhile.
+  /// The whole, read by a PlacingDecoder, as JSONDecoder gives its Decoder to an init(from:) alone.
   private struct Placed<Value: Decodable>: Decodable {
-    let value: Value
-
     init(from decoder: any Decoder) throws {
-      guard isReadWhole(Value.self) else {
-        value = try Value(from: PlacingDecoder(base: decoder))
-        return
-      }
-      value = try NumberNotHeld.placed(in: decoder) { try $0.decode(Value.self) }
+      _ = try PlacingDecoder(base: decoder).decode(Value.self)
     }
   }
 
   /// Whether the decoder reads a type itself. The init(from:) of one that is Swift's asks a decoder for that type again,
   /// without end where it is not among these, and that of one that is Foundation's reads another JSON than this decoder.
+  /// Int128 and UInt128, which ask for themselves again too, are not among these: each container below has a decode of
+  /// their own.
   private static func isReadWhole(_ type: any Any.Type) -> Bool {
     typesReadWhole.contains(ObjectIdentifier(type))
   }
@@ -819,9 +814,10 @@ public enum OneRPCWire: Sendable {
       Data.self, Date.self, URL.self,
     ] as [any Any.Type]).map(ObjectIdentifier.init))
 
-  /// Foundation's decoder, but that each value in it is read as a Placed. One generic decode stands for those of the
-  /// protocols' own types too, but for Int128 and UInt128, of which Swift's own says that they are not supported: a type that
-  /// takes another number where one of them is not read would be told at that one.
+  /// Foundation's decoder, but that the init(from:) of each value in it is given one of these, and so each number is asked
+  /// for here. It is called on the type that is given, which may be a subclass of Value. One generic decode stands for
+  /// those of the protocols' own types too, but for Int128 and UInt128, of which Swift's own says that they are not
+  /// supported: a type that takes another number where one of them is not read would be told at that one.
   private struct PlacingDecoder: Decoder, SingleValueDecodingContainer {
     let base: any Decoder
 
@@ -833,7 +829,7 @@ public enum OneRPCWire: Sendable {
     }
 
     func unkeyedContainer() throws -> any UnkeyedDecodingContainer {
-      PlacingItems(try base.unkeyedContainer())
+      PlacingItems(base: try base.unkeyedContainer())
     }
 
     func singleValueContainer() -> any SingleValueDecodingContainer { self }
@@ -841,17 +837,19 @@ public enum OneRPCWire: Sendable {
     func decodeNil() -> Bool { (try? base.singleValueContainer().decodeNil()) ?? false }
 
     func decode<Value: Decodable>(_ type: Value.Type) throws -> Value {
-      try base.singleValueContainer().decode(Placed<Value>.self).value
+      try isReadWhole(type) ? whole(type) : type.init(from: self)
     }
 
     @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    func decode(_ type: Int128.Type) throws -> Int128 {
-      try NumberNotHeld.placed(in: base) { try $0.decode(type) }
-    }
+    func decode(_ type: Int128.Type) throws -> Int128 { try whole(type) }
 
     @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    func decode(_ type: UInt128.Type) throws -> UInt128 {
-      try NumberNotHeld.placed(in: base) { try $0.decode(type) }
+    func decode(_ type: UInt128.Type) throws -> UInt128 { try whole(type) }
+
+    private func whole<Value: Decodable>(_ type: Value.Type) throws -> Value {
+      do { return try base.singleValueContainer().decode(type) } catch {
+        throw NumberNotHeld.inPlace(of: error, as: type, at: codingPath)
+      }
     }
   }
 
@@ -866,22 +864,27 @@ public enum OneRPCWire: Sendable {
     func decodeNil(forKey key: Key) throws -> Bool { try base.decodeNil(forKey: key) }
 
     func decode<Value: Decodable>(_ type: Value.Type, forKey key: Key) throws -> Value {
-      guard isReadWhole(type) else { return try base.decode(Placed<Value>.self, forKey: key).value }
-      do { return try base.decode(type, forKey: key) } catch let error
-        where !(error is DecodingError)
-      {
-        return try base.decode(Placed<Value>.self, forKey: key).value
+      // of a key that is missing base throws the error, where its superDecoder would be one of a null
+      if !isReadWhole(type), base.contains(key) {
+        return try type.init(from: superDecoder(forKey: key))
       }
+      return try whole(type, forKey: key)
     }
 
     @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    func decode(_: Int128.Type, forKey key: Key) throws -> Int128 {
-      try base.decode(Placed<Int128>.self, forKey: key).value
+    func decode(_ type: Int128.Type, forKey key: Key) throws -> Int128 {
+      try whole(type, forKey: key)
     }
 
     @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    func decode(_: UInt128.Type, forKey key: Key) throws -> UInt128 {
-      try base.decode(Placed<UInt128>.self, forKey: key).value
+    func decode(_ type: UInt128.Type, forKey key: Key) throws -> UInt128 {
+      try whole(type, forKey: key)
+    }
+
+    private func whole<Value: Decodable>(_ type: Value.Type, forKey key: Key) throws -> Value {
+      do { return try base.decode(type, forKey: key) } catch {
+        throw NumberNotHeld.inPlace(of: error, as: type, at: codingPath + [key])
+      }
     }
 
     func nestedContainer<Nested: CodingKey>(keyedBy type: Nested.Type, forKey key: Key) throws
@@ -892,7 +895,7 @@ public enum OneRPCWire: Sendable {
     }
 
     func nestedUnkeyedContainer(forKey key: Key) throws -> any UnkeyedDecodingContainer {
-      PlacingItems(try base.nestedUnkeyedContainer(forKey: key))
+      PlacingItems(base: try base.nestedUnkeyedContainer(forKey: key))
     }
 
     func superDecoder() throws -> any Decoder { PlacingDecoder(base: try base.superDecoder()) }
@@ -903,9 +906,7 @@ public enum OneRPCWire: Sendable {
   }
 
   private struct PlacingItems: UnkeyedDecodingContainer {
-    private var base: any UnkeyedDecodingContainer
-
-    init(_ base: any UnkeyedDecodingContainer) { self.base = base }
+    var base: any UnkeyedDecodingContainer
 
     var codingPath: [any CodingKey] { base.codingPath }
     var count: Int? { base.count }
@@ -915,23 +916,34 @@ public enum OneRPCWire: Sendable {
     mutating func decodeNil() throws -> Bool { try base.decodeNil() }
 
     mutating func decode<Value: Decodable>(_ type: Value.Type) throws -> Value {
-      // past the last item the error names the type that was asked for, by which an init(from:) may catch it
-      guard base.isAtEnd || isReadWhole(type) else {
-        return try base.decode(Placed<Value>.self).value
+      // past the last item base throws the error, which names the type: an init(from:) may catch it by that
+      if !isReadWhole(type), !isAtEnd {
+        // in a copy, as an item that is not read is not stepped past
+        var next = self
+        let value = try type.init(from: next.superDecoder())
+        self = next
+        return value
       }
-      do { return try base.decode(type) } catch let error where !(error is DecodingError) {
-        return try base.decode(Placed<Value>.self).value
-      }
+      return try whole(type)
+    }
+
+    /// Swift's own reads a Value, whichever type is given.
+    mutating func decodeIfPresent<Value: Decodable>(_ type: Value.Type) throws -> Value? {
+      try isAtEnd || decodeNil() ? nil : decode(type)
     }
 
     @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    mutating func decode(_: Int128.Type) throws -> Int128 {
-      try base.decode(Placed<Int128>.self).value
-    }
+    mutating func decode(_ type: Int128.Type) throws -> Int128 { try whole(type) }
 
     @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
-    mutating func decode(_: UInt128.Type) throws -> UInt128 {
-      try base.decode(Placed<UInt128>.self).value
+    mutating func decode(_ type: UInt128.Type) throws -> UInt128 { try whole(type) }
+
+    private mutating func whole<Value: Decodable>(_ type: Value.Type) throws -> Value {
+      do { return try base.decode(type) } catch {
+        // of a copy, as the item that is not read is not stepped past
+        var next = self
+        throw try NumberNotHeld.inPlace(of: error, as: type, at: next.superDecoder().codingPath)
+      }
     }
 
     mutating func nestedContainer<Key: CodingKey>(keyedBy type: Key.Type) throws
@@ -941,7 +953,7 @@ public enum OneRPCWire: Sendable {
     }
 
     mutating func nestedUnkeyedContainer() throws -> any UnkeyedDecodingContainer {
-      PlacingItems(try base.nestedUnkeyedContainer())
+      PlacingItems(base: try base.nestedUnkeyedContainer())
     }
 
     mutating func superDecoder() throws -> any Decoder {

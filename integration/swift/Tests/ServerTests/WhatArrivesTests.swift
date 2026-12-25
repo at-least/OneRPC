@@ -116,8 +116,10 @@ private func noteJSON(words: String = "0") -> String {
   #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":\#(words),"marks":[]}"#
 }
 
-private func shelfJSON(notes: String = "", rows: String = "", attachment: String? = nil) -> String {
-  #"{"name":"","notes":[\#(notes)],"weight":0,"heights":[],"rows":[\#(rows)],"slots":[]"#
+private func shelfJSON(
+  notes: String = "", weight: String = "0", rows: String = "", attachment: String? = nil
+) -> String {
+  #"{"name":"","notes":[\#(notes)],"weight":\#(weight),"heights":[],"rows":[\#(rows)],"slots":[]"#
     + (attachment.map { #","attachment":\#($0)"# } ?? "") + "}"
 }
 
@@ -192,6 +194,36 @@ struct WhatArrivesTests {
       #expect(answer.response.status == 400)
       #expect(answer.outcome == .unanswered(.unreadableInput(method: "PutDraft", why: misfit)))
     }
+  }
+
+  /// The number is in the innermost shelf, whose empty lists are the last levels that the bound lets a body have.
+  @Test func aNumberInABodyAtTheBoundOfDepthIsToldOnTheSmallestStack() async throws {
+    let shelf = shelfJSON(weight: "1e400")
+    func why(_ place: String) -> OneRPCMisfit {
+      OneRPCMisfit(
+        place: place + ".weight",
+        problem: "expected a number a Double holds, found another number",
+        nameOfTheWhole: "the body")
+    }
+    let answer = output(shelvesJSON(15, around: shelf))
+    let unread = try await onSmallStacks { () -> OneRPCMisfit? in
+      do throws(OneRPCCallError<Never>) {
+        _ = try await Answering(answer).listShelves()
+      } catch .unreadableAnswer(_, _, let why) {
+        return why
+      } catch {}
+      return nil
+    }
+    let inner = ".attachment.shelves.shelves[0]"
+    #expect(unread == why("shelves[0]" + String(repeating: inner, count: 15)))
+
+    let request = input(shelvesJSON(14, around: shelf))
+    let answered = try await onSmallStacks { await answered(toPutDraft: request) }
+    #expect(
+      answered.outcome
+        == .unanswered(
+          .unreadableInput(
+            method: "PutDraft", why: why(String(String(repeating: inner, count: 15).dropFirst())))))
   }
 
   /// What the other side would refuse is told where it is made.
