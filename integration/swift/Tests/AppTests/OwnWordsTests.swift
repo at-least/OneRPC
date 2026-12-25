@@ -104,6 +104,38 @@ struct OwnWordsTests {
         == ["collections", "0", "stories", "1"])
   }
 
+  /// What stands around the words is each system's own. The runtime's refusals of a time and of an enum of structs are made
+  /// as a type's own is.
+  @Test func whoPrintsTheErrorOfAnotherDecoderReadsTheWordsOnceAndNoNameOfTheRuntimesOwn() throws {
+    func thrown<Value: Decodable>(by _: Value.Type, of json: String) throws -> DecodingError {
+      try #require(throws: DecodingError.self) {
+        try JSONDecoder().decode(Value.self, from: Data(json.utf8))
+      }
+    }
+    for (error, words) in [
+      (try thrown(by: Story.self, of: bad), noEnglish),
+      (
+        try thrown(by: API.Catalog.self, of: #"{"updated":1.5,"title":"","albums":[]}"#),
+        "expected a time as the milliseconds since 1970, in the years -9999 to 9999, found another number"
+      ),
+      (
+        try thrown(by: API.Attachment.self, of: "{}"),
+        "expected an object with one of the keys (link, photo, shelves, in, init, val, hashValue, serializer, descriptor, value, encode), found none of them"
+      ),
+    ] {
+      guard case .dataCorrupted(let context) = error, let mark = context.underlyingError else {
+        Issue.record("\(error) is to be a dataCorrupted with an underlying error")
+        continue
+      }
+      for printed in ["\(error)", String(reflecting: error)] {
+        #expect(printed.components(separatedBy: words).count == 2, "\(printed)")
+        #expect(!printed.contains("\(type(of: mark))"), "\(printed)")
+        #expect(printed.contains("none, as OneRPCWire made this error itself"), "\(printed)")
+      }
+      #expect(context.debugDescription == words)
+    }
+  }
+
   /// Another's words may quote the value, so they are told of no error but that call's.
   @Test func anotherDecodingErrorIsToldByItsPlaceAndNoneOfItsWords() {
     let another = DecodingError.dataCorrupted(

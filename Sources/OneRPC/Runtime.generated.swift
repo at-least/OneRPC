@@ -379,12 +379,21 @@ public enum OneRPCWire: Sendable {
   /// problemQuotingNoValue is what is wrong there and how it is mended, as OneRPCMisfit.problem has it. It is printed and
   /// logged as it is given: the type vouches that it quotes nothing of what was read, which may be a secret.
   ///
-  /// To any other decoder it is a DecodingError.dataCorrupted, whose debugDescription is the words. So it is to the read of
+  /// To any other decoder it is a DecodingError.dataCorrupted, whose debugDescription is the words: whoever prints it reads
+  /// them once. Its underlying error is a mark for read, and says that OneRPCWire made the error. So it is to the read of
   /// another generated file, as of another version of the API, which tells its place alone.
   public static func decodingError(
     at path: [any CodingKey], problemQuotingNoValue problem: String
   ) -> DecodingError {
-    ValueNotRead(problem: problem).thrown(at: path)
+    .dataCorrupted(
+      .init(codingPath: path, debugDescription: problem, underlyingError: MadeByOneRPCWire()))
+  }
+
+  /// The underlying error of each DecodingError that decodingError(at:problemQuotingNoValue:) makes: by it whyNotRead takes
+  /// that error's words, and none of another's, which may quote the body. It holds none of them, as who prints the error
+  /// prints this too.
+  private struct MadeByOneRPCWire: Error, CustomStringConvertible {
+    var description: String { "none, as OneRPCWire made this error itself" }
   }
 
   /// What the body of a method with no field is read as: any JSON object. The init(from:) Swift writes for an
@@ -681,27 +690,21 @@ public enum OneRPCWire: Sendable {
   private static let kindOfTime =
     "a time as the milliseconds since 1970, in the years -9999 to 9999"
 
-  /// What a DecodingError of this file's own carries, and one of decodingError(at:problemQuotingNoValue:): whyNotRead takes
-  /// its words, and none of another error's, which may quote the body.
-  fileprivate struct ValueNotRead: Error {
-    let problem: String
+  /// The refusal of a number that is no time.
+  fileprivate static func noTime(at path: [any CodingKey]) -> DecodingError {
+    decodingError(
+      at: path, problemQuotingNoValue: "expected \(kindOfTime), found another number")
+  }
 
-    /// A number, and none that is a time.
-    static var noTime: ValueNotRead {
-      ValueNotRead(problem: "expected \(kindOfTime), found another number")
-    }
-
-    /// An enum of structs whose object has the key of no case, or those of two.
-    static func notOneCase(of keys: String, hasSeveral: Bool) -> ValueNotRead {
-      ValueNotRead(
-        problem:
-          "expected an object with one of the keys (\(keys)), found \(hasSeveral ? "more than one" : "none") of them"
-      )
-    }
-
-    func thrown(at path: [any CodingKey]) -> DecodingError {
-      .dataCorrupted(.init(codingPath: path, debugDescription: problem, underlyingError: self))
-    }
+  /// The refusal of an enum of structs whose object has the key of no case, or those of two.
+  fileprivate static func notOneCase(
+    of keys: String, hasSeveral: Bool, at path: [any CodingKey]
+  ) -> DecodingError {
+    decodingError(
+      at: path,
+      problemQuotingNoValue:
+        "expected an object with one of the keys (\(keys)), found \(hasSeveral ? "more than one" : "none") of them"
+    )
   }
 
   /// A second read of a body, for what stands along a path and the kind of its value there. A JSONDecoder reads it, as it
@@ -1074,8 +1077,8 @@ public enum OneRPCWire: Sendable {
       let found = ValueFound.at(context.codingPath, in: body)?.kind.map { ", found \($0)" }
       return misfit(context.codingPath, "expected \(kind(type))\(found ?? "")")
     case .dataCorrupted(let context):
-      if let ours = context.underlyingError as? ValueNotRead {
-        return misfit(context.codingPath, ours.problem)
+      if context.underlyingError is MadeByOneRPCWire {
+        return misfit(context.codingPath, context.debugDescription)
       }
       guard context.codingPath.isEmpty else {
         return misfit(context.codingPath, valueNotHeldProblem)
@@ -1132,7 +1135,7 @@ extension KeyedDecodingContainer {
     }
     // made for a refusal alone: a path is as long as the body is deep, and a body may hold many times
     func refusal() -> DecodingError {
-      OneRPCWire.ValueNotRead.noTime.thrown(at: codingPath + [key])
+      OneRPCWire.noTime(at: codingPath + [key])
     }
     let milliseconds: Int64
     do { milliseconds = try decode(Int64.self, forKey: key) } catch {

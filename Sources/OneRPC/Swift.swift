@@ -210,7 +210,7 @@ private func choiceCoding(of choice: Choice) -> String {
       public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let key = c.allKeys.first, c.allKeys.count == 1 else {
-          throw OneRPCWire.ValueNotRead.notOneCase(of: "\(names)", hasSeveral: !c.allKeys.isEmpty).thrown(at: c.codingPath)
+          throw OneRPCWire.notOneCase(of: "\(names)", hasSeveral: !c.allKeys.isEmpty, at: c.codingPath)
         }
         switch key {
     \(read)    }

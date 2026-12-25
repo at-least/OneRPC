@@ -1119,7 +1119,7 @@ A type of the project's own may refuse a value in its `init(from:)`. What it thr
 - `OneRPCWire.decodingError(at:problemQuotingNoValue:)`, for a value that does not fit: the place and the words, `the
   library: collections[0].stories[3]: has no text in en`. The words are printed and logged as they are given, so the
   type vouches that they quote nothing of what was read. Any other decoder gives it as a `DecodingError` with those
-  words.
+  words: printed, it has them once.
 - A `OneRPCMisfit`, which `read` threw of a JSON that the type holds in a string: that misfit as it is printed, and no
   place of the type itself, `the table: the row's settings: a[0]: expected a string, found a number`. The type may give
   the misfit to `decodingError(at: decoder.codingPath, problemQuotingNoValue: "\(misfit)")` instead, and its place is
