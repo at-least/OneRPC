@@ -40,6 +40,9 @@ README.md is the manual of a project that uses OneRPC. This file is for work on 
   mistake, `RemovedNames` for the names that were taken out of them. The Kotlin file has no such name now: one that is
   taken out of it gets a source set of `integration/kotlin` that calls it, and a step that holds what the compiler says,
   as `removedNames` and `removed-names-kotlin` were at 0.28.0.
+- `integration/kotlin/src/minified`: a program that uses the Kotlin file as an app does, for `MinifiedTest`, which runs it
+  as it was compiled and as R8 minified it. R8 is given the program's entry and each rule of README.md that stands
+  between backquotes and begins with `-keep`, and nothing else, so a rule that an app has to write is written there.
 - `integration/kotlin/src/publicNames`: the program that lists what a Kotlin file declares, for `public-names` in `checks/`.
 - `one-gate.json`: the gate, which [OneGate](https://github.com/at-least/one-gate)'s program `one-gate` runs, with the
   system that runs each step and the files it reads. `one-gate.Dockerfile` is what a whole run on Linux runs in.

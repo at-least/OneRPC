@@ -777,7 +777,11 @@ do {
   itself with its name written out and no package, `OneRPCRefused: PutNote was answered 409`, also as the cause of
   another in a stack trace. So a log has the same name in each build of a minified app, whose classes R8 renames, and
   the app keeps no name for it. Where a tool shows the class itself, as a crash report does, the app's mapping file
-  gives the name back.
+  gives the name back. An app that keeps the names of its own exceptions, to search its logs for them, leaves the file's
+  package out of the rule: `-keepnames class !app.api.**,app.** extends java.lang.Throwable`.
+- The Kotlin file needs no rule for R8, in full mode either: its code names each serializer and looks none up by
+  reflection, and the rules that kotlinx.serialization has for its own lookups are in that library's jar, where R8 finds
+  them by itself.
 - A refusal's message is its method and status alone (`PutNote was answered 409`): an app that logs why writes the field
   it wants of the error's `error`, its `code`.
 
@@ -831,10 +835,11 @@ or of the library, which throws some of other types at a string in a sealed clas
 words, `the file catalog.json: not read, by an error of type DateTimeException, not printed as it may quote a value`, or
 where the text is no JSON as `not JSON of what goes there`, but for a word with no quotes, which Kotlin's decoder reads
 as a value; of an `IllegalArgumentException` the place is told too, where one is known. The type is told by the name
-that its class has in that build, in a minified app another than the code has, which the app's mapping file gives back.
-An `Error`, as an `OutOfMemoryError`, is thrown as it is. A `OneRPCUnreadableJson` that such a serializer throws, of a
-JSON that it reads by `oneRPCRead` out of a string, is told as it is printed, and at which field that string stands is
-not told: `the table: the settings: limit: missing`.
+that its class has in that build. In a minified app a class of the system, as `DateTimeException`, has the name it has
+in the code, and one of the app or of a library has another, which the app's mapping file gives back, unless a rule of
+the app keeps it. An `Error`, as an `OutOfMemoryError`, is thrown as it is. A `OneRPCUnreadableJson` that such a
+serializer throws, of a JSON that it reads by `oneRPCRead` out of a string, is told as it is printed, and at which field
+that string stands is not told: `the table: the settings: limit: missing`.
 
 In Kotlin, nothing can be told of what is looked through by hand, key by key: the errors of a `JsonElement`
 (`jsonObject`, `jsonPrimitive`, `long`) name no key and no place and may quote the value. JSON of another shape than the

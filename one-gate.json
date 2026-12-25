@@ -47,7 +47,7 @@
           "detekt": {
             "source-sets": [
               ["integration/kotlin/src/runtime"],
-              ["integration/kotlin/src/main", "integration/kotlin/src/test"]
+              ["integration/kotlin/src/main", "integration/kotlin/src/test", "integration/kotlin/src/minified"]
             ],
             "jars": [
               {
@@ -222,7 +222,7 @@
             "sources": ["integration/kotlin/src/test"]
           },
           "only-on": "linux",
-          "reads": ["integration/kotlin", "integration/wire.json"]
+          "reads": ["integration/kotlin", "integration/wire.json", "README.md"]
         },
         {
           "step": "typescript",

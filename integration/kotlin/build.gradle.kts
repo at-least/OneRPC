@@ -7,6 +7,11 @@ plugins {
 
 repositories {
     mavenCentral()
+    // R8 alone is taken from Google's, and from nowhere else
+    exclusiveContent {
+        forRepository { maven("https://dl.google.com/dl/android/maven2") }
+        filter { includeGroup("com.android.tools") }
+    }
 }
 
 dependencies {
@@ -63,7 +68,42 @@ tasks.register<JavaExec>("listPublicNames") {
     args(providers.gradleProperty("publicNames").get().split(","))
 }
 
-tasks.test { dependsOn(app.classesTaskName, runtime.classesTaskName) }
+// a program that uses the generated file as an app does, which MinifiedTest runs as it was compiled
+// and as R8 minified it with all it uses
+val minified = sourceSets.create("minified")
+
+val r8 = configurations.create("r8")
+
+dependencies {
+    minified.implementationConfigurationName(sourceSets.main.get().output)
+    r8("com.android.tools:r8:9.6.3")
+}
+
+configurations[minified.implementationConfigurationName].extendsFrom(
+    configurations.implementation.get(),
+)
+
+// R8 takes jars and no folder of classes
+val programJar =
+    tasks.register<Jar>("programJar") {
+        archiveClassifier = "program"
+        from(minified.output, sourceSets.main.get().output)
+    }
+
+// what MinifiedTest runs, each kind in a folder of its own under build/minified
+val minifiedTestFiles =
+    tasks.register<Sync>("minifiedTestFiles") {
+        into(layout.buildDirectory.dir("minified"))
+        into("program") { from(programJar) }
+        into("libraries") { from(configurations.runtimeClasspath) }
+        into("r8") { from(r8) }
+    }
+
+tasks.test {
+    dependsOn(app.classesTaskName, runtime.classesTaskName)
+    // and README.md, whose rules for R8 MinifiedTest gives it
+    inputs.files(minifiedTestFiles, "../../README.md")
+}
 
 kotlin {
     jvmToolchain(21)
