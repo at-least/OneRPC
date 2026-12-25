@@ -1107,6 +1107,10 @@ JSON` a string or a number that JSON does not spell so and a zero byte ([Require
 type is told as of a method's body. In a string that is a value it counts no marks: one that is compared once it is
 decoded is asked of `whyCostly(text:)`.
 
+An `init(from:)` of the project's own does nothing but read. `read` may call it a second time for the same JSON, to find
+a number that does not fit ([Why a body does not fit](#why-a-body-does-not-fit)): one that counts or registers what it
+read would do so twice.
+
 A type of the project's own may refuse a value in its `init(from:)`. What it throws there says what `read` tells:
 
 - `OneRPCWire.decodingError(at:problemQuotingNoValue:)`, for a value that does not fit: the place and the words, `the
@@ -1279,11 +1283,14 @@ past `Int64` or `1e400` for a `Double`. So Swift reads such a body once more to 
 field, `the body: note.words: expected a whole number from -2^63 to 2^63 - 1, found another number`; of two such numbers
 in one dictionary it tells either. It says the same of a number that would fit in a spelling that Foundation refuses,
 `0e1` for a `Double` or `9223372036854775807.0` for an `Int`. Of a type of the schema the place is always told. Of a
-type of the project's own the second reading may not come to the number, and then none is, `the file: a number its field
-cannot hold`:
+type of the project's own the second reading may not come to the number. Then no place is told, `the file: a number its
+field cannot hold`, or that of another number that does not fit, which it came to instead:
 
 - where an `init(from:)` reads otherwise the second time than the first
 - where one decodes a JSON that it holds, as in a string, by a `JSONDecoder` of its own
+- where a dictionary holds such a number beside a value of another kind, `{"a":1.5,"b":"x"}` as `[String: Int]`:
+  Foundation takes the keys in an order that may be another in each reading, so the second may meet the other fault
+  first
 
 Kotlin and TypeScript say the same words, but for these. A body that is not JSON for another reason than an early end is
 `not JSON of what goes there` in Kotlin, at the field reached where there is one, and `not JSON` in TypeScript as in

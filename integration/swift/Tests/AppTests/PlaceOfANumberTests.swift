@@ -215,7 +215,7 @@ struct PlaceOfANumberTests {
         == "the file: x: expected a whole number from -2^7 to 2^7 - 1, found a string")
   }
 
-  /// A dictionary's keys the decoder takes in an order that is another in each process, so either is told of one.
+  /// A dictionary's keys the decoder takes in an order that may be another in each reading, so either is told of one.
   @Test func ofTwoSuchNumbersTheFirstThatIsReadIsTold() {
     struct Two: Decodable {
       let b: Int
@@ -225,6 +225,13 @@ struct PlaceOfANumberTests {
     #expect(told([Int].self, "[1,2.5,3.5]") == "the file: [1]: \(int)")
     let ofADictionary = told([String: Int].self, #"{"z":1,"k":1.5,"l":2.5}"#)
     #expect(["the file: k: \(int)", "the file: l: \(int)"].contains(ofADictionary))
+    // beside a value of another kind, which the second reading may meet first where the first met the number
+    let besideAnother = told([String: Int].self, #"{"a":1.5,"b":"x"}"#)
+    #expect(
+      [
+        "the file: a: \(int)", withNoPlace,
+        "the file: b: expected a whole number from -2^63 to 2^63 - 1, found a string",
+      ].contains(besideAnother))
   }
 
   @Test func ofATypeThatReadsByHandTheNumberThatItDoesNotCatchIsTold() {

@@ -367,12 +367,13 @@ public struct OneRPCResponse: Hashable, Sendable {
 /// OneRPCWire.json(of:nameOfTheWhole:) throw, and what OneRPCWire.whyCostly gives. No part quotes a value of it, which may
 /// be a secret.
 public struct OneRPCMisfit: Error, Hashable, Sendable {
-  /// The field, by the JSON's keys: note.tags[1]; a known value with too many combining marks has its own too, and so has
-  /// what a type's own init(from:) threw of OneRPCWire.decodingError(at:problemQuotingNoValue:). Nil when it is the whole
-  /// itself, and when no field is known: the whole is not JSON, a key has too many combining marks, a number that its field
-  /// cannot hold was not found again, the error is none of a coder's, or the JSON was refused before it was decoded. Nil too of a text that OneRPCWire.whyCostly was asked, and
-  /// where a type's own init(from:) or encode(to:) threw a misfit, as of a JSON that it holds in a string: at which field
-  /// the type stands, as rows[1], its coder does not tell.
+  /// The field, by the JSON's keys: note.tags[1]; a known value with too many combining marks has its own too, and so
+  /// has what a type's own init(from:) threw of OneRPCWire.decodingError(at:problemQuotingNoValue:). Nil when it is the
+  /// whole itself, and when no field is known: the whole is not JSON, a key has too many combining marks, a number that
+  /// its field cannot hold was not found again, the error is none of a coder's, or the JSON was refused before it was
+  /// decoded. Nil too of a text that OneRPCWire.whyCostly was asked, and where a type's own init(from:) or encode(to:)
+  /// threw a misfit, as of a JSON that it holds in a string: at which field the type stands, as rows[1], its coder does
+  /// not tell.
   public let place: String?
   /// What is wrong there, with no place of this whole in it: expected a string, found a number. The misfit that a type's
   /// own init(from:) or encode(to:) threw is in it as it is printed, with the name of its own whole and its place in that:
@@ -632,12 +633,15 @@ public enum OneRPCWire: Sendable {
   ///   rows[1]: the row's settings: a[0]: expected a string, found a number;
   /// - any other error, by its type alone.
   ///
-  /// Of a number that its field cannot hold, a fraction at an Int or one out of range, the decoder gives no place. The JSON
-  /// is then read once more to find it: the field settings: limit: expected a whole number from -2^63 to 2^63 - 1, found
-  /// another number. Where that reading does not come to the number, no place is told: the field settings: a number its
-  /// field cannot hold. That is so where a type's init(from:) reads otherwise the second time or decodes a JSON that it
-  /// holds by a JSONDecoder of its own. A type's own init(from:) is called a second time too where it threw a dataCorrupted
-  /// with no path itself, as the decoder's error is one.
+  /// Of a number that its field cannot hold, a fraction at an Int or one out of range, the decoder gives no place. The
+  /// JSON is then read once more to find it: the field settings: limit: expected a whole number from -2^63 to 2^63 - 1,
+  /// found another number. So a type's own init(from:) may be called a second time for the same JSON, also where it
+  /// threw a dataCorrupted with no path itself, as the decoder's error is one: it does nothing but read. Where the
+  /// second reading does not come to the number, no place is told, the field settings: a number its field cannot hold,
+  /// or that of another number that does not fit, which it came to instead. That is so where a type's init(from:) reads
+  /// otherwise the second time or decodes a JSON that it holds by a JSONDecoder of its own, and where a dictionary
+  /// holds such a number beside a value of another kind, as the decoder takes its keys in an order that may be another
+  /// in each reading.
   ///
   /// A type whose init(from:) reads a JSON that it holds, as in a string, calls this for it and no JSONDecoder. The error
   /// of one has its place in the inner JSON, which would be told as a place in this one, with the kind of what stands there
