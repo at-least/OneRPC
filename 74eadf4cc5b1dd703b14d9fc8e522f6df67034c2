@@ -1,0 +1,51 @@
+https://github.com/at-least/one-rpc/actions/runs/51805193759
+-- Linux
+apps: checks-test failed after 75s: all it printed: /home/runner/.cache/one-gate/failures/gate-3393_12740ba80d460f-39bcd182/one-rpc-2026-12-25-152042-7B7D.txt
+one-gate test --all --note ended with exit status 1
+the whole output of each program that failed, whose path a line of this note names under /home/runner/.cache/one-gate/failures, is in this run's artifact failures-Linux
+-- its last lines
+ecutor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Caused by: java.lang.AssertionError: java.lang.Exception: Could not close incremental caches in /home/runner/work/one-rpc/one-rpc/integration/kotlin/build/kotlin/compilePublicNamesKotlin/cacheable/caches-jvm/jvm/kotlin: proto.tab, internal-name-to-source.tab
+	at org.jetbrains.kotlin.com.google.common.io.Closer.close(Closer.java:218)
+	at org.jetbrains.kotlin.incremental.IncrementalCachesManager.close(IncrementalCachesManager.kt:58)
+	at kotlin.io.CloseableKt.closeFinally(Closeable.kt:47)
+	at org.jetbrains.kotlin.incremental.IncrementalCompilerRunner.compileNonIncrementally(IncrementalCompilerRunner.kt:319)
+	at org.jetbrains.kotlin.incremental.IncrementalCompilerRunner.compile(IncrementalCompilerRunner.kt:139)
+	at org.jetbrains.kotlin.daemon.CompileServiceImplBase.execIncrementalCompiler(CompileServiceImpl.kt:782)
+	at org.jetbrains.kotlin.daemon.CompileServiceImplBase.access$execIncrementalCompiler(CompileServiceImpl.kt:108)
+	at org.jetbrains.kotlin.daemon.CompileServiceImpl.compile(CompileServiceImpl.kt:2046)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.rmi/sun.rmi.server.UnicastServerRef.dispatch(UnicastServerRef.java:360)
+	at java.rmi/sun.rmi.transport.Transport$1.run(Transport.java:200)
+	at java.rmi/sun.rmi.transport.Transport$1.run(Transport.java:197)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:714)
+	at java.rmi/sun.rmi.transport.Transport.serviceCall(Transport.java:196)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport.handleMessages(TCPTransport.java:598)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.run0(TCPTransport.java:844)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.lambda$run$0(TCPTransport.java:721)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:400)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.run(TCPTransport.java:720)
+	... 3 more
+Caused by: java.lang.Exception: Could not close incremental caches in /home/runner/work/one-rpc/one-rpc/integration/kotlin/build/kotlin/compilePublicNamesKotlin/cacheable/caches-jvm/jvm/kotlin: proto.tab, internal-name-to-source.tab
+	at org.jetbrains.kotlin.incremental.storage.BasicMapsOwner.forEachMapSafe(BasicMapsOwner.kt:95)
+	at org.jetbrains.kotlin.incremental.storage.BasicMapsOwner.close(BasicMapsOwner.kt:53)
+	at org.jetbrains.kotlin.com.google.common.io.Closer.close(Closer.java:205)
+	... 22 more
+	Suppressed: java.lang.IllegalStateException: Storage for [/home/runner/work/one-rpc/one-rpc/integration/kotlin/build/kotlin/compilePublicNamesKotlin/cacheable/caches-jvm/jvm/kotlin/proto.tab] is already registered
+		at org.jetbrains.kotlin.com.intellij.util.io.FilePageCache.registerPagedFileStorage(FilePageCache.java:410)
+
+BUILD FAILED in 1m 2s
+1 actionable task: 1 executed
+✘ Test aNameOfTheKotlinFileThatIsGoneWithNoWordIsRefused() failed after 63.638 seconds with 1 issue.
+public-names: Api.generated.kt: 7 public declarations of v1.2.0, 3 of them gone with no word
+public-names: Api.generated.kt: 7 public declarations of v1.2.0, 0 of them gone with no word
+✔ Test whatARefusalGivesToWriteIsTaken(file:head:last:now:) with 3 test cases passed after 73.983 seconds.
+✘ Test run with 12 tests in 0 suites failed after 73.983 seconds with 1 issue.
+Note: Some test targets reported failures:
+  - PublicNamesTests (Swift Testing)
+swift test ended with exit status 1: mend what failed, as each test target's tests were to run and pass, PublicNamesTests 12, ReadmePackageTests 8
+one-gate.json says why the part apps is there: the Swift apps' Foundation is each system's own, so their tests run on both; the other programs answer the same on both
+gate: stopped at apps/checks-test
+gate: its times are noted on 74eadf4cc5b1, refs/notes/gate-times/linux: one-gate times compares them
