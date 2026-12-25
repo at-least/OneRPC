@@ -381,12 +381,16 @@ private const val ONERPC_ENDS_TOO_EARLY = "not JSON: it ends too early"
 /**
  * What is wrong with [json] as far as its brackets and quotes tell, or null: it is nested past
  * [ONERPC_MOST_NESTED], or it ends with an object, a list or a string still open. The decoder tells
- * of one that closes another than is open. A bracket in a string opens nothing.
+ * of one that closes another than is open or has a quote where no string begins: one begins as the
+ * first thing, or after {, [, a comma or a colon. A bracket in a string opens nothing.
  */
 private fun problemOfItsBracketsAndQuotes(json: String): String? {
     // what closes each object and list that is open, the innermost last
     val closing = kotlin.text.StringBuilder()
-    var closesAnother = false
+    // whether no text that goes on so is JSON, however it ends
+    var isNone = false
+    // by the last character that stands in no string and is no white space
+    var mayBeginAString = true
     var isInString = false
     var isEscaped = false
     for (character in json) {
@@ -396,18 +400,23 @@ private fun problemOfItsBracketsAndQuotes(json: String): String? {
                 isEscaped = character == '\\'
                 isInString = character != '"'
             }
-            character == '"' -> isInString = true
+            character in " \t\r\n" -> continue
+            character == '"' -> {
+                isNone = isNone || !mayBeginAString
+                isInString = true
+            }
             character == '{' -> closing.append('}')
             character == '[' -> closing.append(']')
             character == '}' || character == ']' -> {
-                closesAnother = closesAnother || closing.lastOrNull() != character
+                isNone = isNone || closing.lastOrNull() != character
                 closing.setLength(maxOf(0, closing.length - 1))
             }
         }
         if (closing.length > ONERPC_MOST_NESTED) return ONERPC_NESTED_TOO_DEEP
+        if (!isInString) mayBeginAString = character in "{[,:"
     }
     val isOpen = isInString || closing.isNotEmpty()
-    return if (isOpen && !closesAnother) ONERPC_ENDS_TOO_EARLY else null
+    return if (isOpen && !isNone) ONERPC_ENDS_TOO_EARLY else null
 }
 
 private fun <T> read(response: OneRPCResponse, method: String, serializer: KSerializer<T>): T =
@@ -437,7 +446,9 @@ public class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
  *   past the stack, which is no Exception;
  * - a text that ends with an object, a list or a string still open, as a file whose writing was
  *   broken off: the catalog: not JSON: it ends too early. At one that ends inside a number in
- *   quotes decodeFromString may throw a StringIndexOutOfBoundsException.
+ *   quotes decodeFromString may throw a StringIndexOutOfBoundsException. One that closes another
+ *   bracket than is open, or has a quote where no string begins, is decoded, and told with its
+ *   place: of {"authToken":tok"}, the catalog: authToken: not JSON of what goes there.
  *
  * [nameOfTheWhole] is what the caller calls the text, "the catalog", with which the misfit is
  * printed: the catalog: albums[0].title: missing, or the catalog: not JSON of what goes there.

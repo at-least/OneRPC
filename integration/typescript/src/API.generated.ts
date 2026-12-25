@@ -181,22 +181,33 @@ const mostNested = 64;
 const notJSON = "not JSON";
 
 /**
- * The same text, refused where it is nested past mostNested, ends with an object, an array or a string still open, or
- * closes another than is open, which is no JSON. A bracket in a string opens nothing.
+ * The same text, refused where it is nested past mostNested, ends with an object, an array or a string still open, or is
+ * no JSON as it closes another than is open or has a quote where no string begins: one begins as the first thing, or
+ * after {, [, a comma or a colon. A bracket in a string opens nothing.
  */
 function closedAndBounded(text: string): string {
   // what closes each object and array that is open, the innermost last
   const closing: string[] = [];
   let isInString = false;
+  // by the last character that stands in no string and is no white space
+  let mayBeginAString = true;
   for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
+    const character = text.charAt(index);
     if (isInString) {
       if (character === "\\") {
         index += 1;
       } else if (character === '"') {
         isInString = false;
       }
-    } else if (character === '"') {
+      continue;
+    }
+    if (" \t\r\n".includes(character)) {
+      continue;
+    }
+    if (character === '"') {
+      if (!mayBeginAString) {
+        throw fault("", notJSON);
+      }
       isInString = true;
     } else if (character === "{" || character === "[") {
       closing.push(character === "{" ? "}" : "]");
@@ -206,6 +217,7 @@ function closedAndBounded(text: string): string {
     } else if ((character === "}" || character === "]") && closing.pop() !== character) {
       throw fault("", notJSON);
     }
+    mayBeginAString = "{[,:".includes(character);
   }
   if (isInString || closing.length > 0) {
     throw fault("", "not JSON: it ends too early");

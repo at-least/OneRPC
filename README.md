@@ -255,12 +255,16 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   with no escape, bytes that are no UTF-8 and a number such as `01` are `not JSON` there, and an escape of half of a
   character (`"\uD83D"`) is `a string with half of a character`.
 - A body that ends with an object, an array or a string still open, as one that was cut off on its way, is told so in
-  each language: `the body: not JSON: it ends too early`. So is one with a quote too many in it, as a `"` with no escape
-  in a string, whose last string is then open. One that closes another bracket than is open is not. Nor is it in Swift
-  where its look meets another fault before the end: a zero byte, a control character in a string and an `N` outside a
-  string at once, and a wrong escape, a number such as `01` or one with an exponent and more than 100 characters once
-  that string or number has ended. So `{"id":"\q` and `{"x":01` end too early, and `{"id":"\q",` and `{"x":01,` are `not
-  JSON`.
+  each language: `the body: not JSON: it ends too early`. One whose brackets or quotes no more text could make JSON is
+  not told so: one that closes another bracket than is open, and one with a quote where no string begins, as a string is
+  the first thing or stands after `{`, `[`, a comma or a colon. Of `{"authToken":tok"}`, whose value lacks its first
+  quote, and of `{"authToken":"t"k"}`, with a quote in a string and no escape, Swift and TypeScript say `not JSON`, and
+  Kotlin what its decoder finds, at the field: `the body: authToken: not JSON of what goes there`. A quote too many
+  where a string may stand begins one, so `{"id":"a","}` ends too early.
+  - Nor is it told so in Swift where its look meets another fault before the end: a zero byte, a control character in a
+    string and an `N` outside a string at once, and a wrong escape, a number such as `01` or one with an exponent and
+    more than 100 characters once that string or number has ended. So `{"id":"\q` and `{"x":01` end too early, and
+    `{"id":"\q",` and `{"x":01,` are `not JSON`.
 - A body has no more than 64 objects and arrays open at once, those under a key the schema does not name too. One that
   nests deeper is not read, in each language, whatever its status: `the body: nested deeper than 64`. A type that holds
   itself through a list lets a body nest as deep as its sender likes, and each language's reader recurses, on a stack of
@@ -1267,8 +1271,8 @@ number`, or where there is no place the name and the problem, `the body: expecte
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number that
   does not fit what goes there, as a fraction for an `Int` or one that is no time, is `found another number`. A body of
-  no bytes is `empty, where a JSON object goes`, one that nests too deep `nested deeper than 64`, and one that ends with
-  an object, an array or a string still open `not JSON: it ends too early`. Of a value that a type of the project's own
+  no bytes is `empty, where a JSON object goes`, one that nests too deep `nested deeper than 64`, and one that was cut off,
+  with an object, an array or a string still open, `not JSON: it ends too early`. Of a value that a type of the project's own
   refuses with `decodingError(at:problemThatMayBeLogged:)` it is the words that the type gave. Swift alone says `the
   body: a key with more than 30 combining marks in a row`, `the body: a number with an exponent and more than 100
   characters`, and of a known value, at its place, `the body: provider: more than 30 combining marks in a row`. Of the

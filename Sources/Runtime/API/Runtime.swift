@@ -295,7 +295,8 @@ public enum OneRPCWire: Sendable {
   ///   always: this look sees no key there.
   ///
   /// A JSON that ends with an object, an array or a string still open, as a file whose writing was broken off, is told so:
-  /// the field settings: not JSON: it ends too early.
+  /// the field settings: not JSON: it ends too early. One with a quote where no string begins, as {"authToken":tok"}, is
+  /// told as not JSON, whatever is open at its end: nothing was cut off there.
   ///
   /// So an empty struct as the type, which asks for nothing, is given of each JSON that this takes and of nothing else. Of
   /// what is no JSON it takes two things, as the decoder does for every type: a byte order mark before the JSON, and a
@@ -457,15 +458,19 @@ public enum OneRPCWire: Sendable {
     // of the whole
     var isASCII = true
     var holdsHalfOfACharacter = false
-    // the string that has just ended, if it may hold too many marks, which is a key where a colon comes next, but for
-    // white space
+    // the last character that stands in no string and is no white space, a string's last quote too: it says whether a
+    // string may begin, and whether a colon makes a key of the last string
+    var previous: UInt8?
+    // the last string, if it may hold too many marks
     var last: Range<Data.Index>?
     var keys: [Range<Data.Index>] = []
     // what closes each object and array that is open, the innermost last
     var closing: [UInt8] = []
     // the first character of the number being read
     var number: Data.Index?
-    for (index, byte) in zip(json.indices, json) {
+    // the decoder steps over a byte order mark, after which a string may begin as at the first character
+    let text = json.starts(with: [0xEF, 0xBB, 0xBF]) ? json.dropFirst(3) : json
+    for (index, byte) in zip(text.indices, text) {
       if byte == 0 { return notJSONProblem }
       if let first = start {
         // a control character, after a backslash too
@@ -501,6 +506,8 @@ public enum OneRPCWire: Sendable {
       case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\r"), UInt8(ascii: "\n"):
         continue
       case UInt8(ascii: "\""):
+        // the string may never end, where a quote is missing before it or one too many: no text that ends too early
+        guard mayBeginAString(after: previous) else { return notJSONProblem }
         start = index
         hasEscape = false
         isStringASCII = true
@@ -513,15 +520,14 @@ public enum OneRPCWire: Sendable {
         // one too many, or another than the one to come: no text that ends too early, whatever is open at its end
         if closing.popLast() != byte { return notJSONProblem }
       case UInt8(ascii: ":"):
-        if let key = last { keys.append(key) }
+        if previous == UInt8(ascii: "\""), let key = last { keys.append(key) }
       case UInt8(ascii: "N"):
         // no JSON has it here, and Foundation's encoder writes NaN for a Decimal that is no number
         return notJSONProblem
       default:
         if number == nil, beginsANumber(byte) { number = index }
       }
-      // so a string is taken once too, however many colons follow it in what is no JSON
-      last = nil
+      previous = byte
     }
     // before what else is wrong at the end, as a number, an escape or a character that was cut in two. Of a string that
     // never ends the decoder is not asked: it may end it at an escaped quote, as it steps over any four bytes after \u
@@ -617,6 +623,14 @@ public enum OneRPCWire: Sendable {
   /// any length: an Int holds none with so many digits before the point, and those after it are dropped once a Decimal is
   /// full.
   private static let longestWithExponent = 100
+
+  /// Whether JSON has a string there, after the last character that is no white space, or nil where there is none.
+  private static func mayBeginAString(after previous: UInt8?) -> Bool {
+    switch previous {
+    case nil, UInt8(ascii: "{"), UInt8(ascii: "["), UInt8(ascii: ","), UInt8(ascii: ":"): true
+    default: false
+    }
+  }
 
   private static func beginsANumber(_ byte: UInt8) -> Bool {
     switch byte {

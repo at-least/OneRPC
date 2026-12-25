@@ -490,6 +490,48 @@ test("aTextThatEndsWithSomethingOpenIsToldAsEndingTooEarly", async () => {
   }
 });
 
+// The same texts stand in Swift's WhatIsJSONTests and in Kotlin's ReadTest. Nothing was cut off of such a text: a quote is
+// missing before a word, or stands in a string with no escape, or a comma or a colon is missing, or white space that JSON
+// has not stands before it.
+test("aTextWithAQuoteWhereNoStringBeginsIsNotToldAsEndingTooEarly", async () => {
+  for (const text of [
+    '{"authToken":tok"}',
+    '{"a":"b"c"}',
+    '{"a" "b',
+    '{"a"\n"b',
+    '{"a":"b" "c',
+    '["a""',
+    '{"a":1"',
+    '{"a":{}"b',
+    '[[]"b',
+    '"a" "b',
+    '[\f"b',
+  ]) {
+    assert.throws(() => OneRPCJson.Note.read(text, "the stored note"), { message: "the stored note: not JSON" });
+    const error = await thrown(OneRPCUnreadableAnswer, new OneRPCSignedOutClient(answering(200, text)).listShelves());
+    assert.equal(error.why, "the body: not JSON");
+  }
+});
+
+test("aTextThatWasCutOffWithWhiteSpaceInItIsToldAsEndingTooEarly", () => {
+  for (const text of [
+    '{"a":"b',
+    '{"a":',
+    '{"a":"b",',
+    '{"a":"b", \t\r\n',
+    '{"a": \t\r\n',
+    ' \t\r\n"b',
+    '[ \t\r\n"b',
+    '{ \t\r\n"a',
+    '{"a" : \t\r\n"b',
+    '[1, \t\r\n"b',
+  ]) {
+    assert.throws(() => OneRPCJson.Note.read(text, "the stored note"), {
+      message: "the stored note: not JSON: it ends too early",
+    });
+  }
+});
+
 test("anInputJSONCannotHoldIsThrownAndNothingIsSent", async () => {
   const sent: OneRPCRequest[] = [];
   const error = await thrown(

@@ -268,6 +268,8 @@ private let noDifferences: [String: Set<String>] = [
     // what the library's messages, a number and the compiler are read or told by
     #"\nJSON input:"#, #"(?s) at (?:path|element): ([$].*)"#, "at path:", "at path: $",
     "eE",
+    // the white space of JSON that a look at the brackets and quotes steps over
+    #"\t\r\n"#,
     "-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?", "REDUNDANT_VISIBILITY_MODIFIER",
     // Swift's words too, which it makes of two texts, or of a type's size, or
     // that stand in a longer text of its own
@@ -280,6 +282,8 @@ private let noDifferences: [String: Set<String>] = [
     "OneRPCWireError", "OneRPCUnwritableInput", "OneRPCRefused", "OneRPCUnreadableAnswer",
     // the field of an OneRPCUnknown, which write.known looks for
     "unknown",
+    // the white space of JSON that a look at the brackets and quotes steps over
+    #"\t\r\n"#,
     // what typeof gives, and what `a ${typeof value}` is cut to: APIClient.test.ts alone holds found a bigint, and that
     // README.md tells of it is held by nobody
     "boolean", "number", "object", "string", "a",

@@ -545,6 +545,73 @@ class ReadTest {
         }
     }
 
+    @Serializable private data class Kept(val authToken: String = "", val a: String = "")
+
+    /**
+     * The same texts stand in Swift's WhatIsJSONTests and in TypeScript's APIClient.test.ts.
+     * Nothing was cut off of such a text: a quote is missing before a word, or stands in a string
+     * with no escape, or a comma or a colon is missing, or white space that JSON has not stands
+     * before it. The place is that which the decoder gives.
+     */
+    @Test
+    fun aTextWithAQuoteWhereNoStringBeginsIsToldAsTheDecoderFindsItAndNotAsEndingTooEarly() {
+        val noJson = "not JSON of what goes there"
+        val newLine = "\n"
+        val places =
+            mapOf(
+                """{"authToken":tok"}""" to "authToken",
+                """{"a":"b"c"}""" to "a",
+                """{"a" "b""" to null,
+                """{"a"$newLine"b""" to null,
+                """{"a":"b" "c""" to "a",
+                """["a""""" to null,
+                """{"a":1"""" to "a",
+                """{"a":{}"b""" to "a",
+                """[[]"b""" to null,
+                """"a" "b""" to null,
+                "[\u000C\"b" to null,
+            )
+        for ((text, place) in places) {
+            val why = refusal(text, serializer<Kept>()).why
+            assertEquals(text, OneRPCMisfit(place, noJson, "the file"), why)
+            val ofAny = refusal(text, JsonElement.serializer()).why
+            assertEquals(text, OneRPCMisfit(null, noJson, "the file"), ofAny)
+        }
+    }
+
+    @Test
+    fun aTextThatWasCutOffWithWhiteSpaceInItIsToldAsEndingTooEarly() {
+        val space = " \t\r\n"
+        for (text in
+            listOf(
+                """{"a":"b""",
+                """{"a":""",
+                """{"a":"b",""",
+                """{"a":"b",$space""",
+                """{"a":$space""",
+                """$space"b""",
+                """[$space"b""",
+                """{$space"a""",
+                """{"a" :$space"b""",
+                """[1,$space"b""",
+            )) {
+            for (serializer in listOf(serializer<Kept>(), JsonElement.serializer())) {
+                val thrown = refusal(text, serializer)
+                assertEquals(text, "the file: not JSON: it ends too early", thrown.message)
+            }
+        }
+    }
+
+    /** The decoder is given a text that has such a quote, so what it recurses over is counted. */
+    @Test
+    fun aTextWithAQuoteWhereNoStringBeginsIsReadWhereItWasAndRefusedPastTheBoundOfDepth() {
+        // Kotlin's decoder asks for no comma between two fields
+        val read = oneRPCRead("""{"authToken":"t" "a":"b"}""", serializer<Kept>(), "the file")
+        assertEquals(Kept("t", "b"), read)
+        assertIsNestedTooDeep("""{"authToken":"t" "x":$open""", serializer<Kept>())
+        assertIsNestedTooDeep("""{"authToken":"t" "x":$open""", JsonElement.serializer())
+    }
+
     /** Holds a value of each kind that the library reads in a way of its own. */
     @Serializable
     private data class Kinds(

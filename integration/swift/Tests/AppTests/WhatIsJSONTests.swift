@@ -178,6 +178,44 @@ struct WhatIsJSONTests {
     #expect(endsTooEarly.description == "the body: not JSON: it ends too early")
   }
 
+  /// The same texts stand in Kotlin's ReadTest and in TypeScript's APIClient.test.ts. Nothing was cut off of such a text: a
+  /// quote is missing before a word, or stands in a string with no escape, or a comma or a colon is missing, or white space
+  /// that JSON has not stands before it.
+  @Test(arguments: [
+    #"{"authToken":tok"}"#, #"{"a":"b"c"}"#, #"{"a" "b"#, "{\"a\"\n\"b", #"{"a":"b" "c"#, #"["a"""#,
+    #"{"a":1""#,
+    #"{"a":{}"b"#, #"[[]"b"#, #""a" "b"#, "[\u{0C}\"b",
+  ])
+  func aTextWithAQuoteWhereNoStringBeginsIsNotToldAsEndingTooEarly(json: String) {
+    #expect(refusal(AnyJSON.self, of: json) == notJSON)
+    #expect(refusal(Field<Int>.self, of: json) == notJSON)
+  }
+
+  /// The decoder is not given it, whose stack the depth would end.
+  @Test func aTextWithAQuoteWhereNoStringBeginsIsNotDecodedHoweverDeepItIs() {
+    let open = String(repeating: "[", count: 100_000)
+    #expect(refusal(AnyJSON.self, of: #"{"authToken":tok","x":"# + open) == notJSON)
+    #expect(refusal(AnyJSON.self, of: open + #""a" "b"#)?.problem == "nested deeper than 64")
+  }
+
+  /// White space may stand before a string, and at the end of what was cut off. Before all of it Foundation takes a byte
+  /// order mark.
+  @Test(arguments: [
+    #"{"a":"b"#, #"{"a":"#, #"{"a":"b","#, "{\"a\":\"b\", \t\r\n", "{\"a\": \t\r\n", " \t\r\n\"b",
+    "[ \t\r\n\"b",
+    "{ \t\r\n\"a", "{\"a\" : \t\r\n\"b", "[1, \t\r\n\"b", "\u{FEFF}\"b", "\u{FEFF} [\"b",
+  ])
+  func aTextThatWasCutOffWithWhiteSpaceInItIsToldAsEndingTooEarly(json: String) {
+    #expect(refusal(AnyJSON.self, of: json) == endsTooEarly)
+    #expect(refusal(Field<Int>.self, of: json) == endsTooEarly)
+  }
+
+  @Test func aStringAloneIsReadWithAByteOrderMarkAndWhiteSpaceBeforeIt() {
+    for json in [#""a""#, " \t\r\n\"a\" ", "\u{FEFF}\"a\"", "\u{FEFF} \"a\""] {
+      #expect(refusal(String.self, of: json) == nil, "\(json.debugDescription)")
+    }
+  }
+
   @Test func aTextThatIsCutInACharacterIsToldAsEndingTooEarly() {
     let whole = Data(#"{"id":"筆記"}"#.utf8)
     for length in 1..<whole.count {
