@@ -139,89 +139,122 @@ private func differences(_ refused: [String], _ wanted: Set<String>) -> [String]
   #expect(differences(refused, wanted) == [])
 }
 
-@Test func aNameOfTheKotlinFileThatIsGoneWithNoWordIsRefused() async throws {
-  let file = "Api.generated.kt"
-  let refused = try await refusals(
-    file,
-    last: """
-      package m
-      enum class Word { ONE, TWO, THREE }
-      fun gone(a: Int): Int = a
-      fun over(a: Int) {}
-      fun over(a: String) {}
-      fun told(a: Int) {}
-      fun told(a: String) {}
-      fun grown(a: Int) {}
-      fun defaulted(a: Int) {}
-      fun narrowed(a: Int = 1) {}
-      fun named(first: Int) {}
-      @Deprecated("write x", level = DeprecationLevel.ERROR) fun goneBefore() {}
-      @Deprecated("write x") fun old() {}
-      fun hidden() {}
-      class Renamed { fun member() {} }
-      class Lost { fun member() {} }
-      class Kept : Exception()
-      typealias Alias = Kept
-      fun interface Transport { fun send(a: Int) }
-      fun inserted(b: Int) {}
-      fun aliased(error: Exception, a: Int) {}
-      fun split(a: Int = 1) {}
-      fun another(): Int = 1
-      val constant = 1
-      var settable = 1
-      """,
-    now: """
-      package m
-      enum class Word { ONE, @Deprecated("write ONE", level = DeprecationLevel.ERROR) THREE }
-      fun over(a: String) {}
-      @Deprecated("write told(a) with a string", level = DeprecationLevel.ERROR) fun told(a: Int) {}
-      fun grown(a: Int, b: Int) {}
-      fun defaulted(a: Int, b: Int = 1) {}
-      fun narrowed(a: Int) {}
-      fun named(second: Int) {}
-      @Deprecated("write x", level = DeprecationLevel.HIDDEN) fun hidden() {}
-      class New
-      @Deprecated("write New", ReplaceWith("New"), DeprecationLevel.ERROR) typealias Renamed = New
-      class Kept
-      interface Transport { fun send(a: Int) }
-      fun inserted(a: Int = 1, b: Int) {}
-      @Deprecated("write a", level = DeprecationLevel.ERROR) fun aliased(error: Exception, a: Int, b: Int = 1) {}
-      fun split(a: Int) {}
-      @Deprecated("write split(1)", level = DeprecationLevel.ERROR) fun split() {}
-      fun another(): String = ""
-      var constant = 1
-      val settable = 1
-      """)
-  func telling(_ declaration: String) -> String {
-    " Have it take its calls again, or write in integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt, or where the writer writes it, Sources/OneRPC/Kotlin.swift:\n@kotlin.Deprecated(\"write <the new call>\", level = kotlin.DeprecationLevel.ERROR)\n\(declaration)"
+/// Each test that gives a Kotlin file stands here, one after another: Gradle reads it, and does not keep two runs apart that
+/// are in integration/kotlin at once. Where build/ there does not hold the source set publicNames yet, both compile it into
+/// one folder, by one daemon of Kotlin's, and one or both may end badly.
+@Suite(.serialized) struct NamesThatGradleReads {
+  @Test func aNameOfTheKotlinFileThatIsGoneWithNoWordIsRefused() async throws {
+    let file = "Api.generated.kt"
+    let refused = try await refusals(
+      file,
+      last: """
+        package m
+        enum class Word { ONE, TWO, THREE }
+        fun gone(a: Int): Int = a
+        fun over(a: Int) {}
+        fun over(a: String) {}
+        fun told(a: Int) {}
+        fun told(a: String) {}
+        fun grown(a: Int) {}
+        fun defaulted(a: Int) {}
+        fun narrowed(a: Int = 1) {}
+        fun named(first: Int) {}
+        @Deprecated("write x", level = DeprecationLevel.ERROR) fun goneBefore() {}
+        @Deprecated("write x") fun old() {}
+        fun hidden() {}
+        class Renamed { fun member() {} }
+        class Lost { fun member() {} }
+        class Kept : Exception()
+        typealias Alias = Kept
+        fun interface Transport { fun send(a: Int) }
+        fun inserted(b: Int) {}
+        fun aliased(error: Exception, a: Int) {}
+        fun split(a: Int = 1) {}
+        fun another(): Int = 1
+        val constant = 1
+        var settable = 1
+        """,
+      now: """
+        package m
+        enum class Word { ONE, @Deprecated("write ONE", level = DeprecationLevel.ERROR) THREE }
+        fun over(a: String) {}
+        @Deprecated("write told(a) with a string", level = DeprecationLevel.ERROR) fun told(a: Int) {}
+        fun grown(a: Int, b: Int) {}
+        fun defaulted(a: Int, b: Int = 1) {}
+        fun narrowed(a: Int) {}
+        fun named(second: Int) {}
+        @Deprecated("write x", level = DeprecationLevel.HIDDEN) fun hidden() {}
+        class New
+        @Deprecated("write New", ReplaceWith("New"), DeprecationLevel.ERROR) typealias Renamed = New
+        class Kept
+        interface Transport { fun send(a: Int) }
+        fun inserted(a: Int = 1, b: Int) {}
+        @Deprecated("write a", level = DeprecationLevel.ERROR) fun aliased(error: Exception, a: Int, b: Int = 1) {}
+        fun split(a: Int) {}
+        @Deprecated("write split(1)", level = DeprecationLevel.ERROR) fun split() {}
+        fun another(): String = ""
+        var constant = 1
+        val settable = 1
+        """)
+    func telling(_ declaration: String) -> String {
+      " Have it take its calls again, or write in integration/kotlin/src/runtime/kotlin/app/api/Runtime.kt, or where the writer writes it, Sources/OneRPC/Kotlin.swift:\n@kotlin.Deprecated(\"write <the new call>\", level = kotlin.DeprecationLevel.ERROR)\n\(declaration)"
+    }
+    func top(_ name: String, _ text: String) -> String {
+      start(file, name, text) + telling("public \(text) = error(\"no call of it compiles\")")
+    }
+    let wanted: Set<String> = [
+      start(file, "Word.TWO", "TWO") + telling("TWO"),
+      top("gone", "fun gone(a: kotlin.Int): kotlin.Int"),
+      top("over", "fun over(a: kotlin.Int): kotlin.Unit"),
+      top("told", "fun told(a: kotlin.String): kotlin.Unit"),
+      top("grown", "fun grown(a: kotlin.Int): kotlin.Unit"),
+      start(
+        file, "narrowed", "fun narrowed(a: kotlin.Int = …): kotlin.Unit",
+        called: ", called as fun narrowed(): kotlin.Unit")
+        + telling("public fun narrowed(): kotlin.Unit = error(\"no call of it compiles\")"),
+      top("named", "fun named(first: kotlin.Int): kotlin.Unit"),
+      top("old", "fun old(): kotlin.Unit"),
+      top("hidden", "fun hidden(): kotlin.Unit"),
+      top("inserted", "fun inserted(b: kotlin.Int): kotlin.Unit"),
+      start(file, "another", "fun another(): kotlin.Int") + displaced,
+      start(file, "settable", "var settable: kotlin.Int") + displaced,
+      start(file, "Lost", "class Lost") + telling("public class Lost"),
+      start(
+        file, "Kept.: kotlin.Exception",
+        ": kotlin.Exception") + untold,
+      start(file, "Transport.: fun", ": fun") + untold,
+      start(file, "Alias", "typealias Alias = m.Kept") + telling("public typealias Alias = m.Kept"),
+    ]
+    #expect(differences(refused, wanted) == [])
   }
-  func top(_ name: String, _ text: String) -> String {
-    start(file, name, text) + telling("public \(text) = error(\"no call of it compiles\")")
+
+  /// Each refusal's own text, written where it says, is what the next run asks for.
+  @Test(arguments: [
+    (
+      "Sources/M/API.generated.swift", "public struct Kept {}\n",
+      "public func gone(_ a: Int, b: String = \"\") -> Int { a }\npublic struct Lost { public let a = 1 }\npublic let value = 1\npublic struct Held: Equatable {}\n",
+      "public struct Held {}\n"
+    ),
+    (
+      "Api.generated.kt", "package m\nclass Kept\n",
+      "suspend fun gone(a: Int): Int = a\nclass Lost { val a = 1 }\nval value = 1\n", ""
+    ),
+    (
+      "src/API.generated.ts", "export type Kept = 1;\n",
+      "export function gone(a: number, b?: string): number { return a; }\nexport class Lost { a = 1; }\nexport interface Shape { a: 1; }\n",
+      ""
+    ),
+  ])
+  func whatARefusalGivesToWriteIsTaken(file: String, head: String, last: String, now: String)
+    async throws
+  {
+    let refused = try await refusals(file, last: head + last, now: head + now)
+    #expect(refused.count >= 3)
+    let given = refused.map { refusal in
+      refusal[(refusal.firstIndex(of: "\n") ?? refusal.startIndex)...]
+    }
+    #expect(try await refusals(file, last: head + last, now: head + now + given.joined()) == [])
   }
-  let wanted: Set<String> = [
-    start(file, "Word.TWO", "TWO") + telling("TWO"),
-    top("gone", "fun gone(a: kotlin.Int): kotlin.Int"),
-    top("over", "fun over(a: kotlin.Int): kotlin.Unit"),
-    top("told", "fun told(a: kotlin.String): kotlin.Unit"),
-    top("grown", "fun grown(a: kotlin.Int): kotlin.Unit"),
-    start(
-      file, "narrowed", "fun narrowed(a: kotlin.Int = …): kotlin.Unit",
-      called: ", called as fun narrowed(): kotlin.Unit")
-      + telling("public fun narrowed(): kotlin.Unit = error(\"no call of it compiles\")"),
-    top("named", "fun named(first: kotlin.Int): kotlin.Unit"),
-    top("old", "fun old(): kotlin.Unit"),
-    top("hidden", "fun hidden(): kotlin.Unit"),
-    top("inserted", "fun inserted(b: kotlin.Int): kotlin.Unit"),
-    start(file, "another", "fun another(): kotlin.Int") + displaced,
-    start(file, "settable", "var settable: kotlin.Int") + displaced,
-    start(file, "Lost", "class Lost") + telling("public class Lost"),
-    start(
-      file, "Kept.: kotlin.Exception",
-      ": kotlin.Exception") + untold,
-    start(file, "Transport.: fun", ": fun") + untold,
-    start(file, "Alias", "typealias Alias = m.Kept") + telling("public typealias Alias = m.Kept"),
-  ]
-  #expect(differences(refused, wanted) == [])
 }
 
 @Test func aNameOfTheTypeScriptFileThatIsGoneWithNoWordIsRefused() async throws {
@@ -317,34 +350,6 @@ private func differences(_ refused: [String], _ wanted: Set<String>) -> [String]
     start(file, "namespace Method", "namespace Method") + untold,
   ]
   #expect(differences(refused, wanted) == [])
-}
-
-/// Each refusal's own text, written where it says, is what the next run asks for.
-@Test(arguments: [
-  (
-    "Sources/M/API.generated.swift", "public struct Kept {}\n",
-    "public func gone(_ a: Int, b: String = \"\") -> Int { a }\npublic struct Lost { public let a = 1 }\npublic let value = 1\npublic struct Held: Equatable {}\n",
-    "public struct Held {}\n"
-  ),
-  (
-    "Api.generated.kt", "package m\nclass Kept\n",
-    "suspend fun gone(a: Int): Int = a\nclass Lost { val a = 1 }\nval value = 1\n", ""
-  ),
-  (
-    "src/API.generated.ts", "export type Kept = 1;\n",
-    "export function gone(a: number, b?: string): number { return a; }\nexport class Lost { a = 1; }\nexport interface Shape { a: 1; }\n",
-    ""
-  ),
-])
-func whatARefusalGivesToWriteIsTaken(file: String, head: String, last: String, now: String)
-  async throws
-{
-  let refused = try await refusals(file, last: head + last, now: head + now)
-  #expect(refused.count >= 3)
-  let given = refused.map { refusal in
-    refusal[(refusal.firstIndex(of: "\n") ?? refusal.startIndex)...]
-  }
-  #expect(try await refusals(file, last: head + last, now: head + now + given.joined()) == [])
 }
 
 /// Why no overload of TypeScript's is told of beside a live one: should tsc print the words one day, tellsBesideALiveOne
