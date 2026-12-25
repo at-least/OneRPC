@@ -261,7 +261,8 @@ private let noDifferences: [String: Set<String>] = [
   kotlinRuntimeFile: [
     // the names of the file's own types, and what an error or a request prints
     "OneRPCTime", "OneRPCLong", "OneRPCDouble", "OneRPCBoolean", "OneRPCRequest(",
-    "OneRPCResponse(", "characters)",
+    "OneRPCResponse(", "characters)", "OneRPCUnwritableInput:", "OneRPCRefused:",
+    "OneRPCUnreadableAnswer:", "OneRPCUnreadableJson:",
     // thrown to an app that gives a type to another format, and told by no why
     "a type of OneRPC's is written and read as JSON alone, and",
     "is of another format: use OneRPCJson",

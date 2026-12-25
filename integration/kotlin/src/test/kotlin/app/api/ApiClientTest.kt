@@ -258,6 +258,52 @@ class ApiClientTest {
     /** A token or a phone in a body is not in what an app or its crash reporter logs. */
     private fun printed(thrown: OneRPCCallException) = thrown.stackTraceToString()
 
+    /**
+     * How a log has it, by itself and as the cause of another. R8 renames the class in a minified
+     * app, and leaves a name that is written out.
+     */
+    private fun assertIsPrintedAs(printed: String, thrown: Exception) {
+        assertEquals(printed, "$thrown")
+        assertEquals(printed, thrown.stackTraceToString().lines().first())
+        val holder = IllegalStateException("the notes are not shown", thrown)
+        val causes = holder.stackTraceToString().lines().filter { it.startsWith("Caused by: ") }
+        assertEquals(listOf("Caused by: $printed"), causes)
+    }
+
+    @Test
+    fun anUnwritableInputIsPrintedWithItsNameWrittenOut() {
+        assertIsPrintedAs(
+            "OneRPCUnwritableInput: PutNote's input is not written as JSON: the body: due: missing",
+            OneRPCUnwritableInput("PutNote", misfit("due", "missing")),
+        )
+    }
+
+    @Test
+    fun aRefusalIsPrintedWithItsNameWrittenOut() {
+        val body = ErrorBody(code = "taken", message = "", retryAfter = 0.0)
+        assertIsPrintedAs(
+            "OneRPCRefused: PutNote was answered 409",
+            OneRPCRefused("PutNote", 409, body),
+        )
+    }
+
+    @Test
+    fun anUnreadableAnswerIsPrintedWithItsNameWrittenOut() {
+        assertIsPrintedAs(
+            "OneRPCUnreadableAnswer: PutNote's answer of status 502 is not read: the body: code: missing",
+            OneRPCUnreadableAnswer("PutNote", OneRPCResponse(502, "{}"), misfit("code", "missing")),
+        )
+    }
+
+    @Test
+    fun anUnreadableJsonIsPrintedWithItsNameWrittenOut() {
+        val why = OneRPCMisfit(null, "not JSON: it ends too early", "the file catalog.json")
+        assertIsPrintedAs(
+            "OneRPCUnreadableJson: the file catalog.json: not JSON: it ends too early",
+            OneRPCUnreadableJson(why),
+        )
+    }
+
     @Test
     fun a200WhoseBodyIsNotTheOutputIsThrownWithItsPlaceAndQuotesNothingOfIt() {
         val bodies =

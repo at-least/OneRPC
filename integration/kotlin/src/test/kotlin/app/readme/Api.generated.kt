@@ -319,7 +319,14 @@ public data class OneRPCMisfit(
 }
 
 /** What a method's client function throws, besides what send threw. */
-public sealed class OneRPCCallException(message: String) : Exception(message)
+public sealed class OneRPCCallException(message: String) : Exception(message) {
+    /**
+     * The message after the name of the class, written out, as a minified app has another name for
+     * the class in each build. A stack trace prints this too, where it is the cause of another
+     * also.
+     */
+    abstract override fun toString(): String
+}
 
 /**
  * The input holds a Double that is no number or a time outside the years -9999 to 9999, which JSON
@@ -327,7 +334,9 @@ public sealed class OneRPCCallException(message: String) : Exception(message)
  * field where one is known. The message quotes nothing of the input, which may hold a token.
  */
 public class OneRPCUnwritableInput(public val method: String, public val why: OneRPCMisfit) :
-    OneRPCCallException("$method's input is not written as JSON: $why")
+    OneRPCCallException("$method's input is not written as JSON: $why") {
+    override fun toString(): String = "OneRPCUnwritableInput: $message"
+}
 
 /**
  * The server answered with another status than 200 and the schema's error body. The message quotes
@@ -337,7 +346,9 @@ public class OneRPCRefused(
     public val method: String,
     public val status: Int,
     public val error: OneRPCErrorBody,
-) : OneRPCCallException("$method was answered $status")
+) : OneRPCCallException("$method was answered $status") {
+    override fun toString(): String = "OneRPCRefused: $message"
+}
 
 /**
  * The body is not JSON of what its status says it holds, a 200's the method's output, another's the
@@ -349,7 +360,9 @@ public class OneRPCUnreadableAnswer(
     public val method: String,
     public val response: OneRPCResponse,
     public val why: OneRPCMisfit,
-) : OneRPCCallException("$method's answer of status ${response.status} is not read: $why")
+) : OneRPCCallException("$method's answer of status ${response.status} is not read: $why") {
+    override fun toString(): String = "OneRPCUnreadableAnswer: $message"
+}
 
 private val oneRPCErrorBodySerializer = serializer<OneRPCErrorBody>()
 
@@ -432,14 +445,17 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
 
 /**
  * What [oneRPCRead] throws of a text that is not read; [why] says where. It is an
- * IllegalArgumentException whose message is [why] as it is printed and quotes no value, so it can
- * be logged or thrown on as it is, its stack trace too: there is no cause, as the library's message
- * quotes the text. An exception of the app's own is for one that has more to say, and may have this
- * as its cause. What of the text can still stand in the place, for a class that the app wrote,
- * [oneRPCRead] says.
+ * IllegalArgumentException whose message is [why] as it is printed and, of a text that was read as
+ * a type of the schema, quotes no value: so it can be logged or thrown on as it is, its stack trace
+ * too, as there is no cause, for the library's message quotes the text. An exception of the app's
+ * own is for one that has more to say, and may have this as its cause. What of a text that was read
+ * as a class of the app's own can stand in the place, [oneRPCRead] says.
  */
 public class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
-    kotlinx.serialization.SerializationException("$why")
+    kotlinx.serialization.SerializationException("$why") {
+    /** With its name written out, as each [OneRPCCallException] is printed. */
+    override fun toString(): String = "OneRPCUnreadableJson: $message"
+}
 
 /**
  * The value of a JSON besides a method's body, a document or what the app stored: the one call for

@@ -773,8 +773,13 @@ do {
 - An answer can hold a token or a phone, so an error printed or logged, its cause and stack trace too, quotes nothing of
   a body that is not read, nor of an input. The body itself is the error's `response`, for the app to read; a
   `OneRPCResponse` and Kotlin's `OneRPCRequest` and `OneRPCResponse` print its length alone.
-- A refusal prints its method and status alone (`PutNote was answered 409`): an app that logs why writes the field it
-  wants of the error's `error`, its `code`.
+- Each exception of the Kotlin file, `OneRPCUnreadableJson` ([The app's own JSON](#the-apps-own-json)) too, prints
+  itself with its name written out and no package, `OneRPCRefused: PutNote was answered 409`, also as the cause of
+  another in a stack trace. So a log has the same name in each build of a minified app, whose classes R8 renames, and
+  the app keeps no name for it. Where a tool shows the class itself, as a crash report does, the app's mapping file
+  gives the name back.
+- A refusal's message is its method and status alone (`PutNote was answered 409`): an app that logs why writes the field
+  it wants of the error's `error`, its `code`.
 
 ### The app's own JSON
 
@@ -798,11 +803,11 @@ val catalog =
 ```
 
 It logs `not read: the file catalog.json: albums[0].title: expected a string, found a number`. A `OneRPCUnreadableJson`
-is an `IllegalArgumentException` whose message is `why` as it is printed and quotes no value, so it can be logged or
-thrown on as it is, its stack trace too, as it has no cause. An exception of the app's own is for one that has more to
-say, and may have it as its cause. One value can stand in the message all the same, where the text is read as a class of
-the app's own: a value or a key of a `Map` that is written like a path in the library's errors, `at path: $.name`, can
-be told as the place.
+is an `IllegalArgumentException` whose message is `why` as it is printed and, of a text read as a type of the schema,
+quotes no value: so it can be logged or thrown on as it is, its stack trace too, as it has no cause. An exception of the
+app's own is for one that has more to say, and may have it as its cause. Of a text read as a class of the app's own one
+value can stand in the message: a value or a key of a `Map` that is written like a path in the library's errors, `at
+path: $.name`, can be told as the place.
 
 The errors of `OneRPCJson.decodeFromString` are of the same type, `SerializationException`, which is an
 `IllegalArgumentException`, but their messages may hold the JSON, a phone or a token in it.
@@ -825,10 +830,11 @@ No text makes `oneRPCRead` throw another exception than a `OneRPCUnreadableJson`
 or of the library, which throws some of other types at a string in a sealed class, is told by its type and none of its
 words, `the file catalog.json: not read, by an error of type DateTimeException, not printed as it may quote a value`, or
 where the text is no JSON as `not JSON of what goes there`, but for a word with no quotes, which Kotlin's decoder reads
-as a value; of an `IllegalArgumentException` the place is told too, where one is known. An `Error`, as an
-`OutOfMemoryError`, is thrown as it is. A `OneRPCUnreadableJson` that such a serializer throws, of a JSON that it reads
-by `oneRPCRead` out of a string, is told as it is printed, and at which field that string stands is not told: `the
-table: the settings: limit: missing`.
+as a value; of an `IllegalArgumentException` the place is told too, where one is known. The type is told by the name
+that its class has in that build, in a minified app another than the code has, which the app's mapping file gives back.
+An `Error`, as an `OutOfMemoryError`, is thrown as it is. A `OneRPCUnreadableJson` that such a serializer throws, of a
+JSON that it reads by `oneRPCRead` out of a string, is told as it is printed, and at which field that string stands is
+not told: `the table: the settings: limit: missing`.
 
 In Kotlin, nothing can be told of what is looked through by hand, key by key: the errors of a `JsonElement`
 (`jsonObject`, `jsonPrimitive`, `long`) name no key and no place and may quote the value. JSON of another shape than the
