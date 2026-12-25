@@ -1092,7 +1092,7 @@ rule:
   header, a path (the request's own and the one in `.noSuchMethod`), a `String` of an input, which reaches the handler
   as it was sent. A generated struct is `Hashable`, so `==` of two inputs, and a `Set` or a `Dictionary` of them,
   compares or hashes each `String` in them: ask of each of those first. A type's own `init(from:)` may ask it of a
-  field and throw what it says with `decodingError(at:problemQuotingNoValue:)`, as `Story` does below: the misfit then
+  field and throw what it says with `decodingError(at:problemThatMayBeLogged:)`, as `Story` does below: the misfit then
   has the field as its place.
 - `OneRPCWire.read(Settings.self, from: json, nameOfTheWhole:)`, for a JSON besides a method's body: one in a `String`
   of an input, given as `Data(text.utf8)`, or in a header, a webhook's body, a document. It is in place of a
@@ -1116,13 +1116,14 @@ read would do so twice.
 
 A type of the project's own may refuse a value in its `init(from:)`. What it throws there says what `read` tells:
 
-- `OneRPCWire.decodingError(at:problemQuotingNoValue:)`, for a value that does not fit: the place and the words, `the
-  library: collections[0].stories[3]: has no text in en`. The words are printed and logged as they are given, so the
-  type vouches that they quote nothing of what was read. Any other decoder gives it as a `DecodingError` with those
-  words: printed, it has them once.
+- `OneRPCWire.decodingError(at:problemThatMayBeLogged:)`, for a value that does not fit: the place and the words, `the
+  library: collections[0].stories[3]: has no text in en`. The words are printed and logged as they are given, for which
+  the type vouches: so they quote nothing that may be a secret or that a stranger may have made long. Of a file that is
+  public the value may stand in them, `catalog version 7 is not one of [5, 6]`. Any other decoder gives it as a
+  `DecodingError` with those words: printed, it has them once.
 - A `OneRPCMisfit`, which `read` threw of a JSON that the type holds in a string: that misfit as it is printed, and no
   place of the type itself, `the table: the row's settings: a[0]: expected a string, found a number`. The type may give
-  the misfit to `decodingError(at: decoder.codingPath, problemQuotingNoValue: "\(misfit)")` instead, and its place is
+  the misfit to `decodingError(at: decoder.codingPath, problemThatMayBeLogged: "\(misfit)")` instead, and its place is
   told too: `the table: rows[1]: the row's settings: a[0]: expected a string, found a number`.
 - Any other error, one of a decoder's too: of a `DecodingError` the place and none of its words, which may quote the
   value, and of any other its type alone. For a JSON that the type holds, as in a string, it calls `read` and no
@@ -1143,12 +1144,12 @@ struct Story: Decodable {
     tag = try fields.decode(String.self, forKey: .tag)
     if let why = OneRPCWire.whyCostly(text: tag, nameOfTheWhole: "the tag") {
       throw OneRPCWire.decodingError(
-        at: fields.codingPath + [CodingKeys.tag], problemQuotingNoValue: why.problem)
+        at: fields.codingPath + [CodingKeys.tag], problemThatMayBeLogged: why.problem)
     }
     text = try fields.decode([String: String].self, forKey: .text)
     guard text["en"] != nil else {
       throw OneRPCWire.decodingError(
-        at: decoder.codingPath, problemQuotingNoValue: "has no text in en")
+        at: decoder.codingPath, problemThatMayBeLogged: "has no text in en")
     }
   }
 }
@@ -1248,8 +1249,9 @@ and body of a `OneRPCResponse`, as they are, and logs its `outcome`, what the re
 ## Why a body does not fit
 
 A `OneRPCMisfit` says why a body does not fit the schema, to the server and to the app, in parts that quote no value of
-the body. Printed, it is the name of the whole, the place and the problem, `the body: note.title: expected a string,
-found a number`, or where there is no place the name and the problem, `the body: expected an object, found an array`.
+the body. Of a JSON that a type of the project's own reads, a value may stand in the words that the type vouches for.
+Printed, it is the name of the whole, the place and the problem, `the body: note.title: expected a string, found a
+number`, or where there is no place the name and the problem, `the body: expected an object, found an array`.
 
 - `place` is the field by the body's JSON keys, an index in brackets, `note.marks[1]`, so a server whose error body
   names the field fills it with `why.place`. In Swift the key of a dictionary, which a type of the project's own may
@@ -1267,7 +1269,7 @@ found a number`, or where there is no place the name and the problem, `the body:
   does not fit what goes there, as a fraction for an `Int` or one that is no time, is `found another number`. A body of
   no bytes is `empty, where a JSON object goes`, one that nests too deep `nested deeper than 64`, and one that ends with
   an object, an array or a string still open `not JSON: it ends too early`. Of a value that a type of the project's own
-  refuses with `decodingError(at:problemQuotingNoValue:)` it is the words that the type gave. Swift alone says `the
+  refuses with `decodingError(at:problemThatMayBeLogged:)` it is the words that the type gave. Swift alone says `the
   body: a key with more than 30 combining marks in a row`, `the body: a number with an exponent and more than 100
   characters`, and of a known value, at its place, `the body: provider: more than 30 combining marks in a row`. Of the
   misfit that a type of the project's own threw, in Swift and in Kotlin, it is that one as it is printed, with the name

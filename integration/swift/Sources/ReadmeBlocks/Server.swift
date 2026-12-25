@@ -118,12 +118,12 @@ struct Story: Decodable {
     tag = try fields.decode(String.self, forKey: .tag)
     if let why = OneRPCWire.whyCostly(text: tag, nameOfTheWhole: "the tag") {
       throw OneRPCWire.decodingError(
-        at: fields.codingPath + [CodingKeys.tag], problemQuotingNoValue: why.problem)
+        at: fields.codingPath + [CodingKeys.tag], problemThatMayBeLogged: why.problem)
     }
     text = try fields.decode([String: String].self, forKey: .text)
     guard text["en"] != nil else {
       throw OneRPCWire.decodingError(
-        at: decoder.codingPath, problemQuotingNoValue: "has no text in en")
+        at: decoder.codingPath, problemThatMayBeLogged: "has no text in en")
     }
   }
 }

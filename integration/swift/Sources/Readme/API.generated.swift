@@ -364,11 +364,11 @@ public struct OneRPCResponse: Hashable, Sendable {
 }
 
 /// Why a body, or another JSON or text, does not fit what goes there: what OneRPCWire.read and
-/// OneRPCWire.json(of:nameOfTheWhole:) throw, and what OneRPCWire.whyCostly gives. No part quotes a value of it, which may
-/// be a secret.
+/// OneRPCWire.json(of:nameOfTheWhole:) throw, and what OneRPCWire.whyCostly gives. It may be printed and logged. No part
+/// quotes a value of it, which may be a secret, but in words of a type's own that OneRPCWire.decodingError was given.
 public struct OneRPCMisfit: Error, Hashable, Sendable {
   /// The field, by the JSON's keys: note.tags[1]; a known value with too many combining marks has its own too, and so
-  /// has what a type's own init(from:) threw of OneRPCWire.decodingError(at:problemQuotingNoValue:). Nil when it is the
+  /// has what a type's own init(from:) threw of OneRPCWire.decodingError(at:problemThatMayBeLogged:). Nil when it is the
   /// whole itself, and when no field is known: the whole is not JSON, a key has too many combining marks, a number that
   /// its field cannot hold was not found again, the error is none of a coder's, or the JSON was refused before it was
   /// decoded. Nil too of a text that OneRPCWire.whyCostly was asked, and where a type's own init(from:) or encode(to:)
@@ -621,15 +621,16 @@ public enum OneRPCWire: Sendable {
   /// Of a string that is a value no marks are counted: ask whyCostly(text:) of one before it is compared. The look takes a
   /// time that grows with the size of the JSON.
   ///
-  /// What is thrown quotes no value of the JSON. nameOfTheWhole is what the caller calls the JSON, "the field settings",
-  /// with which the misfit is printed: the field settings: limit: missing, or the field settings: nested deeper than 64.
+  /// What is thrown quotes no value of the JSON, but in words that a type's own init(from:) vouches for. nameOfTheWhole is
+  /// what the caller calls the JSON, "the field settings", with which the misfit is printed: the field settings: limit:
+  /// missing, or the field settings: nested deeper than 64.
   /// What a type's own init(from:) throws is told by what it is:
-  /// - what decodingError(at:problemQuotingNoValue:) gives, by its place and its words: the library: stories[3]: has no
+  /// - what decodingError(at:problemThatMayBeLogged:) gives, by its place and its words: the library: stories[3]: has no
   ///   text in en;
   /// - any other DecodingError, by its place and none of its words, which may quote a value;
   /// - a OneRPCMisfit, as of a JSON that it holds in a string, as it is printed, and where the type stands in this one is
   ///   not told: the table: the row's settings: a[0]: expected a string, found a number. The type may give it to
-  ///   decodingError(at: decoder.codingPath, problemQuotingNoValue: "\(misfit)"), and then that is told too: the table:
+  ///   decodingError(at: decoder.codingPath, problemThatMayBeLogged: "\(misfit)"), and then that is told too: the table:
   ///   rows[1]: the row's settings: a[0]: expected a string, found a number;
   /// - any other error, by its type alone.
   ///
@@ -686,25 +687,34 @@ public enum OneRPCWire: Sendable {
   /// the library: collections[0].stories[3]: has no text in en.
   ///
   ///     throw OneRPCWire.decodingError(
-  ///       at: decoder.codingPath, problemQuotingNoValue: "has no text in en")
+  ///       at: decoder.codingPath, problemThatMayBeLogged: "has no text in en")
   ///
   /// path is the codingPath of the decoder, where the whole value is at fault, or that of a container and the key of one
   /// field: fields.codingPath + [CodingKeys.name].
   ///
-  /// problemQuotingNoValue is what is wrong there and how it is mended, as OneRPCMisfit.problem has it. It is printed and
-  /// logged as it is given: the type vouches that it quotes nothing of what was read, which may be a secret.
+  /// problemThatMayBeLogged is what is wrong there and how it is mended, as OneRPCMisfit.problem has it. The words are
+  /// printed and logged as they are given, for which the type vouches: so they quote nothing that may be a secret or that a
+  /// stranger may have made long. Of a file that is public the value may stand in them: catalog version 7 is not one of
+  /// [5, 6].
   ///
   /// To any other decoder it is a DecodingError.dataCorrupted, whose debugDescription is the words: whoever prints it reads
   /// them once. Its underlying error is a mark for read, and says that OneRPCWire made the error. So it is to the read of
   /// another generated file, as of another version of the API, which tells its place alone.
   public static func decodingError(
-    at path: [any CodingKey], problemQuotingNoValue problem: String
+    at path: [any CodingKey], problemThatMayBeLogged problem: String
   ) -> DecodingError {
     .dataCorrupted(
       .init(codingPath: path, debugDescription: problem, underlyingError: MadeByOneRPCWire()))
   }
 
-  /// The underlying error of each DecodingError that decodingError(at:problemQuotingNoValue:) makes: by it whyNotRead takes
+  @available(*, unavailable, renamed: "decodingError(at:problemThatMayBeLogged:)")
+  public static func decodingError(
+    at path: [any CodingKey], problemQuotingNoValue problem: String
+  ) -> DecodingError {
+    fatalError("unavailable")
+  }
+
+  /// The underlying error of each DecodingError that decodingError(at:problemThatMayBeLogged:) makes: by it whyNotRead takes
   /// that error's words, and none of another's, which may quote the body. It holds none of them, as who prints the error
   /// prints this too.
   private struct MadeByOneRPCWire: Error, CustomStringConvertible {
@@ -738,7 +748,7 @@ public enum OneRPCWire: Sendable {
   ///
   /// nameOfTheWhole is what the caller calls the text, "the header alg", with which the misfit is printed: the header alg:
   /// more than 30 combining marks in a row. A type's own init(from:) that asks it of a field throws
-  /// decodingError(at: fields.codingPath + [CodingKeys.name], problemQuotingNoValue: why.problem), and the field is told as
+  /// decodingError(at: fields.codingPath + [CodingKeys.name], problemThatMayBeLogged: why.problem), and the field is told as
   /// the place.
   public static func whyCostly(text: String, nameOfTheWhole: String) -> OneRPCMisfit? {
     hasTooManyMarks(text)
@@ -986,7 +996,7 @@ public enum OneRPCWire: Sendable {
   fileprivate static func knownValue(from decoder: any Decoder) throws -> String {
     let value = try decoder.singleValueContainer().decode(String.self)
     if hasTooManyMarks(value) {
-      throw decodingError(at: decoder.codingPath, problemQuotingNoValue: tooManyMarks)
+      throw decodingError(at: decoder.codingPath, problemThatMayBeLogged: tooManyMarks)
     }
     return value
   }
@@ -1008,7 +1018,7 @@ public enum OneRPCWire: Sendable {
   /// The refusal of a number that is no time.
   fileprivate static func noTime(at path: [any CodingKey]) -> DecodingError {
     decodingError(
-      at: path, problemQuotingNoValue: "expected \(kindOfTime), found another number")
+      at: path, problemThatMayBeLogged: "expected \(kindOfTime), found another number")
   }
 
   /// The refusal of an enum of structs whose object has the key of no case, or those of two.
@@ -1017,7 +1027,7 @@ public enum OneRPCWire: Sendable {
   ) -> DecodingError {
     decodingError(
       at: path,
-      problemQuotingNoValue:
+      problemThatMayBeLogged:
         "expected an object with one of the keys (\(keys)), found \(hasSeveral ? "more than one" : "none") of them"
     )
   }

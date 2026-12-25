@@ -191,7 +191,8 @@
             "'whyCostly(json:nameOfTheWhole:)' is unavailable: write try OneRPCWire.read(Settings.self, from: json, nameOfTheWhole: \"the field settings\")",
             "'whyCostly(json:nameOfTheWhole:)' is unavailable: write try OneRPCWire.read(Settings.self, from: Data(json.utf8), nameOfTheWhole: \"the field settings\")",
             "'whyCostly(text:)' is unavailable: write OneRPCWire.whyCostly(text: header, nameOfTheWhole: \"the header alg\")",
-            "'whyUnread(_:of:nameOfTheWhole:)' is unavailable: write try OneRPCWire.read(Settings.self, from: json, nameOfTheWhole: \"the field settings\")"
+            "'whyUnread(_:of:nameOfTheWhole:)' is unavailable: write try OneRPCWire.read(Settings.self, from: json, nameOfTheWhole: \"the field settings\")",
+            "'decodingError(at:problemQuotingNoValue:)' has been renamed to 'decodingError(at:problemThatMayBeLogged:)'"
           ],
           "only-on": "linux",
           "reads": ["integration/refused", "integration/swift"],

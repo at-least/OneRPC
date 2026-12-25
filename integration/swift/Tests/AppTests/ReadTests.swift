@@ -159,7 +159,7 @@ struct ReadTests {
     }
   }
 
-  /// The type may give the misfit of the JSON that it holds to decodingError(at:problemQuotingNoValue:): the place of each
+  /// The type may give the misfit of the JSON that it holds to decodingError(at:problemThatMayBeLogged:): the place of each
   /// of the two wholes is then told, each after the name of its own.
   @Test func theMisfitOfAJSONInAStringIsToldWithThePlaceOfTheStringWhereItsTypeGivesThat() {
     struct Placed: Decodable {
@@ -170,7 +170,7 @@ struct ReadTests {
             Settings.self, from: Data(text.utf8), nameOfTheWhole: "the row's settings")
         } catch {
           throw OneRPCWire.decodingError(
-            at: decoder.codingPath, problemQuotingNoValue: "\(error)")
+            at: decoder.codingPath, problemThatMayBeLogged: "\(error)")
         }
       }
     }
@@ -229,7 +229,7 @@ struct ReadTests {
         while !items.isAtEnd {
           let path = items.codingPath + [Key(intValue: items.currentIndex)]
           if try items.decode(String.self).isEmpty {
-            throw OneRPCWire.decodingError(at: path, problemQuotingNoValue: "is empty")
+            throw OneRPCWire.decodingError(at: path, problemThatMayBeLogged: "is empty")
           }
         }
       }

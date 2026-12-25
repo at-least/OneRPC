@@ -17,12 +17,12 @@ private struct Story: Decodable {
     let tag = try fields.decodeIfPresent(String.self, forKey: .tag) ?? ""
     if let why = OneRPCWire.whyCostly(text: tag, nameOfTheWhole: "the tag") {
       throw OneRPCWire.decodingError(
-        at: fields.codingPath + [CodingKeys.tag], problemQuotingNoValue: why.problem)
+        at: fields.codingPath + [CodingKeys.tag], problemThatMayBeLogged: why.problem)
     }
     text = try fields.decode([String: String].self, forKey: .text)
     guard text["en"] != nil else {
       throw OneRPCWire.decodingError(
-        at: decoder.codingPath, problemQuotingNoValue: noEnglish)
+        at: decoder.codingPath, problemThatMayBeLogged: noEnglish)
     }
   }
 }
@@ -43,7 +43,7 @@ private func refusal<Value: Decodable>(_: Value.Type, of json: String) -> OneRPC
   }
 }
 
-/// What a type's own init(from:) says of itself, by OneRPCWire.decodingError(at:problemQuotingNoValue:).
+/// What a type's own init(from:) says of itself, by OneRPCWire.decodingError(at:problemThatMayBeLogged:).
 struct OwnWordsTests {
   private let good = #"{"text":{"en":"a"}}"#
   private let bad = #"{"text":{"de":"912345678"}}"#
