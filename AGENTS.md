@@ -84,8 +84,8 @@ one-gate test --all    # before a tag, once on a machine of one's own
 one-gate passed        # before a tag: HEAD passed the whole gate, on Linux and on macOS
 ```
 
-Each push to main has the whole gate run: Linux's on GitHub's machine (`.github/workflows/gate.yml`), macOS's on the
-mini, by its `one-gate test-main`.
+Each push to main has Linux's whole gate run on GitHub's machine (`.github/workflows/gate.yml`). By night `fleet gates`
+runs each whole gate that main has not had, macOS's on the mini.
 
 ## On macOS
 
