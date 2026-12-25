@@ -297,8 +297,9 @@ public enum OneRPCWire: Sendable {
   ///   always: this look sees no key there.
   ///
   /// A JSON that ends with an object, an array or a string still open, as a file whose writing was broken off, is told so:
-  /// the field settings: not JSON: it ends too early. One with a quote where no string begins, as {"authToken":tok"}, is
-  /// told as not JSON, whatever is open at its end: nothing was cut off there.
+  /// the field settings: not JSON: it ends too early. One with a quote where no string begins, as {"authToken":tok"}, or
+  /// with an object or an array where no value does, as {"a":1}{"b":, is told as not JSON, whatever is open at its end:
+  /// nothing was cut off there. One that lacks a last quote, as {"authToken":"tok}, cannot be told from one that was.
   ///
   /// So an empty struct as the type, which asks for nothing, is given of each JSON that this takes and of nothing else. Of
   /// what is no JSON it takes two things, as the decoder does for every type: a byte order mark before the JSON, and a
@@ -464,7 +465,7 @@ public enum OneRPCWire: Sendable {
     var isASCII = true
     var holdsHalfOfACharacter = false
     // the last character that stands in no string and is no white space, a string's last quote too: it says whether a
-    // string may begin, and whether a colon makes a key of the last string
+    // string, an object or an array may begin, and whether a colon makes a key of the last string
     var previous: UInt8?
     // the last string, if it may hold too many marks
     var last: Range<Data.Index>?
@@ -511,12 +512,16 @@ public enum OneRPCWire: Sendable {
       case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\r"), UInt8(ascii: "\n"):
         continue
       case UInt8(ascii: "\""):
-        // the string may never end, where a quote is missing before it or one too many: no text that ends too early
-        guard mayBeginAString(after: previous) else { return notJSONProblem }
+        // a key stands after { too. Elsewhere a quote is missing or one too many, and the string may never end: no text
+        // that ends too early, and so of a bracket below
+        guard previous == UInt8(ascii: "{") || mayBeginAValue(after: previous) else {
+          return notJSONProblem
+        }
         start = index
         hasEscape = false
         isStringASCII = true
       case UInt8(ascii: "{"), UInt8(ascii: "["):
+        guard mayBeginAValue(after: previous) else { return notJSONProblem }
         closing.append(UInt8(ascii: byte == UInt8(ascii: "{") ? "}" : "]"))
         if closing.count > mostNested {
           return "nested deeper than \(mostNested)"
@@ -629,10 +634,10 @@ public enum OneRPCWire: Sendable {
   /// full.
   private static let longestWithExponent = 100
 
-  /// Whether JSON has a string there, after the last character that is no white space, or nil where there is none.
-  private static func mayBeginAString(after previous: UInt8?) -> Bool {
+  /// Whether JSON has a value there, after the last character that is no white space, or nil where there is none.
+  private static func mayBeginAValue(after previous: UInt8?) -> Bool {
     switch previous {
-    case nil, UInt8(ascii: "{"), UInt8(ascii: "["), UInt8(ascii: ","), UInt8(ascii: ":"): true
+    case nil, UInt8(ascii: "["), UInt8(ascii: ","), UInt8(ascii: ":"): true
     default: false
     }
   }
@@ -1720,8 +1725,8 @@ public fun interface OneRPCSignedInTransport {
 public data class OneRPCMisfit(
     /**
      * The field, by the JSON's keys: note.tags[1]. Null when it is the whole itself, or none is
-     * known. In a text that is not JSON it is the field reached, where there is one, but none of a
-     * text that ends too early.
+     * known. In a text that is not JSON it is the last field of the type that was reached, where
+     * there is one, and need not be the one at fault, but none of a text that ends too early.
      */
     public val place: String?,
     /**
@@ -1809,16 +1814,18 @@ private const val ONERPC_ENDS_TOO_EARLY = "not JSON: it ends too early"
 /**
  * What is wrong with [json] as far as its brackets and quotes tell, or null: it is nested past
  * [ONERPC_MOST_NESTED], or it ends with an object, a list or a string still open. The decoder tells
- * of one that closes another than is open or has a quote where no string begins: one begins as the
- * first thing, or after {, [, a comma or a colon. A bracket in a string opens nothing.
+ * of one that closes another than is open, or has a quote or an opening bracket where none begins:
+ * each does as the first thing, or after [, a comma or a colon, and a quote after { too. A bracket
+ * in a string opens nothing.
  */
 private fun problemOfItsBracketsAndQuotes(json: String): String? {
     // what closes each object and list that is open, the innermost last
     val closing = kotlin.text.StringBuilder()
     // whether no text that goes on so is JSON, however it ends
     var isNone = false
-    // by the last character that stands in no string and is no white space
-    var mayBeginAString = true
+    // the last character that stands in no string and is no white space; at first a colon, after
+    // which a value stands too
+    var previous = ':'
     var isInString = false
     var isEscaped = false
     for (character in json) {
@@ -1830,18 +1837,20 @@ private fun problemOfItsBracketsAndQuotes(json: String): String? {
             }
             character in " \t\r\n" -> continue
             character == '"' -> {
-                isNone = isNone || !mayBeginAString
+                isNone = isNone || previous !in "{[,:"
                 isInString = true
             }
-            character == '{' -> closing.append('}')
-            character == '[' -> closing.append(']')
+            character == '{' || character == '[' -> {
+                isNone = isNone || previous !in "[,:"
+                closing.append(if (character == '{') '}' else ']')
+            }
             character == '}' || character == ']' -> {
                 isNone = isNone || closing.lastOrNull() != character
                 closing.setLength(maxOf(0, closing.length - 1))
             }
         }
         if (closing.length > ONERPC_MOST_NESTED) return ONERPC_NESTED_TOO_DEEP
-        if (!isInString) mayBeginAString = character in "{[,:"
+        if (!isInString) previous = character
     }
     val isOpen = isInString || closing.isNotEmpty()
     return if (isOpen && !isNone) ONERPC_ENDS_TOO_EARLY else null
@@ -1877,8 +1886,11 @@ public class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
  * - a text that ends with an object, a list or a string still open, as a file whose writing was
  *   broken off: the catalog: not JSON: it ends too early. At one that ends inside a number in
  *   quotes decodeFromString may throw a StringIndexOutOfBoundsException. One that closes another
- *   bracket than is open, or has a quote where no string begins, is decoded, and told with its
- *   place: of {"authToken":tok"}, the catalog: authToken: not JSON of what goes there.
+ *   bracket than is open, or has a quote or an opening bracket where none begins, is left to the
+ *   decoder. It reads some, as {"authToken":"t" "a":"b"}, and what is told of another has for its
+ *   place the last field of the type that the decoder reached: of {"authToken":tok"}, the catalog:
+ *   authToken: not JSON of what goes there. That field need not be the one at fault: of
+ *   {"a":"b","x":tok"}, read as a class that has a and no x, it is a.
  *
  * [nameOfTheWhole] is what the caller calls the text, "the catalog", with which the misfit is
  * printed: the catalog: albums[0].title: missing, or the catalog: not JSON of what goes there.
@@ -2492,15 +2504,15 @@ const notJSON = "not JSON";
 
 /**
  * The same text, refused where it is nested past mostNested, ends with an object, an array or a string still open, or is
- * no JSON as it closes another than is open or has a quote where no string begins: one begins as the first thing, or
- * after {, [, a comma or a colon. A bracket in a string opens nothing.
+ * no JSON as it closes another than is open, or has a quote or an opening bracket where none begins: each does as the
+ * first thing, or after [, a comma or a colon, and a quote after { too. A bracket in a string opens nothing.
  */
 function closedAndBounded(text: string): string {
   // what closes each object and array that is open, the innermost last
   const closing: string[] = [];
   let isInString = false;
-  // by the last character that stands in no string and is no white space
-  let mayBeginAString = true;
+  // the last character that stands in no string and is no white space; at first a colon, after which a value stands too
+  let previous = ":";
   for (let index = 0; index < text.length; index += 1) {
     const character = text.charAt(index);
     if (isInString) {
@@ -2515,11 +2527,14 @@ function closedAndBounded(text: string): string {
       continue;
     }
     if (character === '"') {
-      if (!mayBeginAString) {
+      if (!"{[,:".includes(previous)) {
         throw fault("", notJSON);
       }
       isInString = true;
     } else if (character === "{" || character === "[") {
+      if (!"[,:".includes(previous)) {
+        throw fault("", notJSON);
+      }
       closing.push(character === "{" ? "}" : "]");
       if (closing.length > mostNested) {
         throw fault("", `nested deeper than ${String(mostNested)}`);
@@ -2527,7 +2542,7 @@ function closedAndBounded(text: string): string {
     } else if ((character === "}" || character === "]") && closing.pop() !== character) {
       throw fault("", notJSON);
     }
-    mayBeginAString = "{[,:".includes(character);
+    previous = character;
   }
   if (isInString || closing.length > 0) {
     throw fault("", "not JSON: it ends too early");

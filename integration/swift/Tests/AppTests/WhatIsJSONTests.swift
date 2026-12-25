@@ -191,8 +191,19 @@ struct WhatIsJSONTests {
     #expect(refusal(Field<Int>.self, of: json) == notJSON)
   }
 
-  /// The decoder is not given it, whose stack the depth would end.
-  @Test func aTextWithAQuoteWhereNoStringBeginsIsNotDecodedHoweverDeepItIs() {
+  /// The same texts stand in Kotlin's ReadTest and in TypeScript's APIClient.test.ts. Nothing was cut off of such a text: an
+  /// object or an array stands after a value, a word or a key's {, where JSON has none.
+  @Test(arguments: [
+    #"{"a":1}{"b":"#, #"["a"{"#, #"["a"["#, #"{"a":"b"["#, #"{"a"{"#, "{{", "{[", "[1[", "[] {",
+    "[tru{", "{}\n[",
+    "[\u{0C}{",
+  ])
+  func aTextWithABracketWhereNoValueBeginsIsNotToldAsEndingTooEarly(json: String) {
+    #expect(refusal(AnyJSON.self, of: json) == notJSON)
+    #expect(refusal(Field<Int>.self, of: json) == notJSON)
+  }
+
+  @Test func ofAQuoteWhereNoStringBeginsAndADepthPastTheBoundTheFirstIsTold() {
     let open = String(repeating: "[", count: 100_000)
     #expect(refusal(AnyJSON.self, of: #"{"authToken":tok","x":"# + open) == notJSON)
     #expect(refusal(AnyJSON.self, of: open + #""a" "b"#)?.problem == "nested deeper than 64")
@@ -204,10 +215,23 @@ struct WhatIsJSONTests {
     #"{"a":"b"#, #"{"a":"#, #"{"a":"b","#, "{\"a\":\"b\", \t\r\n", "{\"a\": \t\r\n", " \t\r\n\"b",
     "[ \t\r\n\"b",
     "{ \t\r\n\"a", "{\"a\" : \t\r\n\"b", "[1, \t\r\n\"b", "\u{FEFF}\"b", "\u{FEFF} [\"b",
+    " \t\r\n{", " \t\r\n[", "{\"a\": \t\r\n{", "{\"a\": \t\r\n[", "[ \t\r\n{", "[ \t\r\n[",
+    "[1, \t\r\n{",
+    "[1, \t\r\n[", "\u{FEFF}{", "\u{FEFF} [",
   ])
   func aTextThatWasCutOffWithWhiteSpaceInItIsToldAsEndingTooEarly(json: String) {
     #expect(refusal(AnyJSON.self, of: json) == endsTooEarly)
     #expect(refusal(Field<Int>.self, of: json) == endsTooEarly)
+  }
+
+  /// Beside JSON Foundation takes a byte order mark before it, and a comma after the last field or item.
+  @Test func anObjectAndAnArrayAreReadWhereAValueBeginsAndWithWhatFoundationTakesBesideJSON() {
+    for json in [
+      "\u{FEFF}{}", "\u{FEFF} [{},[]]", " \t\r\n{\"a\": \t\r\n[ \t\r\n{}, \t\r\n[]]}", "[{},]",
+      "{\"a\":[[],],}",
+    ] {
+      #expect(refusal(AnyJSON.self, of: json) == nil, "\(json.debugDescription)")
+    }
   }
 
   @Test func aStringAloneIsReadWithAByteOrderMarkAndWhiteSpaceBeforeIt() {

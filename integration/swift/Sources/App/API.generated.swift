@@ -1953,8 +1953,9 @@ public enum OneRPCWire: Sendable {
   ///   always: this look sees no key there.
   ///
   /// A JSON that ends with an object, an array or a string still open, as a file whose writing was broken off, is told so:
-  /// the field settings: not JSON: it ends too early. One with a quote where no string begins, as {"authToken":tok"}, is
-  /// told as not JSON, whatever is open at its end: nothing was cut off there.
+  /// the field settings: not JSON: it ends too early. One with a quote where no string begins, as {"authToken":tok"}, or
+  /// with an object or an array where no value does, as {"a":1}{"b":, is told as not JSON, whatever is open at its end:
+  /// nothing was cut off there. One that lacks a last quote, as {"authToken":"tok}, cannot be told from one that was.
   ///
   /// So an empty struct as the type, which asks for nothing, is given of each JSON that this takes and of nothing else. Of
   /// what is no JSON it takes two things, as the decoder does for every type: a byte order mark before the JSON, and a
@@ -2120,7 +2121,7 @@ public enum OneRPCWire: Sendable {
     var isASCII = true
     var holdsHalfOfACharacter = false
     // the last character that stands in no string and is no white space, a string's last quote too: it says whether a
-    // string may begin, and whether a colon makes a key of the last string
+    // string, an object or an array may begin, and whether a colon makes a key of the last string
     var previous: UInt8?
     // the last string, if it may hold too many marks
     var last: Range<Data.Index>?
@@ -2167,12 +2168,16 @@ public enum OneRPCWire: Sendable {
       case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\r"), UInt8(ascii: "\n"):
         continue
       case UInt8(ascii: "\""):
-        // the string may never end, where a quote is missing before it or one too many: no text that ends too early
-        guard mayBeginAString(after: previous) else { return notJSONProblem }
+        // a key stands after { too. Elsewhere a quote is missing or one too many, and the string may never end: no text
+        // that ends too early, and so of a bracket below
+        guard previous == UInt8(ascii: "{") || mayBeginAValue(after: previous) else {
+          return notJSONProblem
+        }
         start = index
         hasEscape = false
         isStringASCII = true
       case UInt8(ascii: "{"), UInt8(ascii: "["):
+        guard mayBeginAValue(after: previous) else { return notJSONProblem }
         closing.append(UInt8(ascii: byte == UInt8(ascii: "{") ? "}" : "]"))
         if closing.count > mostNested {
           return "nested deeper than \(mostNested)"
@@ -2285,10 +2290,10 @@ public enum OneRPCWire: Sendable {
   /// full.
   private static let longestWithExponent = 100
 
-  /// Whether JSON has a string there, after the last character that is no white space, or nil where there is none.
-  private static func mayBeginAString(after previous: UInt8?) -> Bool {
+  /// Whether JSON has a value there, after the last character that is no white space, or nil where there is none.
+  private static func mayBeginAValue(after previous: UInt8?) -> Bool {
     switch previous {
-    case nil, UInt8(ascii: "{"), UInt8(ascii: "["), UInt8(ascii: ","), UInt8(ascii: ":"): true
+    case nil, UInt8(ascii: "["), UInt8(ascii: ","), UInt8(ascii: ":"): true
     default: false
     }
   }

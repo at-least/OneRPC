@@ -579,6 +579,55 @@ class ReadTest {
         }
     }
 
+    /**
+     * The same texts stand in Swift's WhatIsJSONTests and in TypeScript's APIClient.test.ts.
+     * Nothing was cut off of such a text: an object or a list stands after a value, a word or a
+     * key's {, where JSON has none.
+     */
+    @Test
+    fun aTextWithABracketWhereNoValueBeginsIsToldAsTheDecoderFindsItAndNotAsEndingTooEarly() {
+        val noJson = "not JSON of what goes there"
+        val newLine = "\n"
+        val places =
+            mapOf(
+                """{"a":1}{"b":""" to "a",
+                """["a"{""" to null,
+                """["a"[""" to null,
+                """{"a":"b"[""" to "a",
+                """{"a"{""" to null,
+                "{{" to null,
+                "{[" to null,
+                "[1[" to null,
+                "[] {" to null,
+                "[tru{" to null,
+                "{}$newLine[" to null,
+                "[\u000C{" to null,
+            )
+        val told =
+            places.keys.associateWith {
+                val ofAny = refusal(it, JsonElement.serializer())
+                listOf(refusal(it, serializer<Kept>()).message, ofAny.message)
+            }
+        val wanted = places.mapValues { (_, place) ->
+            listOf(place, null).map { "${OneRPCMisfit(it, noJson, "the file")}" }
+        }
+        assertEquals(wanted, told)
+    }
+
+    /** README.md says it: the decoder steps over the key x, and a is the last that it was asked. */
+    @Test
+    fun thePlaceInATextThatIsNoJSONIsTheLastFieldOfTheTypeThatWasReached() {
+        val why = refusal("""{"a":"b","x":tok"}""", serializer<Kept>()).why
+        assertEquals(OneRPCMisfit("a", "not JSON of what goes there", "the file"), why)
+    }
+
+    @Test
+    fun aQuoteThatIsMissingBeforeANumberOfTheSchemaIsToldWithTheKind() {
+        val why = refusal("""{"rating":tok"}""", serializer<Album>()).why
+        val problem = "expected a number a Double holds, found something that is no JSON"
+        assertEquals(OneRPCMisfit("rating", problem, "the file"), why)
+    }
+
     @Test
     fun aTextThatWasCutOffWithWhiteSpaceInItIsToldAsEndingTooEarly() {
         val space = " \t\r\n"
@@ -594,6 +643,14 @@ class ReadTest {
                 """{$space"a""",
                 """{"a" :$space"b""",
                 """[1,$space"b""",
+                "$space{",
+                "$space[",
+                """{"a":$space{""",
+                """{"a":$space[""",
+                "[$space{",
+                "[$space[",
+                "[1,$space{",
+                "[1,$space[",
             )) {
             for (serializer in listOf(serializer<Kept>(), JsonElement.serializer())) {
                 val thrown = refusal(text, serializer)

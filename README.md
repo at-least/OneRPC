@@ -256,12 +256,14 @@ no value, and it reads as nil when its key is missing or null. A key the schema 
   character (`"\uD83D"`) is `a string with half of a character`.
 - A body that ends with an object, an array or a string still open, as one that was cut off on its way, is told so in
   each language: `the body: not JSON: it ends too early`. One whose brackets or quotes no more text could make JSON is
-  not told so: one that closes another bracket than is open, and one with a quote where no string begins, as a string is
-  the first thing or stands after `{`, `[`, a comma or a colon. Of `{"authToken":tok"}`, whose value lacks its first
-  quote, and of `{"authToken":"t"k"}`, with a quote in a string and no escape, Swift and TypeScript say `not JSON`, and
-  Kotlin what its decoder finds, at the field: `the body: authToken: not JSON of what goes there`. A quote too many
-  where a string may stand begins one, so `{"id":"a","}` ends too early.
-  - Nor is it told so in Swift where its look meets another fault before the end: a zero byte, a control character in a
+  not told so: one that closes another bracket than is open, and one with a quote or an opening bracket where none
+  begins, as each is the first thing or stands after `[`, a comma or a colon, and a quote after `{` too. Of
+  `{"authToken":tok"}`, whose value lacks its first quote, of `{"authToken":"t"k"}`, with a quote in a string and no
+  escape, and of `{"a":1}{"b":`, Swift and TypeScript say `not JSON`, and Kotlin what its decoder finds, of the first
+  two `the body: authToken: not JSON of what goes there`. A text with a quote too many where a string may stand,
+  `{"id":"a","}`, and one whose last quote is missing, `{"authToken":"tok}`, are told as ending too early, as nothing in
+  them says that they were not cut off.
+  - Swift says `not JSON` too where its look meets another fault before the end: a zero byte, a control character in a
     string and an `N` outside a string at once, and a wrong escape, a number such as `01` or one with an exponent and
     more than 100 characters once that string or number has ended. So `{"id":"\q` and `{"x":01` end too early, and
     `{"id":"\q",` and `{"x":01,` are `not JSON`.
@@ -1274,8 +1276,8 @@ number`, or where there is no place the name and the problem, `the body: expecte
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number that
   does not fit what goes there, as a fraction for an `Int` or one that is no time, is `found another number`. A body of
-  no bytes is `empty, where a JSON object goes`, one that nests too deep `nested deeper than 64`, and one that was cut off,
-  with an object, an array or a string still open, `not JSON: it ends too early`. Of a value that a type of the project's own
+  no bytes is `empty, where a JSON object goes`, one that nests too deep `nested deeper than 64`, and one that ends with
+  an object, an array or a string still open `not JSON: it ends too early`. Of a value that a type of the project's own
   refuses with `decodingError(at:problemThatMayBeLogged:)` it is the words that the type gave. Swift alone says `the
   body: a key with more than 30 combining marks in a row`, `the body: a number with an exponent and more than 100
   characters`, and of a known value, at its place, `the body: provider: more than 30 combining marks in a row`. Of the
@@ -1305,22 +1307,24 @@ field cannot hold`, or that of another number that does not fit, which it came t
   first
 
 Kotlin and TypeScript say the same words, but for these. A body that is not JSON for another reason than an early end is
-`not JSON of what goes there` in Kotlin, at the field reached where there is one, and `not JSON` in TypeScript as in
-Swift; Kotlin's decoder reads a word with no quotes as a value, and tells one as `found something that is no JSON`, or
-as `a value the field cannot hold` where no kind can be told. Where a string, an array or an object goes, or a number or
-a boolean of a class the app wrote itself, Kotlin tells a value of another kind as `a value the field cannot hold` if
-its key, or one above it, is written twice; what stands where a number, a boolean or a time of the schema goes is told
-as of a key written once. In TypeScript a whole number is `a whole number from -(2^53 - 1) to 2^53 - 1, which is all a
-number here holds`. A string with half of a character is told with its place, `the body: name: a string with half of a
-character`, where Swift says `the body: a string with half of a character`. Of a number to write that JSON cannot hold,
-in a `[Double]`, Kotlin and TypeScript give the place of the item, `heights[1]`, and Swift that of the list, `heights`,
-as Foundation's encoder does. Of a value to write that is of another kind than goes there TypeScript says what it says
-of one it reads, but `a number JSON can hold` where a `Double` goes and `a Date` where a time goes, `the note: due:
-expected a Date, found a number`. It says `found no value` for `undefined`, `found a bigint` or the like by the value's
-`typeof`, and `an item never set` for a hole in an array. A text to read that is no string, as untyped code may give one
-and a `send` an answer's body, is told so too: `the body: expected a string, found no value`. An enum of structs whose
-`kind` is none of its cases is `expected an object with one of the kinds (google, apple), found none of them`.
-TypeScript's `why` is one text, the name of the whole, the place and the problem.
+`not JSON of what goes there` in Kotlin and `not JSON` in TypeScript as in Swift. Kotlin's place there is the last field
+of the type that its decoder reached, where there is one, and need not be the one at fault: of `{"a":"b","x":tok"}`,
+read as a class that has `a` and no `x`, it is `a`. Kotlin's decoder reads a word with no quotes as a value, and tells
+one as `found something that is no JSON`, or as `a value the field cannot hold` where no kind can be told. Where a
+string, an array or an object goes, or a number or a boolean of a class the app wrote itself, Kotlin tells a value of
+another kind as `a value the field cannot hold` if its key, or one above it, is written twice; what stands where a
+number, a boolean or a time of the schema goes is told as of a key written once. In TypeScript a whole number is `a
+whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds`. A string with half of a character is told
+with its place, `the body: name: a string with half of a character`, where Swift says `the body: a string with half of a
+character`. Of a number to write that JSON cannot hold, in a `[Double]`, Kotlin and TypeScript give the place of the
+item, `heights[1]`, and Swift that of the list, `heights`, as Foundation's encoder does. Of a value to write that is of
+another kind than goes there TypeScript says what it says of one it reads, but `a number JSON can hold` where a `Double`
+goes and `a Date` where a time goes, `the note: due: expected a Date, found a number`. It says `found no value` for
+`undefined`, `found a bigint` or the like by the value's `typeof`, and `an item never set` for a hole in an array. A
+text to read that is no string, as untyped code may give one and a `send` an answer's body, is told so too: `the body:
+expected a string, found no value`. An enum of structs whose `kind` is none of its cases is `expected an object with one
+of the kinds (google, apple), found none of them`. TypeScript's `why` is one text, the name of the whole, the place and
+the problem.
 
 ## The generated files
 

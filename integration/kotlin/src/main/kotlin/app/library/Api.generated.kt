@@ -292,8 +292,8 @@ internal fun interface OneRPCSignedInTransport {
 internal data class OneRPCMisfit(
     /**
      * The field, by the JSON's keys: note.tags[1]. Null when it is the whole itself, or none is
-     * known. In a text that is not JSON it is the field reached, where there is one, but none of a
-     * text that ends too early.
+     * known. In a text that is not JSON it is the last field of the type that was reached, where
+     * there is one, and need not be the one at fault, but none of a text that ends too early.
      */
     public val place: String?,
     /**
@@ -381,16 +381,18 @@ private const val ONERPC_ENDS_TOO_EARLY = "not JSON: it ends too early"
 /**
  * What is wrong with [json] as far as its brackets and quotes tell, or null: it is nested past
  * [ONERPC_MOST_NESTED], or it ends with an object, a list or a string still open. The decoder tells
- * of one that closes another than is open or has a quote where no string begins: one begins as the
- * first thing, or after {, [, a comma or a colon. A bracket in a string opens nothing.
+ * of one that closes another than is open, or has a quote or an opening bracket where none begins:
+ * each does as the first thing, or after [, a comma or a colon, and a quote after { too. A bracket
+ * in a string opens nothing.
  */
 private fun problemOfItsBracketsAndQuotes(json: String): String? {
     // what closes each object and list that is open, the innermost last
     val closing = kotlin.text.StringBuilder()
     // whether no text that goes on so is JSON, however it ends
     var isNone = false
-    // by the last character that stands in no string and is no white space
-    var mayBeginAString = true
+    // the last character that stands in no string and is no white space; at first a colon, after
+    // which a value stands too
+    var previous = ':'
     var isInString = false
     var isEscaped = false
     for (character in json) {
@@ -402,18 +404,20 @@ private fun problemOfItsBracketsAndQuotes(json: String): String? {
             }
             character in " \t\r\n" -> continue
             character == '"' -> {
-                isNone = isNone || !mayBeginAString
+                isNone = isNone || previous !in "{[,:"
                 isInString = true
             }
-            character == '{' -> closing.append('}')
-            character == '[' -> closing.append(']')
+            character == '{' || character == '[' -> {
+                isNone = isNone || previous !in "[,:"
+                closing.append(if (character == '{') '}' else ']')
+            }
             character == '}' || character == ']' -> {
                 isNone = isNone || closing.lastOrNull() != character
                 closing.setLength(maxOf(0, closing.length - 1))
             }
         }
         if (closing.length > ONERPC_MOST_NESTED) return ONERPC_NESTED_TOO_DEEP
-        if (!isInString) mayBeginAString = character in "{[,:"
+        if (!isInString) previous = character
     }
     val isOpen = isInString || closing.isNotEmpty()
     return if (isOpen && !isNone) ONERPC_ENDS_TOO_EARLY else null
@@ -449,8 +453,11 @@ internal class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
  * - a text that ends with an object, a list or a string still open, as a file whose writing was
  *   broken off: the catalog: not JSON: it ends too early. At one that ends inside a number in
  *   quotes decodeFromString may throw a StringIndexOutOfBoundsException. One that closes another
- *   bracket than is open, or has a quote where no string begins, is decoded, and told with its
- *   place: of {"authToken":tok"}, the catalog: authToken: not JSON of what goes there.
+ *   bracket than is open, or has a quote or an opening bracket where none begins, is left to the
+ *   decoder. It reads some, as {"authToken":"t" "a":"b"}, and what is told of another has for its
+ *   place the last field of the type that the decoder reached: of {"authToken":tok"}, the catalog:
+ *   authToken: not JSON of what goes there. That field need not be the one at fault: of
+ *   {"a":"b","x":tok"}, read as a class that has a and no x, it is a.
  *
  * [nameOfTheWhole] is what the caller calls the text, "the catalog", with which the misfit is
  * printed: the catalog: albums[0].title: missing, or the catalog: not JSON of what goes there.

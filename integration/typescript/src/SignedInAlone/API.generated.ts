@@ -182,15 +182,15 @@ const notJSON = "not JSON";
 
 /**
  * The same text, refused where it is nested past mostNested, ends with an object, an array or a string still open, or is
- * no JSON as it closes another than is open or has a quote where no string begins: one begins as the first thing, or
- * after {, [, a comma or a colon. A bracket in a string opens nothing.
+ * no JSON as it closes another than is open, or has a quote or an opening bracket where none begins: each does as the
+ * first thing, or after [, a comma or a colon, and a quote after { too. A bracket in a string opens nothing.
  */
 function closedAndBounded(text: string): string {
   // what closes each object and array that is open, the innermost last
   const closing: string[] = [];
   let isInString = false;
-  // by the last character that stands in no string and is no white space
-  let mayBeginAString = true;
+  // the last character that stands in no string and is no white space; at first a colon, after which a value stands too
+  let previous = ":";
   for (let index = 0; index < text.length; index += 1) {
     const character = text.charAt(index);
     if (isInString) {
@@ -205,11 +205,14 @@ function closedAndBounded(text: string): string {
       continue;
     }
     if (character === '"') {
-      if (!mayBeginAString) {
+      if (!"{[,:".includes(previous)) {
         throw fault("", notJSON);
       }
       isInString = true;
     } else if (character === "{" || character === "[") {
+      if (!"[,:".includes(previous)) {
+        throw fault("", notJSON);
+      }
       closing.push(character === "{" ? "}" : "]");
       if (closing.length > mostNested) {
         throw fault("", `nested deeper than ${String(mostNested)}`);
@@ -217,7 +220,7 @@ function closedAndBounded(text: string): string {
     } else if ((character === "}" || character === "]") && closing.pop() !== character) {
       throw fault("", notJSON);
     }
-    mayBeginAString = "{[,:".includes(character);
+    previous = character;
   }
   if (isInString || closing.length > 0) {
     throw fault("", "not JSON: it ends too early");

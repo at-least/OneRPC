@@ -513,6 +513,35 @@ test("aTextWithAQuoteWhereNoStringBeginsIsNotToldAsEndingTooEarly", async () => 
   }
 });
 
+// The same texts stand in Swift's WhatIsJSONTests and in Kotlin's ReadTest. Nothing was cut off of such a text: an object
+// or an array stands after a value, a word or a key's {, where JSON has none.
+test("aTextWithABracketWhereNoValueBeginsIsNotToldAsEndingTooEarly", () => {
+  const told = [
+    '{"a":1}{"b":',
+    '["a"{',
+    '["a"[',
+    '{"a":"b"[',
+    '{"a"{',
+    "{{",
+    "{[",
+    "[1[",
+    "[] {",
+    "[tru{",
+    "{}\n[",
+    "[\f{",
+  ].map((text) => {
+    try {
+      return [text, OneRPCJson.Note.read(text, "the stored note")];
+    } catch (error) {
+      return [text, String(error)];
+    }
+  });
+  assert.deepEqual(
+    told.filter(([, words]) => words !== "OneRPCWireError: the stored note: not JSON"),
+    [],
+  );
+});
+
 test("aTextThatWasCutOffWithWhiteSpaceInItIsToldAsEndingTooEarly", () => {
   for (const text of [
     '{"a":"b',
@@ -525,6 +554,14 @@ test("aTextThatWasCutOffWithWhiteSpaceInItIsToldAsEndingTooEarly", () => {
     '{ \t\r\n"a',
     '{"a" : \t\r\n"b',
     '[1, \t\r\n"b',
+    " \t\r\n{",
+    " \t\r\n[",
+    '{"a": \t\r\n{',
+    '{"a": \t\r\n[',
+    "[ \t\r\n{",
+    "[ \t\r\n[",
+    "[1, \t\r\n{",
+    "[1, \t\r\n[",
   ]) {
     assert.throws(() => OneRPCJson.Note.read(text, "the stored note"), {
       message: "the stored note: not JSON: it ends too early",
