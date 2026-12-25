@@ -15,14 +15,14 @@ dependencies {
 }
 
 // main again, with no explicitApi(), as an app module compiles the generated file
-val app by sourceSets.creating { kotlin.srcDir("src/main/kotlin") }
+val app = sourceSets.create("app") { kotlin.srcDir("src/main/kotlin") }
 
 configurations[app.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 
 // Runtime.kt, written into every Kotlin file as it is, with a small API's part below it: an
 // API that lacks a shape leaves a private part of it uncalled, which this build, taking warnings as
 // errors, shows warns of nothing
-val runtime by sourceSets.creating
+val runtime = sourceSets.create("runtime")
 
 configurations[runtime.implementationConfigurationName].extendsFrom(
     configurations.implementation.get(),
@@ -31,7 +31,7 @@ configurations[runtime.implementationConfigurationName].extendsFrom(
 // the program that lists the public declarations of a generated file, which the gate's step
 // public-names runs on the last version's and on this commit's. It compiles them itself, as each is
 // of an API of its own, and the one of the last version need not build without a warning
-val publicNames by sourceSets.creating
+val publicNames = sourceSets.create("publicNames")
 
 val serializationPlugin = configurations.create("serializationPlugin")
 
