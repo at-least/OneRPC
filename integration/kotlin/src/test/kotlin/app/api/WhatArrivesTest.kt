@@ -119,13 +119,14 @@ class WhatArrivesTest {
     /** What the server would refuse is told where it is made. */
     @Test
     fun anInputAtTheBoundOfDepthIsSentAndADeeperOneIsRefused() {
-        val note = listShelves(output(shelfJson(noteJson()))).shelves[0].notes[0]
+        val note = listShelves(output(shelfJson(noteJson()))).shelves.single().notes.single()
         val transport = Answering("""{"shelf":${shelfJson()}}""", 200)
         fun put(innermost: Shelf) = result {
             val attachment = Attachment.shelves(Clipping(listOf(shelves(14, innermost))))
             transport.putDraft(PutDraft.Input(note, 0.0, attachment))
         }
-        put(shelf(rows = listOf(emptyList())))
+        // under 60 levels: the shelf, its notes, the note and the lists of the note
+        put(shelf().copy(notes = listOf(note)))
         assertEquals(1, transport.sent.size)
         val thrown =
             assertThrows(OneRPCUnwritableInput::class.java) {
@@ -142,7 +143,7 @@ class WhatArrivesTest {
     /** The place is looked for once the write has failed, on what stack the caller has left. */
     @Test
     fun ofAValueAtTheBoundOfDepthThePlaceAtItsBottomIsToldOnTheSmallestStack() {
-        val note = listShelves(output(shelfJson(noteJson()))).shelves[0].notes[0]
+        val note = listShelves(output(shelfJson(noteJson()))).shelves.single().notes.single()
         val endless = note.copy(due = kotlin.time.Instant.DISTANT_FUTURE)
         val transport = Answering("""{"shelf":${shelfJson()}}""", 200)
         val bottom =
@@ -185,7 +186,7 @@ class WhatArrivesTest {
     }
 
     private fun words(number: String) =
-        listShelves(output(shelfJson(noteJson(number)))).shelves[0].notes[0].words
+        listShelves(output(shelfJson(noteJson(number)))).shelves.single().notes.single().words
 
     /**
      * A BigDecimal of a million digits takes more than ten times the bound, and each here a tenth.
@@ -236,7 +237,7 @@ class WhatArrivesTest {
     fun anAnswerOf100000StructsIsRead() {
         val body = output(shelfJson(notes = List(100_000) { noteJson() }.joinToString(",")))
         val (read, time) = timed { listShelves(body) }
-        assertEquals(100_000, read.shelves[0].notes.size)
+        assertEquals(100_000, read.shelves.single().notes.size)
         assertTrue("$time", time < 5.seconds)
     }
 }

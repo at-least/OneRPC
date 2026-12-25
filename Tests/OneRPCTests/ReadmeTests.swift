@@ -484,6 +484,28 @@ struct ReadmeTests {
     )
   }
 
+  @Test func howManyMarksATextMayHoldIsOneNumberInTheRuntimeInGenerateAndInTheReadme() throws {
+    let bounds = try [apiRuntimeFile, "Sources/OneRPC/Wire.swift"].map { file in
+      try String(
+        #require(
+          try text(of: file).firstMatch(of: /let mostMarks = ([0-9]+)/),
+          "\(file) has no line let mostMarks = <the number>"
+        ).output.1)
+    }
+    #expect(Set(bounds).count == 1, "\(bounds)")
+    let told = inOneLine(try text(of: "README.md")).matches(of: /([0-9]+) combining marks/)
+    #expect(told.count > 1)
+    #expect(Set(told.map { String($0.output.1) }) == Set(bounds))
+  }
+
+  @Test func howManyLinksAreFollowedIsAsTheReadmeSays() throws {
+    let bound = try #require(
+      try text(of: "Sources/OneRPC/Generate.swift").firstMatch(of: /let mostLinks = ([0-9]+)/)
+    ).output.1
+    let told = inOneLine(try text(of: "README.md")).matches(of: /more than ([0-9]+) links/)
+    #expect(told.map(\.output.1) == [bound])
+  }
+
   @Test func theLiteralsOfCodeAreItsTextsCutAtWhatIsInterpolated() {
     let code = #"""
       let a = "one" // "no"

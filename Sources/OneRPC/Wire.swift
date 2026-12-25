@@ -437,11 +437,14 @@ private func wireFault(of text: String) -> String? {
   } else if cannotStandBetweenQuotes(text) {
     "holds a quote, a dollar sign or a tab"
   } else if hasTooManyMarks(text) {
-    "has more than 30 combining marks in a row, with which no body is read"
+    "has more than \(mostMarks) combining marks in a row, with which no body is read"
   } else {
     nil
   }
 }
+
+/// The most combining marks in a row that a key or a known value of a body that is read has, the runtime's mostMarks.
+private let mostMarks = 30
 
 /// Whether no body is read with a key or a known value of this text, by the rule of the runtime's
 /// OneRPCWire.whyCostly: a scalar counts as the marks it decomposes to, and one that becomes anything else ends a run.
@@ -453,7 +456,7 @@ private func hasTooManyMarks(_ text: String) -> Bool {
       $0.properties.canonicalCombiningClass != .notReordered
     }
     run = isMarks ? run + decomposed.count : 0
-    return run > 30
+    return run > mostMarks
   }
 }
 

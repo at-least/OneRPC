@@ -112,6 +112,11 @@ private struct Answering: OneRPCSignedOutTransport {
   func send(_ request: OneRPCRequest) async throws(Never) -> OneRPCResponse { answer }
 }
 
+/// What listShelves throws of an answer that it does not read.
+private func unreadable(_ answer: OneRPCResponse, why: OneRPCMisfit) -> OneRPCCallError<Never> {
+  .unreadableAnswer(method: "ListShelves", response: answer, why: why)
+}
+
 private func noteJSON(words: String = "0") -> String {
   #"{"id":"","body":"","pinned":false,"tags":[],"length":0,"revision":0,"edits":[],"flags":[],"words":\#(words),"marks":[]}"#
 }
@@ -169,15 +174,12 @@ struct WhatArrivesTests {
     let aLevelDeeper = output(shelvesJSON(15, around: shelfJSON(rows: "[]")))
     for body in [aLevelDeeper, output(shelvesOf480Levels), aMegabyteOfBrackets] {
       for status in [200, 409] {
-        let why = try await onSmallStacks { () -> OneRPCMisfit? in
-          do throws(OneRPCCallError<Never>) {
-            _ = try await Answering(body, status: status).listShelves()
-          } catch .unreadableAnswer(_, _, let why) {
-            return why
-          } catch {}
-          return nil
+        let transport = Answering(body, status: status)
+        await #expect(
+          throws: unreadable(transport.answer, why: misfit), "\(body.count) bytes, \(status)"
+        ) {
+          try await onSmallStacks { try await transport.listShelves() }
         }
-        #expect(why == misfit, "\(body.count) bytes, \(status)")
       }
     }
     #expect(misfit.description == "the body: nested deeper than 64")
@@ -205,17 +207,14 @@ struct WhatArrivesTests {
         problem: "expected a number a Double holds, found another number",
         nameOfTheWhole: "the body")
     }
-    let answer = output(shelvesJSON(15, around: shelf))
-    let unread = try await onSmallStacks { () -> OneRPCMisfit? in
-      do throws(OneRPCCallError<Never>) {
-        _ = try await Answering(answer).listShelves()
-      } catch .unreadableAnswer(_, _, let why) {
-        return why
-      } catch {}
-      return nil
-    }
     let inner = ".attachment.shelves.shelves[0]"
-    #expect(unread == why("shelves[0]" + String(repeating: inner, count: 15)))
+    let transport = Answering(output(shelvesJSON(15, around: shelf)))
+    await #expect(
+      throws: unreadable(
+        transport.answer, why: why("shelves[0]" + String(repeating: inner, count: 15)))
+    ) {
+      try await onSmallStacks { try await transport.listShelves() }
+    }
 
     let request = input(shelvesJSON(14, around: shelf))
     let answered = try await onSmallStacks { await answered(toPutDraft: request) }
@@ -261,7 +260,7 @@ struct WhatArrivesTests {
     await #expect(
       throws: OneRPCCallError<Never>.unwritableInput(method: "PutDraft", why: misfit)
     ) {
-      try await transport.putDraft(unsent)
+      try await onSmallStacks { try await transport.putDraft(unsent) }
     }
 
     func board(_ innermost: API.Shelf) -> API.Board {
@@ -269,9 +268,10 @@ struct WhatArrivesTests {
         first: .shelves(API.Clipping(shelves: [shelves(14, around: innermost)])), all: [],
         slots: [])
     }
-    _ = try board(shelf(notes: [held])).json()
-    let error = try #require(throws: OneRPCMisfit.self) {
-      try board(shelf(rows: [[held]])).json()
+    let (stored, unstored) = (board(shelf(notes: [held])), board(shelf(rows: [[held]])))
+    _ = try await onSmallStacks { try stored.json() }
+    let error = try await #require(throws: OneRPCMisfit.self) {
+      try await onSmallStacks { try unstored.json() }
     }
     #expect(error.description == "the document Board: nested deeper than 64")
   }
@@ -318,16 +318,15 @@ struct WhatArrivesTests {
         OneRPCMisfit(
           place: place.map { "\(note).\($0)" }, problem: problem, nameOfTheWhole: "the body")
       }
-      let answer = output(shelfJSON(notes: noteJSON(words: number)))
-      let (refused, time) = try await timed { () -> OneRPCMisfit? in
-        do throws(OneRPCCallError<Never>) {
-          _ = try await Answering(answer).listShelves()
-        } catch .unreadableAnswer(_, _, let why) {
-          return why
-        } catch {}
-        return nil
+      let transport = Answering(output(shelfJSON(notes: noteJSON(words: number))))
+      let (_, time) = try await timed {
+        await #expect(
+          throws: unreadable(transport.answer, why: why(at: "shelves[0].notes[0]")),
+          "\(number.prefix(4))"
+        ) {
+          try await transport.listShelves()
+        }
       }
-      #expect(refused == why(at: "shelves[0].notes[0]"), "\(number.prefix(4))")
       #expect(time < .seconds(3), "\(number.prefix(4))")
       let request = input(shelfJSON(), note: noteJSON(words: number))
       let (answered, timeOfARequest) = try await timed { await answered(toPutDraft: request) }
@@ -360,13 +359,9 @@ struct WhatArrivesTests {
       "0.\(zeros(91))\(nines)e107",
       "\(whole)\(zeros(1_000_000))e-1000000",
     ] {
-      let body = output(shelfJSON(notes: noteJSON(words: number)))
-      await #expect(
-        throws: OneRPCCallError<Never>.unreadableAnswer(
-          method: "ListShelves", response: OneRPCResponse(status: 200, body: Data(body.utf8)),
-          why: why)
-      ) {
-        try await Answering(body).listShelves()
+      let transport = Answering(output(shelfJSON(notes: noteJSON(words: number))))
+      await #expect(throws: unreadable(transport.answer, why: why), "\(number.prefix(30))") {
+        try await transport.listShelves()
       }
       let request = await answered(
         toPutDraft: input(shelfJSON(), note: noteJSON(words: number)))

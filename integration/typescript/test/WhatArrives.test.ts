@@ -1,16 +1,7 @@
 // An answer to an app, as deep and as large as a stranger makes it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  type ListShelves,
-  type Note,
-  OneRPCJson,
-  OneRPCSignedOutClient,
-  OneRPCUnreadableAnswer,
-  OneRPCUnwritableInput,
-  OneRPCWireError,
-  type Shelf,
-} from "../src/API.generated.ts";
+import { type ListShelves, type Note, OneRPCJson, OneRPCSignedOutClient, type Shelf } from "../src/API.generated.ts";
 
 const tooDeep = "the body: nested deeper than 64";
 
@@ -73,6 +64,24 @@ async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
   return [result, (spent.user + spent.system) / 1e6];
 }
 
+/** What work threw, by its name and its message, which has the place and the problem in it. */
+async function told(work: () => unknown): Promise<string> {
+  try {
+    await work();
+  } catch (error) {
+    return String(error);
+  }
+  return "nothing was thrown";
+}
+
+/** Of a call that takes longer the case, its time and the bound are told. */
+function assertTook(seconds: number, bound: number, what: string): void {
+  assert.ok(
+    seconds < bound,
+    `${what} took ${String(seconds)} s of the processor, and is to take less than ${String(bound)} s`,
+  );
+}
+
 // Node's stack is 984 KB here, as nothing sets another.
 test("anAnswerAtTheBoundOfDepthIsReadAndADeeperOneIsRefused", async () => {
   const read = await listShelves(output(shelvesJSON(15, shelfJSON())));
@@ -83,21 +92,26 @@ test("anAnswerAtTheBoundOfDepthIsReadAndADeeperOneIsRefused", async () => {
       "the value",
     ),
   );
-  const deeper = [
-    output(shelvesJSON(15, shelfJSON({ rows: "[]" }))),
-    output(shelvesJSON(5000, shelfJSON())),
-    "[".repeat(1 << 20),
-  ];
-  for (const body of deeper) {
-    for (const status of [200, 409]) {
-      await assert.rejects(
-        listShelves(body, status),
-        (error) => error instanceof OneRPCUnreadableAnswer && error.why === tooDeep,
-      );
-    }
-    assert.throws(
-      () => OneRPCJson.Board.read(body, "the board"),
-      (error) => error instanceof OneRPCWireError && error.message === "the board: nested deeper than 64",
+  const deeper = {
+    "a level deeper": output(shelvesJSON(15, shelfJSON({ rows: "[]" }))),
+    "20000 levels": output(shelvesJSON(5000, shelfJSON())),
+    "a megabyte of brackets": "[".repeat(1 << 20),
+  };
+  for (const [name, body] of Object.entries(deeper)) {
+    // the case stands in both, so what fails prints it with what was told and what was wanted
+    assert.deepEqual(
+      {
+        case: name,
+        ofA200: await told(async () => listShelves(body)),
+        ofA409: await told(async () => listShelves(body, 409)),
+        ofADocument: await told(() => OneRPCJson.Board.read(body, "the board")),
+      },
+      {
+        case: name,
+        ofA200: `OneRPCUnreadableAnswer: ListShelves's answer of status 200 is not read: ${tooDeep}`,
+        ofA409: `OneRPCUnreadableAnswer: ListShelves's answer of status 409 is not read: ${tooDeep}`,
+        ofADocument: "OneRPCWireError: the board: nested deeper than 64",
+      },
     );
   }
 });
@@ -114,16 +128,16 @@ test("aValueAtTheBoundOfDepthIsWrittenAndADeeperOneIsRefused", async () => {
   const bad = attached({ ...shelf, rows: [[note]] });
   await client.putDraft({ note, weight: 0, attachment: good });
   assert.equal(sent.length, 1);
-  await assert.rejects(
-    client.putDraft({ note, weight: 0, attachment: bad }),
-    (error) => error instanceof OneRPCUnwritableInput && error.why === tooDeep,
+  assert.equal(
+    await told(async () => client.putDraft({ note, weight: 0, attachment: bad })),
+    `OneRPCUnwritableInput: PutDraft's input is not written as JSON: ${tooDeep}`,
   );
   assert.equal(sent.length, 1);
   const written = OneRPCJson.Board.write({ first: good, all: [], slots: [] }, "the value");
   assert.equal(OneRPCJson.Board.write(OneRPCJson.Board.read(written, "the text"), "the value"), written);
-  assert.throws(
-    () => OneRPCJson.Board.write({ first: bad, all: [], slots: [] }, "the board"),
-    (error) => error instanceof OneRPCWireError && error.message === "the board: nested deeper than 64",
+  assert.equal(
+    await told(() => OneRPCJson.Board.write({ first: bad, all: [], slots: [] }, "the board")),
+    "OneRPCWireError: the board: nested deeper than 64",
   );
 });
 
@@ -141,7 +155,7 @@ test("anAnswerOf100000StructsIsRead", async () => {
   const body = output(shelfJSON({ notes: Array.from({ length: 100_000 }, () => noteJSON()).join(",") }));
   const [read, seconds] = await timed(async () => listShelves(body));
   assert.equal(read.shelves[0]?.notes.length, 100_000);
-  assert.ok(seconds < 5, String(seconds));
+  assertTook(seconds, 5, "an answer of 100000 structs");
 });
 
 // The engine reads it as a number near it, or as Infinity. It takes less than a tenth of the bound.
@@ -151,8 +165,12 @@ test("aNumberOfAMillionDigitsWhereAnIntGoesIsRefusedInATimeThatGrowsWithItsSizeA
     "the body: shelves[0].notes[0].words: expected a whole number from -(2^53 - 1) to 2^53 - 1, which is all a number here holds, found another number";
   for (const words of [digits, `1.5${digits}`, `1e${digits}`]) {
     const body = output(shelfJSON({ notes: noteJSON(words) }));
-    const [error, seconds] = await timed(async () => listShelves(body).catch((refusal: unknown) => refusal));
-    assert.ok(error instanceof OneRPCUnreadableAnswer && error.why === why, String(error));
-    assert.ok(seconds < 3, String(seconds));
+    const [refusal, seconds] = await timed(async () => told(async () => listShelves(body)));
+    const name = `words that begin ${words.slice(0, 4)}`;
+    assert.deepEqual(
+      [name, refusal],
+      [name, `OneRPCUnreadableAnswer: ListShelves's answer of status 200 is not read: ${why}`],
+    );
+    assertTook(seconds, 3, name);
   }
 });
