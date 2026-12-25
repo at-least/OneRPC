@@ -796,11 +796,14 @@ val catalog =
 ```
 
 It logs `not read: the file catalog.json: albums[0].title: expected a string, found a number`. A `OneRPCUnreadableJson`
-is a `SerializationException`, and so an `IllegalArgumentException`, as the errors of `OneRPCJson.decodeFromString` are.
-Their messages may hold the JSON, a phone or a token in it. Its message is the misfit alone, which quotes no value of
-the text, and it has no cause itself: so a log may take it whole, and it may be given as the cause of an exception of
-the app's own. One value can stand there all the same, where the text is read as a class of the app's own: a value or a
-key of a `Map` that is written like a path in the library's errors, `at path: $.name`, can be told as the place.
+is an `IllegalArgumentException` whose message is `why` as it is printed and quotes no value, so it can be logged or
+thrown on as it is, its stack trace too, as it has no cause. An exception of the app's own is for one that has more to
+say, and may have it as its cause. One value can stand in the message all the same, where the text is read as a class of
+the app's own: a value or a key of a `Map` that is written like a path in the library's errors, `at path: $.name`, can
+be told as the place.
+
+The errors of `OneRPCJson.decodeFromString` are of the same type, `SerializationException`, which is an
+`IllegalArgumentException`, but their messages may hold the JSON, a phone or a token in it.
 
 `oneRPCRead` refuses a text that nests too deep and one that ends too early before it reads it ([Required](#required)),
 and takes any serializer: of a type of the schema, of a class of the app's own, or `JsonElement.serializer()` for JSON

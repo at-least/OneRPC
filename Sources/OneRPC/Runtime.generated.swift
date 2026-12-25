@@ -1852,10 +1852,12 @@ private fun <T> read(response: OneRPCResponse, method: String, serializer: KSeri
     }
 
 /**
- * What [oneRPCRead] throws of a text that is not read; [why] says where. The message is [why] as it
- * is printed and there is no cause, as the library's message quotes the text: so a log may take
- * this whole, its stack trace too, and an exception of the app's own may have it as its cause. What
- * of the text can still stand in the place, for a class that the app wrote, [oneRPCRead] says.
+ * What [oneRPCRead] throws of a text that is not read; [why] says where. It is an
+ * IllegalArgumentException whose message is [why] as it is printed and quotes no value, so it can
+ * be logged or thrown on as it is, its stack trace too: there is no cause, as the library's message
+ * quotes the text. An exception of the app's own is for one that has more to say, and may have this
+ * as its cause. What of the text can still stand in the place, for a class that the app wrote,
+ * [oneRPCRead] says.
  */
 public class OneRPCUnreadableJson(public val why: OneRPCMisfit) :
     kotlinx.serialization.SerializationException("$why")
