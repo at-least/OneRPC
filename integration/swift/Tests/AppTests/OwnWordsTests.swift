@@ -36,6 +36,25 @@ private struct Library: Decodable {
   let origin: API.Origin?
 }
 
+/// Catches what its story threw and throws one with words of its own, which quote the story, and the underlying error that
+/// it caught, as a type does that adds what it knows.
+private struct Retold: Decodable {
+  private enum CodingKeys: CodingKey { case story }
+
+  init(from decoder: any Decoder) throws {
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    do {
+      _ = try fields.decode(Story.self, forKey: .story)
+    } catch DecodingError.dataCorrupted(let context) {
+      throw DecodingError.dataCorrupted(
+        .init(
+          codingPath: [CodingKeys.story],
+          debugDescription: "of 912345678: \(context.debugDescription)",
+          underlyingError: context.underlyingError))
+    }
+  }
+}
+
 private func refusal<Value: Decodable>(_: Value.Type, of json: String) -> OneRPCMisfit? {
   refusal { () throws(OneRPCMisfit) in
     _ = try OneRPCWire.read(
@@ -134,6 +153,14 @@ struct OwnWordsTests {
       }
       #expect(context.debugDescription == words)
     }
+  }
+
+  /// The mark vouches for the words that decodingError(at:problemThatMayBeLogged:) was given, and for none of an error that
+  /// it was put into.
+  @Test func theWordsThatWereVouchedForAreToldOfAnErrorThatTookTheirMarkAndHasWordsOfItsOwn() {
+    #expect(
+      refusal(Retold.self, of: #"{"story":\#(bad)}"#)
+        == OneRPCMisfit(place: "story", problem: noEnglish, nameOfTheWhole: "the library"))
   }
 
   /// Another's words may quote the value, so they are told of no error but that call's.

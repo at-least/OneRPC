@@ -388,7 +388,9 @@ public enum OneRPCWire: Sendable {
     at path: [any CodingKey], problemThatMayBeLogged problem: String
   ) -> DecodingError {
     .dataCorrupted(
-      .init(codingPath: path, debugDescription: problem, underlyingError: MadeByOneRPCWire()))
+      .init(
+        codingPath: path, debugDescription: problem,
+        underlyingError: MadeByOneRPCWire(problem: problem)))
   }
 
   @available(*, unavailable, renamed: "decodingError(at:problemThatMayBeLogged:)")
@@ -398,10 +400,11 @@ public enum OneRPCWire: Sendable {
     fatalError("unavailable")
   }
 
-  /// The underlying error of each DecodingError that decodingError(at:problemThatMayBeLogged:) makes: by it whyNotRead takes
-  /// that error's words, and none of another's, which may quote the body. It holds none of them, as who prints the error
-  /// prints this too.
+  /// The underlying error of each DecodingError that decodingError(at:problemThatMayBeLogged:) makes. It holds the words that
+  /// were vouched for, and whyNotRead takes them from here alone: a type may catch the error and put this into one with
+  /// words of its own, which may quote the body. It prints none of them, as who prints the error prints this too.
   private struct MadeByOneRPCWire: Error, CustomStringConvertible {
+    let problem: String
     var description: String { "none, as OneRPCWire made this error itself" }
   }
 
@@ -1099,8 +1102,8 @@ public enum OneRPCWire: Sendable {
       let found = ValueFound.at(context.codingPath, in: body)?.kind.map { ", found \($0)" }
       return misfit(context.codingPath, "expected \(kind(type))\(found ?? "")")
     case .dataCorrupted(let context):
-      if context.underlyingError is MadeByOneRPCWire {
-        return misfit(context.codingPath, context.debugDescription)
+      if let mark = context.underlyingError as? MadeByOneRPCWire {
+        return misfit(context.codingPath, mark.problem)
       }
       guard context.codingPath.isEmpty else {
         return misfit(context.codingPath, valueNotHeldProblem)
