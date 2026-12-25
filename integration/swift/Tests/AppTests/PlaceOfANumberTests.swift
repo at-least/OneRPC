@@ -143,25 +143,44 @@ private struct Foundations: Decodable {
   let limit: Int
 }
 
-/// Whose init(from:) reads a number the first time alone.
-private struct ReadOnce: Decodable {
-  @TaskLocal static var times = Times()
+/// How many times each value of a JSON was read, by the value's place. A test makes its own, which the values that it reads
+/// find by the task that it runs in, so that no test counts what another one beside it reads.
+private final class Calls: Sendable {
+  @TaskLocal static var ofThisTest = Calls()
 
-  final class Times: Sendable {
-    // one-owner: synchronous-caller: Decodable's init(from:), which the decoder calls and waits for
-    private let count = Mutex(0)
+  // one-owner: synchronous-caller: Decodable's init(from:), which the decoder calls and waits for
+  private let byPlace = Mutex<[String: Int]>([:])
 
-    /// Which time this is, the first being 1.
-    func next() -> Int {
-      count.withLock {
-        $0 += 1
-        return $0
-      }
+  /// Counts one more of the value at the decoder's place, and says which it is, the first being 1.
+  @discardableResult func count(_ decoder: any Decoder) -> Int {
+    let place = decoder.codingPath.map(\.stringValue).joined(separator: "/")
+    return byPlace.withLock {
+      $0[place, default: 0] += 1
+      return $0[place, default: 0]
     }
   }
 
+  var all: [String: Int] { byPlace.withLock { $0 } }
+}
+
+/// Whose init(from:) reads a number the first time alone.
+private struct ReadOnce: Decodable {
   init(from decoder: any Decoder) throws {
-    if Self.times.next() == 1 { _ = try decoder.singleValueContainer().decode(Int.self) }
+    if Calls.ofThisTest.count(decoder) == 1 {
+      _ = try decoder.singleValueContainer().decode(Int.self)
+    }
+  }
+}
+
+/// A Tree that counts each time that it is read.
+private struct CountedTree: Decodable {
+  enum CodingKeys: CodingKey { case trees, size }
+
+  init(from decoder: any Decoder) throws {
+    Calls.ofThisTest.count(decoder)
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    _ = try fields.decodeIfPresent([CountedTree].self, forKey: .trees)
+    _ = try fields.decodeIfPresent(Int.self, forKey: .size)
   }
 }
 
@@ -355,11 +374,11 @@ struct PlaceOfANumberTests {
   /// README.md says where. That of a type which decodes the JSON it holds by a decoder of its own is told by ReadTests'
   /// theErrorOfADecoderThatATypeCallsItselfIsToldAtAPlaceOfTheOuterJSON.
   @Test func aPlaceThatTheSecondReadingDoesNotComeToIsNotTold() {
-    ReadOnce.$times.withValue(ReadOnce.Times()) {
+    let calls = Calls()
+    Calls.$ofThisTest.withValue(calls) {
       #expect(told(Field<ReadOnce>.self, #"{"x":1.5}"#) == withNoPlace)
-      // it was read twice
-      #expect(ReadOnce.times.next() == 3)
     }
+    #expect(calls.all == ["x": 2])
   }
 
   /// Swift's own containers say of the two largest that they are not supported, by which a type that then takes another
@@ -452,13 +471,60 @@ struct PlaceOfANumberTests {
     ended.wait()
   }
 
-  /// A megabyte of each, whose last number is refused. The last took more than six readings where an item that had failed
-  /// was read once more at each level of its lists. A release build takes up to 2.7 at the lists of small structs, as there
-  /// the look before the decoder is a smaller part of a reading.
-  @Test func toTellTheLastNumberOfAMegabyteTakesNoMoreThanTwoReadingsOfIt() throws {
-    func many(_ item: String) -> String {
-      Array(repeating: item, count: (1 << 20) / item.utf8.count).joined(separator: ",")
+  /// The place of a number takes one more reading of the text and no third, however deep the number stands. Where an item
+  /// that failed was read once more at each level of its lists, a value was read 3 times in the list below, 33 times in the
+  /// deep one and 4 times in the inner one.
+  @Test func eachValueIsReadOnceInATextThatIsTakenAndAtMostTwiceInOneThatIsRefused() {
+    /// How many times each value was read, and what was told of the whole.
+    func read<Value: Decodable>(_ type: Value.Type, _ json: String) -> (
+      calls: [String: Int], why: String?
+    ) {
+      let calls = Calls()
+      let why = Calls.$ofThisTest.withValue(calls) { told(type, json) }
+      return (calls.all, why)
     }
+    let forty = Array(repeating: #"{"size":1}"#, count: 40).joined(separator: ",")
+
+    func list(_ last: String) -> String { #"[\#(forty),{"size":\#(last)}]"# }
+    let listTaken = read([CountedTree].self, list("1"))
+    #expect(listTaken.why == nil)
+    #expect(listTaken.calls.count == 41)
+    #expect(listTaken.calls.values.allSatisfy { $0 == 1 })
+    let listRefused = read([CountedTree].self, list("1.5"))
+    #expect(listRefused.why == "the file: [40].size: \(int)")
+    #expect(listRefused.calls.values.max() == 2)
+
+    // 62 levels, the last item of each list holding the next one, and forty trees beside the number in the innermost
+    func deep(_ last: String) -> String {
+      String(repeating: #"{"trees":[{},{},"#, count: 30)
+        + #"{"trees":[\#(forty),{"size":\#(last)}]}"# + String(repeating: "]}", count: 30)
+    }
+    let deepTaken = read(CountedTree.self, deep("1"))
+    #expect(deepTaken.why == nil)
+    #expect(deepTaken.calls.count == 30 * 3 + 1 + 41)
+    #expect(deepTaken.calls.values.allSatisfy { $0 == 1 })
+    let deepRefused = read(CountedTree.self, deep("1.5"))
+    #expect(
+      deepRefused.why
+        == "the file: \(String(repeating: "trees[2].", count: 30))trees[40].size: \(int)")
+    #expect(deepRefused.calls.values.max() == 2)
+
+    // in an inner list that others stand before and after
+    let inner = read(
+      [CountedTree].self,
+      #"[{"trees":[\#(forty)]},{"trees":[{"size":1},{"size":1.5},{"size":1}]},{"trees":[\#(forty)]}]"#
+    )
+    #expect(inner.why == "the file: [1].trees[1].size: \(int)")
+    #expect(inner.calls.values.max() == 2)
+  }
+
+  /// What the calls above do not show: a second reading whose time grows faster than the text, as where a container is
+  /// copied for each item or key with all that it holds. With that fault, of 40 bytes held for each, the size of a key,
+  /// the refusal took 206 times the reading for the numbers, 50 for the structs and 23 for the dictionary. Without it they
+  /// take 1.1, 1.3 and 1.1. The bound is about as far from the least of the first as from the most of the others, and the
+  /// load of a machine does not reach it. Each text is one long list or object, as the fault shows in no other: numbers,
+  /// which the decoder reads itself, structs, which it does not, and keys.
+  @Test func theTimeToTellTheLastNumberOfALongTextGrowsAsTheTextDoes() throws {
     /// How many times the time of a reading the refusal of the same text takes, with 1.5 as the last number.
     func readings<Value: Decodable>(_: Value.Type, _ json: (_ last: String) -> String) throws
       -> Double
@@ -471,25 +537,16 @@ struct PlaceOfANumberTests {
       try #require(why?.hasSuffix("found another number") == true)
       return refused / read
     }
+    func many(_ item: String) -> String {
+      Array(repeating: item, count: (1 << 20) / item.utf8.count).joined(separator: ",")
+    }
     let numbers = try readings([Int].self) { "[\(many("1234")),\($0)]" }
-    #expect(numbers < 2)
+    #expect(numbers < 5)
     let structs = try readings([Field<Int>].self) { #"[\#(many(#"{"x":1}"#)),{"x":\#($0)}]"# }
-    #expect(structs < 2)
+    #expect(structs < 5)
     let ofADictionary = try readings([String: Int].self) {
       "{\((0..<90_000).map { "\"k\($0)\":1" }.joined(separator: ",")),\"z\":\($0)}"
     }
-    #expect(ofADictionary < 2)
-    let dates = try readings([Date].self) { "[\(many("1234")),\($0 == "1" ? "1" : "1e400")]" }
-    #expect(dates < 2)
-    let inner = try readings(Tree.self) {
-      #"{"trees":[{"trees":[\#(many(#"{"size":1}"#)),{"size":\#($0)}]}]}"#
-    }
-    #expect(inner < 2)
-    let beside = String(repeating: "{},", count: 40)
-    let deep = try readings(Tree.self) {
-      String(repeating: #"{"trees":[\#(beside)"#, count: 31) + many(#"{"size":1}"#)
-        + #",{"size":\#($0)}"# + String(repeating: "]}", count: 31)
-    }
-    #expect(deep < 2)
+    #expect(ofADictionary < 5)
   }
 }
