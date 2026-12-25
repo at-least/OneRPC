@@ -77,7 +77,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/at-least/one-rpc.git", .upToNextMinor(from: "0.28.0"))],
+  dependencies: [.package(url: "https://github.com/at-least/one-rpc.git", .upToNextMinor(from: "0.29.0"))],
   targets: [
     .target(name: "API"),
     .target(name: "APIServer", dependencies: ["API"]),
@@ -1311,9 +1311,9 @@ as Foundation's encoder does. Of a value to write that is of another kind than g
 of one it reads, but `a number JSON can hold` where a `Double` goes and `a Date` where a time goes, `the note: due:
 expected a Date, found a number`. It says `found no value` for `undefined`, `found a bigint` or the like by the value's
 `typeof`, and `an item never set` for a hole in an array. A text to read that is no string, as untyped code may give one
-and a `send` an answer's body, is told so too: `the body: expected a string, found no value`. An enum of structs whose `kind` is none of its cases is
-`expected an object with one of the kinds (google, apple), found none of them`. TypeScript's `why` is one text, the name
-of the whole, the place and the problem.
+and a `send` an answer's body, is told so too: `the body: expected a string, found no value`. An enum of structs whose
+`kind` is none of its cases is `expected an object with one of the kinds (google, apple), found none of them`.
+TypeScript's `why` is one text, the name of the whole, the place and the problem.
 
 ## The generated files
 
