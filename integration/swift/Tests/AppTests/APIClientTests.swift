@@ -499,21 +499,39 @@ struct APIClientTests {
         == "the prices: expected a number JSON can hold, found NaN or an infinity")
   }
 
+  /// No type of a schema has a Float, but one of a project's own may. Foundation's encoder refuses it as a Float, a Float16
+  /// as a Float too and a CGFloat as a Double.
+  @Test(arguments: [Float.nan, .infinity, -.infinity])
+  func aFieldOfAnotherFloatingPointTypeThatIsNoNumberIsToldAsADoubleIs(value: Float) {
+    struct Track<Number: Encodable>: Encodable { let gain: Number }
+    func why(_ gain: some Encodable) -> String? {
+      refusal { () throws(OneRPCMisfit) in
+        _ = try OneRPCWire.json(of: ["track": Track(gain: gain)], nameOfTheWhole: "the album")
+      }?.description
+    }
+    let told = "the album: track.gain: expected a number JSON can hold, found NaN or an infinity"
+    #expect(why(Double(value)) == told)
+    #expect(why(value) == told)
+    #expect(why(Float16(value)) == told)
+    #expect(why(CGFloat(value)) == told)
+  }
+
   @Test func aTextThatSaysNaNIsWrittenAsAnyOther() throws {
     #expect(
       try OneRPCWire.json(of: ["NaN": "NaN"], nameOfTheWhole: "the prices")
         == Data(#"{"NaN":"NaN"}"#.utf8))
   }
 
-  /// A type of the project's own may refuse a Double that JSON has a number for.
-  @Test func onlyADoubleThatIsNoNumberIsToldAsNaNOrAnInfinity() {
-    func why(_ value: Double) -> String? {
+  /// A type of the project's own may refuse a Double or a Float that JSON has a number for.
+  @Test func onlyAFloatingPointValueThatIsNoNumberIsToldAsNaNOrAnInfinity() {
+    func why(_ value: any FloatingPoint) -> String? {
       let context = EncodingError.Context(codingPath: [], debugDescription: "")
       return refusal(ofWhatThrows: EncodingError.invalidValue(value, context))?.problem
     }
-    #expect(why(.nan) == "expected a number JSON can hold, found NaN or an infinity")
-    #expect(why(-.infinity) == "expected a number JSON can hold, found NaN or an infinity")
-    #expect(why(-5) == "a value the field cannot hold")
+    #expect(why(Double.nan) == "expected a number JSON can hold, found NaN or an infinity")
+    #expect(why(-Double.infinity) == "expected a number JSON can hold, found NaN or an infinity")
+    #expect(why(Double(-5)) == "a value the field cannot hold")
+    #expect(why(Float(-5)) == "a value the field cannot hold")
   }
 
   /// A type of a project's own may refuse a field's time of its own accord, in its own words.

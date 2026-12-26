@@ -962,7 +962,7 @@ public enum OneRPCWire: Sendable {
         milliseconds(of: time) == nil
       {
         timeOutside
-      } else if let number = value as? Double, !number.isFinite {
+      } else if let number = value as? any FloatingPoint, !number.isFinite {
         noNumberProblem
       } else {
         valueNotHeldProblem
