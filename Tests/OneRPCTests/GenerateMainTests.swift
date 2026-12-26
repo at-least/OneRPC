@@ -167,12 +167,33 @@ private func lines(_ printed: [UInt8]) -> [String] {
 private func giveStandardOutputNoReader() throws {
   let pipe = Pipe()
   try pipe.fileHandleForReading.close()
-  try #require(dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO) == STDOUT_FILENO)
+  try put(pipe.fileHandleForWriting, inPlaceOf: STDOUT_FILENO)
+}
+
+/// Of the process it is called in, one of a test's own. A handle that nothing holds closes its descriptor, so it is held
+/// until the descriptor's copy is made.
+private func put(_ handle: FileHandle, inPlaceOf descriptor: Int32) throws {
+  try withExtendedLifetime(handle) {
+    try #require(dup2(handle.fileDescriptor, descriptor) == descriptor)
+  }
 }
 
 /// Has a write to this pipe that nobody reads send no signal, by F_SETNOSIGPIPE, whose number stands here as Linux has no
-/// such name. Gives whether the system has the setting for a pipe.
-private func sendNoSignal(ofPipe descriptor: Int32) -> Bool { fcntl(descriptor, 73, 1) == 0 }
+/// such name. Gives whether the system has the setting for a pipe, and throws where the call fails of anything else.
+private func sendNoSignal(ofPipe descriptor: Int32) throws -> Bool {
+  if fcntl(descriptor, 73, 1) != -1 { return true }
+  let code = try #require(POSIXErrorCode(rawValue: errno))
+  guard code == .EINVAL else { throw POSIXError(code) }
+  return false
+}
+
+private func aPipeCanSendNoSignal() throws -> Bool {
+  let pipe = Pipe()
+  // a pipe that nothing holds closes its descriptors
+  return try withExtendedLifetime(pipe) {
+    try sendNoSignal(ofPipe: pipe.fileHandleForWriting.fileDescriptor)
+  }
+}
 
 /// The letter ệ in its five spellings, each a name of its own on Linux and all one String, in the order of their bytes.
 private let spellingsOfOneLetter = [
@@ -425,7 +446,7 @@ struct GenerateMainTests {
       processExitsWith: .exitCode(1), observing: [\.standardErrorContent]
     ) { [root = root as String] in
       let unwritable = try FileHandle(forReadingFrom: URL(filePath: "/dev/null"))
-      try #require(dup2(unwritable.fileDescriptor, STDOUT_FILENO) == STDOUT_FILENO)
+      try put(unwritable, inPlaceOf: STDOUT_FILENO)
       runGenerateProgram([], of: both, root: URL(filePath: root))
     }
     let told = lines(try #require(result).standardErrorContent)
@@ -455,7 +476,7 @@ struct GenerateMainTests {
   /// another has taken it. Here it always does, as the pipe is told to send none.
   @Test(
     .enabled(
-      if: sendNoSignal(ofPipe: Pipe().fileHandleForWriting.fileDescriptor),
+      if: try aPipeCanSendNoSignal(),
       "a pipe of this system has no setting to send no signal, as Linux's, which sends it to the thread that writes"
     ))
   func aRunWhoseReaderStopsIsKilledWhereItsWriteFailsWithNoSignal() async throws {
@@ -466,10 +487,15 @@ struct GenerateMainTests {
     ) { [root = root as String] in
       signal(SIGPIPE, SIG_DFL)
       try giveStandardOutputNoReader()
-      try #require(sendNoSignal(ofPipe: STDOUT_FILENO))
+      try #require(try sendNoSignal(ofPipe: STDOUT_FILENO))
       runGenerateProgram([], of: both, root: URL(filePath: root))
     }
     #expect(try #require(result).standardErrorContent == [])
+  }
+
+  /// So the test above is skipped where the system lacks the setting, and for no fault of the call.
+  @Test func thatNoPipeIsAtADescriptorIsNotTakenForASystemWithoutTheSetting() {
+    #expect(throws: POSIXError(.EBADF)) { try sendNoSignal(ofPipe: -1) }
   }
 
   @Test func aRunWhoseReaderStopsSaysSoAndHowItEndedWhereTheSignalIsIgnored() async throws {
@@ -498,7 +524,7 @@ struct GenerateMainTests {
       processExitsWith: .exitCode(1), observing: [\.standardOutputContent]
     ) { [root = root as String] in
       let unwritable = try FileHandle(forReadingFrom: URL(filePath: "/dev/null"))
-      try #require(dup2(unwritable.fileDescriptor, STDERR_FILENO) == STDERR_FILENO)
+      try put(unwritable, inPlaceOf: STDERR_FILENO)
       runGenerateProgram(["relase"], of: both, root: URL(filePath: root))
     }
     let said = lines(try #require(result).standardOutputContent)
