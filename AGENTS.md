@@ -115,20 +115,9 @@ runs each whole gate that main has not had, macOS's on the mini.
 ## Removing a public name
 
 - A public name taken out or renamed, of the module or of what every generated file holds (`Sources/Runtime/`,
-  `Runtime.kt`, `Runtime.ts`), stays as a declaration that does not compile where it is used and
-  names what to write: `@available(*, unavailable, renamed: "OneRPCSignedInTransport")` in Swift, `@kotlin.Deprecated("…",
-  kotlin.ReplaceWith("…"), kotlin.DeprecationLevel.ERROR)` in Kotlin, in full as a schema may have a struct named
-  `Deprecated`, and with no `ReplaceWith` where the new call goes in another place than the old one, and in TypeScript
-  the two lines below. Without it a project that moves up is told only that the type is not found.
-
-  ```ts
-  export declare const OneRPCSession: new (renamed: "write OneRPCSignedInClient") => never;
-  export type OneRPCSession = "write OneRPCSignedInClient";
-  ```
-
-  A function or a method of TypeScript's has the words as its `this`, before the parameters it had, as a call that gives no
-  argument is told them too: `keep(this: "write store()", id: string): never;`. An overload of TypeScript's stays as long
-  as another of its name does: tsc answers a call of it with what the other takes, and never prints the words.
+  `Runtime.kt`, `Runtime.ts`), stays as a declaration that does not compile where it is used and names what to write. Of
+  a generated file's, the refusal of the step `public-names` gives the declaration to write. The module's own names it
+  does not read: such a one is written `@available(*, unavailable, renamed: "<the new name>")`.
 - The module's own is taken out by the next minor version. A runtime's is taken out by the first minor version after
   its own that changes that language's runtime for another reason, and by none before: to take it out alone changes
   each project's generated file, and runs each project's tests of it, for nothing the project uses.
