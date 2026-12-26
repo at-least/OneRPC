@@ -203,6 +203,20 @@ struct PlaceOfANumberTests {
     #expect(told([Int].self, "[1.5]") == "the file: [0]: \(int)")
   }
 
+  /// README.md names it as the exception. Swift reads it as a Float, and refuses one too large for it with an error
+  /// that has the place and no type, so the JSON is not read a second time.
+  @Test func aNumberThatAFloatHoldsAndAFloat16DoesNotIsToldAsAValueTheFieldCannotHold() {
+    #expect(told(Field<Float16>.self, #"{"x":65504}"#) == nil)
+    for number in ["1000000", "-1e6"] {
+      #expect(
+        told(Field<Float16>.self, #"{"x":\#(number)}"#)
+          == "the file: x: a value the field cannot hold")
+    }
+    #expect(
+      told(Field<Float16>.self, #"{"x":1e50}"#)
+        == "the file: x: expected a number a Float holds, found another number")
+  }
+
   @Test func whatGoesThereIsToldByTheTypeWithNothingOfTheNumber() {
     func whole(_ range: String) -> String {
       "the file: x: expected a whole number from \(range), found another number"

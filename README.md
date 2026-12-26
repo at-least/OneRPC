@@ -1286,15 +1286,16 @@ number`, or where there is no place the name and the problem, `the body: expecte
   `OneRPCUnreadableJson`.
 - `problem` is what is wrong there: `missing`, or what goes there and the kind of what was found, never its value. What
   goes there is named by its range too, `expected a whole number from -2^63 to 2^63 - 1, found a string`; a number that
-  does not fit what goes there, as a fraction for an `Int` or one that is no time, is `found another number`. A body of
-  no bytes is `empty, where a JSON object goes`, one that nests too deep `nested deeper than 64`, and one that ends with
-  an object, an array or a string still open `not JSON: it ends too early`. Of a value that a type of the project's own
-  refuses with `decodingError(at:problemThatMayBeLogged:)` it is the words that the type gave. Swift alone says `the
-  body: a key with more than 30 combining marks in a row`, `the body: a number with an exponent and more than 100
-  characters`, and of a known value, at its place, `the body: provider: more than 30 combining marks in a row`. Of the
-  misfit that a type of the project's own threw, in Swift and in Kotlin, it is that one as it is printed, with the name
-  of its own whole: `the table: the row's settings: a[0]: expected a string, found a number`, or `the table: the row's
-  settings: nested deeper than 64`.
+  does not fit what goes there, as a fraction for an `Int` or one that is no time, is `found another number`, but for a
+  `Float16` of a type of the project's own: a number too large for it that a `Float` holds, as `1000000`, is `a value
+  the field cannot hold`. A body of no bytes is `empty, where a JSON object goes`, one that nests too deep `nested
+  deeper than 64`, and one that ends with an object, an array or a string still open `not JSON: it ends too early`. Of a
+  value that a type of the project's own refuses with `decodingError(at:problemThatMayBeLogged:)` it is the words that
+  the type gave. Swift alone says `the body: a key with more than 30 combining marks in a row`, `the body: a number with
+  an exponent and more than 100 characters`, and of a known value, at its place, `the body: provider: more than 30
+  combining marks in a row`. Of the misfit that a type of the project's own threw, in Swift and in Kotlin, it is that
+  one as it is printed, with the name of its own whole: `the table: the row's settings: a[0]: expected a string, found a
+  number`, or `the table: the row's settings: nested deeper than 64`.
 - `nameOfTheWhole` is what the place is a field of: `the body` in a misfit of a call or of `oneRPCAnswer`, and what the
   caller of Swift's `whyCostly(text:)`, `read` or `json(of:nameOfTheWhole:)` or of Kotlin's `oneRPCRead` gave for a
   header's value, a document or what the app stored; of a document's `json()` it is `the document Catalog`. The misfit
