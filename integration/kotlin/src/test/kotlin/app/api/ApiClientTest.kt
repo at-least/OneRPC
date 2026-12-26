@@ -259,49 +259,46 @@ class ApiClientTest {
     private fun printed(thrown: OneRPCCallException) = thrown.stackTraceToString()
 
     /**
-     * How a log has it, by itself and as the cause of another. R8 renames the class in a minified
-     * app, and leaves a name that is written out.
+     * How a log has it, by itself, at the head of its trace and as the cause of another. R8 renames
+     * the class in a minified app, and leaves a name that is written out.
      */
-    private fun assertIsPrintedAs(printed: String, thrown: Exception) {
-        assertEquals(printed, "$thrown")
-        assertEquals(printed, thrown.stackTraceToString().lines().first())
+    private fun inLogs(thrown: Exception): List<String> {
         val holder = IllegalStateException("the notes are not shown", thrown)
         val causes = holder.stackTraceToString().lines().filter { it.startsWith("Caused by: ") }
-        assertEquals(listOf("Caused by: $printed"), causes)
+        return listOf("$thrown", thrown.stackTraceToString().lines().first()) + causes
     }
 
     @Test
     fun anUnwritableInputIsPrintedWithItsNameWrittenOut() {
-        assertIsPrintedAs(
-            "OneRPCUnwritableInput: PutNote's input is not written as JSON: the body: due: missing",
-            OneRPCUnwritableInput("PutNote", misfit("due", "missing")),
-        )
+        val printed =
+            "OneRPCUnwritableInput: PutNote's input is not written as JSON: the body: due: missing"
+        val thrown = OneRPCUnwritableInput("PutNote", misfit("due", "missing"))
+        assertEquals(listOf(printed, printed, "Caused by: $printed"), inLogs(thrown))
     }
 
     @Test
     fun aRefusalIsPrintedWithItsNameWrittenOut() {
         val body = ErrorBody(code = "taken", message = "", retryAfter = 0.0)
-        assertIsPrintedAs(
-            "OneRPCRefused: PutNote was answered 409",
-            OneRPCRefused("PutNote", 409, body),
-        )
+        val printed = "OneRPCRefused: PutNote was answered 409"
+        val thrown = OneRPCRefused("PutNote", 409, body)
+        assertEquals(listOf(printed, printed, "Caused by: $printed"), inLogs(thrown))
     }
 
     @Test
     fun anUnreadableAnswerIsPrintedWithItsNameWrittenOut() {
-        assertIsPrintedAs(
-            "OneRPCUnreadableAnswer: PutNote's answer of status 502 is not read: the body: code: missing",
-            OneRPCUnreadableAnswer("PutNote", OneRPCResponse(502, "{}"), misfit("code", "missing")),
-        )
+        val printed =
+            "OneRPCUnreadableAnswer: PutNote's answer of status 502 is not read: the body: code: missing"
+        val thrown =
+            OneRPCUnreadableAnswer("PutNote", OneRPCResponse(502, "{}"), misfit("code", "missing"))
+        assertEquals(listOf(printed, printed, "Caused by: $printed"), inLogs(thrown))
     }
 
     @Test
     fun anUnreadableJsonIsPrintedWithItsNameWrittenOut() {
         val why = OneRPCMisfit(null, "not JSON: it ends too early", "the file catalog.json")
-        assertIsPrintedAs(
-            "OneRPCUnreadableJson: the file catalog.json: not JSON: it ends too early",
-            OneRPCUnreadableJson(why),
-        )
+        val printed = "OneRPCUnreadableJson: the file catalog.json: not JSON: it ends too early"
+        val thrown = OneRPCUnreadableJson(why)
+        assertEquals(listOf(printed, printed, "Caused by: $printed"), inLogs(thrown))
     }
 
     @Test

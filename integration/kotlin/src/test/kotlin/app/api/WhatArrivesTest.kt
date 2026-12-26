@@ -77,6 +77,18 @@ class WhatArrivesTest {
     private fun output(shelf: String) =
         """{"shelves":[$shelf],"url_path":"","marker":{},"markers":[]}"""
 
+    /** The only item of a list, whose name a failure tells with all that the list held. */
+    private fun <T> onlyOne(name: String, items: List<T>): T {
+        check(items.size == 1) { "$name held ${items.size} items, where one goes: $items" }
+        return items.single()
+    }
+
+    /** The note of an answer that holds one. */
+    private fun readNote(words: String = "0"): Note {
+        val shelf = onlyOne("shelves", listShelves(output(shelfJson(noteJson(words)))).shelves)
+        return onlyOne("shelves[0].notes", shelf.notes)
+    }
+
     private fun shelf(rows: List<List<Note>> = emptyList(), attachment: Attachment? = null) =
         Shelf(
             name = "",
@@ -119,7 +131,7 @@ class WhatArrivesTest {
     /** What the server would refuse is told where it is made. */
     @Test
     fun anInputAtTheBoundOfDepthIsSentAndADeeperOneIsRefused() {
-        val note = listShelves(output(shelfJson(noteJson()))).shelves.single().notes.single()
+        val note = readNote()
         val transport = Answering("""{"shelf":${shelfJson()}}""", 200)
         fun put(innermost: Shelf) = result {
             val attachment = Attachment.shelves(Clipping(listOf(shelves(14, innermost))))
@@ -143,7 +155,7 @@ class WhatArrivesTest {
     /** The place is looked for once the write has failed, on what stack the caller has left. */
     @Test
     fun ofAValueAtTheBoundOfDepthThePlaceAtItsBottomIsToldOnTheSmallestStack() {
-        val note = listShelves(output(shelfJson(noteJson()))).shelves.single().notes.single()
+        val note = readNote()
         val endless = note.copy(due = kotlin.time.Instant.DISTANT_FUTURE)
         val transport = Answering("""{"shelf":${shelfJson()}}""", 200)
         val bottom =
@@ -185,8 +197,7 @@ class WhatArrivesTest {
         }
     }
 
-    private fun words(number: String) =
-        listShelves(output(shelfJson(noteJson(number)))).shelves.single().notes.single().words
+    private fun words(number: String) = readNote(number).words
 
     /**
      * A BigDecimal of a million digits takes more than ten times the bound, and each here a tenth.
@@ -237,7 +248,8 @@ class WhatArrivesTest {
     fun anAnswerOf100000StructsIsRead() {
         val body = output(shelfJson(notes = List(100_000) { noteJson() }.joinToString(",")))
         val (read, time) = timed { listShelves(body) }
-        assertEquals(100_000, read.shelves.single().notes.size)
+        val counts = read.shelves.map { it.notes.size }
+        assertEquals("the number of notes of each of shelves", listOf(100_000), counts)
         assertTrue("$time", time < 5.seconds)
     }
 }

@@ -59,44 +59,50 @@ class ReadTest {
             onTheSmallestStack { oneRPCRead(text, serializer, nameOfTheWhole) }
         }
 
-    private fun assertIsNestedTooDeep(text: String, serializer: DeserializationStrategy<*>) {
-        val thrown = refusal(text, serializer)
-        val why = OneRPCMisfit(null, "nested deeper than 64", "the file")
-        assertEquals(text.take(100), why, thrown.why)
-        assertEquals("the file: nested deeper than 64", thrown.message)
-    }
+    /** Why a text is refused, and the message that says it. */
+    private fun whyAndMessage(text: String, serializer: DeserializationStrategy<*>) =
+        refusal(text, serializer).let { it.why to it.message }
+
+    private val nestedTooDeep =
+        OneRPCMisfit(null, "nested deeper than 64", "the file") to "the file: nested deeper than 64"
 
     private val open = "[".repeat(200_000)
 
     /** The decoder refuses albums, and what looks for the reason reads the text once more. */
     @Test
     fun aTextRefusedBeforeItsDepthIsReachedIsToldAsNestedTooDeep() {
-        assertIsNestedTooDeep("""{"albums":5,"x":$open""", serializer<Catalog>())
+        assertEquals(
+            nestedTooDeep,
+            whyAndMessage("""{"albums":5,"x":$open""", serializer<Catalog>()),
+        )
     }
 
     @Test
     fun aTextOfATypeThatHoldsItselfThroughAListIsToldAsNestedTooDeep() {
-        assertIsNestedTooDeep("""{"folders":[""".repeat(100_000), serializer<Folder>())
+        assertEquals(
+            nestedTooDeep,
+            whyAndMessage("""{"folders":[""".repeat(100_000), serializer<Folder>()),
+        )
         val shelves = """{"attachment":{"shelves":{"shelves":[""".repeat(50_000)
-        assertIsNestedTooDeep(shelves, serializer<Shelf>())
+        assertEquals(nestedTooDeep, whyAndMessage(shelves, serializer<Shelf>()))
     }
 
     @Test
     fun aTextOfAJsonElementIsToldAsNestedTooDeep() {
-        assertIsNestedTooDeep(open, JsonElement.serializer())
-        assertIsNestedTooDeep("""{"extra":$open""", serializer<Loose>())
+        assertEquals(nestedTooDeep, whyAndMessage(open, JsonElement.serializer()))
+        assertEquals(nestedTooDeep, whyAndMessage("""{"extra":$open""", serializer<Loose>()))
     }
 
     /** The library and the runtime read each of these as a JsonElement, which its type has not. */
     @Test
     fun aTextWhoseTypeHasNoJsonElementAndIsReadAsOneIsToldAsNestedTooDeep() {
         // where a number goes
-        assertIsNestedTooDeep("""{"rating":$open""", serializer<Album>())
+        assertEquals(nestedTooDeep, whyAndMessage("""{"rating":$open""", serializer<Album>()))
         // under the second key of an enum of structs
         val second = """{"link":{"url":"u"},"photo":$open"""
-        assertIsNestedTooDeep(second, serializer<Attachment>())
+        assertEquals(nestedTooDeep, whyAndMessage(second, serializer<Attachment>()))
         // in a sealed class whose type is not its first key
-        assertIsNestedTooDeep("""{"at":$open""", serializer<Event>())
+        assertEquals(nestedTooDeep, whyAndMessage("""{"at":$open""", serializer<Event>()))
     }
 
     @Test
@@ -108,7 +114,7 @@ class ReadTest {
         val expected =
             (1 until 64).fold(JsonArray(emptyList())) { inner, _ -> JsonArray(listOf(inner)) }
         assertEquals(expected, read)
-        assertIsNestedTooDeep(nested(65), JsonElement.serializer())
+        assertEquals(nestedTooDeep, whyAndMessage(nested(65), JsonElement.serializer()))
     }
 
     /** 1 level for each folder and 1 for its list, so the last folder is the 63rd level. */
@@ -385,7 +391,8 @@ class ReadTest {
                 told.message,
             )
             assertEquals(null, told.cause)
-            assertFalse(name, "912345678" in told.stackTraceToString())
+            val trace = told.stackTraceToString()
+            assertFalse("$name: $trace", "912345678" in trace)
             // where the text is no JSON, that is told
             val ofNoJson = refusal("[\"a\" 1]", ListSerializer(Throwing(own)))
             assertEquals("the file: not JSON of what goes there", ofNoJson.message)
@@ -414,7 +421,8 @@ class ReadTest {
         val message = thrown.message.orEmpty()
         assertTrue(message, message.startsWith("the file: not read, by an error of type Json"))
         assertTrue(message, message.endsWith(", not printed as it may quote a value"))
-        assertFalse(message, "912345678" in thrown.stackTraceToString())
+        val trace = thrown.stackTraceToString()
+        assertFalse(trace, "912345678" in trace)
     }
 
     @Test
@@ -541,7 +549,8 @@ class ReadTest {
             )
         for (text in others) {
             val thrown = refusal(text, serializer<StoredNotes>())
-            assertFalse(text, "too early" in thrown.why.problem)
+            val problem = thrown.why.problem
+            assertFalse("$text: $problem", "too early" in problem)
         }
     }
 
@@ -665,8 +674,14 @@ class ReadTest {
         // Kotlin's decoder asks for no comma between two fields
         val read = oneRPCRead("""{"authToken":"t" "a":"b"}""", serializer<Kept>(), "the file")
         assertEquals(Kept("t", "b"), read)
-        assertIsNestedTooDeep("""{"authToken":"t" "x":$open""", serializer<Kept>())
-        assertIsNestedTooDeep("""{"authToken":"t" "x":$open""", JsonElement.serializer())
+        assertEquals(
+            nestedTooDeep,
+            whyAndMessage("""{"authToken":"t" "x":$open""", serializer<Kept>()),
+        )
+        assertEquals(
+            nestedTooDeep,
+            whyAndMessage("""{"authToken":"t" "x":$open""", JsonElement.serializer()),
+        )
     }
 
     /** Holds a value of each kind that the library reads in a way of its own. */
@@ -737,7 +752,7 @@ class ReadTest {
             assertThrows(own.javaClass) { OneRPCJson.decodeFromString(Throwing(own), text) }
         }
         val deep = """{"folders":[""".repeat(50) + "{}" + "]}".repeat(50)
-        assertIsNestedTooDeep(deep, serializer<Folder>())
+        assertEquals(nestedTooDeep, whyAndMessage(deep, serializer<Folder>()))
         val read = OneRPCJson.decodeFromString(serializer<Folder>(), deep)
         assertEquals(
             (0 until 50).fold(Folder()) { inner, _ -> Folder(folders = listOf(inner)) },
