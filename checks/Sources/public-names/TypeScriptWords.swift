@@ -1,21 +1,26 @@
 // Which declaration of TypeScript's says what to write in the place of one that is gone. tsc prints the words of some
 // uses alone: of a call with another number of arguments or type arguments than are taken it says the number, of a call of
-// a text that it is a String, and of a call of an alias the alias's name. So the declaration hangs on how the old one is
-// used, and one whose words are not printed of a use is no word of it.
+// a text or of one read into another type that it is a String, and of a call of an alias the alias's name. So the
+// declaration hangs on how the old one is used, and one whose words are not printed of a use is no word of it.
 
 private let callWords = #""write <the new call>""#
 private let nameWords = #""write <the new name>""#
 
-/// A type that tsc prints whole of each call and of each use as a value, but of new with another number of arguments than
-/// one, or with a type argument.
+/// A type that tsc prints whole of each call, of each read into another type and of each value given for it, for
+/// a list and a text too. It is not printed of a new that gives another number of arguments than one, or a type argument,
+/// nor of a class that extends it.
 private func newForm(_ words: String) -> String { "new (renamed: \(words)) => never" }
-/// A type that tsc prints whole of each new too.
+/// A type that tsc prints whole of each use of a class but instanceof, whose line it refuses.
 private func tuple(_ words: String) -> String { "readonly [\(words)]" }
 
 private func isNewForm(_ type: String) -> Bool {
   type.contains(#/^new \(renamed: "write [^"]*"\) => never$/#)
 }
 private func isTuple(_ type: String) -> Bool { type.contains(#/^readonly \["write [^"]*"\]$/#) }
+
+private func words(in text: String) -> Set<String> {
+  Set(text.matches(of: #/[\w$]+/#).map { String($0.0) })
+}
 
 private struct TypeParameter {
   let written: String
@@ -34,13 +39,16 @@ private struct TypeParameter {
   }
 }
 
-/// The type parameters that stand after a declaration's name, and the type after them where it is a property, a constant
-/// or an alias.
-private func read(_ text: String) -> (parameters: [TypeParameter], type: String?) {
+/// The type parameters that stand after a declaration's name, the type after them where it is a property, a constant or an
+/// alias, and whether what holds it may lack it.
+private func read(_ text: String) -> (
+  parameters: [TypeParameter], type: String?, isOptional: Bool
+) {
   let words = #/^((abstract|class|const|declare|function|interface|readonly|static|type) )*/#
   let own = text.replacing(words, with: "")
-  guard let name = own.prefixMatch(of: #/"[^"]*"|[^ (:?=<]+/#) else { return ([], nil) }
+  guard let name = own.prefixMatch(of: #/"[^"]*"|[^ (:?=<]+/#) else { return ([], nil, false) }
   var rest = own[name.range.upperBound...]
+  let isOptional = rest.first == "?"
   var parameters: [TypeParameter] = []
   if rest.first == "<" {
     var depth = 0
@@ -57,7 +65,7 @@ private func read(_ text: String) -> (parameters: [TypeParameter], type: String?
     }
   }
   let type = rest.prefixMatch(of: #/\??(:| =) /#).map { String(rest[$0.range.upperBound...]) }
-  return (parameters, type)
+  return (parameters, type, isOptional)
 }
 
 /// The list of type parameters after the declaration's name as it is written, empty where there is none.
@@ -81,65 +89,46 @@ private func function(ofType type: String) -> Declaration? {
   return typeScriptDeclaration([""], type)
 }
 
-/// Whether code calls what has this type, by the type itself or by an alias of last's that stands in it. One that holds a
-/// function and is not called itself, as a list of them, is taken for one that is.
-private func isCalled(_ type: String, in last: [Declaration]) -> Bool {
-  if type.contains("=>") { return true }
-  let named = Set(type.matches(of: #/[\w$]+/#).map { String($0.0) })
-  return last.contains { one in
-    guard let name = one.path.last, name.hasPrefix("type ") else { return false }
-    return named.contains(String(name.dropFirst(5))) && read(one.text).type?.contains("=>") == true
-  }
-}
-
 extension Declaration {
   private var isAClass: Bool { text.contains(#/^(abstract )?class /#) }
   private var isStatic: Bool { text.hasPrefix("static ") }
 
-  /// Whether each new of this class gives one argument and no type argument. One that writes no constructor takes none, or
-  /// what the class above it takes.
-  private func takesOneArgument(in last: [Declaration]) -> Bool {
-    let made = last.filter { $0.path == path + ["constructor"] }
-    return read(text).parameters.isEmpty && !made.isEmpty
-      && made.allSatisfy { $0.parameters?.map(\.isOptional) == [false] }
-  }
-
   /// Whether tsc prints the words of this, a declaration that has them, of each call that way makes of old, or of each use
-  /// of an old that is not called. last is what the file held.
-  func tells(ofUse way: Declaration, of old: Declaration, in last: [Declaration]) -> Bool {
+  /// of an old that is not called.
+  func tells(ofUse way: Declaration, of old: Declaration) -> Bool {
     let name = old.path.last ?? ""
-    let (had, has) = (read(old.text), read(text))
+    let had = read(typeScriptWithPlainTypeParameters(old.text))
+    let has = read(typeScriptWithPlainTypeParameters(text))
     if name.hasPrefix("namespace ") { return false }
     if name.hasPrefix("type ") {
       let isTaken =
         has.parameters.count >= had.parameters.count
         && has.parameters.dropFirst(had.parameters.count).allSatisfy(\.hasDefault)
-        && zip(has.parameters, had.parameters).allSatisfy { $0.hasDefault || !$1.hasDefault }
+        && zip(has.parameters, had.parameters).allSatisfy {
+          ($0.hasDefault || !$1.hasDefault) && ($0.bound == nil || $0.bound == $1.bound)
+        }
       guard isTaken, had.type?.contains("=>") == true else { return isTaken }
       // of a value given for one the words alone are printed, and of a call those of the function's this
-      let plain = { (text: String) in read(typeScriptWithPlainTypeParameters(text)).type ?? "" }
-      let both = plain(text).wholeMatch(of: #/"write [^"]*" & \((.*)\)/#)
+      let both = has.type?.wholeMatch(of: #/"write [^"]*" & \((.*)\)/#)
       guard let told = both.flatMap({ function(ofType: String($0.1)) }),
-        let called = function(ofType: plain(old.text))
+        let called = had.type.flatMap(function(ofType:))
       else { return false }
       return told.tells(ofCall: called)
     }
     // code finds a static one at the class, and another at what is made of it
     guard isStatic == old.isStatic else { return false }
-    let isPrintedOfACall = has.type.map { isNewForm($0) || isTuple($0) }
-    if old.isAClass {
-      return has.type.map { isTuple($0) || (isNewForm($0) && old.takesOneArgument(in: last)) }
-        ?? false
-    }
-    if let type = had.type {
-      return (isSettable || !old.isSettable)
-        && (!isCalled(type, in: last) || isPrintedOfACall == true)
-    }
-    return isPrintedOfACall ?? tells(ofCall: way)
+    if old.isAClass { return has.type.map(isTuple) ?? false }
+    // code that leaves it out stays right
+    guard has.isOptional || !had.isOptional else { return false }
+    if let type = has.type { return isNewForm(type) && (isSettable || !old.isSettable) }
+    return had.type == nil && tells(ofCall: way)
   }
 
   private func tells(ofCall way: Declaration) -> Bool {
-    guard head == way.head, let parameters, let given = way.parameters else { return false }
+    guard head == way.head, let parameters, let given = way.parameters,
+      // what it gives back is what tsc prints of a value given for it, and of it given for a function
+      path.last == "constructor" || isNewForm(String(tail.trimmingPrefix(#/(:| =>) /#)))
+    else { return false }
     // the number of arguments is looked at first, then this, then each argument
     if text.contains(#/\(this: "write /#) { return takes(argumentsOf: way) }
     guard let words = parameters.firstIndex(where: { $0.text.hasPrefix(#""write "#) }) else {
@@ -151,7 +140,7 @@ extension Declaration {
   }
 
   /// The declaration to write in the place of this, which is gone, in the scope it stood in. Nil where none tells of it.
-  func typeScriptTelling(in scope: Declaration?, of last: [Declaration]) -> String? {
+  func typeScriptTelling(in scope: Declaration?) -> String? {
     let name = path.last ?? ""
     let had = read(text)
     if name.hasPrefix("namespace ") { return nil }
@@ -160,9 +149,15 @@ extension Declaration {
       if let old = had.type, old.contains("=>") {
         guard function(ofType: old) != nil, let read = parts(old) else { return nil }
         let given = ["this: \(nameWords)"] + read.parameters
-        type += " & (\(read.head)(\(given.joined(separator: ", "))) => unknown)"
+        type += " & (\(read.head)(\(given.joined(separator: ", "))) => \(newForm(nameWords)))"
       }
-      let used = Set(type.matches(of: #/[\w$]+/#).map { String($0.0) })
+      var used = words(in: type)
+      // a bound of one that is kept may name others
+      while let bound = had.parameters.first(where: {
+        used.contains($0.name) && !words(in: $0.bound ?? "").isSubset(of: used)
+      })?.bound {
+        used.formUnion(words(in: bound))
+      }
       let parameters = had.parameters.map { one in
         used.contains(one.name)
           ? "\(one.name)\(one.bound.map { " extends \($0)" } ?? "") = never"
@@ -184,18 +179,15 @@ extension Declaration {
       }
       let given = ["this: \(callWords)"] + read.parameters
       let head = read.head.replacing(#/^abstract /#, with: "")
-      let call = "\(head)(\(given.joined(separator: ", "))): never"
+      let call = "\(head)(\(given.joined(separator: ", "))): \(newForm(callWords))"
       return scope == nil
         ? "export declare \(call);" : isInAClass ? "\(call) \(ending)" : "\(call);"
     }
     if scope == nil {
-      let isMadeInOtherWays = isAClass && !takesOneArgument(in: last)
       return
-        "export declare const \(name): \(isMadeInOtherWays ? tuple(nameWords) : newForm(nameWords));"
+        "export declare const \(name): \(isAClass ? tuple(nameWords) : newForm(nameWords));"
     }
-    let isCalled = had.type.map { public_names.isCalled($0, in: last) } ?? true
-    let words = isCalled ? newForm(callWords) : nameWords
     return
-      "\(isInAClass ? "declare " : "")\(isStatic ? "static " : "")\(isSettable ? "" : "readonly ")\(name): \(words);"
+      "\(isInAClass ? "declare " : "")\(isStatic ? "static " : "")\(isSettable ? "" : "readonly ")\(name)\(had.isOptional ? "?" : ""): \(newForm(nameWords));"
   }
 }

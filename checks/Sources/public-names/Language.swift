@@ -32,7 +32,7 @@ enum Language: CaseIterable {
     }
   }
 
-  /// last is what the file held, where what the declaration stands in is, and how a class was made.
+  /// last is what the file held, where what the declaration stands in is.
   func refusal(of gone: Gone, in files: String, last: [Declaration], since version: String)
     -> String
   {
@@ -95,7 +95,7 @@ enum Language: CaseIterable {
         }
       return
         "@kotlin.Deprecated(\"write <the new call>\", level = kotlin.DeprecationLevel.ERROR)\n\(written)"
-    case .typeScript: return old.typeScriptTelling(in: scope, of: last)
+    case .typeScript: return old.typeScriptTelling(in: scope)
     }
   }
 }

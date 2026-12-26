@@ -127,7 +127,7 @@ func gone(from last: [Declaration], to now: [Declaration], in language: Language
       !live.contains { $0.takes(callsOf: way) }
         && !told.contains { told in
           if language == .typeScript {
-            return live.isEmpty && told.tells(ofUse: way, of: old, in: last)
+            return live.isEmpty && told.tells(ofUse: way, of: old)
           }
           // one of another kind, as a constant for a function, is for every call of a name that nothing else has
           if told.parameters == nil || way.parameters == nil {
