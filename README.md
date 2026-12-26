@@ -77,7 +77,7 @@ import PackageDescription
 let package = Package(
   name: "server",
   platforms: [.macOS(.v15)],
-  dependencies: [.package(url: "https://github.com/at-least/one-rpc.git", .upToNextMinor(from: "0.29.0"))],
+  dependencies: [.package(url: "https://github.com/at-least/one-rpc.git", .upToNextMinor(from: "0.29.1"))],
   targets: [
     .target(name: "API"),
     .target(name: "APIServer", dependencies: ["API"]),
