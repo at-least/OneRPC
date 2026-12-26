@@ -274,9 +274,9 @@ private func differences(_ refused: [String], _ wanted: Set<String>) -> [String]
       export function narrowed(a?: number): void {}
       export function renamedParameter(first: number): void {}
       export declare function goneBefore(this: "write x"): never;
-      export class Renamed { member(): void {} }
+      export class Renamed { member(): void {} constructor(a: number) {} }
       export class Lost { member(): void {} }
-      export class HalfTold { member(): void {} }
+      export class HalfTold { member(): void {} constructor(a: number) {} }
       export class Kept { get read(): number { return 1; } member(a: number): void {} static made(): void {} }
       export interface Shape { readonly kept: number; readonly lost: number; readonly list: readonly (number | undefined)[]; set: number; readonly unset: number; }
       export interface Written { readonly a: number; }
@@ -333,7 +333,7 @@ private func differences(_ refused: [String], _ wanted: Set<String>) -> [String]
       file, "narrowed", "function narrowed(a?: number): void",
       called: ", called as function narrowed(): void") + displaced,
     start(file, "Lost", "class Lost")
-      + telling(#"export declare const Lost: new (renamed: "write <the new name>") => never;"#),
+      + telling(#"export declare const Lost: readonly ["write <the new name>"];"#),
     start(file, "type Lost", "type Lost") + telling(#"export type Lost = "write <the new name>";"#),
     start(file, "type HalfTold", "type HalfTold")
       + telling(#"export type HalfTold = "write <the new name>";"#),
@@ -390,4 +390,212 @@ private func differences(_ refused: [String], _ wanted: Set<String>) -> [String]
     of: files.map { [$0] }, last: folder.appending(path: "last").path,
     now: folder.appending(path: "now").path, version: "v1.2.0", root: root)
   #expect(refused.map { $0.prefix(while: { $0 != ":" }) } == ["\(files[0]), \(files[1])"])
+}
+
+/// A shape that is gone, what the refusal gives to write for it, code that uses it, each line of which tsc is to answer
+/// with the words, and declarations whose words tsc does not print there.
+struct GoneShape: CustomTestStringConvertible, Sendable {
+  let had: String
+  let given: String
+  let uses: [String]
+  let untelling: [String]
+  var testDescription: String { had }
+}
+
+private let goneShapes = [
+  GoneShape(
+    had: "export interface Gone<T> { readonly a: T; }",
+    given: #"export type Gone<_T = never> = "write <the new name>";"#,
+    uses: ["export const a = (gone: Gone<number>): number => gone.a;"],
+    untelling: [
+      #"export type Gone = "write W";"#, #"export type Gone<_T, _U> = "write W";"#,
+    ]),
+  GoneShape(
+    had: "export interface Gone<K extends string, V = number> { readonly a: V; readonly k: K; }",
+    given: #"export type Gone<_K = never, _V = never> = "write <the new name>";"#,
+    uses: [
+      #"export const a = (gone: Gone<"a">): number => gone.a;"#,
+      #"export const b = (gone: Gone<"a", string>): string => gone.a;"#,
+    ],
+    untelling: [
+      #"export type Gone<_K> = "write W";"#, #"export type Gone<_K, _V> = "write W";"#,
+    ]),
+  GoneShape(
+    had: "export type Gone<T> = (a: T, b?: string) => Promise<T>;",
+    given:
+      #"export type Gone<T = never> = "write <the new name>" & ((this: "write <the new name>", a: T, b?: string) => unknown);"#,
+    uses: [
+      "export const a = (gone: Gone<number>): unknown => gone(1);",
+      #"export const b = (gone: Gone<number>): unknown => gone(1, "b");"#,
+      "export const c: Gone<number> = async (a) => a;",
+    ],
+    untelling: [
+      #"export type Gone<_T = never> = "write W";"#,
+      #"export type Gone<_T = never> = "write W" & ((this: "write W") => unknown);"#,
+      #"export type Gone<_T = never> = new (renamed: "write W") => never;"#,
+    ]),
+  GoneShape(
+    had: "export class Gone<T> { constructor(readonly a: T) {} }",
+    given: #"export declare const Gone: readonly ["write <the new name>"];"#
+      + "\n" + #"export type Gone<_T = never> = "write <the new name>";"#,
+    uses: [
+      "export const a = new Gone<number>(1);", "export const b = new Gone(1);",
+      "export const c = (gone: Gone<number>): number => gone.a;",
+    ],
+    untelling: [
+      #"export declare const Gone: new (renamed: "write W") => never; export type Gone<_T = never> = "write W";"#,
+      #"export declare const Gone: "write W"; export type Gone<_T = never> = "write W";"#,
+      #"export declare const Gone: readonly ["write W"]; export type Gone = "write W";"#,
+    ]),
+  GoneShape(
+    had: "export class Gone { constructor(readonly a: number, readonly b: string) {} }",
+    given: #"export declare const Gone: readonly ["write <the new name>"];"#
+      + "\n" + #"export type Gone = "write <the new name>";"#,
+    uses: [#"export const a = new Gone(1, "b");"#],
+    untelling: [
+      #"export declare const Gone: new (renamed: "write W") => never; export type Gone = "write W";"#
+    ]),
+  GoneShape(
+    had: "export class Gone { a = 1; }",
+    given: #"export declare const Gone: readonly ["write <the new name>"];"#
+      + "\n" + #"export type Gone = "write <the new name>";"#,
+    uses: ["export const a = new Gone();"],
+    untelling: [
+      #"export declare const Gone: new (renamed: "write W") => never; export type Gone = "write W";"#
+    ]),
+  GoneShape(
+    had: "export class Gone { constructor(readonly a: number) {} }",
+    given: #"export declare const Gone: new (renamed: "write <the new name>") => never;"#
+      + "\n" + #"export type Gone = "write <the new name>";"#,
+    uses: ["export const a = new Gone(1);"],
+    untelling: [#"export declare const Gone: "write W"; export type Gone = "write W";"#]),
+  GoneShape(
+    had: "export function gone<T extends string>(a: T, b?: number): T { return b === 1 ? a : a; }",
+    given:
+      #"export declare function gone<T extends string>(this: "write <the new call>", a: T, b?: number): never;"#,
+    uses: [
+      #"export const a = gone<"a">("a");"#, #"export const b = (): string => gone("a", 1);"#,
+    ],
+    untelling: [
+      #"export declare function gone(this: "write W", a: string, b?: number): never;"#,
+      #"export declare function gone<T extends string>(this: "write W", a: T): never;"#,
+      #"export declare function gone<T extends string>(this: "write W"): never;"#,
+      #"export declare const gone: "write W";"#,
+    ]),
+  GoneShape(
+    had: "export const gone = (a: number): number => a;",
+    given: #"export declare const gone: new (renamed: "write <the new name>") => never;"#,
+    uses: ["export const a = gone(1);"],
+    untelling: [#"export declare const gone: "write W";"#]),
+]
+
+/// The same of what stands in a type or a class that is still there.
+private let goneMembers = [
+  GoneShape(
+    had:
+      "export interface Has { readonly gone: (text: string, nameOfTheWhole: string) => number; }",
+    given: #"readonly gone: new (renamed: "write <the new call>") => never;"#,
+    uses: [
+      #"export const a = (has: Has): number => has.gone("a", "b");"#,
+      #"export const b = (has: Has): number[] => ["a"].map(has.gone);"#,
+    ],
+    untelling: [
+      #"readonly gone: "write W";"#,
+      #"readonly gone: (this: "write W", text: string) => never;"#,
+    ]),
+  GoneShape(
+    had: "export type Send = (a: number) => string; export interface Has { gone?: Send; }",
+    given: #"gone: new (renamed: "write <the new call>") => never;"#,
+    uses: [
+      "export const a = (has: Has): string | undefined => has.gone?.(1);",
+      #"export const b = (has: Has): void => { has.gone = () => "a"; };"#,
+    ],
+    untelling: [
+      #"gone: "write W";"#, #"readonly gone: new (renamed: "write W") => never;"#,
+    ]),
+  GoneShape(
+    had: "export class Has { gone<T extends string>(a: T): T { return a; } }",
+    given:
+      #"gone<T extends string>(this: "write <the new call>", a: T): never { throw new Error("no call of it compiles"); }"#,
+    uses: [#"export const a = (has: Has): string => has.gone<"a">("a");"#],
+    untelling: [
+      #"declare readonly gone: "write W";"#,
+      #"gone(this: "write W", a: string): never { throw new Error(a); }"#,
+    ]),
+  GoneShape(
+    had: "export class Has { static readonly gone: number = 1; }",
+    given: #"declare static readonly gone: "write <the new name>";"#,
+    uses: ["export const a = (): string => Has.gone.toFixed();"],
+    untelling: [#"declare readonly gone: "write W";"#]),
+  GoneShape(
+    had: "export class Has { constructor(a: number, b?: string) { console.log(a, b); } }",
+    given:
+      #"constructor(renamed: "write <the new call>", b?: string) { throw new Error("no call of it compiles"); }"#,
+    uses: ["export const a = new Has(1);", #"export const b = new Has(1, "b");"#],
+    untelling: [
+      #"constructor(a: number, renamed: "write W") { console.log(a, renamed); }"#,
+      #"constructor(renamed: "write W") { console.log(renamed); }"#,
+    ]),
+]
+
+/// What the refusals give to write, by the lines that begin past the first of each.
+private func given(by refusals: [String]) -> String {
+  refusals.map { $0.split(separator: "\n").dropFirst().joined(separator: "\n") }
+    .joined(separator: "\n")
+}
+
+/// The uses that tsc, given the declarations, does not answer with words, and what it says of the declarations.
+private func unanswered(_ uses: [String], where declarations: String, words: String) async
+  -> [String]
+{
+  let first = declarations.split(separator: "\n").count + 1
+  var answer = ""
+  do {
+    _ = try await refusals(
+      "a.ts", last: declarations + "\n" + uses.joined(separator: "\n") + "\n",
+      now: "export {};\n")
+  } catch { answer = "\(error)" }
+  let said = answer.split(separator: /(?m)^a\.ts\(/).dropFirst()
+  let atLine = { (line: Int) in said.filter { $0.hasPrefix("\(line),") } }
+  return (1..<first).flatMap(atLine).map { "of a declaration: \($0)" }
+    + zip(first..., uses).filter { line, _ in !atLine(line).contains { $0.contains(words) } }
+    .map { line, use in "\(use) was answered: \(atLine(line).joined())" }
+}
+
+@Test(arguments: goneShapes)
+func whatTheRefusalGivesForAShapeOfTypeScriptsHasTscPrintItsWords(shape: GoneShape) async throws {
+  let rest = "export const kept = 1;\n"
+  let given = given(by: try await refusals("a.ts", last: rest + shape.had, now: rest))
+  #expect(given == shape.given)
+  #expect(await unanswered(shape.uses, where: given, words: "write <the new") == [])
+  #expect(try await refusals("a.ts", last: rest + shape.had, now: rest + given) == [])
+  for one in shape.untelling {
+    #expect(await unanswered(shape.uses, where: one, words: "write W") != [], "\(one)")
+    #expect(try await refusals("a.ts", last: rest + shape.had, now: rest + one) != [], "\(one)")
+  }
+}
+
+@Test(arguments: goneMembers)
+func whatTheRefusalGivesForAMemberOfTypeScriptsHasTscPrintItsWords(shape: GoneShape) async throws {
+  let start = try #require(shape.had.range(of: " Has {")).upperBound
+  let holding = { (member: String) in "\(shape.had[..<start]) \(member) }" }
+  let given = given(by: try await refusals("a.ts", last: shape.had, now: holding("")))
+  #expect(given == shape.given)
+  #expect(await unanswered(shape.uses, where: holding(given), words: "write <the new") == [])
+  #expect(try await refusals("a.ts", last: shape.had, now: holding(given)) == [])
+  for one in shape.untelling {
+    #expect(await unanswered(shape.uses, where: holding(one), words: "write W") != [], "\(one)")
+    #expect(try await refusals("a.ts", last: shape.had, now: holding(one)) != [], "\(one)")
+  }
+}
+
+/// A constructor has no this, and of a new with no argument tsc says that one is expected.
+@Test func ofAConstructorThatTakesNoArgumentTheRefusalSaysThatNoDeclarationTells() async throws {
+  for parameters in ["", "a?: number"] {
+    let had = "export class Has { b = 1; constructor(\(parameters)) {} }\n"
+    let refused = try await refusals(
+      "a.ts", last: had, now: "export class Has { b = 1; private constructor() {} }\n")
+    #expect(refused.count == 1)
+    #expect(refused.first?.hasSuffix(untold) == true, "\(refused)")
+  }
 }

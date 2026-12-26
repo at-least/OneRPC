@@ -126,12 +126,14 @@ func gone(from last: [Declaration], to now: [Declaration], in language: Language
     let missing = ways.filter { way in
       !live.contains { $0.takes(callsOf: way) }
         && !told.contains { told in
+          if language == .typeScript {
+            return live.isEmpty && told.tells(ofUse: way, of: old, in: last)
+          }
           // one of another kind, as a constant for a function, is for every call of a name that nothing else has
           if told.parameters == nil || way.parameters == nil {
             return way.parameters == nil || live.isEmpty
           }
-          return (live.isEmpty || language.tellsBesideALiveOne) && told.head == way.head
-            && told.takes(argumentsOf: way)
+          return told.head == way.head && told.takes(argumentsOf: way)
         }
     }
     guard !missing.isEmpty else { return nil }

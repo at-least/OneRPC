@@ -25,7 +25,7 @@ func refusals(of modules: [[String]], last: String, now: String, version: String
   let read = try await [
     (ofSwift.last, ofSwift.now), (ofKotlin[0], ofKotlin[1]), (ofTypeScript[0], ofTypeScript[1]),
   ]
-  var refused: [(language: Language, gone: Gone, scope: Declaration?, files: [String])] = []
+  var refused: [(language: Language, gone: Gone, last: [Declaration], files: [String])] = []
   for (had, has) in read {
     for (file, declarations) in had.sorted(by: { $0.key < $1.key }) {
       guard let language = Language(ofFile: file) else { continue }
@@ -38,15 +38,14 @@ func refusals(of modules: [[String]], last: String, now: String, version: String
         if let same = refused.firstIndex(where: { $0.language == language && $0.gone == one }) {
           refused[same].files.append(file)
         } else {
-          let scope = declarations.first { $0.path == one.old.path.dropLast() }
-          refused.append((language, one, scope, [file]))
+          refused.append((language, one, declarations, [file]))
         }
       }
     }
   }
-  return refused.map { language, gone, scope, files in
+  return refused.map { language, gone, last, files in
     language.refusal(
-      of: gone, in: files.joined(separator: ", "), scope: scope, since: version)
+      of: gone, in: files.joined(separator: ", "), last: last, since: version)
   }
 }
 

@@ -32,8 +32,8 @@ enum Language: CaseIterable {
     }
   }
 
-  /// scope is what the declaration stands in, nil at the top of the file.
-  func refusal(of gone: Gone, in files: String, scope: Declaration?, since version: String)
+  /// last is what the file held, where what the declaration stands in is, and how a class was made.
+  func refusal(of gone: Gone, in files: String, last: [Declaration], since version: String)
     -> String
   {
     let old = gone.old
@@ -45,8 +45,9 @@ enum Language: CaseIterable {
       return
         "\(start) What stands there now under its name leaves no place for such a declaration: keep what was there, and give the new one a name of its own"
     }
-    let texts = ways.isEmpty ? [old.text] : ways
-    let declarations = texts.compactMap { declaration(telling: old, text: $0, in: scope) }
+    // one of TypeScript's tells of each way at once
+    let texts = ways.isEmpty || self == .typeScript ? [old.text] : ways
+    let declarations = texts.compactMap { declaration(telling: old, text: $0, in: last) }
     guard declarations.count == texts.count else {
       return "\(start) No declaration can say that of it: keep it as it was"
     }
@@ -55,9 +56,10 @@ enum Language: CaseIterable {
   }
 
   /// The declaration to write in the place of one that is gone. Nil where none can tell a call of it.
-  private func declaration(telling old: Declaration, text: String, in scope: Declaration?)
+  private func declaration(telling old: Declaration, text: String, in last: [Declaration])
     -> String?
   {
+    let scope = last.first { $0.path == old.path.dropLast() }
     let name = old.path.last ?? ""
     switch self {
     case .swift:
@@ -93,24 +95,7 @@ enum Language: CaseIterable {
         }
       return
         "@kotlin.Deprecated(\"write <the new call>\", level = kotlin.DeprecationLevel.ERROR)\n\(written)"
-    case .typeScript:
-      let isInAClass = scope?.text.contains(#/^(abstract )?class /#) == true
-      let word = #""write <the new name>""#
-      if let read = parts(text), text.contains(/^((static|function) )*("[^"]*"|[^ (:?=]+)\(/) {
-        if name == "constructor" {
-          let given = read.parameters + [#"renamed: "write <the new call>""#]
-          return "constructor(\(given.joined(separator: ", ")));"
-        }
-        let given = [#"this: "write <the new call>""#] + read.parameters
-        let call = "\(read.head)(\(given.joined(separator: ", "))): never"
-        return scope == nil
-          ? "export declare \(call);"
-          : isInAClass ? #"\#(call) { throw new Error("no call of it compiles"); }"# : "\(call);"
-      }
-      if name.hasPrefix("namespace ") { return nil }
-      if name.hasPrefix("type ") { return "export \(name) = \(word);" }
-      if scope == nil { return "export declare const \(name): new (renamed: \(word)) => never;" }
-      return "\(isInAClass ? "declare " : "")readonly \(name): \(word);"
+    case .typeScript: return old.typeScriptTelling(in: scope, of: last)
     }
   }
 }
