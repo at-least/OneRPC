@@ -128,11 +128,17 @@ func typeScriptDeclarations(of files: [String], in folders: [String], root: Stri
   -> [[String: [Declaration]]]
 {
   if files.isEmpty { return folders.map { _ in [:] } }
+  let compiler = "\(root)/integration/typescript/node_modules/.bin/tsc"
+  guard FileManager.default.fileExists(atPath: compiler) else {
+    throw Refused(
+      "\(compiler) is not there, which reads the TypeScript files: npm's packages are not installed in this clone. Run npm ci --ignore-scripts in integration/typescript"
+    )
+  }
   return try folders.map { folder in
     let made = "\(folder)/typescript-declarations"
     try compile(
       [
-        "\(root)/integration/typescript/node_modules/.bin/tsc", "--ignoreConfig", "--declaration",
+        compiler, "--ignoreConfig", "--declaration",
         "--emitDeclarationOnly", "--removeComments", "--outDir", made, "--rootDir", folder,
         "--target",
         "es2022", "--lib", "es2022,dom", "--module", "preserve", "--types", "", "--strict",

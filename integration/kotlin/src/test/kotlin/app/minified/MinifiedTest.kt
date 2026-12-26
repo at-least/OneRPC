@@ -3,6 +3,7 @@ package app.minified
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.ClassRule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -32,7 +33,10 @@ class MinifiedTest {
         /** The jars that the task minifiedTestFiles of build.gradle.kts put in a folder. */
         fun jars(folder: String): List<String> {
             val jars = File("build/minified", folder).listFiles().orEmpty().map { it.path }
-            check(jars.isNotEmpty()) { "build/minified/$folder holds no jar" }
+            check(jars.isNotEmpty()) {
+                "build/minified/$folder holds no jar, which Gradle's task minifiedTestFiles puts " +
+                    "there: run one-gate gradle integration/kotlin test at the repository's root"
+            }
             return jars
         }
 
@@ -120,5 +124,15 @@ class MinifiedTest {
         }
         val own = "app.minified.NotesNotShown"
         assertEquals(own, nameInMinified(own))
+    }
+
+    @Test
+    fun aFolderWithNoJarIsRefusedWithTheCommandThatMakesIt() {
+        val refused = assertThrows(IllegalStateException::class.java) { jars("none") }
+        assertEquals(
+            "build/minified/none holds no jar, which Gradle's task minifiedTestFiles puts there: " +
+                "run one-gate gradle integration/kotlin test at the repository's root",
+            refused.message,
+        )
     }
 }

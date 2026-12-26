@@ -62,3 +62,15 @@ private func withFolder(_ files: [String: String], _ test: (String) throws -> Vo
   }
   #expect(missing == [:], "take what integration/ has no more out of leftOut")
 }
+
+@Test func aCloneWithoutNpmsPackagesIsRefusedWithTheCommandThatInstallsThem() throws {
+  try withFolder(["last/a.ts": "export {};\n"]) { root in
+    let refused = #expect(throws: (any Error).self) {
+      try typeScriptDeclarations(of: ["a.ts"], in: ["\(root)/last"], root: root)
+    }
+    #expect(
+      refused.map { "\($0)" }
+        == "\(root)/integration/typescript/node_modules/.bin/tsc is not there, which reads the TypeScript files: npm's packages are not installed in this clone. Run npm ci --ignore-scripts in integration/typescript"
+    )
+  }
+}
