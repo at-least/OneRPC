@@ -163,6 +163,13 @@ private func lines(_ printed: [UInt8]) -> [String] {
     .map(String.init)
 }
 
+/// Of the process it is called in, one of a test's own.
+private func giveStandardOutputNoReader() throws {
+  let pipe = Pipe()
+  try pipe.fileHandleForReading.close()
+  try #require(dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO) == STDOUT_FILENO)
+}
+
 /// The letter ệ in its five spellings, each a name of its own on Linux and all one String, in the order of their bytes.
 private let spellingsOfOneLetter = [
   "e\u{302}\u{323}", "e\u{323}\u{302}", "\u{EA}\u{323}", "\u{1EB9}\u{302}", "\u{1EC7}",
@@ -434,12 +441,47 @@ struct GenerateMainTests {
       processExitsWith: .signal(SIGPIPE), observing: [\.standardErrorContent]
     ) { [root = root as String] in
       signal(SIGPIPE, SIG_DFL)
-      let pipe = Pipe()
-      try pipe.fileHandleForReading.close()
-      try #require(dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO) == STDOUT_FILENO)
+      try giveStandardOutputNoReader()
       runGenerateProgram([], of: both, root: URL(filePath: root))
     }
     #expect(try #require(result).standardErrorContent == [])
+  }
+
+  /// A Mac may send the signal of a write to the process, and the thread that writes comes back with the error before
+  /// another has taken it. Here it always does, as the pipe is told to send none. Linux has no such setting: it refuses
+  /// it, and sends the signal to the thread that writes.
+  @Test func aRunWhoseReaderStopsIsKilledWhereItsWriteFailsWithNoSignal() async throws {
+    let project = try Project()
+    let root = project.root.path
+    let result = await #expect(
+      processExitsWith: .signal(SIGPIPE), observing: [\.standardErrorContent]
+    ) { [root = root as String] in
+      signal(SIGPIPE, SIG_DFL)
+      try giveStandardOutputNoReader()
+      // F_SETNOSIGPIPE, by its number as Linux has no such name
+      _ = fcntl(STDOUT_FILENO, 73, 1)
+      runGenerateProgram([], of: both, root: URL(filePath: root))
+    }
+    #expect(try #require(result).standardErrorContent == [])
+  }
+
+  @Test func aRunWhoseReaderStopsSaysSoAndHowItEndedWhereTheSignalIsIgnored() async throws {
+    let project = try Project()
+    let root = project.root.path
+    let result = await #expect(
+      processExitsWith: .exitCode(1), observing: [\.standardErrorContent]
+    ) { [root = root as String] in
+      signal(SIGPIPE, SIG_IGN)
+      try giveStandardOutputNoReader()
+      runGenerateProgram([], of: both, root: URL(filePath: root))
+    }
+    let told = lines(try #require(result).standardErrorContent)
+    #expect(told.count == 3, "\(told)")
+    #expect(
+      told[0].hasPrefix(
+        "OneRPC: standard output does not take the line \"OneRPC: generate begins, "),
+      "\(told)")
+    #expect(told[1].hasPrefix("OneRPC: generate failed after "), "\(told)")
   }
 
   @Test func aRunThatFailsAndCannotSayWhyTellsOfItByItsExitStatusAlone() async throws {

@@ -1,3 +1,4 @@
+import Dispatch
 public import Foundation
 
 /// The whole of a project's generate program, which ends the process and never returns. With no word, as
@@ -31,14 +32,32 @@ func runGenerateProgram(_ words: [String], of configs: [Config], root: URL) -> N
 /// Written at once, as Swift's print would hold a line back until after a refusal, or for good where the run is killed.
 /// So one that reads the output and stops early kills the run at the next line, perhaps between two files, and the next
 /// run writes the rest.
+///
+/// Linux sends the signal of such a write to the thread that wrote, a Mac to the process: another thread may take it,
+/// and this one comes back with the error before it has. So the run is then ended here, by endBySIGPIPE.
 private func print(line: String) throws(Refusal) {
   do {
     try FileHandle.standardOutput.write(contentsOf: Data("\(asOneLine(line))\n".utf8))
   } catch {
+    if ((error as? CocoaError)?.underlying as? POSIXError)?.code == .EPIPE {
+      endBySIGPIPE()
+    }
     throw Refusal(
       "standard output does not take the line \"\(line)\", \(error), and the run stopped there; mend what the error names, or send the output elsewhere, and run the same command again, which writes what is not written yet"
     )
   }
+}
+
+/// Comes back only where the run was started with the signal ignored or blocked, and the refusal is said then. A thread
+/// made for it sends the signal to itself, as a Mac sends none to a thread of Dispatch's, in which this may be called:
+/// raise would send it to the process there, and come back before a thread has taken it.
+private func endBySIGPIPE() {
+  let isSent = DispatchSemaphore(value: 0)
+  Thread {
+    raise(SIGPIPE)
+    isSent.signal()
+  }.start()
+  isSent.wait()
 }
 
 private enum Asked: String {
