@@ -25,7 +25,7 @@ func refusals(of modules: [[String]], last: String, now: String, version: String
   let read = try await [
     (ofSwift.last, ofSwift.now), (ofKotlin[0], ofKotlin[1]), (ofTypeScript[0], ofTypeScript[1]),
   ]
-  var refused: [(language: Language, gone: Gone, scope: Declaration?, files: [String])] = []
+  var refused: [(language: Language, gone: Gone, last: [Declaration], files: [String])] = []
   for (had, has) in read {
     for (file, declarations) in had.sorted(by: { $0.key < $1.key }) {
       guard let language = Language(ofFile: file) else { continue }
@@ -38,15 +38,14 @@ func refusals(of modules: [[String]], last: String, now: String, version: String
         if let same = refused.firstIndex(where: { $0.language == language && $0.gone == one }) {
           refused[same].files.append(file)
         } else {
-          let scope = declarations.first { $0.path == one.old.path.dropLast() }
-          refused.append((language, one, scope, [file]))
+          refused.append((language, one, declarations, [file]))
         }
       }
     }
   }
-  return refused.map { language, gone, scope, files in
+  return refused.map { language, gone, last, files in
     language.refusal(
-      of: gone, in: files.joined(separator: ", "), scope: scope, since: version)
+      of: gone, in: files.joined(separator: ", "), last: last, since: version)
   }
 }
 
@@ -128,11 +127,17 @@ func typeScriptDeclarations(of files: [String], in folders: [String], root: Stri
   -> [[String: [Declaration]]]
 {
   if files.isEmpty { return folders.map { _ in [:] } }
+  let compiler = "\(root)/integration/typescript/node_modules/.bin/tsc"
+  guard FileManager.default.fileExists(atPath: compiler) else {
+    throw Refused(
+      "\(compiler) is not there, which reads the TypeScript files: npm's packages are not installed in this clone. Run npm ci --ignore-scripts in integration/typescript"
+    )
+  }
   return try folders.map { folder in
     let made = "\(folder)/typescript-declarations"
     try compile(
       [
-        "\(root)/integration/typescript/node_modules/.bin/tsc", "--ignoreConfig", "--declaration",
+        compiler, "--ignoreConfig", "--declaration",
         "--emitDeclarationOnly", "--removeComments", "--outDir", made, "--rootDir", folder,
         "--target",
         "es2022", "--lib", "es2022,dom", "--module", "preserve", "--types", "", "--strict",

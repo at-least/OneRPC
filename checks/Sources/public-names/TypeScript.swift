@@ -24,32 +24,37 @@ func typeScriptDeclarations(_ text: String) -> [Declaration] {
       .replacing(/^get ([^(]+)\(\)/) { "readonly \($0.1)" }
     found.append(typeScriptDeclaration(scope + [own], String(written)))
     if kind == "class" {
-      found.append(typeScriptDeclaration(scope + ["type \(read.2)"], "type \(read.2)"))
+      let parameters = typeScriptTypeParameters(String(written))
+      found.append(typeScriptDeclaration(scope + ["type \(read.2)"], "type \(read.2)\(parameters)"))
     }
     if isScope { scope.append(own) }
   }
   return found
 }
 
-private func typeScriptDeclaration(_ path: [String], _ written: String) -> Declaration {
+func typeScriptDeclaration(_ path: [String], _ written: String) -> Declaration {
   let text = written.hasSuffix(" ") ? String(written.dropLast()) : written
   let words = #": "write "#
-  let compared = text.replacing(#/^(static )?readonly /#) { $0.1 ?? "" }
+  let compared = typeScriptWithPlainTypeParameters(text)
+    .replacing(#/^(static )?readonly /#) { $0.1 ?? "" }
+    // a call is the same of a method that a class above another leaves to it
+    .replacing(#/^abstract (?!class )/#, with: "")
     // an interface and a type of the same fields are one to a project's code
     .replacing(#/^interface /#, with: "type ").replacing(#/ =$/#, with: "")
   let read = parts(compared)
-  let parameters = read?.parameters.filter { !$0.contains(words) }.map { parameter in
+  let parameters = read?.parameters.filter { !$0.hasPrefix(#"this: "write "#) }.map { parameter in
     // no call hangs on a parameter's name
     let type =
       parameter.firstRange(of: ": ").map { String(parameter[$0.upperBound...]) } ?? parameter
     return Parameter(
       text: type, isOptional: parameter.contains(/^(\.\.\.|\w+\?)/), isNamed: false)
   }
-  let isTold = text.contains(words) || text.contains(#"= "write "#)
+  let isTold =
+    text.contains(words) || text.contains(#"= "write "#)
+    || text.contains(#": readonly ["write "#)
   let isProperty = path.count > 1 && text.contains(/^(static )?(readonly )?("[^"]*"|[^ (:?<]+)\??:/)
   return Declaration(
     path: path, text: text, isTold: isTold, head: read?.head ?? compared,
-    // the words alone are for a call of any arguments
-    parameters: isTold && parameters == [] && read?.parameters != [] ? nil : parameters,
-    tail: read?.tail ?? "", isSettable: isProperty && !text.contains(#/^(static )?readonly /#))
+    parameters: parameters, tail: read?.tail ?? "",
+    isSettable: isProperty && !text.contains(#/^(static )?readonly /#))
 }
