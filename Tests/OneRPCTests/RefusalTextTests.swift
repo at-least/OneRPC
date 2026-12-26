@@ -1482,7 +1482,7 @@ struct RefusalTextTests {
     #expect(
       refused == [
         "OneRPC: Schema/v1/A.swift:1: A.known is a case; the generated type has a list known of its own, so give it another name",
-        "OneRPC: Schema/v1/A.swift:1: A.known has the raw value \"\\(1)\"; write one string literal with no backslash and no interpolation",
+        "OneRPC: Schema/v1/A.swift:1: A.known has the raw value \"\\(1)\"; write one string literal on one line with no backslash and no interpolation",
       ])
   }
 
@@ -1607,7 +1607,7 @@ private let givesNoText: Set<String> = [
   "….… is declared here and at …; take one out",
   "….… and ….… have one wire value, \"…\"; take one out",
   "has the raw value …; its JSON key is its name, so take the raw value out",
-  "has the raw value …; write one string literal with no backslash and no interpolation",
+  "has the raw value …; write one string literal on one line with no backslash and no interpolation",
   "… is written with generic parameters, ……; take … out and write each field's own type",
   "… is written with generic parameters, ……; take … out",
   "write what it holds with no #if",

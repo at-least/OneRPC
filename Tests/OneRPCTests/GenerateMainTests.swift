@@ -619,6 +619,26 @@ struct GenerateMainTests {
     #expect(refusal.contains("; mend what the error names, as with chmod u+x \(folder) where "))
   }
 
+  /// Of twenty, the first in the order a folder gives its names in is seldom the first of the paths.
+  @Test(.enabled(if: geteuid() != 0, "the user root reads a folder of any mode"))
+  func ofTheFoldersThatCannotBeReadTheFirstOfTheirPathsIsRefused() throws {
+    let project = try Project()
+    let names = (10..<30).map { "Inner\($0)" }
+    // the paths' order is not that of the folders with what is in each behind it: - comes before /
+    let closed = names.map { "Schema/v1/\($0)-closed" } + names.map { "Schema/v1/\($0)/Closed" }
+    for path in closed {
+      try project.put("", at: path + "/A.swift")
+      try project.setMode(0, of: path)
+    }
+    defer { for path in closed { try? project.setMode(0o755, of: path) } }
+    for path in closed.sorted() {
+      let refusal = project.refusalAlone(of: [both[0]])
+      #expect(refusal.hasPrefix("OneRPC: \(path) cannot be read, "), "\(refusal)")
+      try project.setMode(0o755, of: path)
+    }
+    _ = try project.says([], of: [both[0]])
+  }
+
   @Test func theKotlinFileIsWrittenUnderItsPackagesFolders() throws {
     let project = try Project()
     var config = config(version: "v1", module: "One")
@@ -1051,6 +1071,19 @@ struct GenerateMainTests {
     #expect(
       ofNone
         == "OneRPC: version \"v2\": Schema/v2/ is no folder under root \(project.root.path); write the schema there, or the version of a folder under Schema/"
+    )
+  }
+
+  /// Told as a link to a folder is: to say that no folder is there would hide the link that stands in its place.
+  @Test(arguments: ["nowhere", "v1/Ping.swift"])
+  func aVersionsFolderThatIsALinkToNoFolderIsRefusedAsALink(named: String) throws {
+    let project = try Project()
+    try FileManager.default.removeItem(at: project.root.appending(path: "Schema/v2"))
+    try project.link("Schema/v2", to: named)
+    let refusal = try project.refusal([], of: both)
+    #expect(
+      refusal
+        == "OneRPC: Schema/v2 is a link to \(named), and a version's schema is files of its own, as one is released and changes no more while another does; put a copy of what it names in its place"
     )
   }
 

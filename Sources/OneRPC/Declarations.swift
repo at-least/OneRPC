@@ -173,7 +173,7 @@ struct EnumCase {
     case .other(written: let raw):
       throw Wrong(
         text:
-          "has the raw value \(raw); write one string literal with no backslash and no interpolation"
+          "has the raw value \(raw); write one string literal on one line with no backslash and no interpolation"
       )
     }
   }
@@ -190,7 +190,7 @@ enum RawValue: Equatable {
   /// None is written.
   case none
   case string(String, written: String)
-  /// Anything else than one plain string literal: a number, an interpolation, a backslash.
+  /// Anything else than one plain string literal: a number, an interpolation, a backslash, a text of several lines.
   case other(written: String)
 
   var written: String? {

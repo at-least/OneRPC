@@ -196,7 +196,7 @@ struct StructuresTests {
     #expect(
       throws: Refusal([
         Fault(
-          "Kind.a has the raw value \(raw); write one string literal with no backslash and no interpolation",
+          "Kind.a has the raw value \(raw); write one string literal on one line with no backslash and no interpolation",
           at: SchemaPlace(file: file, line: 3))
       ])
     ) {

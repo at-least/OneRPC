@@ -1129,11 +1129,11 @@ struct GenerateTests {
     ),
     (
       "struct A { var a: String; enum CodingKeys: String, CodingKey { case a = \"a\\(1)\" } }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a's case in CodingKeys has the raw value \"a\\(1)\"; write one string literal with no backslash and no interpolation"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a's case in CodingKeys has the raw value \"a\\(1)\"; write one string literal on one line with no backslash and no interpolation"
     ),
     (
       "struct A { var a: String; enum CodingKeys: String, CodingKey { case a = \"a\\tb\" } }",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a's case in CodingKeys has the raw value \"a\\tb\"; write one string literal with no backslash and no interpolation"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:1: A.a's case in CodingKeys has the raw value \"a\\tb\"; write one string literal on one line with no backslash and no interpolation"
     ),
     (
       "struct A { var a: String; enum CodingKeys: String, CodingKey { case a = \"$a\" } }",
@@ -1229,7 +1229,7 @@ struct GenerateTests {
     ),
     (
       "struct A {\n  var a: String\n  enum CodingKeys: String, CodingKey {\n    case a = \"\\(1)\"\n  }\n}",
-      "OneRPC: \(fixtureFolder)Wire/A.swift:4: A.a's case in CodingKeys has the raw value \"\\(1)\"; write one string literal with no backslash and no interpolation"
+      "OneRPC: \(fixtureFolder)Wire/A.swift:4: A.a's case in CodingKeys has the raw value \"\\(1)\"; write one string literal on one line with no backslash and no interpolation"
     ),
     (
       "\n@frozen\nstruct A<T> {}",
@@ -1907,7 +1907,7 @@ struct GenerateTests {
   }
 
   private static let onePlainString =
-    "write one string literal with no backslash and no interpolation"
+    "write one string literal on one line with no backslash and no interpolation"
 
   @Test(arguments: [
     (
@@ -1969,6 +1969,14 @@ struct GenerateTests {
     (
       "enum Kind: String { case a = \"a\\(1)\" }",
       "Kind.a has the raw value \"a\\(1)\"; \(onePlainString)"
+    ),
+    (
+      "enum Kind: String { case a = \"\"\"\n  a\n  b\n  \"\"\" }",
+      "Kind.a has the raw value \"\"\" a b \"\"\"; \(onePlainString)"
+    ),
+    (
+      "enum Kind: String { case a = \"\"\"\n  \"\"\" }",
+      "Kind.a has the raw value \"\"\" \"\"\"; \(onePlainString)"
     ),
     ("enum Kind: String { case Google }", "Kind.Google \(noConstant("case google = \"Google\""))"),
     (

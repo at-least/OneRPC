@@ -200,8 +200,8 @@ property's own name, or its raw value in a `CodingKeys` enum the struct declares
 A field is written `var name: Type`.
 
 - The name begins with no capital letter, no digit and no `_`, is letters, digits and `_`, and is free
-  ([Names](#names)). A JSON name of another spelling is a case's raw value in `CodingKeys`, with no more than 30
-  combining marks in a row.
+  ([Names](#names)). A JSON name of another spelling is a case's raw value in `CodingKeys`, one string literal
+  on one line, with no more than 30 combining marks in a row.
 - The type is one of those below, each found by its own name, which begins with a capital letter:
 
   | Type | Note |
@@ -383,10 +383,10 @@ when (provider) {
   combining marks in a row, and Swift reads no body with such a value, as a comparison with a constant could take the
   square of their number: `the body: provider: more than 30 combining marks in a row`.
 - The enum holds cases alone, at least one, no two of one value. A case's name begins with a small letter and is ASCII
-  letters, digits and `_`; a raw value of any other spelling is written beside it, one string literal with no backslash,
-  quote, dollar sign or tab. No case is named `rawValue` or `known`, which the generated type has, or `self`, `none` or
-  `some`, which Swift reads as something else. One named by a word Swift reserves is written between backticks in the
-  schema, as Swift wants it.
+  letters, digits and `_`; a raw value of any other spelling is written beside it, one string literal on one line with
+  no backslash, quote, dollar sign or tab. No case is named `rawValue` or `known`, which the generated type has, or
+  `self`, `none` or `some`, which Swift reads as something else. One named by a word Swift reserves is written between
+  backticks in the schema, as Swift wants it.
 
 ### Enums of structs
 

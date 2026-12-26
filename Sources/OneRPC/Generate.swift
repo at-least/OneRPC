@@ -436,9 +436,21 @@ func holds(_ text: String, in followed: FollowedPath) throws(Refusal) -> Bool {
   return held == Data(text.utf8)
 }
 
+/// What look finds of a folder of the schema, which is refused where look cannot.
+private func reading<Found>(_ folder: String, _ look: () throws -> Found) throws(Refusal) -> Found {
+  do {
+    return try look()
+  } catch {
+    throw Refusal(
+      "\(folder) cannot be read, \(error); what stands in it may be of the schema, so let this user read it, chmod u+rx \(shellWord(folder)), or take it out"
+    )
+  }
+}
+
 /// The files below a version's folder, by their paths from root, in the order of those. A link is refused, as the walk goes
 /// into no linked folder, whose declarations would be left out with no word. So is a folder whose names, or what each is,
-/// cannot be read: Foundation's own walk, subpathsOfDirectory, does not say that it passes over none.
+/// cannot be read, the first in the order of the paths: Foundation's own walk, subpathsOfDirectory, does not say that it
+/// passes over none.
 private func filesRead(in schemaFolder: String, root: URL) throws(Refusal) -> [String] {
   let manager = FileManager.default
   var files: [String] = []
@@ -455,23 +467,17 @@ private func filesRead(in schemaFolder: String, root: URL) throws(Refusal) -> [S
       files.append(path)
     }
   }
-  func reading(_ folder: String, _ look: () throws -> Void) throws(Refusal) {
-    do {
-      try look()
-    } catch {
-      throw Refusal(
-        "\(folder) cannot be read, \(error); what stands in it may be of the schema, so let this user read it, chmod u+rx \(shellWord(folder)), or take it out"
-      )
-    }
-  }
   let top = String(schemaFolder.dropLast())
   try reading(top) { try look(at: top) }
   while let folder = folders.popLast() {
     try reading(folder) {
-      for name in try manager.contentsOfDirectory(atPath: root.appending(path: folder).path) {
+      let names = try manager.contentsOfDirectory(atPath: root.appending(path: folder).path)
+      for name in names.sorted(by: isInOrder) {
         try look(at: "\(folder)/\(name)")
       }
     }
+    // the last is read next: the first of the paths, which comes before those of what is in it
+    folders.sort { isInOrder(path: $1, before: $0) }
   }
   guard links.isEmpty else {
     throw Refusal(
@@ -490,11 +496,13 @@ private func schemaSources(root: URL, schemaFolder name: String) throws(Refusal)
 {
   // refuses a folder on the way that cannot be looked into, where fileExists would tell of no folder
   _ = try fileWritten(at: name, root: root)
-  let folder = root.appending(path: name)
+  let top = String(name.dropLast())
+  let folder = root.appending(path: top)
+  let isLink = try reading(top) { try namedByLink(at: folder.path) != nil }
   var isFolder: ObjCBool = false
-  guard unsafe FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder),
-    isFolder.boolValue
-  else {
+  let isThere = unsafe FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder)
+  // a link goes on, whatever it names, to filesRead, which refuses it as a link
+  guard isLink || (isThere && isFolder.boolValue) else {
     throw Refusal(
       "version \"\(name.split(separator: "/").last ?? "")\": \(name) is no folder under root \(root.path); write the schema there, or the version of a folder under Schema/"
     )
