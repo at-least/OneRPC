@@ -170,6 +170,10 @@ private func giveStandardOutputNoReader() throws {
   try #require(dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO) == STDOUT_FILENO)
 }
 
+/// Has a write to this pipe that nobody reads send no signal, by F_SETNOSIGPIPE, whose number stands here as Linux has no
+/// such name. Gives whether the system has the setting for a pipe.
+private func sendNoSignal(ofPipe descriptor: Int32) -> Bool { fcntl(descriptor, 73, 1) == 0 }
+
 /// The letter ệ in its five spellings, each a name of its own on Linux and all one String, in the order of their bytes.
 private let spellingsOfOneLetter = [
   "e\u{302}\u{323}", "e\u{323}\u{302}", "\u{EA}\u{323}", "\u{1EB9}\u{302}", "\u{1EC7}",
@@ -448,9 +452,13 @@ struct GenerateMainTests {
   }
 
   /// A Mac may send the signal of a write to the process, and the thread that writes comes back with the error before
-  /// another has taken it. Here it always does, as the pipe is told to send none. Linux has no such setting: it refuses
-  /// it, and sends the signal to the thread that writes.
-  @Test func aRunWhoseReaderStopsIsKilledWhereItsWriteFailsWithNoSignal() async throws {
+  /// another has taken it. Here it always does, as the pipe is told to send none.
+  @Test(
+    .enabled(
+      if: sendNoSignal(ofPipe: Pipe().fileHandleForWriting.fileDescriptor),
+      "a pipe of this system has no setting to send no signal, as Linux's, which sends it to the thread that writes"
+    ))
+  func aRunWhoseReaderStopsIsKilledWhereItsWriteFailsWithNoSignal() async throws {
     let project = try Project()
     let root = project.root.path
     let result = await #expect(
@@ -458,8 +466,7 @@ struct GenerateMainTests {
     ) { [root = root as String] in
       signal(SIGPIPE, SIG_DFL)
       try giveStandardOutputNoReader()
-      // F_SETNOSIGPIPE, by its number as Linux has no such name
-      _ = fcntl(STDOUT_FILENO, 73, 1)
+      try #require(sendNoSignal(ofPipe: STDOUT_FILENO))
       runGenerateProgram([], of: both, root: URL(filePath: root))
     }
     #expect(try #require(result).standardErrorContent == [])
